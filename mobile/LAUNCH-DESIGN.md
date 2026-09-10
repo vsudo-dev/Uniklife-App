@@ -1,0 +1,9 @@
+# Learning launch sequence
+
+The native iOS/Android splash uses `assets/launch-learning-mark.png` (editable SVG alongside it). Rebuild native apps to apply the splash plugin. Expo Go does not validate this native launch appearance.
+
+The React Native intro uses the existing Expo SDK 57 / Reanimated 4 stack and StyleSheet conventions. All frame animation work uses Reanimated shared values; only enabling the CTA uses a JS timer. `INTRO_MOTION` in `components/launch-splash.tsx` controls the 200ms hold, 60/140ms flash, 650ms zoom, 30ms stagger and 4s drift. Reduced motion suppresses flash and movement. Continue waits for session restoration and preserves the index route's existing authenticated/unauthenticated redirects.
+
+Artwork: `assets/community-learning-sheet.png`, generated with the built-in imagegen tool. Prompt: Create a photorealistic-natural editorial photography contact sheet for an internal Indian business learning and community mobile app. Exactly four equal rectangular photos in a seamless 2 by 2 grid, no gutters, no text, no graphics. Top left: young Indian woman learning at laptop with notebook, warm window light. Top right: Indian male instructor explaining ideas in a small workshop. Bottom left: diverse Indian adult community members discussing a notebook around a table. Bottom right: Indian woman wearing headphones attending an online class at home. Candid authentic modern lifestyle photography, cinematic navy shadows and warm amber highlights, sophisticated natural skin, each subject centered to work as portrait crop. No networking handshakes, no social media, no logos. Output square image.
+
+Device acceptance: cold launch on both platforms; check the flash and fan-out, large text and small screens, reduced motion, restored and signed-out sessions, and password/OTP/Google login. Android 31+ uses native blur; older Android uses a translucent fallback. No device performance measurements have been made.

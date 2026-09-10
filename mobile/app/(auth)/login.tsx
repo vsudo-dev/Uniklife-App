@@ -63,7 +63,7 @@ export default function Login() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { config } = useMobileConfig();
-  const { appName, tagline } = config.branding;
+  const { appName } = config.branding;
   const [mode, setMode] = useState<LoginMode>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -319,10 +319,10 @@ export default function Login() {
               <Text style={[styles.eyebrowText, { color: colors.blue }]}>WELCOME BACK</Text>
             </View>
             <Text style={[styles.title, { color: colors.text }]}>
-              Your business.{"\n"}One connected future.
+              Your learning.{"\n"}Your community.
             </Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>
-              {tagline || "Sign in to your network, deals and workspace."}
+              Sign in to your courses, live sessions and community.
             </Text>
           </View>
 
@@ -514,13 +514,13 @@ export default function Login() {
               New to {appName}?
             </Text>
             <Link href="/(auth)/signup" style={[styles.signup, { color: colors.blue }]}>
-              Create your business profile
+              Create your account
             </Link>
           </View>
           <View style={styles.trustRow}>
             <Lock size={12} color={colors.green} strokeWidth={2} />
             <Text style={[styles.trust, { color: colors.muted }]}>
-              Encrypted session · Built for ambitious businesses
+              Encrypted session · Your member space
             </Text>
           </View>
         </Animated.View>

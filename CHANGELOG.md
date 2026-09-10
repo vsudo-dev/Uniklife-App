@@ -7,6 +7,40 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The launch screen
+
+### Added
+- **A new animated launch sequence** (`mobile/components/launch-splash.tsx`,
+  reduced from 487 lines to 118). A four-card photo collage that fans out from
+  centre, over one local contact-sheet image — one asset, cropped in layout, so
+  **nothing is fetched during boot**.
+
+  It honours `useReducedMotion()`: with it on, the cards start settled and the
+  flash never fires. Timings live in one exported `INTRO_MOTION` object rather
+  than scattered through the file — 200ms hold, 60/140ms flash, 650ms zoom, 30ms
+  stagger, 4s drift.
+
+  Also adds `expo-splash-screen` and bumps Reanimated 4.5.0 → 4.5.1. **Both are
+  native changes**, so they only take effect in a rebuilt binary.
+
+### A judgment call worth recording
+The splash hard-codes its palette — deep navy `#040814` (already the launch
+colour in `app.json`), a warm gold accent, and white text — where the standing
+rule is to use theme tokens and never literals.
+
+Kept deliberately: this is a single fixed composition sitting **over
+photography**. Theme tokens flip with light and dark, and a launch screen that
+turned white over dark photos would be broken rather than themed. The rule
+exists so section accents do not fragment across the app; a launch screen is not
+a section. Flagging it here so the exception is visible rather than assumed.
+
+### Provenance
+This work predates today and was sitting uncommitted in the tree. It was swept
+into the icon commit by an over-broad `git add`, then split back out so the
+history says what each commit actually did.
+
+---
+
 ## 2026-09-10 — One icon set, everywhere
 
 ### Changed
