@@ -1066,7 +1066,8 @@ function FinRevenue() {
   );
 }
 
-/* Admin edits plan pricing — flows straight to the consumer /pricing & checkout. */
+/* Admin edits plan limits and entitlements. Plans are granted per account, not
+   sold: there is no public pricing page. */
 function FinPlans() {
   const prices = useStore((s) => s.planPrices);
   return (

@@ -46,7 +46,6 @@ export type RailModuleId =
 /** Pages that own their full width — no rail at all. */
 export const RAIL_HIDDEN_PREFIXES = [
   "/messages",
-  "/pricing",
   "/analytics",
   "/directory",
   "/settings",

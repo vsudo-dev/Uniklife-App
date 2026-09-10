@@ -5,7 +5,7 @@
  *
  * WHY THIS EXISTS AT ALL
  *
- * Affiliate links point at real pages — a plan on `/pricing`, a course, an
+ * Affiliate links point at real pages — a course, an
  * event — and until now only `/signup` read the code out of the URL. Every
  * other landing silently dropped it, which meant a partner could send someone
  * to the exact page they were selling and earn nothing when that person bought.

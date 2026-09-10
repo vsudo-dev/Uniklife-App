@@ -1,9 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
-  ArrowUpRight,
   CalendarClock,
   CreditCard,
   Download,
@@ -106,7 +104,6 @@ function PromoLine() {
 }
 
 export function BillingScreen() {
-  const router = useRouter();
   const planId = useStore((s) => s.plan);
   const cycle = useStore((s) => s.billingCycle);
   const planPrices = useStore((s) => s.planPrices);
@@ -241,15 +238,14 @@ export function BillingScreen() {
         {/**
           * The card above is what this account PAYS for, which is why the
           * platform-wide giveaway is a separate line rather than a different
-          * plan name: showing "Max" here would make an upgrade look like a
-          * downgrade on /pricing and would price the proration off a
-          * subscription nobody bought. This says both things at once.
+          * plan name: showing "Max" here would misreport what the account
+          * actually holds. This says both things at once.
           */}
         <PromoLine />
+        {/* No "Change plan": there is no plan to change to. What an account
+            holds is set from the admin side, so this screen reports it rather
+            than offering to alter it. */}
         <div className="flex flex-wrap gap-2 p-4">
-          <button type="button" onClick={() => router.push("/pricing")} className={btn("primary", "sm")}>
-            <ArrowUpRight className="size-3.5" /> Change plan
-          </button>
           {/**
             * Only when both cycles are genuinely on sale.
             *
@@ -272,11 +268,7 @@ export function BillingScreen() {
               Prefer {cycle === "yearly" ? "monthly" : "yearly"}
             </button>
           ) : null}
-          {!paid && (
-            <button type="button" onClick={() => router.push("/pricing")} className={btn("ai", "sm")}>
-              <Sparkles className="size-3.5" /> Upgrade
-            </button>
-          )}
+
         </div>
       </div>
 
@@ -323,9 +315,7 @@ export function BillingScreen() {
             <p className="text-[11px] text-ink-3">Billing email · update at checkout</p>
           </div>
         </div>
-        <button type="button" onClick={() => router.push("/pricing")} className={btn("soft", "sm")}>
-          Manage
-        </button>
+
       </div>
 
       <div>

@@ -22,7 +22,6 @@
  */
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { Sparkles, X } from "@/components/ui/icons";
 import { useEntitlements } from "@/lib/entitlements";
 import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
@@ -88,11 +87,13 @@ export function FreeAccessBanner() {
       )}
     >
       <Sparkles className="size-3.5 shrink-0" />
-      <Link href="/pricing" className="min-w-0 flex-1 truncate hover:underline">
+      {/* No longer a link. "See what's included" pointed at a plan comparison
+          that no longer exists, and the sentence beside it already says the
+          thing worth knowing. */}
+      <span className="min-w-0 flex-1 truncate">
         {config.note ? `${config.note} — ` : ""}
-        {plan} is free for everyone{ends ? ` until ${ends}` : ""}.{" "}
-        <span className="font-medium text-ink-3">See what&apos;s included</span>
-      </Link>
+        {plan} is free for everyone{ends ? ` until ${ends}` : ""}.
+      </span>
       <button
         type="button"
         onClick={dismiss}

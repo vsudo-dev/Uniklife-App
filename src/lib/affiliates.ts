@@ -608,7 +608,10 @@ export function offerLink(offer: AffiliateOffer, code: string): string {
     if (offer.landingPath) return offer.landingPath;
     switch (offer.kind) {
       case "membership":
-        return offer.planKey ? `/pricing?plan=${encodeURIComponent(offer.planKey)}` : "/pricing";
+        // Plans are not sold, so a plan offer has nowhere of its own to point.
+        // Home is the honest destination: it is a real page, and the offer's own
+        // copy still explains what it is.
+        return "/home";
       case "course":
         return "/learning";
       case "event":

@@ -260,7 +260,10 @@ function PlansTab({
       <MonthlyVisibilitySwitch />
       <FreeAccessSwitch plans={plans} />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] text-ink-3">Changes publish to /pricing and checkout immediately.</p>
+        <p className="text-[12px] text-ink-3">
+          Plans are granted per account from Users — there is no public pricing page and nothing is
+          sold to members. These values drive limits and entitlements.
+        </p>
         <button type="button" className={btn("primary", "sm")} onClick={onCreate}>
           <Plus className="size-3.5" /> New plan
         </button>

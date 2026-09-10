@@ -259,7 +259,7 @@ export function OfferModal({
             <Field label="Landing path" hint="On unikbiz.com">
               <input
                 className="input font-mono text-xs"
-                placeholder="/pricing?plan=pro"
+                placeholder="/learning/course-slug"
                 value={form.landingPath ?? ""}
                 onChange={(e) => set("landingPath", e.target.value)}
               />

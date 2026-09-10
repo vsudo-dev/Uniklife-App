@@ -62,8 +62,9 @@ export function CreateBusinessWizard() {
     const quota = await getBusinessQuota(authUser?.id);
     if (quota.remaining === 0) {
       setBusy(false);
-      toast("Business limit reached — upgrade or buy an extra slot", "danger");
-      router.push("/pricing");
+      // Nothing to buy: the cap is set per account, so the next step is a
+      // person, not a checkout.
+      toast("Business limit reached — email support@unikbiz.com to raise it", "danger");
       return;
     }
     const res = await createBusiness(

@@ -449,7 +449,6 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
         navLinks: [
           { label: "How it works", href: "#network-flow" },
           { label: "Trust", href: "#trust" },
-          { label: "Pricing", href: "/pricing" },
           { label: "About", href: "/about" },
         ],
         signIn: { label: "Sign in", href: "/login" },
@@ -708,13 +707,13 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
 
     case "pricingTeaser":
       return {
-        kicker: "Simple plans, honest limits",
-        title: "Start useful. Upgrade when the work grows.",
-        body: "Free is a real starting plan, not a trial screen. Pro adds the daily working tools. Max adds depth for teams handling more catalogue, analysis and learning.",
+        kicker: "Free, and not the trial kind",
+        title: "Everything that makes Uniklife useful costs nothing.",
+        body: "Your profile, your business page, the feed, communities, messaging and discovery are free — there is no paid tier holding the good parts back. Some courses and some event tickets are paid, and each one shows its price before you decide.",
         freeNote: "Free forever. No credit card.",
-        refundNote: "14-day refund on paid plans.",
+        refundNote: "Refunds on paid courses and event tickets — see the policy.",
         deleteNote: "Delete your account any time — including without signing in.",
-        cta: { label: "Compare every feature", href: "/pricing" },
+        cta: { label: "Create your free account", href: "/signup" },
       } satisfies PricingTeaserContent;
 
     case "closing":

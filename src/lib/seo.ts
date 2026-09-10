@@ -145,7 +145,6 @@ Uniklife serves micro, small and medium enterprises across Andhra Pradesh and Te
 
 - [Home](${siteUrl}/): What Uniklife is, who it is for, and every product area in one page.
 - [About](${siteUrl}/about): The company behind the platform, and what it is trying to change.
-- [Pricing](${siteUrl}/pricing): Plans, what each tier includes, and what is free.
 - [FAQ](${siteUrl}/faq): Common questions about accounts, verification, billing and the app.
 - [Contact](${siteUrl}/contact): How to reach the team.
 

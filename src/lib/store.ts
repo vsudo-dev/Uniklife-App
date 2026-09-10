@@ -2911,7 +2911,8 @@ export function setPlan(plan: PlanId, cycle?: BillingCycle, opts?: { quiet?: boo
   else toast(`You're on ${name} — plan activated 🎉`, "success");
 }
 
-/* --- admin: plan pricing (flows through to the consumer /pricing) --- */
+/* --- admin: plan limits and entitlements. Plans are granted per account,
+   not sold; there is no public pricing page. --- */
 export function updatePlanPrice(
   id: PlanId,
   monthly: number | null,

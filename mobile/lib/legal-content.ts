@@ -23,7 +23,7 @@ export const LEGAL_CONTACT = {
   country: "India",
 } as const;
 
-const UPDATED = "22 July 2026";
+const UPDATED = "10 September 2026";
 
 export const LEGAL_DOCS: Record<LegalDocId, LegalDoc> = {
   terms: {
@@ -33,7 +33,7 @@ export const LEGAL_DOCS: Record<LegalDocId, LegalDoc> = {
     updated: UPDATED,
     icon: "document-text-outline",
     body: `## 1. Agreement
-These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (unikbiz.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy.
+These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (unikbiz.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy. An account is free; see section 4 for the only two things that are paid.
 
 ## 2. Eligibility
 You must be at least 18 years old and capable of entering a binding contract. If you use Uniklife on behalf of a business, you confirm you are authorised to bind that business to these Terms.
@@ -43,11 +43,12 @@ You must be at least 18 years old and capable of entering a binding contract. If
 - Provide accurate information and keep it up to date, including business and GST details where applicable.
 - Notify us immediately at support@unikbiz.com if you suspect unauthorised use of your account.
 
-## 4. Subscriptions and payment
-- Parts of the Platform are free; premium features require a paid plan billed monthly or yearly in Indian Rupees.
-- Prices are shown before checkout and may change; changes apply from your next billing cycle after notice.
-- Subscriptions renew automatically until cancelled. You can cancel anytime from Settings; access continues until the end of the paid period.
-- Refunds are governed by our Cancellation & Refund Policy, which provides a 14-day refund window.
+## 4. What is free, and what is paid
+- **An account on Uniklife is free.** There is no paid membership or subscription, and we will not charge you for using the Platform.
+- Two things may carry a price: **paid courses** in Learning, and **paid tickets** for events. Both are one-off purchases — nothing on the Platform renews automatically, so there is no subscription to cancel.
+- Prices are shown in Indian Rupees before you pay, including any GST that applies.
+- Event tickets are sold for a specific event and date. Where an event is organised by a host, we handle the booking and payment; the host is responsible for running the event itself.
+- Refunds for both are governed by our Cancellation & Refund Policy.
 - Purchases made through the Apple App Store or Google Play are also subject to those stores' payment and refund terms.
 
 ## 5. Your content
@@ -110,13 +111,13 @@ Uniklife ("we", "us") operates the Uniklife platform — the website at unikbiz.
 - **Account data** — name, email address, phone number, password (stored as a secure hash), and login/session records.
 - **Profile and business data** — username, photo, company name, business category, GST or other registration details you choose to add, location, and anything else you put on your profile.
 - **Content you create** — posts, comments, catalogue listings, messages, community and event activity, and course progress.
-- **Transaction data** — subscription plan, billing cycle, payment status, and invoices. Card and banking details are processed by our payment providers and are never stored on our servers.
+- **Transaction data** — course and event-ticket purchases, payment status, and invoices. There is no subscription or billing cycle, because accounts are free. Card and banking details are processed by our payment providers and are never stored on our servers.
 - **Usage and device data** — app version, device type, operating system, IP address, language, pages viewed, and interactions, used for security, analytics, and product improvement.
 - **Communications** — support requests and emails you send us.
 
 ## 3. How we use your information
 - To provide and operate the platform: profiles, feed, catalogues, messaging, communities, events, and learning.
-- To process payments and manage subscriptions.
+- To process payments for paid courses and event tickets, and to issue your tickets.
 - To personalise your experience, including content recommendations and language preferences.
 - To keep the platform safe: preventing fraud, spam, abuse, and unauthorised access.
 - To communicate with you about your account, transactions, and — only with your consent — marketing.
@@ -164,60 +165,71 @@ For any privacy question, complaint, or grievance, contact our Grievance Officer
   refund: {
     slug: "refund",
     title: "Cancellation & Refunds",
-    summary: "14-day refund window for paid plans, and how cancellation works.",
+    summary: "Refunds for paid courses and event tickets. Membership is free.",
     updated: UPDATED,
     icon: "cash-outline",
-    body: `## 1. Overview
-This policy applies to paid Uniklife subscription plans and paid digital content (such as courses) purchased directly from Uniklife. Our refund window is **14 days** from the date of the charge.
+    body: `## 1. What this policy covers
+**Using Uniklife is free.** There is no paid membership, no subscription and no recurring charge for an account, so there is nothing to cancel and nothing to refund at the account level.
 
-## 2. Cancelling your subscription
-- You can cancel your subscription at any time from Settings → Plan (web or app), or by writing to support@unikbiz.com from your registered email.
-- Cancellation stops the next automatic renewal. Your paid features remain active until the end of the current billing period.
-- Cancelling does not by itself trigger a refund — see the refund rules below.
+Two things on the Platform can be paid for, and this policy covers both:
 
-## 3. Refunds — 14-day window
-- You may request a full refund of a subscription charge within **14 days** of that charge.
-- Requests made after 14 days from the charge date are not eligible for a refund. The subscription simply runs until the end of its paid period after you cancel.
-- Paid digital content (for example a paid course) is refundable within 14 days of purchase, provided it has not been substantially consumed (for example, most lessons completed or a certificate issued).
-- Refunds may be declined where we detect abuse of the refund policy (for example repeated purchase-and-refund cycles) or violations of our Terms & Conditions.
+- **Paid courses** in Learning.
+- **Paid tickets** for events listed on the Platform.
 
-## 4. How to request a refund
-- Email support@unikbiz.com from your registered email with the subject "Refund request", including your invoice or payment reference (visible under Settings → Plan → Payment history).
+Everything below applies to those two purchases only.
+
+## 2. Paid courses — 14 days
+- You may request a full refund within **14 days** of purchase.
+- A course is not refundable once it has been substantially consumed — for example most of its lessons completed, or a certificate issued. This is judged on what has actually been watched or completed on your account, not on time elapsed.
+- After 14 days a course purchase is final, because access does not expire: what you bought remains available to you.
+- If a course is withdrawn or materially changed after you buy it and before you complete it, you may request a full refund regardless of the 14 days.
+
+## 3. Event tickets
+Event tickets hold a seat, so the rules follow the event rather than the calendar:
+
+- **You cancel, more than 48 hours before the event starts** — full refund.
+- **You cancel, within 48 hours of the event starting** — not refundable. By that point the seat has been held, and the host has committed to the venue and numbers on the basis of it.
+- **The ticket has already been scanned at the door** — not refundable. The ticket has been used.
+- **The organiser cancels the event** — full refund, automatically. You do not need to ask.
+- **The organiser reschedules the event** — your ticket moves to the new date and stays valid. If the new date does not suit you, tell us and we refund in full.
+- **A free ticket** has no charge and therefore no refund; please release the seat if you cannot attend, so someone else can take it.
+
+## 4. Taxes
+Where GST was charged on a purchase, an approved refund returns it in the same proportion as the amount refunded. Any convenience or payment-gateway fee shown separately at checkout is returned with a full refund and retained on a partial one.
+
+## 5. How to request a refund
+- Email support@unikbiz.com from your registered email with the subject "Refund request", including the course name or the event and ticket ID, and your payment reference.
+- Your ticket ID is on the ticket itself, under Tickets in the app.
 - We acknowledge refund requests within 48 hours and process approved refunds within 5–7 business days.
-- Refunds are issued to the original payment method. Depending on your bank or card issuer, the amount may take additional time to reflect in your statement.
+- Refunds are issued to the original payment method. Depending on your bank or card issuer, the amount may take additional time to appear on your statement.
 
-## 5. Purchases made through app stores
-If you subscribed through the Apple App Store or Google Play, the payment is processed by Apple or Google and refunds must be requested through them, per their policies. We will assist where we can, but we cannot directly refund charges processed by the app stores.
+## 6. Purchases made through app stores
+If a purchase was made through the Apple App Store or Google Play, the payment is processed by Apple or Google and the refund must be requested through them, under their policies. We will help where we can, but we cannot directly refund a charge we did not process.
 
-## 6. Price changes and plan changes
-- Upgrades take effect immediately; you are charged the difference or a new full period, as shown at checkout.
-- Downgrades apply from the next billing cycle.
-- If we materially reduce what a paid plan includes during your paid period, you may request a pro-rated refund for the unused time.
+## 7. Abuse
+Refunds may be declined where we see the policy being abused — repeated buy-and-refund cycles on courses, or repeated late event cancellations — or where our Terms & Conditions have been broken.
 
-## 7. Contact
-For anything related to cancellations or refunds: support@unikbiz.com.`,
+## 8. Contact
+For anything related to refunds: support@unikbiz.com.`,
   },
 
   faq: {
     slug: "faq",
     title: "FAQ",
-    summary: "Quick answers about accounts, plans, refunds, and features.",
+    summary: "Quick answers about accounts, courses, events, refunds, and features.",
     updated: UPDATED,
     icon: "help-circle-outline",
     body: `## What is Uniklife?
 Uniklife is a business platform for India's MSMEs and growing companies — verified business profiles, a social feed, business catalogues, communities and events, learning courses, and AI tools, on the web and in our mobile apps.
 
 ## Is Uniklife free?
-Yes. Core networking, discovery, and browsing are free. Premium modules (advanced business tools, higher limits, AI features) are available on paid plans.
+Yes. Your account, your business profile, the feed, communities, messaging and discovery are all free, and there is no paid membership or subscription.
 
-## How do I upgrade or change my plan?
-Go to Settings → Plan, or visit unikbiz.com/pricing. Upgrades apply immediately; downgrades apply from your next billing cycle.
-
-## How do I cancel my subscription?
-From Settings → Plan choose cancel, or email support@unikbiz.com. Cancellation stops the next renewal and your paid features stay active until the end of the period you already paid for.
+## Is anything paid?
+Two things can be: some **courses** in Learning, and some **event tickets**. Both are one-off purchases with the price shown before you pay. Many courses and events are free — it says so on each one.
 
 ## What is your refund policy?
-We offer a **14-day refund window**: any subscription charge can be refunded in full if you request it within 14 days of the charge. See the Cancellation & Refund Policy page for details, including app-store purchases and paid courses.
+Paid courses are refundable within **14 days** of purchase, unless you have already substantially completed them. Event tickets are refundable in full up to **48 hours** before the event, and always in full if the organiser cancels. See the Cancellation & Refund Policy for the details.
 
 ## How long do refunds take?
 Approved refunds are processed within 5–7 business days to your original payment method. Your bank may take a few extra days to show the credit.

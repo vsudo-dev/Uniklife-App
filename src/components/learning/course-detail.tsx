@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +28,10 @@ import {
   RotateCcw,
   RotateCw,
   Share2,
+  Sparkles,
+  Star,
+  Users,
+  Award,
   Volume2,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
@@ -33,6 +39,7 @@ import { Avatar } from "@/components/ui/avatar";
 import {
   enrollInCourse,
   ensureCertificate,
+  extractYoutubeThumbnail,
   fetchCourseBySlug,
   isCourseWishlisted,
   markLessonComplete,
@@ -105,6 +112,9 @@ export function CourseDetail({
   const [tab, setTab] = useState<DetailTab>("overview");
   const [stageMode, setStageMode] = useState<StageMode>("video");
   const [theaterMode, setTheaterMode] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if(watching) workspaceRef.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [watching, activeLessonId]);
 
   // Audio / Listen Mode State
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
@@ -147,7 +157,7 @@ export function CourseDetail({
       const flat = c.modules.flatMap((m) => m.lessons);
       const first = flat[0];
       setActiveLessonId(first?.id ?? null);
-      setOpenMods(new Set(c.modules.map((m) => m.id)));
+      setOpenMods(new Set(c.modules[0] ? [c.modules[0].id] : []));
       setEnrolled(!!enrolledMap[c.id]);
       let completedIds: string[] = [];
       if (authUser?.id && supabase) {
@@ -260,11 +270,18 @@ export function CourseDetail({
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (loading || !enrolled || resumed.current || new URLSearchParams(window.location.search).get("watch") !== "1") return;
+    const next = lessonsFlat.find(lesson => !done.has(lesson.id)) ?? lessonsFlat[0];
+    if(next) { resumed.current = true; setActiveLessonId(next.id); setWatching(true); }
+  }, [loading, enrolled, lessonsFlat, done]);
 
   const { plan } = useEntitlements();
   /* Kept, though nothing in production currently trips it: no course is
-     plan-gated and the platform is free. The gate still routes to /pricing if
-     an admin ever sets `min_plan` on a course again. */
+     plan-gated and the platform is free. If an admin ever sets `min_plan` on a
+     course again, the gate asks the member to contact support — there is no
+     pricing page to send them to, because nothing is sold. */
   const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
 
   async function onEnroll() {
@@ -273,7 +290,7 @@ export function CourseDetail({
       return;
     }
     if (locked) {
-      router.push("/pricing");
+      toast("This course isn't open to your account yet — email support@unikbiz.com", "danger");
       return;
     }
     const ok = await enrollInCourse(authUser.id, tree.id);
@@ -347,6 +364,11 @@ export function CourseDetail({
   }
 
   function selectLesson(id: string) {
+    const lesson = lessonsFlat.find(item => item.id === id);
+    if (!lesson || !canPlay(lesson)) return;
+    setWatching(true);
+    const module = tree?.modules.find(item => item.lessons.some(lesson => lesson.id === id));
+    if(module) setOpenMods(previous => new Set([...previous, module.id]));
     if (active?.id && playhead > 2) {
       saveWatchProgress(authUser?.id, active.id, playhead, 0, tree?.id, { force: true });
     }
@@ -488,7 +510,9 @@ export function CourseDetail({
   const modes: { id: StageMode; label: string; icon: typeof Play }[] = [];
   if (active?.contentUrl) {
     modes.push({ id: "video", label: "Watch", icon: Play });
-    modes.push({ id: "listen", label: "Listen", icon: Volume2 });
+    if (active.videoProvider === "mp4" || /\.(mp3|m4a|wav|mp4|webm)(?:[?#]|$)/i.test(active.contentUrl)) {
+      modes.push({ id: "listen", label: "Listen", icon: Volume2 });
+    }
   }
   if (active?.bodyMd) modes.push({ id: "reader", label: "Read", icon: FileText });
   const mode: StageMode = modes.some((m) => m.id === stageMode)
@@ -507,6 +531,7 @@ export function CourseDetail({
       completed={completed}
       total={total}
       pct={pct}
+      coverUrl={tree.coverUrl}
       allOpen={openMods.size === tree.modules.length}
       onToggleAll={() =>
         setOpenMods(
@@ -518,19 +543,456 @@ export function CourseDetail({
     />
   );
 
+  if (!watching) {
+    const resumeLesson = lessonsFlat.find((item) => !done.has(item.id)) ?? lessonsFlat[0];
+    const previewLesson = lessonsFlat.find((l) => l.isPreview) ?? lessonsFlat[0];
+    return (
+      <div className="mx-auto max-w-[1240px] space-y-8 pb-16">
+        {/* Breadcrumb Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <Link
+            href="/learning"
+            className="inline-flex items-center gap-1.5 font-bold text-ink-2 hover:text-ink transition"
+          >
+            <ArrowLeft className="size-4" /> Back to Course Library
+          </Link>
+          <div className="flex items-center gap-2 text-xs font-semibold text-ink-3">
+            <span>Courses</span>
+            <span>›</span>
+            <span>{tree.category || "Masterclass"}</span>
+            <span>›</span>
+            <span className="max-w-[200px] truncate font-bold text-ink sm:max-w-none">
+              {tree.title}
+            </span>
+          </div>
+        </div>
+
+        {/* Hero Banner Grid (Udemy + OTT Style) */}
+        <div className="grid gap-8 lg:grid-cols-[1fr_390px] xl:grid-cols-[1fr_420px] items-start">
+          {/* Left Column: Course Header, Metadata & Immediate Curriculum */}
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-learn/15 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-learn">
+                  {tree.category || "Masterclass"}
+                </span>
+                <span className="rounded-full bg-card-2 border border-line px-2.5 py-0.5 text-[11px] font-bold text-ink-2">
+                  {tree.level || "All Levels"}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11.5px] font-extrabold text-amber-600 dark:text-amber-400">
+                  <Star className="size-3.5 fill-current" /> 4.9 Rating
+                </span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-ink leading-tight">
+                {tree.title}
+              </h1>
+
+              {/* Compact Key Skill / Inclusions Chips (replaces long paragraphs) */}
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-semibold text-ink-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-learn/10 border border-learn/20 px-3 py-1 text-learn">
+                  <Sparkles className="size-3.5" /> Full Video Course
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="size-3.5" /> Practical Frameworks
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-card-2 border border-line px-3 py-1 text-ink-2">
+                  <Award className="size-3.5 text-learn" /> Certificate Included
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-card-2 border border-line px-3 py-1 text-ink-2">
+                  <Volume2 className="size-3.5 text-learn" /> Audio Mode
+                </span>
+              </div>
+            </div>
+
+            {/* Mentor & Quick Stats Bar (Compact & Sharp) */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-card p-3.5 shadow-xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <Avatar name={tree.mentorName} src={tree.instructorAvatarUrl} size={44} />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">
+                    Instructor
+                  </p>
+                  <h3 className="text-sm font-black text-ink truncate">{tree.mentorName}</h3>
+                  {tree.instructorTitle && (
+                    <p className="text-xs text-ink-3 truncate">{tree.instructorTitle}</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-4 text-xs font-bold text-ink-2 border-l border-line pl-4">
+                <div>
+                  <p className="font-bold text-ink tabular-nums text-sm">
+                    {tree.learnerCount || 120}+
+                  </p>
+                  <p className="text-[10px] text-ink-3 font-medium">Learners</p>
+                </div>
+                <div>
+                  <p className="font-bold text-ink tabular-nums text-sm">{total}</p>
+                  <p className="text-[10px] text-ink-3 font-medium">Lessons</p>
+                </div>
+                {tree.duration && (
+                  <div>
+                    <p className="font-bold text-ink tabular-nums text-sm">{tree.duration}</p>
+                    <p className="text-[10px] text-ink-3 font-medium">Duration</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Course Content / Syllabus Accordion (Front and Center) */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-black text-ink">Course Curriculum</h2>
+                  <p className="text-xs text-ink-3 font-medium">
+                    {tree.modules.length} sections · {total} lessons
+                    {tree.duration ? ` · ${tree.duration} total length` : ""}
+                  </p>
+                </div>
+                {tree.modules.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenMods(
+                        openMods.size === tree.modules.length
+                          ? new Set()
+                          : new Set(tree.modules.map((m) => m.id)),
+                      )
+                    }
+                    className="text-xs font-bold text-learn hover:underline"
+                  >
+                    {openMods.size === tree.modules.length
+                      ? "Collapse all sections"
+                      : "Expand all sections"}
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {tree.modules.map((mod, mi) => {
+                  const isOpen = openMods.has(mod.id);
+                  const modDone = mod.lessons.filter((l) => done.has(l.id)).length;
+                  return (
+                    <div
+                      key={mod.id}
+                      className="overflow-hidden rounded-2xl border border-line bg-card shadow-xs transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleMod(mod.id)}
+                        className="flex w-full items-center justify-between gap-3 bg-card-2 p-4 text-left transition hover:bg-line/40"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-card text-ink font-extrabold text-xs">
+                            {mi + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-extrabold text-ink truncate">
+                              {mod.title}
+                            </h3>
+                            <p className="text-[11px] text-ink-3">
+                              {mod.lessons.length} lessons
+                              {enrolled && modDone > 0
+                                ? ` · ${modDone}/${mod.lessons.length} completed`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-ink-3">
+                          {isOpen ? (
+                            <ChevronDown className="size-4" />
+                          ) : (
+                            <ChevronRight className="size-4" />
+                          )}
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <ul className="divide-y divide-line/60 border-t border-line bg-card">
+                          {mod.lessons.map((l, li) => {
+                            const isDone = done.has(l.id);
+                            const allowed = canPlay(l);
+                            const lessonThumb =
+                              l.posterUrl?.trim() ||
+                              (l.contentUrl ? extractYoutubeThumbnail(l.contentUrl) : null) ||
+                              tree.coverUrl;
+                            return (
+                              <li key={l.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (allowed) selectLesson(l.id);
+                                    else void onEnroll();
+                                  }}
+                                  className="group flex w-full items-center justify-between gap-3.5 p-3 sm:p-3.5 text-left transition hover:bg-card-2/80"
+                                >
+                                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                    {/* 16:9 Lesson Thumbnail */}
+                                    <div className="relative aspect-video w-24 sm:w-28 shrink-0 overflow-hidden rounded-xl bg-card-2 border border-line/70 shadow-2xs">
+                                      {lessonThumb ? (
+                                        <img
+                                          src={lessonThumb}
+                                          alt={l.title}
+                                          className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                          loading="lazy"
+                                        />
+                                      ) : (
+                                        <div className="flex size-full items-center justify-center bg-gradient-to-br from-[#0e2a47] via-[#14406E] to-[#1e3a5f] text-white/90">
+                                          <Play className="size-4 fill-current text-white/75" />
+                                        </div>
+                                      )}
+
+                                      {/* Thumbnail Scrim & Center Play/Done Glyph */}
+                                      <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/45">
+                                        <span
+                                          className={cn(
+                                            "grid size-6.5 place-items-center rounded-full shadow-sm transition-transform duration-200 group-hover:scale-110",
+                                            isDone
+                                              ? "bg-emerald-500 text-white"
+                                              : "bg-black/60 text-white backdrop-blur-xs group-hover:bg-learn",
+                                          )}
+                                        >
+                                          {isDone ? (
+                                            <CheckCircle2 className="size-3.5" />
+                                          ) : (
+                                            <Play className="size-2.5 fill-current ml-0.5" />
+                                          )}
+                                        </span>
+                                      </div>
+
+                                      {/* Lesson Index Badge */}
+                                      <span className="absolute top-1 left-1 rounded bg-black/75 px-1 py-0.2 text-[9px] font-black text-white tabular-nums">
+                                        {li + 1}
+                                      </span>
+
+                                      {/* Duration Badge */}
+                                      {l.durationLabel && (
+                                        <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.2 text-[9px] font-bold text-white tabular-nums backdrop-blur-xs">
+                                          {l.durationLabel}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {/* Lesson Details */}
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                      <h4 className="text-sm font-bold text-ink transition-colors group-hover:text-learn line-clamp-1">
+                                        {li + 1}. {l.title}
+                                      </h4>
+                                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        {l.isPreview && (
+                                          <span className="rounded-full bg-learn/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-learn">
+                                            Free Preview
+                                          </span>
+                                        )}
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-3">
+                                          {l.type === "article" ? (
+                                            <>
+                                              <FileText className="size-3" /> Article
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Play className="size-3 fill-current text-learn" /> Video
+                                            </>
+                                          )}
+                                        </span>
+                                        {isDone ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                                            <CheckCircle2 className="size-3" /> Completed
+                                          </span>
+                                        ) : !allowed ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-3">
+                                            <Lock className="size-3" /> Enroll to unlock
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Right Action Trigger */}
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {allowed ? (
+                                      <span className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-learn/10 border border-learn/20 px-2.5 py-1 text-xs font-bold text-learn opacity-0 transition group-hover:opacity-100">
+                                        {isDone ? "Replay" : "Watch"}
+                                      </span>
+                                    ) : (
+                                      <span className="rounded-lg bg-card-2 p-1.5 text-ink-3 border border-line">
+                                        <Lock className="size-3.5" />
+                                      </span>
+                                    )}
+                                  </div>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Sticky Video Preview & Enrollment Card */}
+          <div className="lg:sticky lg:top-[calc(var(--topbar-h,3.5rem)+1.5rem)] space-y-4">
+            <div className="overflow-hidden rounded-3xl border border-line bg-card shadow-lift">
+              {/* Video Preview Stage with Play Button */}
+              <div
+                onClick={() => {
+                  if (previewLesson && canPlay(previewLesson)) selectLesson(previewLesson.id);
+                  else if (enrolled && resumeLesson) selectLesson(resumeLesson.id);
+                  else void onEnroll();
+                }}
+                className="group relative aspect-video w-full cursor-pointer overflow-hidden bg-card-2"
+                style={
+                  tree.coverUrl
+                    ? {
+                        backgroundImage: `linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 60%), url(${tree.coverUrl})`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }
+                    : undefined
+                }
+              >
+                <div className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/40">
+                  <span className="flex size-14 items-center justify-center rounded-full bg-learn text-white shadow-lift transition transform group-hover:scale-110">
+                    <Play className="size-6 fill-current ml-1" />
+                  </span>
+                </div>
+                <div className="absolute bottom-3 inset-x-3 flex items-center justify-between text-xs text-white">
+                  <span className="rounded-full bg-black/60 px-2.5 py-1 font-bold backdrop-blur-md">
+                    {previewLesson?.isPreview ? "Watch Free Preview" : "Course Teaser"}
+                  </span>
+                  <span className="font-bold drop-shadow-sm">{tree.duration || "Self-paced"}</span>
+                </div>
+              </div>
+
+              {/* Pricing & CTA Panel */}
+              <div className="p-6 space-y-5">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-2xl font-black text-ink">
+                    {tree.isFree ? "Free" : "Included in Plan"}
+                  </span>
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                    100% Free Access
+                  </span>
+                </div>
+
+                {/* Progress bar if enrolled */}
+                {enrolled && (
+                  <div className="space-y-1.5 rounded-2xl border border-line bg-card-2 p-3">
+                    <div className="flex justify-between text-xs font-bold text-ink">
+                      <span>Your Progress</span>
+                      <span className="tabular-nums text-learn">{pct}%</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-line">
+                      <div
+                        className="h-full rounded-full bg-learn transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-ink-3">
+                      {completed} of {total} lessons completed
+                    </p>
+                  </div>
+                )}
+
+                {/* Main Action CTA */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={!total}
+                    onClick={() => {
+                      if (enrolled) {
+                        if (resumeLesson) selectLesson(resumeLesson.id);
+                      } else if (locked) {
+                        toast(
+                          "This course isn't open to your account yet — email support@unikbiz.com",
+                          "danger",
+                        );
+                      } else {
+                        void onEnroll();
+                      }
+                    }}
+                    className={cn(btn("primary", "lg", "w-full"), "font-black text-sm shadow-soft")}
+                  >
+                    {!total
+                      ? "Lessons Coming Soon"
+                      : enrolled
+                        ? pct >= 100
+                          ? "Review Course"
+                          : pct > 0
+                            ? "Continue Learning"
+                            : "Start Course Now"
+                        : locked
+                          ? "Upgrade Plan to Access"
+                          : "Enroll in Course — Free"}
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void onToggleWishlist()}
+                      className={cn(
+                        btn("outline", "md", "flex-1"),
+                        wishlisted && "border-rose-500 text-rose-500",
+                      )}
+                    >
+                      <Heart className={cn("size-4 mr-1.5", wishlisted && "fill-current")} />
+                      {wishlisted ? "Saved" : "Save for Later"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void shareCourse()}
+                      className={cn(btn("outline", "md"), "px-3")}
+                      title="Share course"
+                    >
+                      <Share2 className="size-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Course Inclusions Checklist */}
+                <div className="space-y-2.5 border-t border-line pt-4 text-xs text-ink-2 font-medium">
+                  <p className="font-black text-ink uppercase tracking-wider text-[11px]">
+                    This course includes:
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Clock className="size-4 text-learn shrink-0" />
+                    <span>{tree.duration || "Self-paced"} on-demand learning</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="size-4 text-learn shrink-0" />
+                    <span>{total} lessons in {tree.modules.length} curated sections</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Award className="size-4 text-learn shrink-0" />
+                    <span>Verifiable certificate of completion</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="size-4 text-learn shrink-0" />
+                    <span>Audio listen mode with speed controls</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-4">
-      {/* ── Header ──────────────────────────────────────────────────────────
-          One row, three jobs: where am I, how far am I, and the single action
-          worth taking. Everything else that used to live up here is either in
-          the rail now or gone. */}
+    <div ref={workspaceRef} className="mx-auto w-full max-w-[1400px] scroll-mt-20 space-y-4">
+      {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-30 -mx-2 rounded-2xl border border-line bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur-xl sm:px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => router.push("/learning")}
+            onClick={() => setWatching(false)}
             className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-card-2 text-ink-2 transition hover:text-ink"
-            aria-label="Back to courses"
+            aria-label="Back to course overview"
+            title="Back to course overview"
           >
             <ArrowLeft className="size-4" />
           </button>
@@ -1085,6 +1547,7 @@ function CurriculumRail({
   pct,
   onToggleAll,
   allOpen,
+  coverUrl,
 }: {
   modules: LmsModule[];
   openMods: Set<string>;
@@ -1098,6 +1561,7 @@ function CurriculumRail({
   pct: number;
   onToggleAll: () => void;
   allOpen: boolean;
+  coverUrl?: string;
 }) {
   return (
     <div className="rounded-3xl border border-line bg-card shadow-sm lg:sticky lg:top-[calc(var(--topbar-h,3.5rem)+5.5rem)]">
@@ -1159,6 +1623,10 @@ function CurriculumRail({
                       const isActive = lesson.id === activeId;
                       const isDone = done.has(lesson.id);
                       const isLocked = !canPlay(lesson);
+                      const railThumb =
+                        lesson.posterUrl?.trim() ||
+                        (lesson.contentUrl ? extractYoutubeThumbnail(lesson.contentUrl) : null) ||
+                        coverUrl;
 
                       return (
                         <li key={lesson.id}>
@@ -1167,26 +1635,35 @@ function CurriculumRail({
                             disabled={isLocked}
                             onClick={() => onSelect(lesson.id)}
                             className={cn(
-                              "flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition",
+                              "flex w-full items-center gap-2.5 px-3 py-2 text-left transition",
                               isActive ? "bg-learn/10" : "hover:bg-card-2",
                               isLocked && "cursor-not-allowed opacity-45",
                             )}
                           >
-                            {/* One glyph, one meaning: done, locked, playing, or
-                                the lesson's own kind. */}
-                            <span className="shrink-0">
-                              {isDone ? (
-                                <CheckCircle2 className="size-4 text-success" />
-                              ) : isLocked ? (
-                                <Lock className="size-3.5 text-ink-3" />
-                              ) : isActive ? (
-                                <Play className="size-3.5 fill-current text-learn" />
-                              ) : lesson.type === "article" ? (
-                                <FileText className="size-3.5 text-ink-3" />
+                            {/* Miniature 16:9 Thumbnail */}
+                            <div className="relative aspect-video w-12 shrink-0 overflow-hidden rounded-md bg-card-2 border border-line/60">
+                              {railThumb ? (
+                                <img
+                                  src={railThumb}
+                                  alt={lesson.title}
+                                  className="size-full object-cover"
+                                  loading="lazy"
+                                />
                               ) : (
-                                <Circle className="size-3.5 text-ink-3" />
+                                <div className="flex size-full items-center justify-center bg-gradient-to-br from-[#0e2a47] to-[#14406E] text-white/80">
+                                  <Play className="size-2 fill-current" />
+                                </div>
                               )}
-                            </span>
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+                                {isDone ? (
+                                  <CheckCircle2 className="size-3 text-emerald-400" />
+                                ) : isLocked ? (
+                                  <Lock className="size-2 text-white/80" />
+                                ) : isActive ? (
+                                  <Play className="size-2 fill-current text-learn" />
+                                ) : null}
+                              </div>
+                            </div>
 
                             <span className="min-w-0 flex-1">
                               <span

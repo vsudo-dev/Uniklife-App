@@ -147,7 +147,6 @@ export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["chan
   { path: "/events", changeFrequency: "daily", priority: 0.85 },
   { path: "/learning", changeFrequency: "weekly", priority: 0.8 },
   { path: "/explore", changeFrequency: "daily", priority: 0.75 },
-  { path: "/pricing", changeFrequency: "monthly", priority: 0.7 },
   /* High priority for their size: these two are what Google reads to work out
      WHO the brand is, and both are strong sitelink candidates. */
   { path: "/about", changeFrequency: "monthly", priority: 0.7 },

@@ -559,7 +559,7 @@ export function EventHostModule() {
 /* ─── Leaderboard ──────────────────────────────────────────────────────── */
 
 /**
- * Top 10 — the feed's rail card.
+ * Leaderboard — the feed's rail card, showing the top ten.
  *
  * Deliberately the same data path as /leaderboard: fetch, then rankLeaders. If
  * this computed its own order the rail and the page would drift apart the first
@@ -611,7 +611,7 @@ export function LeaderboardTopModule() {
 
   return (
     <RailCard>
-      <RailHeader title="Top 10" href="/leaderboard" />
+      <RailHeader title="Leaderboard" href="/leaderboard" />
 
       {top === null ? (
         /* Ten rows of skeleton, not a spinner: the card keeps its height, so the

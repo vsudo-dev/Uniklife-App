@@ -28,7 +28,6 @@ export function isBusinessProfilesPath(pathname: string | null | undefined): boo
  */
 export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/explore",
-  "/pricing",
   "/post",
   "/business",
   "/community",

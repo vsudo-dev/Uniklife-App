@@ -14,7 +14,6 @@
  * no component ever hardcodes `plan === "max"`.
  */
 
-import Link from "next/link";
 import { Lock, Sparkles, TriangleAlert } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
@@ -29,12 +28,16 @@ import {
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const UPGRADE_HREF = "/pricing";
-
-/** The plan that first unlocks a feature, for copy like "Available on Pro". */
-function nextPlanFor(plan: string): { key: string; label: string } {
-  return plan === "free" ? { key: "pro", label: "Pro" } : { key: "max", label: "Max" };
-}
+/**
+ * Where a blocked member is sent.
+ *
+ * Support, not a shop. Uniklife is free and has no plan to buy, so the old
+ * "/pricing" destination offered something that does not exist — a member who
+ * hit a limit followed an Upgrade button and arrived at a page selling nothing
+ * they could buy. Features and limits are set per account from the admin side,
+ * so the honest next step is to ask.
+ */
+const HELP_HREF = "mailto:support@unikbiz.com?subject=Feature%20access";
 
 export function UpgradeCard({
   feature,
@@ -47,26 +50,31 @@ export function UpgradeCard({
   reason: "not_in_plan" | "limit_reached";
   className?: string;
 }) {
-  const next = nextPlanFor(plan);
   const label = featureLabel(feature);
+  const blocked = reason === "not_in_plan";
   return (
     <div className={cn("card flex flex-col items-center gap-3 p-6 text-center", className)}>
       <span className="flex size-11 items-center justify-center rounded-2xl bg-brand/10 text-brand">
-        {reason === "not_in_plan" ? <Lock className="size-5" /> : <Sparkles className="size-5" />}
+        {blocked ? <Lock className="size-5" /> : <Sparkles className="size-5" />}
       </span>
       <div>
         <p className="text-[14px] font-bold">
-          {reason === "not_in_plan" ? `${label} is on ${next.label}` : `You've used all your ${label}`}
+          {blocked ? `${label} isn't enabled on your account` : `You've used all your ${label}`}
         </p>
         <p className="mt-1 text-[12px] text-ink-3">
-          {reason === "not_in_plan"
-            ? `Your ${plan} plan doesn't include ${label}. Upgrade to ${next.label} to unlock it.`
-            : `Your allowance resets next month, or upgrade to ${next.label} for more.`}
+          {blocked
+            ? `Uniklife is free — ${label} is switched on per account. Tell us what you need it for and we'll take a look.`
+            : "Your allowance resets next month."}
         </p>
       </div>
-      <Link href={UPGRADE_HREF} className={btn("primary", "md")}>
-        <Sparkles className="size-4" /> See {next.label}
-      </Link>
+      {/* Only the blocked case gets an action. "Your allowance resets next
+          month" is the entire answer to the other one, and a button under it
+          could only have led back to a shop that is closed. */}
+      {blocked ? (
+        <a href={HELP_HREF} className={btn("primary", "md")}>
+          <Sparkles className="size-4" /> Contact support
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -117,15 +125,18 @@ export function FeatureGate({
 }
 
 function SoftLimitNotice({ feature, plan, reason }: { feature: string; plan: string; reason: string }) {
-  const next = nextPlanFor(plan);
   return (
     <p className="mb-2 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-2.5 text-[11px] text-ink-2">
       <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
       <span>
         {reason === "limit_reached"
-          ? `You're past the ${featureLabel(feature)} limit on ${plan}.`
-          : `${featureLabel(feature)} isn't part of ${plan}.`}{" "}
-        We're not blocking this yet — <Link href={UPGRADE_HREF} className="font-semibold text-brand">upgrade to {next.label}</Link> to keep it.
+          ? `You're past the ${featureLabel(feature)} limit on this account.`
+          : `${featureLabel(feature)} isn't enabled on this account.`}{" "}
+        We're not blocking it yet —{" "}
+        <a href={HELP_HREF} className="font-semibold text-brand">
+          let us know
+        </a>{" "}
+        if you need it.
       </span>
     </p>
   );

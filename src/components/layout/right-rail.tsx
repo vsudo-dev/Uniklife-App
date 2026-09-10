@@ -102,7 +102,6 @@ export function RightRail() {
         >
           {[
             { href: "/settings", label: "Settings" },
-            { href: "/pricing", label: "Pricing" },
           ].map((l) => (
             <FastLink
               key={l.href}

@@ -7,6 +7,105 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Nothing is sold, so nothing pretends to be
+
+### Removed
+- **The pricing page, and the twenty-odd links into it.** Uniklife is free —
+  there is no user-level paid plan — so a pricing page sold something that does
+  not exist, and every "Upgrade to Max" button in the product was an offer nobody
+  could accept. That is worse than clutter: a member who hit a limit followed the
+  button and arrived at a shop with nothing on the shelves.
+
+  Gone: the route and its screen, the sidebar upsell card, the rail footer link,
+  the marketing nav item and its "Compare every feature" CTA, the llms.txt entry,
+  and the buy links on business profiles, the create-business wizard, the course
+  gate, the learning cards, the billing screen and the free-access banner.
+
+  **The sitemap was still listing `/pricing` at priority 0.7.** Left alone it
+  would have handed Google a 404 on every crawl — the same class of mistake this
+  repo already documents on its root page, where a redirect into a
+  robots-disallowed URL cost the domain its search presence.
+
+### Changed
+- **What a gate says when it cannot sell.** `UpgradeCard` becomes an explanation
+  instead of an offer: "this isn't enabled on your account — tell us what you
+  need it for" rather than "upgrade to Max". The limit-reached case loses its
+  button entirely, because "your allowance resets next month" is already the
+  whole answer and a button under it could only lead back to the closed shop.
+  Dead ends that a person can actually lift — business slots, course access —
+  now point at support rather than a checkout.
+
+  This also clears the last purchase CTAs out of the app, which is what Apple's
+  3.1.3(f) asks of a product that does not sell through IAP.
+
+  **The entitlement system stays.** Plans are still granted per account from the
+  admin side, `consume_entitlement` still enforces limits, and
+  `resolve_user_access` still decides what an account can do. None of that
+  depended on anything being for sale — it is how the platform is administered,
+  not how it was monetised. Admin copy that described plans "publishing to
+  /pricing and checkout" now says what is actually true.
+
+- **Refunds cover what is actually sold: courses and event tickets.** The policy
+  described a subscription business — cancel your plan, 14 days from the charge,
+  downgrades from the next billing cycle, pro-rata if we reduce what a paid plan
+  includes. Every one of those clauses described a transaction that cannot
+  happen. A refund policy is the document a payment processor, an app-store
+  reviewer or a customer reads to find out what they are owed, and it was
+  answering about the wrong product.
+
+  The new policy says plainly that membership is free and covers the two things
+  that are paid:
+
+  - **Courses** — 14 days from purchase, unless substantially consumed (most
+    lessons done, or a certificate issued). After that a course purchase is
+    final, because access does not expire. Full refund regardless if a course is
+    withdrawn or materially changed before you finish it.
+  - **Event tickets** — full refund more than 48 hours before the event; not
+    refundable inside 48 hours, when the seat has been held and the host has
+    committed on the strength of it; **not refundable once the ticket has been
+    scanned at the door**, because it has been used; full automatic refund if the
+    organiser cancels; the ticket moves with a rescheduled event, and refunds in
+    full if the new date does not suit.
+
+  The event rules are written against the system that exists rather than
+  invented — orders hold a seat, tickets carry a QR that staff scan, and GST may
+  be added at checkout — so each is a rule the product can actually honour. GST
+  is returned in proportion to the amount refunded.
+
+  Terms section 4 stops describing subscriptions and says what is free and what
+  is paid. Two Privacy Policy lines that listed "subscription plan, billing
+  cycle" as data collected, and "manage subscriptions" as a purpose, now describe
+  course and ticket purchases. The FAQ's upgrade, cancel and refund answers are
+  replaced by what is true. All of it applied to **both** copies —
+  `src/lib/legal-content.ts` and `mobile/lib/legal-content.ts` — whose document
+  bodies were byte-identical before the edit.
+
+### Key files
+- Removed: `src/app/(app)/pricing/page.tsx`, `src/components/billing/pricing-screen.tsx`
+- `src/components/ui/upgrade-gate.tsx`, `src/components/layout/sidebar.tsx`,
+  `src/components/layout/right-rail.tsx`, `src/components/billing/billing-screen.tsx`,
+  `src/components/billing/free-access-banner.tsx`,
+  `src/components/business-profiles/business-profiles-screen.tsx`,
+  `src/components/business-profiles/create-business-wizard.tsx`,
+  `src/components/learning/course-detail.tsx`, `src/components/learning/learning-screen.tsx`
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts`, `src/lib/landing.ts`,
+  `src/lib/seo.ts`, `src/lib/sitemap-sections.ts`, `src/lib/rail.ts`,
+  `src/lib/business-mode.ts`, `src/lib/affiliates.ts`, `src/lib/store.ts`
+- Admin copy: `monetization-admin.tsx`, `sections.tsx`, `affiliate-offer-modal.tsx`
+
+No migration. `tsc --noEmit` clean; production build clean and `/pricing` no
+longer in the route manifest.
+
+### Note
+The legal documents also have CMS copies under `/content/legal/*`, seeded by
+`supabase/migrations/0072_legal_pages_cms.sql`. The public pages —
+`/terms`, `/refund`, `/privacy`, `/faq` — render straight from
+`src/lib/legal-content.ts` and are therefore live with this deploy, but the CMS
+rows still hold the old subscription-era text. They need a reseed before anything
+links to them.
+
+---
+
 ## 2026-09-10 — The feed's rail ranks the room, and the map stops shouting
 
 ### Added

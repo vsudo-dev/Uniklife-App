@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Plus,
   ShieldCheck,
-  Sparkles,
 } from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
@@ -392,38 +391,13 @@ export function Sidebar() {
           collapsed ? "p-2" : "p-2.5",
         )}
       >
-        {/* Upgrade card.
+        {/* The upgrade card stood here.
 
-            Previously rendered on `!collapsed` alone — no plan check at all — so a
-            Pro subscriber was told to "Upgrade to Pro" and a Max subscriber was
-            told to upgrade to a tier they already had. It now reads the real
-            entitlement (my_plan, which covers subscriptions AND comps) and
-            disappears entirely at the top tier: there is nothing to sell someone
-            on Max, and a dead upsell is worse than empty space. */}
-        {!collapsed && tier && tier.planKey !== "max" && (
-          <FastLink
-            href="/pricing"
-            className={cn(
-              "group flex items-start gap-2.5 rounded-[14px] px-2.5 py-2.5",
-              "bg-gradient-to-br from-brand-soft via-brand-soft to-ai/10",
-              "ring-1 ring-brand/10 transition hover:ring-brand/20",
-            )}
-          >
-            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-brand to-ai text-white shadow-soft">
-              <Sparkles className="size-3.5" strokeWidth={2.2} />
-            </span>
-            <span className="min-w-0 pt-0.5">
-              <span className="block text-[12.5px] font-semibold tracking-tight text-ink">
-                {tier.planKey === "pro" ? "Upgrade to Max" : "Upgrade to Pro"}
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-snug text-ink-2">
-                {tier.planKey === "pro"
-                  ? "Higher limits & unlimited AI"
-                  : "AI matching & priority RFQs"}
-              </span>
-            </span>
-          </FastLink>
-        )}
+            Its own comment already made the argument for removing it: it hid
+            itself on the top tier because "there is nothing to sell someone on
+            Max, and a dead upsell is worse than empty space". Uniklife is free
+            and sells no plan, so that is now true for every member — the card
+            offered a purchase nobody could make, at the bottom of every screen. */}
 
         {collapsed ? (
           <div className="flex flex-col items-center gap-1.5">

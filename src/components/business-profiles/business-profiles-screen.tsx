@@ -183,8 +183,10 @@ export function BusinessProfilesScreen() {
           <div className="min-w-0 sm:min-w-[13.5rem]">
             <BusinessSwitcher className="w-full" stayOnManage />
           </div>
+          {/* At the cap the destination is support, not a checkout: slots are
+              set per account and only a person can raise one. */}
           <Link
-            href={canCreate ? "/businesses/new" : "/pricing"}
+            href={canCreate ? "/businesses/new" : "mailto:support@unikbiz.com?subject=Business%20slots"}
             className={cn(
               btn("primary", "md"),
               "ub-biz-cta min-h-10 w-full justify-center sm:w-auto",
@@ -247,14 +249,13 @@ export function BusinessProfilesScreen() {
               {quota.extra > 0 ? `${quota.extra} add-on slot${quota.extra === 1 ? "" : "s"} active · ` : null}
               {!canCreate ? (
                 <>
-                  Need more? Extra from ₹
-                  {addons[0]?.priceInr.toLocaleString("en-IN") ?? "1,000"}/year or{" "}
-                  <Link href="/pricing" className="font-semibold text-brand hover:underline">
-                    upgrade
-                  </Link>
+                  Need another business profile?{" "}
+                  <a href="mailto:support@unikbiz.com?subject=Business%20slots" className="font-semibold text-brand hover:underline">
+                    Ask us
+                  </a>
                 </>
               ) : (
-                "Free · Professional · Business · Enterprise plans scale with you"
+                "Uniklife is free — your business profile costs nothing"
               )}
             </p>
           </div>
@@ -300,7 +301,7 @@ export function BusinessProfilesScreen() {
             />
           ))}
           <Link
-            href={canCreate ? "/businesses/new" : "/pricing"}
+            href={canCreate ? "/businesses/new" : "mailto:support@unikbiz.com?subject=Business%20slots"}
             className="ub-biz-create-tile"
           >
             <span className="ub-biz-create-icon" aria-hidden>
@@ -330,12 +331,12 @@ export function BusinessProfilesScreen() {
                 Add capacity without changing your core plan
               </p>
             </div>
-            <Link
-              href="/pricing"
+            <a
+              href="mailto:support@unikbiz.com?subject=Business%20slots"
               className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-bold text-brand hover:bg-brand/5 hover:underline"
             >
-              View plans <ArrowUpRight className="size-3.5" />
-            </Link>
+              Ask us <ArrowUpRight className="size-3.5" />
+            </a>
           </div>
           <div className="ub-biz-addons-rail">
             {addons.map((a) => (
