@@ -21,7 +21,15 @@ export const INTRO_MOTION = {
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
 /** The three chips under the description. */
-const FEATURES = ["Courses", "Live sessions", "Community"];
+/* The trailing space is deliberate — see the note at the top of this file.
+   These pills are sized by their own text on the one screen that paints before
+   the font finishes loading, so the label carries a character of slack that the
+   measurement can eat instead of the last letter. `name` is what is announced. */
+const FEATURES = [
+  { name: "Courses", label: "Courses ", Icon: BookOpen },
+  { name: "Live sessions", label: "Live sessions ", Icon: Video },
+  { name: "Community", label: "Community ", Icon: Users },
+];
 const CARDS = [
   { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
   { label: "Online learning", Icon: Video, x: 0.25, y: -0.19, r: 8 },
@@ -98,7 +106,19 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText} accessibilityLabel="Uniklife">{"Uniklife "}</Text><Text style={styles.member} numberOfLines={1}>{"MEMBER SPACE "}</Text></View>
+      <View style={styles.brand}>
+        <View style={styles.brandLeft}>
+          <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
+          <View style={styles.brandTextWrap}>
+            <Text style={styles.brandText} accessibilityLabel="Uniklife">Uniklife</Text>
+          </View>
+        </View>
+        <View style={styles.memberBadge}>
+          <Text style={styles.member} accessibilityLabel="Member space">
+            {"MEMBER SPACE "}
+          </Text>
+        </View>
+      </View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -106,7 +126,16 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
         <Text style={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</Text>
         <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
         <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
-        <View style={styles.features}>{FEATURES.map((f) => <View key={f} style={styles.feature}><Text style={styles.featureText}>{f}</Text></View>)}</View>
+        <View style={styles.features}>
+          {FEATURES.map((f) => (
+            <View key={f.name} style={styles.feature}>
+              <f.Icon size={12} color={colors.launchAccent} style={{ marginRight: 6 }} />
+              <Text style={styles.featureText} accessibilityLabel={f.name}>
+                {f.label}
+              </Text>
+            </View>
+          ))}
+        </View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
           <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color={colors.white} />
@@ -133,48 +162,73 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
  */
 const useStyles = createThemedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.launch, overflow: "hidden" },
-  content: { paddingHorizontal: 24, justifyContent: "space-between" },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  /* Not space-between. Under minHeight: height that splits every spare pixel
+     into two bands, stranding the brand row at the top of a tall phone with an
+     empty field beneath it. Blocks flow from the top; the copy block alone is pushed
+     down (marginTop: "auto"), so the slack collects in one place and the CTA
+     still sits near the bottom. */
+  content: { paddingHorizontal: 24, justifyContent: "flex-start" },
+  brand: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%" },
+  brandLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
   mark: { width: 38, height: 38, borderRadius: 11 },
-  /* No letterSpacing here, deliberately.
-     Android applies letter spacing whenever the property is set — including when
-     it is set to zero — and that measurement path under-reports the width of the
-     final glyph, which is how this rendered "Uniklif". Zero spacing is already
-     the default, so the property was only ever a no-op with a bug attached. An
-     earlier paddingRight is gone too: it widened the box around a cut that
-     happens inside it.
-
-     The string also carries a trailing space, so the fix does not depend on that
-     diagnosis being complete — if the paint under-measures for any reason, it
-     eats the space rather than the "e". The accessible name is set explicitly on
-     the element so the padding never reaches a screen reader. */
-  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", flexShrink: 0 },
-  /* Tracking is intentional on this label, so it keeps the same under-measure —
-     absorbed by the trailing space in the string rather than by the last E. */
-  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5, flexShrink: 0 },
-  stage: { alignItems: "center", justifyContent: "center", marginVertical: 12 },
+  brandTextWrap: { paddingRight: 6 },
+  brandText: {
+    color: colors.white,
+    fontSize: 22,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+    includeFontPadding: false,
+    flexShrink: 0,
+  },
+  memberBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  member: {
+    color: alpha(colors.white, 0.72),
+    fontSize: 9,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.8,
+    includeFontPadding: false,
+  },
+  stage: { alignItems: "center", justifyContent: "center", marginTop: 8, marginBottom: 4 },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: alpha(colors.white, 0.22), backgroundColor: colors.launchMid },
   cardLabel: { position: "absolute", bottom: 12, left: 10, right: 8, gap: 6 },
-  cardText: { color: colors.white, fontSize: 11, fontWeight: "600" },
-  copy: { width: "100%", maxWidth: 480, alignSelf: "center" },
-  eyebrow: { color: colors.launchAccent, fontSize: 9, letterSpacing: 1.7, fontWeight: "600", marginBottom: 12 },
-  title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", letterSpacing: -1.2 },
-  description: { color: alpha(colors.white, 0.72), fontSize: 14, lineHeight: 22, marginTop: 12 },
+  cardText: { color: colors.white, fontSize: 11, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false },
+  copy: { width: "100%", maxWidth: 480, alignSelf: "center", marginTop: "auto" },
+  eyebrow: { color: colors.launchAccent, fontSize: 9.5, letterSpacing: 1.2, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false, marginBottom: 12 },
+  title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", fontFamily: "Inter_700Bold", letterSpacing: -0.5, includeFontPadding: false },
+  description: { color: alpha(colors.white, 0.75), fontSize: 14, lineHeight: 22, marginTop: 12, fontFamily: "Inter_400Regular", includeFontPadding: false },
   features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 16 },
-  /* The padding lives on the View, not on the Text.
-     On Android a Text's padding becomes view padding on a TextView: the glyphs
-     are drawn inside (width − padding) while the node was measured as if they
-     had the whole box, so the tail is silently not painted. That is what turned
-     "Courses" into "Course" and "Live sessions" into "Live" — not the flex
-     shrink an earlier fix blamed, which was already 0 by default.
-     flexShrink: 0 stays: the row wraps, and a chip should move to the next line
-     rather than compress. */
-  feature: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20, flexShrink: 0 },
-  featureText: { color: alpha(colors.white, 0.84), fontSize: 11 },
+  feature: {
+    flexDirection: "row",
+    alignItems: "center",
+    // 14 put all three pills within a few points of wrapping, so any
+    // measurement slip landed on the screen edge. 12 leaves visible slack.
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: alpha(colors.white, 0.2),
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  featureText: {
+    color: alpha(colors.white, 0.9),
+    fontSize: 12,
+    fontWeight: "500",
+    fontFamily: "Inter_500Medium",
+    includeFontPadding: false,
+  },
   button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
-  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
-  footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14 },
+  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false },
+  footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14, fontFamily: "Inter_400Regular", includeFontPadding: false },
   flash: { backgroundColor: colors.white, zIndex: 99 },
 }));

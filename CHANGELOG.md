@@ -7,6 +7,74 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — A tab bar you could read through — Release 1.2.55 (158)
+
+### Fixed
+- **The bottom bar was see-through**, with the feed legible underneath it.
+
+  `expo-blur` does not blur on Android unless a view asks for it explicitly with
+  `experimentalBlurMethod` / `blurMethod="dimezisBlurViewSdk31Plus"`. **Exactly
+  one BlurView in this app sets it** — the launch splash. The chrome BlurViews do
+  not, so on Android they contribute no blur at all, and the bar's opacity came
+  entirely from `fill`, which is `rgba(255,255,255,0.55)` in light mode. Forty-
+  five per cent of whatever scrolled behind it came straight through.
+
+  Rather than pay for a live blur behind chrome that is on screen constantly,
+  Android now takes intensity 0 — the BlurView is never mounted, which is also a
+  per-frame saving on every scroll — and consumers fall through to an opaque
+  `solid`. iOS keeps `systemChromeMaterial*`, where the material is real and the
+  translucent fill is correct.
+
+  Fixed in `glassChrome()`, so it lands on all five consumers at once: the tab
+  bar, glass-surface headers, settings primitives, system-glass and the feedback
+  toasts.
+
+- **Launch screen: pills losing their last characters.** "Courses" rendered as
+  "Course", "Live Sessions" as "Live", "Community" as "Communit", and the badge's
+  "MEMBER SPACE" as "MEMBER".
+
+  The diagnosis is in what did *not* break: the four collage captions on the same
+  screen render in full, and those are the ones bounded by explicit left/right
+  rather than sized to their own text. Every clipped label sits in a pill sized
+  by its content.
+
+  The padding is already on the wrapping View rather than the Text — the earlier
+  cause, correctly handled. What is left is that these styles name an explicit
+  `fontFamily` (Inter) and this is the **first** screen the app shows:
+  `app/_layout.tsx` deliberately does not gate on `useFonts`, so the launch
+  screen paints inside the one window where Inter may not have arrived. Measure
+  in the fallback face, paint in Inter, and a content-sized pill ends short of
+  its own label.
+
+  The fix does not rest on that being the complete story: each label carries a
+  trailing space, which guarantees measured width beyond the last visible
+  character whatever the paint does — the same guard that fixed the wordmark
+  earlier today. Accessible names are set explicitly so the padding never reaches
+  a screen reader. Chip padding drops 14 → 12 so all three sit a comfortable
+  distance from wrapping rather than on the edge of it.
+
+- **The empty band under the logo.** `content` used
+  `justifyContent: "space-between"` under `minHeight: height`, which splits every
+  spare pixel into two bands — so on a tall phone the brand row was marooned at
+  the top above a large emptiness. Blocks now flow from the top and only the copy
+  block is pushed down (`marginTop: "auto"`), so the slack collects in one
+  deliberate place and the CTA still sits near the bottom.
+
+### Both platforms
+Both are plain React Native styles, and the chrome fix branches on `isIOS`
+explicitly: iOS keeps its real material (it was never transparent), Android goes
+opaque. They will take effect on iOS at its next build — no iOS binary was
+produced here.
+
+### Released
+**1.2.55 (158) → R2.** Build ordering verified, all four label strings confirmed
+present in the bundle, and the published file byte-matches the local APK.
+
+### Key files
+- `mobile/components/glass-chrome.ts`, `mobile/components/launch-splash.tsx`
+
+---
+
 ## 2026-09-10 — The obsidian dark theme, reviewed — Release 1.2.54 (157)
 
 A dark theme generated with Gemini Flash (in Antigravity) arrived in the tree.

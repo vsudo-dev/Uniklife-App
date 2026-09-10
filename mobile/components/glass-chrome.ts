@@ -1,6 +1,19 @@
 /**
  * Shared glass chrome tokens — X (Twitter) iOS material language.
- * Platform-safe tints and tuned intensities for silky 60/120fps performance on Android & iOS.
+ *
+ * ANDROID DOES NOT BLUR HERE, DELIBERATELY.
+ *
+ * expo-blur only blurs on Android when a view asks for it explicitly
+ * (`experimentalBlurMethod` / `blurMethod="dimezisBlurViewSdk31Plus"`), and the
+ * chrome BlurViews do not — only the launch splash does. So on Android a
+ * BlurView here contributes no blur, and the bar's opacity came entirely from
+ * `fill` at 0.55 alpha: forty-five per cent of the feed showed through the tab
+ * bar, which is exactly how it looked.
+ *
+ * Rather than paying for a live blur behind chrome that is on screen constantly,
+ * Android takes intensity 0 — the BlurView is never mounted — and consumers fall
+ * through to an opaque `solid`. iOS keeps the real material, where the
+ * translucent `fill` is correct and costs nothing extra.
  */
 import type { BlurTint } from "expo-blur";
 import { Platform } from "react-native";
@@ -32,16 +45,17 @@ export function glassChrome(isDark: boolean): GlassChrome {
   const base: GlassChrome = isDark
     ? {
         fill: "rgba(11, 14, 20, 0.45)",
-        solid: "rgba(11, 14, 20, 0.95)",
+        // Opaque, not 0.95: on Android this IS the bar, with nothing behind it.
+        solid: isIOS ? "rgba(11, 14, 20, 0.95)" : "#0B0E14",
         edge: "rgba(255, 255, 255, 0.08)",
-        intensity: isIOS ? 64 : 20,
+        intensity: isIOS ? 64 : 0,
         tint,
       }
     : {
         fill: "rgba(255, 255, 255, 0.55)",
-        solid: "rgba(255, 255, 255, 0.97)",
+        solid: isIOS ? "rgba(255, 255, 255, 0.97)" : "#FFFFFF",
         edge: "rgba(0, 0, 0, 0.08)",
-        intensity: isIOS ? 55 : 20,
+        intensity: isIOS ? 55 : 0,
         tint,
       };
   return blurEnabled ? base : { ...base, intensity: 0 };
