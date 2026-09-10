@@ -99,12 +99,16 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   },
   {
     /* The feed, and only the feed.
-       "/" matches here when the path IS "/" — the startsWith test below is
-       `startsWith("//")`, which never fires — so this binds to home exactly and
-       every other unplanned page still falls through to DEFAULT_PLAN. That
-       matters: DEFAULT_PLAN is shared by /profile, /notifications and the rest,
-       and they keep the AI brief. */
-    prefix: "/",
+
+       /home, not "/" — the root is the public marketing homepage, which lives
+       outside the (app) layout and renders no rail. An earlier version of this
+       plan was bound to "/" and therefore did nothing, while /home went on
+       falling through to DEFAULT_PLAN.
+
+       It stays a plan of its own rather than an edit to DEFAULT_PLAN because
+       DEFAULT_PLAN is also the fallback for every page without one — /profile,
+       /notifications, /growth — and those keep the AI brief. */
+    prefix: "/home",
     modules: ["leaderboard-top", "events-upcoming", "people"],
   },
 ];

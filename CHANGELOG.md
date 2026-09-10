@@ -29,13 +29,24 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
   **Scoped to the feed alone.** `ai-brief` lives in `DEFAULT_PLAN`, which is two
   things at once: the feed's rail *and* the fallback for every page without a
-  plan of its own — /profile, /notifications, /growth. Editing `DEFAULT_PLAN`
-  would have pulled the AI brief out of all of them. The feed gets an explicit
-  `"/"` plan instead, which binds to the home path exactly: `railPlanFor` matches
-  on `path === prefix` or `path.startsWith(prefix + "/")`, and for `"/"` that
-  second test is `startsWith("//")`, which never fires. Verified by running
-  `railPlanFor` over ten routes — home leads with the new module, and /profile,
-  /notifications and /growth still resolve to the AI brief.
+  plan of its own — /profile, /notifications. Editing `DEFAULT_PLAN` would have
+  pulled the AI brief out of all of them, so the feed gets a plan of its own,
+  keyed on `/home`.
+
+  **The first attempt keyed it on `"/"` and did nothing.** The feed is at
+  `/home` (`src/app/(app)/home/page.tsx`); `"/"` is the public marketing
+  homepage, which sits outside the `(app)` layout and renders no rail at all. So
+  the plan bound to a route with no rail while /home went on falling through to
+  `DEFAULT_PLAN` and its AI brief — the card did not appear, and was reported as
+  not appearing.
+
+  The test that was supposed to catch this instead confirmed the mistake: it
+  asserted `railPlanFor("/")` returned the new module, which was true and
+  irrelevant, because the route list came out of the same assumption as the code.
+  It now enumerates the route directories on disk and checks the rail each real
+  route resolves to — /home leads with the new module, /profile and
+  /notifications still resolve to the AI brief, every other page keeps its own
+  plan, and `"/"` no longer carries a feed plan.
 
 ### Fixed
 - **Eleven console errors on the directory map**, from three causes, none of them
@@ -63,7 +74,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ### Key files
 - `src/components/layout/rail-modules.tsx` — `LeaderboardTopModule`
-- `src/lib/rail.ts` — the `"/"` plan and the new module id
+- `src/lib/rail.ts` — the `/home` plan and the new module id
 - `src/components/layout/right-rail.tsx` — id → component
 - `src/components/maps/map-canvas.tsx`
 
