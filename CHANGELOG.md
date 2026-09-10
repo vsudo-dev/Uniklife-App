@@ -7,6 +7,75 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Release 1.2.53 (156), deployed, and a migration ledger that lies
+
+### Deployed
+- **Web → Cloudflare.** Verified live: `/pricing` returns 404, the refund page
+  carries the new course-and-ticket rules, `/terms` says the account is free, and
+  the sitemap no longer lists `/pricing`.
+- **Release 1.2.53 (156) → R2.** Build ordering verified (newest source < build
+  start < bundle < APK) and the published file byte-matches the local one.
+
+### Database — reviewed, deliberately not pushed
+**`supabase db push` must not be run on this project.** `supabase migration list`
+reports every migration from **0112 to 0186 as unapplied**, and that is wrong:
+`event_tickets`, `event_orders`, `event_ticket_types`, `event_occurrences`,
+`event_staff` and `event_payment_events` all exist in the live database, so
+0183–0185 are demonstrably applied.
+
+The cause is that migrations here have been applied through the Management API
+(`scripts/apply-sql.mjs`), which executes the SQL but writes no row to
+`supabase_migrations.schema_migrations`. The ledger and the schema have drifted
+apart. A `db push` would therefore try to re-run **75 migration files** against a
+database that already has their objects — failing partway at best, and at worst
+re-running statements that were never meant to run twice.
+
+Nothing in this session's work needs a migration, so nothing was applied.
+
+### Note — migration 0186 needs a decision before it is applied
+`supabase/migrations/0186_disallow_google_oauth_signup.sql` is untracked work
+from a concurrent session. Reviewed, not applied, for three reasons:
+
+1. **It can lock out the people it is meant to admit.** The trigger raises on any
+   `auth.users` insert where `raw_app_meta_data->>'provider' = 'google'`. Its own
+   comment argues that existing members signing in with Google are linked by
+   email and never INSERT — but that is only true when identity linking by email
+   is enabled on the project. If it is not, an existing member signing in with
+   Google inserts a row, hits the trigger, and is blocked — the exact opposite of
+   the stated intent.
+2. **It can silently do nothing.** Trigger creation is wrapped in a `DO` block
+   with `exception when others then raise notice`. On hosted Supabase the `auth`
+   schema is owned by `supabase_auth_admin`, so creating a trigger there can be
+   denied — and the migration would still report success. The Management API does
+   not return `NOTICE` output, so applying it would produce a confident "OK" that
+   proves nothing either way.
+3. **No `revoke ... from anon`** on a new `security definer` function, against
+   this repo's own standing rule. Low risk for a trigger function, but it is the
+   rule.
+
+Applying it touches live authentication for every member, so it wants an explicit
+decision and a verification plan — sign in with Google as an existing member, and
+confirm the trigger actually exists — rather than being pushed on the way past.
+
+### Note — the launch wordmark
+The trailing-space guard added earlier today is **gone from the source**, replaced
+by a rewrite from the concurrent session — and the replacement is better founded.
+It moves the padding onto a wrapping `View` (`brandTextWrap`), which is the same
+structural fix identified for the feature chips, and adds
+`includeFontPadding: false` with an explicit `Inter_700Bold` family instead of
+relying on synthetic bold. That addresses the measurement problem at its source,
+so the belt-and-braces trailing space is no longer needed. Verified present in the
+shipped bundle.
+
+### Verification note
+Three strings appeared missing from the bundle on a first pass and were not:
+Hermes stores a string containing any non-ASCII character as UTF-16, and the
+refund policy's body is one template literal full of em dashes. Searching the
+bundle as UTF-16 found "scanned at the door" and "48 hours" exactly where they
+should be. An ASCII-only grep of a Hermes bundle produces false negatives.
+
+---
+
 ## 2026-09-10 — The feed had no buttons to press
 
 ### Fixed
