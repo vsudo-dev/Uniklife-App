@@ -4,12 +4,11 @@
  * These are the seven doors out of Explore, and the job of the icon is to let
  * someone find the one they want without reading the label. So each is a
  * concrete object rather than an abstract mark — a trophy, a graduation cap, a
- * calendar — and each sits on its own module colour.
+ * calendar — and each sits on its own colour.
  *
- * The colour is always a THEME TOKEN, never a literal. A section accent is a
- * fact about the product ("this is Learning"), and a literal in this file would
- * be a second, competing source of that fact — which is exactly how Learning
- * ended up with three different oranges across the codebase.
+ * Hues are chosen twice, once per theme, then lifted with readableOn against
+ * the card they sit on. Navy-on-black was how every chip in this app vanished;
+ * the dark values here already clear 4.5:1 on the Lights Out card.
  *
  * Filled weight throughout: at 22–26px on a phone, outline icons of this
  * density lose their interior detail and every one of them collapses into the
@@ -17,6 +16,8 @@
  */
 import { View } from "react-native";
 import Svg, { Circle, Ellipse, Path } from "react-native-svg";
+import { alpha, onColor, readableOn } from "@/lib/color";
+import { useTheme } from "@/providers/theme-provider";
 
 export type SectionIconId =
   | "directory"
@@ -170,61 +171,84 @@ export const SECTION_ICONS: Record<
 };
 
 /**
- * Which colour each section owns.
- *
- * Reads from the theme so it follows light/dark and stays in step with the rest
- * of the app. Every one of these is a token that already exists — this maps
- * sections to them, it does not invent colours.
+ * Per-section hues. Light values are picked against a white card; dark values
+ * against the Lights Out card (#16181C). `exploreHue` still runs them through
+ * readableOn so a future surface change cannot make them vanish.
  */
+const HUES: Record<SectionIconId, { light: string; dark: string }> = {
+  directory: { light: "#1D4ED8", dark: "#60A5FA" },
+  community: { light: "#047857", dark: "#34D399" },
+  events: { light: "#BE185D", dark: "#F472B6" },
+  ai: { light: "#6D28D9", dark: "#C4B5FD" },
+  learning: { light: "#C2410C", dark: "#FB923C" },
+  leaderboard: { light: "#B45309", dark: "#FBBF24" },
+  affiliate: { light: "#0F766E", dark: "#2DD4BF" },
+};
+
+export function exploreHue(
+  id: SectionIconId,
+  surface: string,
+  isDark: boolean,
+): { ink: string; well: string; fill: string; onFill: string } {
+  const raw = isDark ? HUES[id].dark : HUES[id].light;
+  const ink = readableOn(raw, surface, 4.5);
+  return {
+    ink,
+    well: alpha(ink, isDark ? 0.2 : 0.12),
+    fill: ink,
+    onFill: onColor(ink),
+  };
+}
+
+/** @deprecated Use exploreHue. Kept so older call sites compile. */
 export function sectionTint(
-  _id: SectionIconId,
+  id: SectionIconId,
   colors: Record<string, string>,
 ): string {
-  /* One accent for every section. These were seven hues so a section could be
-     recognised by colour; the product now uses a single accent, so the shape is
-     what distinguishes them - which was always doing most of the work. */
-  return colors.blue;
+  return exploreHue(id, colors.card || "#FFFFFF", false).ink;
 }
 
 /**
  * The badge.
  *
- * A solid disc in the section's colour with a white glyph inside — the pattern
- * the reference screenshots use, and it earns its keep: at a glance down a list
- * the eye lands on the colour first and the shape second, so people navigate by
- * "the green one" long before they read a word.
- *
- * White-on-colour rather than colour-on-tint is the important half. A 10%-tinted
- * chip with a coloured glyph gives you a pale disc and a low-contrast mark; a
- * solid fill gives maximum contrast for the glyph and lets the colour carry at
- * small sizes.
+ * Rest: coloured glyph on a quiet tint of the same hue — you can tell
+ * Directory from Learning by colour, not only by shape.
+ * Pressed: the well fills with the hue and the glyph goes white, so a tap
+ * reads as colour lighting up rather than the tile merely shrinking.
  */
 export function SectionIconTile({
   id,
-  colors,
   size = 38,
   radius,
+  pressed = false,
 }: {
   id: SectionIconId;
-  colors: Record<string, string>;
   size?: number;
-  /** Defaults to a circle. Pass a number for a squircle. */
+  /** Defaults to a squircle. Pass size/2 for a circle. */
   radius?: number;
+  /** Solid fill + white glyph. Drive this from press-in. */
+  pressed?: boolean;
 }) {
+  const { colors, isDark } = useTheme();
+  const hue = exploreHue(id, colors.card, isDark);
   const Icon = SECTION_ICONS[id];
-  const bg = sectionTint(id, colors);
+  const r = radius ?? Math.round(size * 0.32);
   return (
     <View
       style={{
         width: size,
         height: size,
-        borderRadius: radius ?? size / 2,
-        backgroundColor: bg,
+        borderRadius: r,
+        borderCurve: "continuous",
+        backgroundColor: pressed ? hue.fill : hue.well,
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Icon size={Math.round(size * 0.55)} color={colors.white} />
+      <Icon
+        size={Math.round(size * 0.52)}
+        color={pressed ? hue.onFill : hue.ink}
+      />
     </View>
   );
 }

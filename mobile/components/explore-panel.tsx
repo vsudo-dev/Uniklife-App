@@ -13,6 +13,7 @@ import type { ComponentProps } from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -22,7 +23,17 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
+import Animated, {
+  FadeInDown,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { haptic } from "@/lib/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   AppIcon,
@@ -38,7 +49,6 @@ import {
 } from "@/components/ui/app-icon";
 import {
   SceneIcon,
-  IllustrativeIconBadge,
   type ExploreIllustrationId,
 } from "@/components/ui/explore-illustrations";
 import { SpringPress } from "@/components/ui/tint-icon";
@@ -537,14 +547,18 @@ export function ExplorePanel({
             style={s.gridSection}
           >
             <View style={s.grid}>
-              {visibleTiles.map((tile) => (
-                <CategoryTile
+              {visibleTiles.map((tile, i) => (
+                <Animated.View
                   key={tile.id}
-                  tile={tile}
-                  width={tileW}
-                  height={tileH}
-                  onPress={() => go(tile.href)}
-                />
+                  entering={FadeInDown.delay(40 + i * 28).duration(280)}
+                >
+                  <CategoryTile
+                    tile={tile}
+                    width={tileW}
+                    height={tileH}
+                    onPress={() => go(tile.href)}
+                  />
+                </Animated.View>
               ))}
             </View>
 
@@ -662,6 +676,9 @@ export function ExplorePanel({
   );
 }
 
+const TILE_SPRING = { damping: 16, stiffness: 420, mass: 0.45 };
+const ICON_SPRING = { damping: 12, stiffness: 380, mass: 0.4 };
+
 function CategoryTile({
   tile,
   width,
@@ -675,27 +692,92 @@ function CategoryTile({
 }) {
   const s = useStyles();
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const [held, setHeld] = useState(false);
+  const scale = useSharedValue(1);
+  const iconScale = useSharedValue(1);
+  const iconY = useSharedValue(0);
+
+  const tileMotion = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+  const iconMotion = useAnimatedStyle(() => ({
+    transform: [{ translateY: iconY.value }, { scale: iconScale.value }],
+  }));
+
+  const down = () => {
+    haptic("medium");
+    setHeld(true);
+    if (reduced) {
+      scale.value = 0.96;
+      return;
+    }
+    scale.value = withSpring(0.92, TILE_SPRING);
+    iconScale.value = withSequence(
+      withTiming(0.86, { duration: 70 }),
+      withSpring(1.1, ICON_SPRING),
+    );
+    iconY.value = withSequence(
+      withTiming(4, { duration: 70 }),
+      withSpring(-3, ICON_SPRING),
+    );
+  };
+
+  const up = () => {
+    setHeld(false);
+    scale.value = withSpring(1, TILE_SPRING);
+    iconScale.value = withSpring(1, TILE_SPRING);
+    iconY.value = withSpring(0, TILE_SPRING);
+  };
+
   return (
-    <SpringPress
+    <Pressable
       onPress={onPress}
-      scaleTo={0.95}
-      style={[
-        s.tile,
-        {
-          width,
-          height,
-          backgroundColor: colors.card,
-        },
-      ]}
+      onPressIn={down}
+      onPressOut={up}
+      accessibilityRole="button"
       accessibilityLabel={`${tile.title}. ${tile.hint}`}
+      android_ripple={null}
+      style={{ width, height }}
     >
-      <View style={s.tileIconWrap}>
-        <SectionIconTile id={tile.iconId} colors={colors} size={54} radius={18} />
-      </View>
-      <Text style={s.tileLabel} numberOfLines={1}>
-        {tile.title}
-      </Text>
-    </SpringPress>
+      <Animated.View
+        style={[
+          s.tile,
+          { width, height, backgroundColor: colors.card },
+          tileMotion,
+        ]}
+      >
+        <Animated.View style={[s.tileIconWrap, iconMotion]}>
+          <SectionIconTile id={tile.iconId} size={52} radius={16} pressed={held} />
+        </Animated.View>
+        <Text style={s.tileLabel} numberOfLines={1}>
+          {tile.title}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** Clean mark for Happening now — never a cropped/brushed business logo. */
+function LiveMark({ item, size }: { item: LiveItem; size: number }) {
+  if (item.kind === "event" && item.imageUrl) {
+    return (
+      <Image
+        source={{ uri: item.imageUrl }}
+        style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}
+        contentFit="cover"
+        transition={140}
+        cachePolicy="memory-disk"
+        recyclingKey={item.imageUrl}
+      />
+    );
+  }
+  return (
+    <SectionIconTile
+      id={item.kind === "event" ? "events" : "directory"}
+      size={size}
+      radius={Math.round(size * 0.28)}
+    />
   );
 }
 
@@ -703,7 +785,7 @@ function CategoryTile({
  * Featured Opportunity / Active Requirement Lead Card.
  */
 function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const s = useStyles();
 
   const kindTag =
@@ -729,18 +811,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
       </View>
 
       <View style={s.leadBody}>
-        {item.imageUrl ? (
-          <Image
-            source={{ uri: item.imageUrl }}
-            style={s.leadAvatar}
-            contentFit="cover"
-            transition={120}
-            cachePolicy="memory-disk"
-            recyclingKey={item.imageUrl}
-          />
-        ) : (
-          <IllustrativeIconBadge id={item.illustrationId} size={52} isDark={isDark} />
-        )}
+        <LiveMark item={item} size={48} />
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text style={s.leadTitle} numberOfLines={2}>
             {item.title}
@@ -788,7 +859,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
  * Structured Live Opportunity Card for "Happening now".
  */
 function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const s = useStyles();
 
   const kindTag =
@@ -819,16 +890,7 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
       {/* 2. Main Content Body: Avatar/Icon + Title + Category + City */}
       <View style={s.liveCardBody}>
         <View style={s.liveCardAvatarWrap}>
-          {item.imageUrl ? (
-            <Image
-              source={{ uri: item.imageUrl }}
-              style={s.liveCardAvatar}
-              contentFit="cover"
-              transition={140}
-            />
-          ) : (
-            <IllustrativeIconBadge id={item.illustrationId} size={42} isDark={isDark} />
-          )}
+          <LiveMark item={item} size={44} />
         </View>
 
         <View style={s.liveCardInfo}>
@@ -1070,11 +1132,12 @@ function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
     <SpringPress
       onPress={() => router.push(dest.href as never)}
       scaleTo={0.985}
+      hapticKind="medium"
       style={s.rowPress}
       accessibilityLabel={`${dest.title}. ${dest.hint}`}
     >
       <View style={[s.row, !last && s.rowBorder]}>
-        <SectionIconTile id={dest.iconId} colors={colors} size={42} />
+        <SectionIconTile id={dest.iconId} size={42} radius={13} />
         <View style={s.rowBody}>
           <Text style={s.rowTitle} numberOfLines={1}>
             {dest.title}
@@ -1096,6 +1159,7 @@ function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
     <SpringPress
       onPress={() => router.push(hit.href as never)}
       scaleTo={0.985}
+      hapticKind="medium"
       style={s.rowPress}
       accessibilityLabel={hit.title}
     >
@@ -1195,31 +1259,32 @@ const useStyles = createThemedStyles((c) => ({
     gap: GRID_GAP,
   },
   tile: {
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    borderRadius: 20,
+    paddingTop: 12,
+    paddingBottom: 10,
+    paddingHorizontal: 4,
+    borderRadius: 22,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderWidth: 1,
-    borderColor: c.border,
-    boxShadow: shadow(0, 4, 14, "#000", 0.05),
+    justifyContent: "flex-start" as const,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
   tileIconWrap: {
-    width: 60,
-    height: 60,
+    width: 58,
+    height: 58,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 6,
   },
   tileLabel: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontFamily: FONT.bold,
+    fontSize: 12.5,
+    lineHeight: 16,
+    fontFamily: FONT.semibold,
     color: c.text,
-    letterSpacing: -0.2,
+    letterSpacing: -0.15,
     textAlign: "center" as const,
+    paddingHorizontal: 2,
   },
   moreToggleBtn: {
     marginTop: 10,

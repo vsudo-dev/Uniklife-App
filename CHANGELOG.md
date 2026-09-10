@@ -7,6 +7,34 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Leaderboard, simplified to match the web
+
+### Changed
+- **The Expo leaderboard is the same shape as the web page now:** three stats, your standing, search, All/Verified/Community/Learning, a 2–1–3 podium, then the rest of the list. The extra marketing hero, “spotlight / runners up” theatre, invite banner and sticky dock are gone.
+
+### Fixed
+- **Your standing was doing four jobs at once.** Rank appeared as `#12`, `12 of 84`, and a REP number, while a progress bar labelled “380 to Contributor” was actually a *fans* milestone, not rank. The dock also sat on top of the list so the last rows were hard to reach.
+- Standing is now a card in the page, like the web: rank once, company and city, level + reputation, and a bar clearly labelled **Next level**. If you are not on the board yet, you get the same “Climb the board” empty as the web.
+
+### Key files
+- `mobile/app/leaderboard/index.tsx`
+
+---
+
+## 2026-09-11 — Explore icons get a press you can feel
+
+### Changed
+- **Each Explore door has its own colour** that works in both themes: Directory blue, Community green, Events pink, Unik AI purple, Learning orange, Leaderboard gold, Affiliate teal. Light values are picked against a white card; dark values against the Lights Out card, then lifted with `readableOn` so none of them vanish the way navy-on-black did.
+- **Tap fills the icon with that colour.** Resting state is a coloured glyph on a quiet tint. Finger-down fills the well and turns the glyph white, plus the bounce and medium haptic from earlier. Reduced-motion users still get the colour swap and the haptic.
+- **Happening now no longer crops a business logo into the row.** Those marks were low-res or "brushed" photos. A business now shows the Directory shop icon; an event without a cover shows the calendar. Event photos still appear when they are a real cover, not a logo.
+
+### Key files
+- `mobile/components/explore-panel.tsx`
+- `mobile/components/ui/section-icons.tsx`
+- `mobile/components/ui/tint-icon.tsx`
+
+---
+
 ## 2026-09-10 — Launch splash was eating the last letter
 
 ### Fixed
@@ -51,6 +79,44 @@ None.
 - `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/home-segment.tsx`, `mobile/components/glass-tab-bar.tsx`
 - `mobile/components/learning-hub.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/journey-rail.tsx`
 - `mobile/android/app/src/main/res/values-night/colors.xml` (splash hand-off now `#000000`; not pushed as a store build)
+
+---
+
+## 2026-09-11 — Release 1.2.63 (166)
+
+Changes from two outside sessions: a rebuilt leaderboard, refreshed Explore and
+section icons, and launch-screen polish. Reviewed and shipped — **no defects
+found this round**, which is worth recording as much as a list of fixes.
+
+### Checked
+- **`leaderboard/index.tsx` lost about a thousand lines net** (1699 → 1240), and
+  this repo has lost a file to truncation before, so integrity was verified
+  rather than assumed: braces balanced at depth 0, default export present, file
+  ends cleanly, `tsc --noEmit` clean. A genuine rewrite, not a truncation.
+- **The reviewed theme is still what ships.** `theme.ts`, `theme-provider.tsx`
+  and `glass-chrome.ts` were untouched this round, so `readableOn` still guards
+  the admin brand colour, Android chrome is still opaque, and the AA corrections
+  from 1.2.62 are intact — confirmed present in the built bundle.
+- **Every `colors.*` reference resolves** against the 39 real palette keys.
+  `alpha()` opens with `color.trim()`, so one missing key is a TypeError and a
+  blank screen.
+- **No style names an Inter face alongside a `fontWeight`**, so the faux-bold
+  clipping class stays closed.
+- **The eleven tint families are still collapsed** to one theme-driven chip.
+- `explore-panel.tsx`, `leaderboard/index.tsx` and `launch-splash.tsx` now carry
+  **zero hex literals** — every colour comes from the theme.
+
+### Note
+`components/ui/section-icons.tsx` holds 16 hex literals — a full colour set
+across green, teal, blue, violet, amber, pink and orange. Left alone
+deliberately: that is the colourful section-icon set requested for Explore, and
+it is the one place in the app where multiple colours are the design rather than
+drift. It is also the last surface that would need to change if the one-accent
+rule is ever meant to cover decorative icons too.
+
+### Released
+**1.2.63 (166) → R2.** Build ordering verified (newest source < build start <
+bundle < APK); published file byte-matches the local APK.
 
 ---
 

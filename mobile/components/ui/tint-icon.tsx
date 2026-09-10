@@ -143,12 +143,14 @@ export function SpringPress({
       accessibilityState={{ disabled }}
       onPress={() => {
         if (disabled) return;
-        if (hapticKind) haptic(hapticKind);
         onPress?.();
       }}
       onLongPress={onLongPress}
       onPressIn={() => {
         if (disabled) return;
+        /* Fire on the finger-down, not the release — that's when a tap feels
+           like a tap. Waiting for onPress made Explore tiles feel dead. */
+        if (hapticKind) haptic(hapticKind);
         scale.value = withSpring(scaleTo, SPRING);
       }}
       onPressOut={() => {

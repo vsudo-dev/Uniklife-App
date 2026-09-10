@@ -20,15 +20,7 @@ export const INTRO_MOTION = {
 };
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
-/**
- * The three chips under the description.
- *
- * Labels used to carry a trailing space as slack for Android's custom-font
- * measurement (Inter is wider than the system face that paints the first
- * frame). That was not enough: "Courses" / "Community" still lost their last
- * letter, and "Continue" / "Uniklife" were never given the same slack. Padding
- * on the text itself is the real fix — see featureText / brandText / buttonText.
- */
+// Keep labels complete; spacing belongs to their containers, not Text.
 const FEATURES = [
   { name: "Courses", Icon: BookOpen },
   { name: "Live sessions", Icon: Video },
@@ -61,7 +53,7 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
     <View style={styles.card}>
       <LearningPhoto index={index} width={width} height={height} />
       <LinearGradient colors={["transparent", alpha(colors.launch, 0.88)]} style={StyleSheet.absoluteFill} />
-      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText} numberOfLines={2}>{card.label}</Text></View>
+      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText}>{card.label}</Text></View>
     </View>
   </Animated.View>;
 }
@@ -117,7 +109,6 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
             style={styles.brandText}
             accessibilityLabel="Uniklife"
             allowFontScaling={false}
-            numberOfLines={1}
           >
             Uniklife
           </Text>
@@ -127,7 +118,6 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
             style={styles.member}
             accessibilityLabel="Member space"
             allowFontScaling={false}
-            numberOfLines={1}
           >
             MEMBER SPACE
           </Text>
@@ -137,7 +127,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
       <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
-        <Text style={styles.eyebrow} allowFontScaling={false} numberOfLines={1}>
+        <Text style={styles.eyebrow} allowFontScaling={false}>
           YOUR SPACE TO KEEP GROWING
         </Text>
         <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
@@ -150,7 +140,6 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
                 style={styles.featureText}
                 accessibilityLabel={f.name}
                 allowFontScaling={false}
-                numberOfLines={1}
               >
                 {f.name}
               </Text>
@@ -163,7 +152,6 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
             <Text
               style={styles.buttonText}
               allowFontScaling={false}
-              numberOfLines={1}
             >
               {ready ? "Continue" : "Preparing your space…"}
             </Text>
@@ -203,6 +191,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "space-between",
     width: "100%",
+    flexWrap: "wrap",
     gap: 12,
   },
   brandLeft: {
@@ -212,21 +201,11 @@ const useStyles = createThemedStyles((colors) => ({
     flexShrink: 0,
   },
   mark: { width: 38, height: 38, borderRadius: 11 },
-  /*
-   * Do not set fontFamily here. createThemedStyles → applyInter maps fontWeight
-   * onto the Inter face and then DROPS fontWeight. Naming the face AND the
-   * weight made Android faux-bold Inter_700Bold, so the layout width was short
-   * of the painted glyphs and "Uniklife" rendered as "Uniklif".
-   *
-   * paddingRight covers letter-spacing / first-frame metric slip on both
-   * platforms. overflow visible so a 1px overshoot is not cropped by the root.
-   */
   brandText: {
     color: colors.white,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: "700",
-    paddingRight: 8,
     flexShrink: 0,
   },
   memberBadge: {
@@ -237,8 +216,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
-    flexShrink: 1,
-    maxWidth: "48%",
+    flexShrink: 0,
   },
   member: {
     color: alpha(colors.white, 0.72),
@@ -246,19 +224,17 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 12,
     fontWeight: "600",
     letterSpacing: 0.6,
-    paddingRight: 4,
   },
   stage: { alignItems: "center", justifyContent: "center", marginTop: 8, marginBottom: 4 },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: alpha(colors.white, 0.22), backgroundColor: colors.launchMid },
-  cardLabel: { position: "absolute", bottom: 12, left: 10, right: 4, gap: 6 },
+  cardLabel: { position: "absolute", bottom: 12, left: 10, right: 10, gap: 6 },
   cardText: {
     color: colors.white,
     fontSize: 11,
     lineHeight: 15,
     fontWeight: "600",
-    paddingRight: 6,
   },
   copy: { width: "100%", maxWidth: 480, alignSelf: "center", marginTop: "auto" },
   eyebrow: {
@@ -267,7 +243,6 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 13,
     letterSpacing: 1.2,
     fontWeight: "600",
-    paddingRight: 6,
     marginBottom: 12,
   },
   title: {
@@ -276,7 +251,6 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 36,
     fontWeight: "700",
     letterSpacing: -0.4,
-    paddingRight: 4,
   },
   description: {
     color: alpha(colors.white, 0.75),
@@ -309,7 +283,6 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "500",
-    paddingRight: 4,
     flexShrink: 0,
   },
   button: {
@@ -334,8 +307,8 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 16,
     lineHeight: 22,
     fontWeight: "600",
-    paddingRight: 6,
-    flexShrink: 0,
+    flex: 1,
+    textAlign: "center",
   },
   footnote: {
     color: alpha(colors.white, 0.55),
