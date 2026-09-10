@@ -43,13 +43,16 @@ import {
   FastForward,
   Lock,
   RefreshCw,
-  Rewind,
   SkipForward,
   Sun,
-  Volume2,
-  VolumeX,
 } from "@/components/ui/app-icon";
 import { PlayerChrome } from "@/components/player/player-chrome";
+import {
+  SkipBack10,
+  SkipForward10,
+  VolumeHigh,
+  VolumeOff,
+} from "@/components/player/player-icons";
 import { usePlayerGestures } from "@/components/player/player-gestures";
 import { formatTime, HIDE_MS, SKIP, SPEEDS, usePlayback } from "@/components/player/player-core";
 
@@ -487,9 +490,9 @@ export function NativeCinema({
           pointerEvents="none"
         >
           {seekFlash.side === "left" ? (
-            <Rewind size={24} color="#fff" fill="#fff" />
+            <SkipBack10 size={28} color="#fff" />
           ) : (
-            <FastForward size={24} color="#fff" fill="#fff" />
+            <SkipForward10 size={28} color="#fff" />
           )}
           <Text style={styles.seekFlashText}>
             {seekFlash.side === "left" ? "−" : "+"}
@@ -510,9 +513,9 @@ export function NativeCinema({
           {gauge.kind === "brightness" ? (
             <Sun size={20} color="#fff" strokeWidth={2.2} />
           ) : gauge.value === 0 ? (
-            <VolumeX size={20} color="#fff" strokeWidth={2.2} />
+            <VolumeOff size={20} color="#fff" />
           ) : (
-            <Volume2 size={20} color="#fff" strokeWidth={2.2} />
+            <VolumeHigh size={20} color="#fff" />
           )}
           <View style={styles.gaugeTrack}>
             <View style={[styles.gaugeFill, { height: `${gauge.value * 100}%`, backgroundColor: accent }]} />
@@ -546,6 +549,20 @@ export function NativeCinema({
             <Text style={styles.lockPillText}>Locked · tap to unlock</Text>
           </Touchable>
         </Animated.View>
+      ) : null}
+
+      {!chromeOn && !pb.ended ? (
+        <View style={styles.miniBar} pointerEvents="none">
+          <View
+            style={[
+              styles.miniFill,
+              {
+                width: `${pb.duration > 0 ? Math.min(100, (pb.time / pb.duration) * 100) : 0}%`,
+                backgroundColor: accent,
+              },
+            ]}
+          />
+        </View>
       ) : null}
 
       {!locked && !pb.ended ? (
@@ -741,6 +758,15 @@ function Chip({
 const styles = sheet({
   fill: { flex: 1, backgroundColor: "#000" },
   centreAbs: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  miniBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  miniFill: { height: "100%" },
 
   seekFlash: {
     position: "absolute",

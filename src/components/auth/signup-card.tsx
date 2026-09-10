@@ -71,7 +71,6 @@ import {
   loadPlatformAuthConfig,
   sendEmailOtp,
   sendPhoneOtp,
-  signInWithGoogle,
   verifyEmailOtp,
   verifyPhoneOtp,
 } from "@/lib/auth-security";
@@ -79,7 +78,6 @@ import { supabase } from "@/lib/supabase/client";
 import { normalizeUsername, validateUsername } from "@/lib/usernames";
 import { cn } from "@/lib/utils";
 import { UsernameField } from "@/components/ui/username-field";
-import { GoogleMark } from "./google-mark";
 import { AuthCard } from "./auth-card";
 import {
   ChipSelect,
@@ -727,21 +725,6 @@ export function SignupCard({
               <Mail className="size-4" />
               Continue with email
             </button>
-
-            {googleOn && (
-              <button
-                type="button"
-                className={cn(btn("outline", "md", "w-full gap-2"), "min-h-11")}
-                onClick={() => {
-                  void signInWithGoogle(
-                    `${typeof window !== "undefined" ? window.location.origin : ""}/onboarding`,
-                  ).then((err) => err && toast(err, "danger"));
-                }}
-              >
-                <GoogleMark />
-                Continue with Google
-              </button>
-            )}
           </div>
 
           <p className="text-center text-[13px] text-ink-3">

@@ -7,6 +7,40 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Lesson player looks like YouTube / Netflix
+
+The lesson video player on the web and in the Expo app now uses the same chrome and the same icons as a streaming player, not a generic toolbar of undo/expand marks.
+
+### Changed
+- **Icons are player icons.** Skip is a circular arrow with 10 inside (YouTube), play/pause are filled silhouettes, fullscreen is four corners, picture-in-picture is a frame with a small window, captions are CC, settings is a gear. The old rotate/gauge/layers glyphs are gone from the player.
+- **Web chrome is the Netflix / YouTube centre transport**, not a bottom toolbar. Title and gear on top; **−10 · play · +10** large in the middle; time, scrubber, volume, `1×`, PiP and fullscreen along the bottom. A dim overlay hides YouTube’s own play mark so only our chrome shows. Chrome off leaves a 3px progress line. Double-tap skip flashes the skip-10 mark. `I` picture-in-picture, arrows change volume.
+- **Expo chrome matches YouTube / Netflix mobile.** Same three regions (back·title·CC·gear / prev·−10·play·+10·next / time·scrubber·PiP·fullscreen), but the centre play is a frosted white orb instead of an accent disc, skip-10 is a single glyph, and a thin progress line stays on screen when the chrome hides. YouTube/Vimeo embed chrome uses the same marks.
+
+### Key files
+- `src/components/learning/player-icons.tsx`, `src/components/learning/native-media-player.tsx`
+- `mobile/components/player/player-icons.tsx`, `mobile/components/player/player-chrome.tsx`, `mobile/components/player/native-cinema.tsx`, `mobile/components/lesson-player.tsx`
+
+---
+
+## 2026-09-11 — Learning XP, Duolingo-style fire bursts
+
+Learners now earn XP while they watch, and a fire +XP burst plays at 25%, 50%, 75% and 100% of a lesson — on the web course page and in the Expo player. Closing the player still claims whatever they have already crossed.
+
+### Added
+- **Admin → Learning → XP rewards.** Staff set how many XP a learner gets for 25/50/75% of a lesson, a finished lesson, 50% of a chapter, and a finished course. Stored in `system_settings.lms_xp`.
+- **Server ledger `learning_xp_events`.** Each claim is idempotent (user + kind + subject). `learning_scores.points` is the sum of that ledger, so a stale client cannot zero someone's score.
+- **Fire burst overlay** (gold flame, +XP, short label) on web and mobile when a claim succeeds.
+
+### Database
+- `supabase/migrations/0189_lms_xp.sql` — not pushed.
+
+### Key files
+- `src/lib/lms-xp.ts`, `src/components/learning/xp-burst.tsx`, `src/components/learning/course-detail.tsx`
+- `src/components/admin/lms-xp-settings.tsx`
+- `mobile/lib/lms-xp.ts`, `mobile/components/xp-burst.tsx`, `mobile/app/course/[slug].tsx`
+
+---
+
 ## 2026-09-11 — Leaderboard, simplified to match the web
 
 ### Changed
@@ -79,6 +113,70 @@ None.
 - `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/home-segment.tsx`, `mobile/components/glass-tab-bar.tsx`
 - `mobile/components/learning-hub.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/journey-rail.tsx`
 - `mobile/android/app/src/main/res/values-night/colors.xml` (splash hand-off now `#000000`; not pushed as a store build)
+
+---
+
+## 2026-09-11 — Learning XP, reviewed and locked — Release 1.2.64 (167)
+
+Learning XP arrived from an outside session: an admin-configured points ledger
+(25/50/75/100% of a lesson, half a chapter, a finished course), a rebuilt lesson
+player, and an admin panel for the amounts. Reviewed, hardened, deployed.
+
+### Database
+- **`0189_lms_xp.sql` applied.** Well built: `learning_xp_events` is idempotent
+  on `(user_id, kind, subject_id)` so a milestone cannot be claimed twice, XP is
+  bounded by a check constraint, RLS restricts reads to your own rows or staff,
+  and direct `insert/update/delete` is revoked so `claim_learning_xp` is the only
+  writer.
+
+- **`0190_lms_xp_grants.sql` added and applied** — the one thing missing.
+  Postgres grants EXECUTE on a **new** function to `PUBLIC` by default, and on
+  Supabase that reaches `anon`; `grant execute … to authenticated` adds a grant
+  beside that one rather than replacing it. Both new SECURITY DEFINER functions
+  now revoke first, which is the pattern the rest of this repo already follows.
+
+  Neither was exploitable as written — `claim_learning_xp` returns
+  `{awarded:false}` when `auth.uid()` is null, whitelists `p_kind` and clamps the
+  amount — but the next edit to either body should not have to re-derive that.
+
+- **Verified as a real anonymous client**, not by re-reading the migration:
+  `claim_learning_xp` → `401 permission denied`; the ledger reads back `[]`;
+  a direct insert → `401`. All three hold.
+
+  A fourth check flagged `system_settings` exposing nine keys to `anon` — that
+  turned out to be **the test's expectation being wrong, not the code**. Eight
+  earlier migrations each add one publicly-readable key (`seo`, `entitlements`,
+  `free_access` …) and 0189 follows the same pattern for `lms_xp`. Checked the
+  contents anyway: `web_push` exposes only `publicKey`, which is a VAPID public
+  key and meant to be public. Nothing sensitive is readable.
+
+### Fixed
+- **Two errors in the mobile XP work.** `app/course/[slug].tsx` imported
+  `XpBurstOverlay` twice, and `xp-burst.tsx` spread
+  `StyleSheet.absoluteFillObject`, which this React Native version does not type.
+  The obvious substitution — `StyleSheet.absoluteFill` — typechecks but can be a
+  registered style **ID** rather than an object at runtime, and spreading a number
+  yields nothing, so the overlay would have silently lost its positioning. The
+  four edges are written out instead.
+
+### Note — the client decides which milestone it reached
+`claim_learning_xp` trusts `p_kind` and `p_subject_id` from the caller. Any
+signed-in member can call it with `course_complete` and a course id and collect
+50 XP without watching anything; idempotency stops repeats, not fabrication. On a
+leaderboard that ranks members, that is worth closing.
+
+The shape of the fix, for whoever picks it up: `lesson_*` passes a lesson id,
+`chapter_50` a module id and `course_complete` a course id, so the function can
+require a matching `lesson_views` row for the caller before awarding. Not done
+here — a guard that is even slightly too strict silently stops real members
+earning points, and this is someone else's feature mid-flight.
+
+### Deployed
+- **Supabase** — 0189 + 0190 applied; all 15 edge functions deployed.
+- **Web → Cloudflare** — verified live (`/` 200, `/pricing` 404) and the XP
+  config serving to the client.
+- **1.2.64 (167) → R2** — build ordering verified, XP strings and the reviewed
+  theme confirmed in the bundle, published file byte-matches the local APK.
 
 ---
 

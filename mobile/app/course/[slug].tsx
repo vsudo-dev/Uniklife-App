@@ -43,6 +43,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LessonPlayer } from "@/components/lesson-player";
+import { XpBurstOverlay } from "@/components/xp-burst";
 import {
   enrollInCourse,
   fetchCompletedLessonIds,
@@ -61,6 +62,13 @@ import {
   loadLearningStats,
   type LearningStats,
 } from "@/lib/lms-gamify";
+import {
+  claimLearningXp,
+  crossedLessonMilestones,
+  mergeBursts,
+  type LmsXpKind,
+  type XpBurst,
+} from "@/lib/lms-xp";
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
 import { useEntitlements } from "@/lib/entitlements";
@@ -120,6 +128,10 @@ export default function CourseDetailScreen() {
   const [watching, setWatching] = useState(false);
   const courseScroll = useRef<ScrollView>(null);
   const lastProgressBucket = useRef({lessonId: "", bucket: -1});
+  const watchPct = useRef(0);
+  const xpClaimed = useRef(new Set<string>());
+  const [xpBurst, setXpBurst] = useState<XpBurst | null>(null);
+  const xpQueue = useRef<XpBurst[]>([]);
   useEffect(() => { courseScroll.current?.scrollTo({y: 0, animated: false}); }, [watching, activeLessonId]);
   const [enrolling, setEnrolling] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -158,6 +170,48 @@ export default function CourseDetailScreen() {
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+
+  function pushXpBurst(next: XpBurst) {
+    if (xpBurst) {
+      xpQueue.current.push(next);
+      return;
+    }
+    setXpBurst(next);
+  }
+
+  async function claimXpKinds(kinds: LmsXpKind[], subjectId: string) {
+    if (!userId || !subjectId || kinds.length === 0) return;
+    const hits: XpBurst[] = [];
+    for (const kind of kinds) {
+      const key = `${kind}:${subjectId}`;
+      if (xpClaimed.current.has(key)) continue;
+      xpClaimed.current.add(key);
+      const hit = await claimLearningXp(kind, subjectId);
+      if (hit) hits.push(hit);
+    }
+    const merged = mergeBursts(hits);
+    if (merged) pushXpBurst(merged);
+  }
+
+  async function claimWatchPct(nextPct: number, lesson: LmsLesson) {
+    const kinds = crossedLessonMilestones(watchPct.current, nextPct);
+    watchPct.current = Math.max(watchPct.current, nextPct);
+    if (!kinds.length) return;
+    await claimXpKinds(kinds, lesson.id);
+    if (kinds.includes("lesson_complete") && tree) {
+      const mod = tree.modules.find((m) =>
+        m.lessons.some((l) => l.id === lesson.id),
+      );
+      if (mod && mod.lessons.length > 0) {
+        const finished = mod.lessons.filter(
+          (l) => done.has(l.id) || l.id === lesson.id,
+        ).length;
+        if (finished / mod.lessons.length >= 0.5) {
+          await claimXpKinds(["chapter_50"], mod.id);
+        }
+      }
+    }
+  }
   const resumed = useRef(false);
   useEffect(() => {
     if(loading || !enrolled || watch !== "1" || resumed.current) return;
@@ -214,6 +268,7 @@ export default function CourseDetailScreen() {
       setDone((prev) => new Set([...prev, active.id]));
       const award = await awardLessonComplete(active.id);
       setStats(award.stats);
+      await claimWatchPct(100, active);
 
       const nextDone = new Set([...done, active.id]);
       const allDone =
@@ -223,6 +278,7 @@ export default function CourseDetailScreen() {
         if (courseAward.gained) {
           setStats(courseAward.stats);
         }
+        await claimXpKinds(["course_complete"], tree.id);
       }
 
       void recordLessonView({
@@ -257,6 +313,7 @@ export default function CourseDetailScreen() {
     setWatching(true);
     const module = tree?.modules.find(item => item.lessons.some(lesson => lesson.id === l.id));
     if(module) setOpenMods(previous => new Set([...previous, module.id]));
+    if (l.id !== activeLessonId) watchPct.current = 0;
     setActiveLessonId(l.id);
   }
 
@@ -630,6 +687,13 @@ export default function CourseDetailScreen() {
         </View>
 
         <GlassHeader title="Course overview" back scrollY={scrollY} />
+        <XpBurstOverlay
+          burst={xpBurst}
+          onDone={() => {
+            const next = xpQueue.current.shift();
+            setXpBurst(next ?? null);
+          }}
+        />
       </View>
     );
   }
@@ -685,7 +749,7 @@ export default function CourseDetailScreen() {
               onEnded={() => void onCompleteLesson()}
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
               onPrev={prevLesson ? () => selectLesson(prevLesson) : undefined}
-              onProgress={({ currentTime, playing: isPlaying }) => {
+              onProgress={({ currentTime, duration, playing: isPlaying }) => {
                 const bucket = Math.floor(currentTime / 15);
                 if (isPlaying && tree && active && bucket > 0 && (lastProgressBucket.current.lessonId !== active.id || lastProgressBucket.current.bucket !== bucket)) {
                   lastProgressBucket.current = {lessonId: active.id, bucket};
@@ -696,6 +760,9 @@ export default function CourseDetailScreen() {
                     courseId: tree.id,
                     watchedSeconds: currentTime,
                   });
+                }
+                if (userId && active && duration > 8) {
+                  void claimWatchPct(Math.min(100, (currentTime / duration) * 100), active);
                 }
               }}
             />
@@ -890,6 +957,13 @@ export default function CourseDetailScreen() {
             <Text style={s.pctPillText}>{pct}%</Text>
           </View>
         }
+      />
+      <XpBurstOverlay
+        burst={xpBurst}
+        onDone={() => {
+          const next = xpQueue.current.shift();
+          setXpBurst(next ?? null);
+        }}
       />
     </View>
   );

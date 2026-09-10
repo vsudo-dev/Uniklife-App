@@ -45,7 +45,7 @@ import { Touchable } from "@/components/ui/press";
 import { sharePayload } from "@/lib/share-links";
 import { haptic } from "@/lib/haptics";
 import { shadow } from "@/lib/shadow";
-import { gradientFor, onColor } from "@/lib/color";
+import { onColor } from "@/lib/color";
 import { sheet } from "@/lib/sheet";
 import { useTheme } from "@/providers/theme-provider";
 import {
@@ -61,21 +61,22 @@ import {
 import {
   AppIcon,
   Play,
-  Pause,
-  RotateCcw,
-  RotateCw,
   RefreshCw,
-  Volume2,
-  VolumeX,
-  Maximize2,
-  Minimize2,
   ChevronLeft,
   ChevronDown,
   X,
   Check,
-  Rewind,
-  FastForward,
 } from "@/components/ui/app-icon";
+import {
+  FullscreenEnter,
+  FullscreenExit,
+  PauseSolid,
+  PlaySolid,
+  SkipBack10,
+  SkipForward10,
+  VolumeHigh,
+  VolumeOff,
+} from "@/components/player/player-icons";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 const SKIP = 10;
@@ -394,7 +395,6 @@ function InteractiveEmbedCinema({
   const webRef = useRef<WebView>(null);
   const accent = colors.learn || "#14406E";
   const accentInk = onColor(accent);
-  const accentGradient = gradientFor(accent);
   const initial = resumeRef.current;
 
   const [playing, setPlaying] = useState(initial.playing);
@@ -635,9 +635,9 @@ function InteractiveEmbedCinema({
           pointerEvents="none"
         >
           {seekFlash === "left" ? (
-            <Rewind size={26} color="#fff" fill="#fff" />
+            <SkipBack10 size={28} color="#fff" />
           ) : (
-            <FastForward size={26} color="#fff" fill="#fff" />
+            <SkipForward10 size={28} color="#fff" />
           )}
           <Text style={styles.seekFlashText}>{seekFlash === "left" ? `-${SKIP}s` : `+${SKIP}s`}</Text>
         </Animated.View>
@@ -762,9 +762,9 @@ function InteractiveEmbedCinema({
                 accessibilityLabel={fullscreen ? "Exit full screen" : "Full screen"}
               >
                 {fullscreen ? (
-                  <Minimize2 size={17} color="#fff" strokeWidth={2} />
+                  <FullscreenExit size={18} color="#fff" />
                 ) : (
-                  <Maximize2 size={17} color="#fff" strokeWidth={2} />
+                  <FullscreenEnter size={18} color="#fff" />
                 )}
               </Touchable>
             </View>
@@ -778,8 +778,7 @@ function InteractiveEmbedCinema({
               scaleTo={0.88}
               accessibilityLabel="Rewind 10 seconds"
             >
-              <RotateCcw size={26} color="#fff" strokeWidth={2} />
-              <Text style={styles.transportNumber}>{SKIP}</Text>
+              <SkipBack10 size={32} color="#fff" />
             </Touchable>
 
             <Touchable
@@ -789,16 +788,12 @@ function InteractiveEmbedCinema({
               accessibilityLabel={playing ? "Pause" : "Play"}
             >
               <Animated.View style={[styles.mainPlayOrb, playStyle]}>
-                <LinearGradient
-                  colors={accentGradient}
-                  start={{ x: 0.1, y: 0 }}
-                  end={{ x: 0.9, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
                 {playing ? (
-                  <Pause size={28} color={accentInk} fill={accentInk} />
+                  <PauseSolid size={28} color="#fff" />
                 ) : (
-                  <Play size={28} color={accentInk} fill={accentInk} style={{ marginLeft: 3 }} />
+                  <View style={{ marginLeft: 2 }}>
+                    <PlaySolid size={28} color="#fff" />
+                  </View>
                 )}
               </Animated.View>
             </Touchable>
@@ -809,8 +804,7 @@ function InteractiveEmbedCinema({
               scaleTo={0.88}
               accessibilityLabel="Fast forward 10 seconds"
             >
-              <RotateCw size={26} color="#fff" strokeWidth={2} />
-              <Text style={styles.transportNumber}>{SKIP}</Text>
+              <SkipForward10 size={32} color="#fff" />
             </Touchable>
           </View>
 
@@ -865,9 +859,9 @@ function InteractiveEmbedCinema({
                   accessibilityLabel={muted ? "Unmute" : "Mute"}
                 >
                   {muted ? (
-                    <VolumeX size={19} color="#fff" strokeWidth={2} />
+                    <VolumeOff size={19} color="#fff" />
                   ) : (
-                    <Volume2 size={19} color="#fff" strokeWidth={2} />
+                    <VolumeHigh size={19} color="#fff" />
                   )}
                 </Touchable>
 
@@ -1086,9 +1080,9 @@ function ProviderEmbedCinema({
               accessibilityLabel="Toggle full screen"
             >
               {fullscreen ? (
-                <Minimize2 size={18} color="#fff" strokeWidth={2} />
+                <FullscreenExit size={18} color="#fff" />
               ) : (
-                <Maximize2 size={18} color="#fff" strokeWidth={2} />
+                <FullscreenEnter size={18} color="#fff" />
               )}
             </Touchable>
           </View>
@@ -1114,9 +1108,9 @@ function ProviderEmbedCinema({
               onPress={onToggleFullscreen}
             >
               {fullscreen ? (
-                <Minimize2 size={15} color={accentInk} strokeWidth={2.2} />
+                <FullscreenExit size={16} color={accentInk} />
               ) : (
-                <Maximize2 size={15} color={accentInk} strokeWidth={2.2} />
+                <FullscreenEnter size={16} color={accentInk} />
               )}
               <Text style={[styles.fsPillText, { color: accentInk }]}>
                 {fullscreen ? "Exit Full" : "Full View"}
@@ -1339,13 +1333,15 @@ const styles = sheet({
     fontVariant: ["tabular-nums"],
   },
   mainPlayOrb: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    boxShadow: shadow(0, 10, 26, "#000", 0.55),
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.32)",
   },
 
   bottomChrome: {

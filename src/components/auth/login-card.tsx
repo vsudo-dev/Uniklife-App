@@ -148,10 +148,48 @@ export function LoginCard() {
   }, []);
 
   useEffect(() => {
-    supabase?.auth.getSession().then(({ data }) => {
-      if (data.session) router.replace(nextPath);
+    const err = searchParams.get("error");
+    const desc = searchParams.get("error_description");
+    if (err || desc) {
+      const decoded = desc ? decodeURIComponent(desc.replace(/\+/g, " ")) : err || "";
+      if (
+        decoded.includes("Google sign-up is disabled") ||
+        decoded.includes("saving new user") ||
+        decoded.includes("Account not found") ||
+        decoded.includes("oauth_unregistered") ||
+        decoded.includes("Only existing account holders")
+      ) {
+        const msg = "No account found with this Google email. Please sign up to create your account first.";
+        setErrors({ form: msg });
+        toast(msg, "danger");
+      } else {
+        toast(decoded || "Authentication failed", "danger");
+      }
+    }
+
+    if (!supabase) return;
+    const sb = supabase;
+    sb.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        const isOAuth = data.session.user?.app_metadata?.provider === "google";
+        if (isOAuth) {
+          try {
+            const { data: chk } = await sb.rpc("verify_and_guard_google_session");
+            if (chk && (chk as { ok?: boolean }).ok === false) {
+              await sb.auth.signOut();
+              const msg = "No account found with this Google email. Please sign up to create your account first.";
+              setErrors({ form: msg });
+              toast(msg, "danger");
+              return;
+            }
+          } catch {
+            /* ignore network error if rpc unavailable */
+          }
+        }
+        router.replace(nextPath);
+      }
     });
-  }, [router, nextPath]);
+  }, [router, nextPath, searchParams]);
 
   useEffect(() => {
     if (resendLeft <= 0) return;
@@ -772,8 +810,11 @@ export function LoginCard() {
                 className={cn(btn("outline", "md", "w-full"), "ub-login-google")}
               >
                 <GoogleMark />
-                Continue with Google
+                Sign in with Google
               </button>
+              <p className="text-center text-[11px] text-ink-4 mt-1.5 mb-1">
+                For existing accounts registered with Google email
+              </p>
             </>
           )}
 

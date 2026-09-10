@@ -63,6 +63,14 @@ import {
   awardCourseComplete,
   awardLessonComplete,
 } from "@/lib/learning-gamification";
+import {
+  claimLearningXp,
+  crossedLessonMilestones,
+  mergeBursts,
+  type LmsXpKind,
+  type XpBurst,
+} from "@/lib/lms-xp";
+import { XpBurstOverlay } from "@/components/learning/xp-burst";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useLearningPlayer } from "./learning-player-context";
@@ -133,6 +141,10 @@ export function CourseDetail({
   const [, setHasCertificate] = useState(false);
   const lastCloudFlush = useRef(0);
   const autoCompleteGuard = useRef<Set<string>>(new Set());
+  const watchPct = useRef(0);
+  const xpClaimed = useRef(new Set<string>());
+  const [xpBurst, setXpBurst] = useState<XpBurst | null>(null);
+  const xpQueue = useRef<XpBurst[]>([]);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
 
   const slugOrId = initialShell.id;
@@ -260,6 +272,7 @@ export function CourseDetail({
     setResumeHint(t);
     setPlayhead(t);
     setAudioCurrentTime(t);
+    watchPct.current = t > 0 && (saved?.d ?? 0) > 8 ? Math.min(99, (t / (saved?.d || t)) * 100) : 0;
   }, [active?.id, authUser?.id, poppedOut, miniSession?.lessonId, miniSession?.startAt]);
 
   const total = lessonsFlat.length;
@@ -283,6 +296,51 @@ export function CourseDetail({
      course again, the gate asks the member to contact support — there is no
      pricing page to send them to, because nothing is sold. */
   const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
+
+  function pushXpBurst(next: XpBurst) {
+    if (xpBurst) {
+      xpQueue.current.push(next);
+      return;
+    }
+    setXpBurst(next);
+  }
+
+  async function claimXpKinds(
+    kinds: LmsXpKind[],
+    subjectId: string,
+  ): Promise<void> {
+    if (!authUser?.id || !subjectId || kinds.length === 0) return;
+    const hits: XpBurst[] = [];
+    for (const kind of kinds) {
+      const key = `${kind}:${subjectId}`;
+      if (xpClaimed.current.has(key)) continue;
+      xpClaimed.current.add(key);
+      const hit = await claimLearningXp(kind, subjectId);
+      if (hit) hits.push(hit);
+    }
+    const merged = mergeBursts(hits);
+    if (merged) pushXpBurst(merged);
+  }
+
+  async function claimWatchPct(nextPct: number, lesson: LmsLesson) {
+    const kinds = crossedLessonMilestones(watchPct.current, nextPct);
+    watchPct.current = Math.max(watchPct.current, nextPct);
+    if (!kinds.length) return;
+    await claimXpKinds(kinds, lesson.id);
+    if (kinds.includes("lesson_complete") && tree) {
+      const mod = tree.modules.find((m) =>
+        m.lessons.some((l) => l.id === lesson.id),
+      );
+      if (mod && mod.lessons.length > 0) {
+        const finished = mod.lessons.filter(
+          (l) => done.has(l.id) || l.id === lesson.id,
+        ).length;
+        if (finished / mod.lessons.length >= 0.5) {
+          await claimXpKinds(["chapter_50"], mod.id);
+        }
+      }
+    }
+  }
 
   async function onEnroll() {
     if (!authUser?.id || !tree) {
@@ -332,12 +390,14 @@ export function CourseDetail({
       completed: true,
     });
     awardLessonComplete(active.id);
+    await claimWatchPct(100, active);
     toast("Lesson completed ✓", "success");
 
     const nextDone = new Set(done).add(active.id);
     const allDone = lessonsFlat.every((l) => nextDone.has(l.id));
     if (allDone && lessonsFlat.length > 0) {
       awardCourseComplete(tree.id);
+      await claimXpKinds(["course_complete"], tree.id);
       const issued = await ensureCertificate(authUser.id, tree.id);
       if (issued) setHasCertificate(true);
       toast("Congratulations! You completed the course! 🎉", "success");
@@ -383,6 +443,10 @@ export function CourseDetail({
 
     if (!active || !tree) return;
     saveWatchProgress(authUser?.id, active.id, currentTime, duration, tree.id);
+    if (authUser?.id && duration > 8) {
+      const ratio = Math.min(100, (currentTime / duration) * 100);
+      void claimWatchPct(ratio, active);
+    }
 
     const now = Date.now();
     if (now - lastCloudFlush.current > 90_000 && authUser?.id) {
@@ -547,6 +611,14 @@ export function CourseDetail({
     const resumeLesson = lessonsFlat.find((item) => !done.has(item.id)) ?? lessonsFlat[0];
     const previewLesson = lessonsFlat.find((l) => l.isPreview) ?? lessonsFlat[0];
     return (
+      <>
+      <XpBurstOverlay
+        burst={xpBurst}
+        onDone={() => {
+          const next = xpQueue.current.shift();
+          setXpBurst(next ?? null);
+        }}
+      />
       <div className="mx-auto max-w-[1240px] space-y-8 pb-16">
         {/* Breadcrumb Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -979,17 +1051,34 @@ export function CourseDetail({
           </div>
         </div>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    <XpBurstOverlay
+      burst={xpBurst}
+      onDone={() => {
+        const next = xpQueue.current.shift();
+        setXpBurst(next ?? null);
+      }}
+    />
     <div ref={workspaceRef} className="mx-auto w-full max-w-[1400px] scroll-mt-20 space-y-4">
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-30 -mx-2 rounded-2xl border border-line bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur-xl sm:px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setWatching(false)}
+            onClick={() => {
+              if (active && audioDuration > 8) {
+                void claimWatchPct(
+                  Math.min(99, (playhead / audioDuration) * 100),
+                  active,
+                );
+              }
+              setWatching(false);
+            }}
             className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-card-2 text-ink-2 transition hover:text-ink"
             aria-label="Back to course overview"
             title="Back to course overview"
@@ -1520,6 +1609,7 @@ export function CourseDetail({
         {!theaterMode && <aside className="hidden lg:block">{rail}</aside>}
       </div>
     </div>
+    </>
   );
 }
 

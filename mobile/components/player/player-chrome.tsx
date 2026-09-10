@@ -26,21 +26,18 @@ import Animated, { FadeIn, FadeOut, type SharedValue, useAnimatedStyle } from "r
 import { LinearGradient } from "expo-linear-gradient";
 import { Touchable } from "@/components/ui/press";
 import { sheet } from "@/lib/sheet";
+import { ChevronDown, SkipBack, SkipForward, Lock } from "@/components/ui/app-icon";
 import {
-  ChevronDown,
-  Maximize2,
-  Minimize2,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Settings,
-  SkipBack,
-  SkipForward,
-  Subtitles,
-  Layers,
-  Lock,
-} from "@/components/ui/app-icon";
+  CaptionsCC,
+  FullscreenEnter,
+  FullscreenExit,
+  Gear,
+  PauseSolid,
+  Pip,
+  PlaySolid,
+  SkipBack10,
+  SkipForward10,
+} from "@/components/player/player-icons";
 import { formatTime, SKIP } from "@/components/player/player-core";
 
 export type ChromeProps = {
@@ -155,7 +152,7 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
               selected={p.captionsOn}
               accessibilityLabel={p.captionsOn ? "Captions on" : "Captions off"}
             >
-              <Subtitles size={17} color={p.captionsOn ? p.accentInk : "#fff"} strokeWidth={2} />
+              <CaptionsCC size={18} color={p.captionsOn ? p.accentInk : "#fff"} />
             </Touchable>
           ) : null}
           {p.fullscreen ? (
@@ -176,7 +173,7 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
             scaleTo={0.88}
             accessibilityLabel="Playback settings"
           >
-            <Settings size={17} color="#fff" strokeWidth={2} />
+            <Gear size={18} color="#fff" />
           </Touchable>
         </View>
       </View>
@@ -192,27 +189,27 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
         )}
 
         <Touchable onPress={() => p.onSkip(-SKIP)} style={s.skipBtn} scaleTo={0.86} accessibilityLabel={`Back ${SKIP} seconds`}>
-          <RotateCcw size={26} color="#fff" strokeWidth={1.9} />
-          <Text style={s.skipNum}>{SKIP}</Text>
+          <SkipBack10 size={32} color="#fff" />
         </Touchable>
 
         <Touchable
           onPress={p.onTogglePlay}
-          style={[s.playOrb, { backgroundColor: p.accent }]}
+          style={s.playOrb}
           scaleTo={0.9}
           haptics="medium"
           accessibilityLabel={p.playing ? "Pause" : "Play"}
         >
           {p.buffering ? null : p.playing ? (
-            <Pause size={26} color={p.accentInk} fill={p.accentInk} />
+            <PauseSolid size={28} color="#fff" />
           ) : (
-            <Play size={26} color={p.accentInk} fill={p.accentInk} style={{ marginLeft: 3 }} />
+            <View style={{ marginLeft: 2 }}>
+              <PlaySolid size={28} color="#fff" />
+            </View>
           )}
         </Touchable>
 
         <Touchable onPress={() => p.onSkip(SKIP)} style={s.skipBtn} scaleTo={0.86} accessibilityLabel={`Forward ${SKIP} seconds`}>
-          <RotateCw size={26} color="#fff" strokeWidth={1.9} />
-          <Text style={s.skipNum}>{SKIP}</Text>
+          <SkipForward10 size={32} color="#fff" />
         </Touchable>
 
         {!p.compact && p.onNext ? (
@@ -251,7 +248,7 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
 
           {!p.compact && p.pipSupported ? (
             <Touchable onPress={p.onPip} style={s.smallBtn} hitSlop={10} scaleTo={0.88} accessibilityLabel="Picture in picture">
-              <Layers size={16} color="#fff" strokeWidth={2} />
+              <Pip size={18} color="#fff" />
             </Touchable>
           ) : null}
 
@@ -263,9 +260,9 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
             accessibilityLabel={p.fullscreen ? "Exit full screen" : "Full screen"}
           >
             {p.fullscreen ? (
-              <Minimize2 size={18} color="#fff" strokeWidth={2.2} />
+              <FullscreenExit size={20} color="#fff" />
             ) : (
-              <Maximize2 size={18} color="#fff" strokeWidth={2.2} />
+              <FullscreenEnter size={20} color="#fff" />
             )}
           </Touchable>
         </View>
@@ -294,12 +291,11 @@ const styles = sheet({
   topActions: { flexDirection: "row", alignItems: "center", gap: 4 },
 
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.28)",
   },
 
   centre: {
@@ -318,26 +314,21 @@ const styles = sheet({
   },
   sideSpacer: { width: 0 },
   skipBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
-  },
-  /* The number sits inside the circular arrow, as it does on YouTube. */
-  skipNum: {
-    position: "absolute",
-    color: "#fff",
-    fontSize: 9.5,
-    fontWeight: "800",
-    marginTop: 1,
   },
   playOrb: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.32)",
   },
 
   bottom: { position: "absolute", bottom: 0, left: 0, right: 0, paddingHorizontal: 10 },
@@ -350,9 +341,9 @@ const styles = sheet({
     minWidth: 40,
     textAlign: "center",
   },
-  trackArea: { flex: 1, height: 26, justifyContent: "center" },
+  trackArea: { flex: 1, height: 28, justifyContent: "center" },
   trackBg: {
-    height: 3.5,
+    height: 3,
     borderRadius: 2,
     backgroundColor: "rgba(255,255,255,0.28)",
     overflow: "hidden",
@@ -362,15 +353,16 @@ const styles = sheet({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: "rgba(255,255,255,0.45)",
+    backgroundColor: "rgba(255,255,255,0.42)",
   },
   trackPlayed: { height: "100%", borderRadius: 2 },
   thumb: {
     position: "absolute",
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    marginLeft: -6.5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginLeft: -6,
+    backgroundColor: "#fff",
   },
   smallBtn: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
 });

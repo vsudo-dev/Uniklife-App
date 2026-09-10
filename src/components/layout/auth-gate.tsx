@@ -61,9 +61,24 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     // Do NOT setAuthed(null) here when already true — that unmounts children
     // and restarts every page's local loading state (flicker loop).
 
-    void supabase.auth.getSession().then(({ data }) => {
+    const sb = supabase;
+    void sb.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       const ok = !!data.session?.user;
+      if (ok && data.session?.user?.app_metadata?.provider === "google") {
+        try {
+          const { data: chk } = await sb.rpc("verify_and_guard_google_session");
+          if (chk && (chk as { ok?: boolean }).ok === false) {
+            await sb.auth.signOut();
+            setAuthed(false);
+            void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
+            router.replace("/login?error=oauth_unregistered");
+            return;
+          }
+        } catch {
+          /* network failure: do not block offline */
+        }
+      }
       setAuthed(ok);
       if (!ok) {
         void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
