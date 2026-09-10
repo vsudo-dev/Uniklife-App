@@ -120,23 +120,37 @@ and drop the debug entry when the sideload channel is retired. Deploy the web
 app after editing it; `assetlinks.json` is served by the Worker, so a Git push
 alone changes nothing.
 
-### 1.4 There is no iOS project at all
+### 1.4 iOS has now compiled — once, for the simulator
 
-`mobile/ios/` does not exist. This is a bare-workflow Expo app with only
-`android/` committed, so iOS has never been generated, built or run — no
-Xcode project, no provisioning, no `Podfile.lock`, no evidence any native module
-in use compiles for iOS.
+**Superseded 2026-09-10.** This section used to say iOS had never been built and
+to budget for it being the longest task in the plan. It compiled on the first
+attempt, on EAS, with no source changes:
 
-`app.json` already declares the iOS half (bundle id `com.unikbiz.app`,
-associated domains, `UIBackgroundModes: ["audio"]`, `usesNonExemptEncryption:
-false`), so configuration is not the gap — the build is.
+| | |
+| --- | --- |
+| Build | `2ff87cf2-e97a-41a5-9073-cabd97c4e901` |
+| Profile | `ios-simulator` (release, simulator target) |
+| Result | **FINISHED**, v1.2.39 build 1 |
+| Apple account | **not required** |
 
-Getting to a first TestFlight build means: generate the project
-(`npx expo prebuild -p ios`, or let EAS Build do it), obtain an Apple Developer
-account, and then work through whatever the twenty-five native modules in §4 do
-on a platform none of them has been exercised on here. **Budget for this being
-the longest task in the plan, and for it surfacing real bugs** — the mobile
-codebase has only ever run on Android.
+Every native module in §4 compiled for iOS. The single Android-only dependency,
+`expo-intent-launcher`, binds its native module lazily and its one call site is
+already behind `Platform.OS === "android"`, so it neither broke the build nor
+needs removing.
+
+There is still **no `mobile/ios/` directory here, and there does not need to be.**
+Both native projects are gitignored, so EAS generates them from `app.json` at
+build time. Note that `npx expo prebuild -p ios` **cannot run on Windows** —
+Expo refuses outright and tells you to use macOS or Linux — so EAS is not a
+convenience on this machine, it is the only route.
+
+**What this does not prove.** A simulator build is x86/arm64 code that never gets
+signed, never runs on real hardware and never faces App Review. Still unproven:
+code signing and provisioning, device-only behaviour (camera, push notifications,
+background audio, deep links), performance on real hardware, and every App Store
+guideline. Those need the Apple Developer Program at $99/year, which is the actual
+remaining blocker — and it is now the *only* one standing between here and
+TestFlight.
 
 ### 1.5 The build produces an APK; Play wants an App Bundle
 
@@ -347,9 +361,11 @@ Roughly ordered by dependency, not by effort.
 - **The reinstall is a real cost.** Some members will not do it, and will sit on
   an unsupported build indefinitely. Plan the messaging properly, and consider
   keeping the sideload updater serving them for longer than feels comfortable.
-- **iOS is unknown territory here.** Twenty-five native modules, none ever
-  compiled for iOS, and no Mac in the loop. The estimate for this should be a
-  range, not a number, until the first build succeeds.
+- **iOS is less unknown than it was.** The first build succeeded, so "does any
+  of this compile" is answered and the compile risk is largely retired. What is
+  still unmeasured is everything a simulator cannot show: signing, real hardware,
+  push, background audio, and App Review itself. Keep the estimate a range, but
+  a narrower one.
 - **Play account verification and Apple enrolment are the long poles**, and both
   are calendar time rather than work. Start them before the engineering.
 - **The self-update fork adds a permanent second build to maintain.** That is

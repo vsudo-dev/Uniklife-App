@@ -50,7 +50,15 @@ Source: [Use of the REQUEST_INSTALL_PACKAGES permission](https://support.google.
 
 Uniklife is a B2B social/marketplace app. Installing packages is not its core purpose, it does not appear in the store description as such, and the task ("keep the app up to date") has a less intrusive method (Play's own updater). **The most common rejection reason is exactly the one that applies here: "Permission use is not directly related to your app's core functionality."** Remove the permission; do not attempt to declare it.
 
-### BLOCKER 3 — No `ios/` directory exists
+### BLOCKER 3 — No `ios/` directory exists *(compile risk cleared 2026-09-10)*
+
+> **Update.** iOS has since compiled on EAS on the first attempt (build
+> `2ff87cf2`, `ios-simulator` profile, no Apple account needed), so the
+> "zero iOS validation has ever happened" premise below no longer holds for
+> compilation. It still holds for signing, device behaviour and App Review.
+> Since both native directories are gitignored, EAS generates them from
+> `app.json` and no committed `ios/` is required. See
+> [`MOBILE_RELEASE.md`](MOBILE_RELEASE.md) §1.4.
 
 `mobile/ios` does not exist in the repo; only `mobile/android/` is committed. `mobile/app.json` already sets `ios.bundleIdentifier = com.unikbiz.app`. An iOS project has to be generated (`npx expo prebuild -p ios`) or built by EAS with prebuild — see §5.2. Nothing has ever been built for iOS, so **assume zero iOS validation has happened**: no Apple entitlements, push certs, `Info.plist` usage strings, or App Transport Security review.
 

@@ -133,6 +133,51 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - `mobile/app.json` — EAS project id; permission list restored
 - `mobile/eas.json` — `ios-simulator` build profile
 
+### iOS compiled, for the first time
+- **It worked on the first attempt, and it needed no Apple account.** EAS build
+  `2ff87cf2`, `ios-simulator` profile, **FINISHED** — v1.2.39, build 1. Every one
+  of the 34 native modules compiled for iOS with no source change. The single
+  Android-only dependency, `expo-intent-launcher`, binds lazily and its one call
+  site was already behind `Platform.OS === "android"`, so it neither broke the
+  build nor needed removing.
+
+  This retires the largest unknown in the store plan. `MOBILE_RELEASE.md` had
+  called iOS "the longest task in the plan" and warned it would surface real bugs;
+  that section is now marked superseded rather than quietly edited, because the
+  estimate was wrong and it is worth knowing it was.
+
+  **What it does not prove**, and the docs now say so in the same breath: a
+  simulator build is never signed, never runs on hardware and never meets App
+  Review. Signing, provisioning, camera, push, background audio, deep links and
+  every App Store guideline remain unproven. The Apple Developer Program at
+  $99/year is now the *only* thing between here and TestFlight.
+
+- **The first Play-format Android artifact exists.** EAS build `88aa2b84`,
+  `production` profile, **FINISHED** — an `.aab`, v1.2.39, versionCode 142
+  (auto-incremented from 141).
+
+  Two things about it that matter more than the success:
+
+  1. **It is signed with a new keystore that EAS generated in the cloud**, not the
+     public debug key. Correct and necessary for Play — and it means this build
+     **cannot update any currently installed copy**. Android refuses an update
+     signed by a different key. The uninstall-and-reinstall documented in
+     `MOBILE_RELEASE.md` §1.2 is no longer hypothetical. `assetlinks.json` also
+     still pins only the old debug fingerprint, so deep links will not verify for
+     this build until the new SHA-256 is added.
+  2. **It is not the app that has been shipping.** Because `mobile/android/` is
+     gitignored, EAS uploaded only tracked files and regenerated the native
+     project from `app.json`. Every hand edit to the local manifest and Gradle
+     files is absent — including `SYSTEM_ALERT_WINDOW`, which is an improvement,
+     but the build is untested territory rather than a rebuild of a known thing.
+
+- Also observed: EAS reports **no environment variables configured** for either
+  the `production` or `preview` environment. The Supabase keys reach the bundle
+  as `EXPO_PUBLIC_*` from the uploaded `.env`, so this is probably harmless, but
+  it should be confirmed against a running build rather than assumed. And
+  `android.versionCode` in `app.json` is now dead config — `appVersionSource` is
+  `remote`, so EAS tracks the number and ignores the file.
+
 ### Changed (mobile identity)
 - **The Expo slug is now `uniklife`, matching the platform's name and its EAS
   project.** The EAS project is registered as `@uniklife01/uniklife` while

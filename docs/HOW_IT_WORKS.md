@@ -252,4 +252,6 @@ Stated plainly, because these are the gaps that surprise people:
 - **No staging environment.** Local development points at the production
   Supabase project.
 - **No error tracking or uptime monitoring** wired up.
-- **No iOS build has ever been produced.**
+- **iOS builds only in the cloud.** The first one succeeded on EAS on
+  2026-09-10 (simulator profile). `npx expo prebuild -p ios` cannot run on
+  Windows at all, and no iOS build has ever been signed or run on a device.
