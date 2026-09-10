@@ -96,7 +96,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>MEMBER SPACE</Text></View>
+      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>{"MEMBER SPACE "}</Text></View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -134,12 +134,17 @@ const useStyles = createThemedStyles((colors) => ({
   content: { paddingHorizontal: 24, justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
   mark: { width: 38, height: 38, borderRadius: 11 },
-  /* flexShrink 0: the product's own name must never be the thing that gives
-     way in a tight row. Android clips rather than ellipsising, so a shrunk
-     wordmark simply loses its last letter — which is how this read "Uniklif". */
-  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: 0, paddingRight: 8, flexShrink: 0 },
-  /* This may shrink, and ellipsises when it does. */
-  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5, flexShrink: 1 },
+  /* No letterSpacing here, deliberately.
+     Android applies letter spacing whenever the property is set — including
+     when it is set to zero — and that measurement path under-reports the width
+     of the final glyph, so the wordmark rendered as "Uniklif". Zero spacing is
+     already the default, so the property was only ever a no-op with a bug
+     attached. The padding that was added to compensate is gone too: it widened
+     the box around a cut that happens inside it. */
+  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", flexShrink: 0 },
+  /* Tracking is intentional on this label, so it keeps the same under-measure —
+     absorbed by the trailing space in the string rather than by the last E. */
+  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5, flexShrink: 0 },
   stage: { alignItems: "center", justifyContent: "center", marginVertical: 12 },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },

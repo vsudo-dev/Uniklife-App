@@ -29,6 +29,7 @@ import { storage } from "@/lib/storage";
 import { Sparkles, X, ChevronLeft, ArrowRight, Check } from "@/components/ui/app-icon";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/lib/supabase";
 
 /* In-app personalization — mirrors the web sheet.
@@ -135,6 +136,7 @@ export function PersonalizeSheet({
   // admin brand override — the provider builds a fresh palette for that.
   const { colors } = useTheme();
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
 
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
@@ -243,10 +245,16 @@ export function PersonalizeSheet({
   const s = STEPS[step];
 
   return (
-    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={pauseAndClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={pauseAndClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={pauseAndClose} />
-        <Animated.View entering={FadeIn.duration(220)} style={styles.sheet}>
+        {/* 28 was fine while the modal stopped at the navigation bar. It now
+            reaches the bottom of the screen, so the gesture bar decides how much
+            room the last control needs — with 28 kept as the floor. */}
+        <Animated.View
+          entering={FadeIn.duration(220)}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 28) }]}
+        >
           <View style={styles.handleWrap} accessibilityElementsHidden>
             <View style={styles.handle} />
           </View>
@@ -451,7 +459,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: "hidden",
-    paddingBottom: 28,
   },
   handleWrap: { alignItems: "center", paddingTop: 10, paddingBottom: 2, backgroundColor: colors.blue },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.35)" },

@@ -74,7 +74,7 @@ export function ReportSheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={resetAndClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={resetAndClose}>
       {/* Plain View, not KeyboardAvoidingView: the sheet is already lifted by
           useKeyboardInset(). Keeping both stacked the two corrections on iOS
           and pushed the sheet a whole keyboard too high. */}

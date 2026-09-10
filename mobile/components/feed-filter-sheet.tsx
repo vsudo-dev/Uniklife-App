@@ -109,6 +109,7 @@ export function FeedFilterSheet({
       visible={visible}
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >

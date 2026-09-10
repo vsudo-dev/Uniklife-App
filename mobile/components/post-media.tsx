@@ -557,6 +557,7 @@ function MediaViewer({
       animationType="fade"
       presentationStyle="fullScreen"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       {/* Gesture-handler gestures (pinch/pan/double-tap) do NOT work inside a

@@ -14,6 +14,7 @@ import {
   View,
   type ViewToken,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { AppIcon, Video, Play, Volume2, VolumeX, X, ArrowUp, Users, ChevronRight, Link2, Heart, MessageCircle, Share2, Bookmark } from "@/components/ui/app-icon";
@@ -259,6 +260,7 @@ function ReelCard({
   onComment: () => void;
   onShare: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const { session } = useSession();
   const author = reel.post.author ?? { id: reel.post.author_id || "", name: "Uniklife member" };
   const [playing, setPlaying] = useState(false);
@@ -403,7 +405,10 @@ function ReelCard({
         )}
       </Touchable>
 
-      <View style={styles.reelBottom} pointerEvents="box-none">
+      <View
+        style={[styles.reelBottom, { paddingBottom: Math.max(insets.bottom, 18) }]}
+        pointerEvents="box-none"
+      >
         <View style={styles.reelCopy}>
           <Touchable style={styles.authorRow} onPress={openProfile}>
             <Avatar name={author.name} uri={author.avatar_url} size={42} />
@@ -582,7 +587,7 @@ function CommentsSheet({
   }
 
   return (
-    <Modal visible={!!post} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={!!post} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.sheetRoot} behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
         <View style={sheet.sheet}>
@@ -692,7 +697,7 @@ function ShareSheet({
   }
 
   return (
-    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
         <View style={sheet.shareSheet}>
@@ -740,7 +745,9 @@ const styles = StyleSheet.create({
   // The reel strip is constrained between the top bar and the bottom tab bar,
   // so overlays only need small paddings inside the strip itself.
   mute: { position: "absolute", top: 12, right: 14, width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.5)", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.2)" },
-  reelBottom: { position: "absolute", left: 14, right: 10, bottom: 0, paddingBottom: 18, flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  // paddingBottom is applied inline from the safe-area inset (floor 18): the
+  // reel now draws under the navigation bar, so the caption has to lift above it.
+  reelBottom: { position: "absolute", left: 14, right: 10, bottom: 0, flexDirection: "row", alignItems: "flex-end", gap: 10 },
   reelCopy: { flex: 1, minWidth: 0, paddingBottom: 16 },
   authorRow: { flexDirection: "row", alignItems: "center", gap: 9, marginBottom: 10 },
   authorMeta: { flex: 1, minWidth: 0 },

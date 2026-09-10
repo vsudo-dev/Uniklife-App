@@ -131,6 +131,7 @@ export function ItemViewer({
       animationType="fade"
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close">
         <View style={s.viewer} onStartShouldSetResponder={() => true}>

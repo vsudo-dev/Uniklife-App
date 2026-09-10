@@ -68,7 +68,7 @@ export function BusinessInsightsSheet({
   }, [refresh]);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <View style={s.backdrop}>
         <Pressable style={s.scrim} onPress={onClose} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>

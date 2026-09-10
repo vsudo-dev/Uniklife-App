@@ -171,7 +171,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Wholesale commodity traders, import-export agents, and corporate MSMEs.",
     membership: "Public",
     verified: true,
-    accent: "#E87931",
+    accent: "#14406E",
     activity: "Daily trade quotes & financial news",
   },
   {
@@ -235,7 +235,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Dyes, intermediates, specialty chemicals, pharmaceutical machinery, and packaging.",
     membership: "Public",
     verified: true,
-    accent: "#E87931",
+    accent: "#14406E",
     activity: "Bulk pricing & regulatory updates",
   },
   {
@@ -309,7 +309,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "LT/HT panels, APFC capacitor banks, PLC automation, and VFD drive integrators.",
     membership: "Public",
     verified: false,
-    accent: "#E87931",
+    accent: "#14406E",
     activity: "Wiring diagrams & busbar sizing help",
   },
 
@@ -369,7 +369,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "C&F agents, stockists, dealership opportunities, and bulk FMCG distribution.",
     membership: "Public",
     verified: true,
-    accent: "#E87931",
+    accent: "#14406E",
     activity: "New distributorship openings",
   },
   {
@@ -1049,13 +1049,13 @@ function TelegramChannelRow({
         >
           {c.joined ? (
             <View style={s.joinBtnContent}>
-              <Check size={14} color={colors.green} strokeWidth={2.6} />
-              <Text style={[s.joinBtnText, { color: colors.green }]}>Joined</Text>
+              <Check size={14} color={colors.muted} strokeWidth={2.6} />
+              <Text style={[s.joinBtnText, { color: colors.muted }]}>Joined</Text>
             </View>
           ) : (
             <View style={s.joinBtnContent}>
-              <Plus size={14} color="#FFFFFF" strokeWidth={2.6} />
-              <Text style={[s.joinBtnText, { color: "#FFFFFF" }]}>Join</Text>
+              <Plus size={14} color={colors.blue} strokeWidth={2.6} />
+              <Text style={[s.joinBtnText, { color: colors.blue }]}>Join</Text>
             </View>
           )}
         </Touchable>
@@ -1377,13 +1377,22 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  /* Outline, not a fill.
+
+     A solid fill means "this is THE thing to press on this screen". Twelve of
+     them down a list means none of them are, and the eye has nowhere to land.
+     Brand text on a hairline reads as an action just as clearly and lets the
+     community's own name and city come first, which is the right order. */
   joinBtnPrimary: {
-    backgroundColor: colors.blue,
-  },
-  joinBtnJoined: {
-    backgroundColor: colors.softMint,
+    backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: "rgba(34,197,94,0.3)",
+    borderColor: colors.blue,
+  },
+  /* Joined is a status, not an action, so it is quieter still. */
+  joinBtnJoined: {
+    backgroundColor: colors.card2,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   joinBtnContent: {
     flexDirection: "row",

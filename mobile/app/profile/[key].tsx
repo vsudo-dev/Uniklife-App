@@ -374,9 +374,11 @@ export default function PublicProfileScreen() {
           ) : (
             <LinearGradient
               colors={
+                // Was navy → aubergine → bottle green on dark, and navy → sky
+                // on light. Both now stay inside the palette they start in.
                 isDark
-                  ? ["#0F1C33", "#1A1230", "#042F2E"]
-                  : ["#14406E", "#14406E", "#0EA5E9"]
+                  ? ["#0A1424", "#0F1D31", "#16273E"]
+                  : ["#14406E", "#14406E", "#0A1424"]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -785,7 +787,7 @@ export default function PublicProfileScreen() {
                     <Image source={{ uri: b.coverUrl }} style={s.bizCover} contentFit="cover" />
                   ) : (
                     <LinearGradient
-                      colors={["#DBEAFE", "#E0E7FF"]}
+                      colors={["#E7EDF6", "#EDF1F6"]}
                       style={s.bizCover}
                     />
                   )}

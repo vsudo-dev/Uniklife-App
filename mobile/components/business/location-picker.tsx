@@ -297,6 +297,7 @@ export function BusinessLocationPicker({
         animationType="slide"
         onRequestClose={() => setFull(false)}
         statusBarTranslucent
+        navigationBarTranslucent
       >
         <View style={s.fullRoot}>
           <WebView

@@ -502,7 +502,7 @@ export default function CommunityDetail() {
       />
 
       {/* More menu */}
-      <Modal visible={menuOpen} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal visible={menuOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={s.menuBackdrop}>
           {/*
             Backdrop is a sibling of the card, not its parent. While it wrapped
@@ -604,7 +604,7 @@ export default function CommunityDetail() {
         }}
       />
 
-      <Modal visible={aboutOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setAboutOpen(false)}>
+      <Modal visible={aboutOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setAboutOpen(false)}>
         <View style={s.modalBackdrop}>
           <View style={[s.modalSheet, { maxHeight: "88%" }]}>
             <View style={s.aboutModalHead}>
@@ -1418,7 +1418,7 @@ function DiscussionsTab({
         ))
       )}
 
-      <Modal visible={compose} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setCompose(false)}>
+      <Modal visible={compose} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={() => setCompose(false)}>
         <View style={s.modalBackdrop}>
           <View style={[s.modalSheet, { marginBottom: kb }]}>
             <Text style={s.modalTitle}>{t("Start a thread")}</Text>
@@ -1678,7 +1678,7 @@ function EditModal({
   }
 
   return (
-    <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
         <View style={[s.modalSheet, { marginBottom: kb }]}>
           <Text style={s.modalTitle}>{t("Edit club")}</Text>
@@ -1774,7 +1774,7 @@ function AddMembersModal({
   }
 
   return (
-    <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
         <View style={[s.modalSheet, { maxHeight: "75%", marginBottom: kb }]}>
           <Text style={s.modalTitle}>{t("Add members")}</Text>

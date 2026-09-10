@@ -4,7 +4,9 @@ import { supabase } from "@/lib/supabase";
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
-const GRADS = ["#14406E", "#14406E", "#E87931", "#14406E", "#14406E", "#8A6A1F"];
+// Navy and gold only. One orange survived here because this list is indexed,
+// not searched by name — the fifth slot never read as a colour choice.
+const GRADS = ["#14406E", "#14406E", "#14406E", "#14406E", "#14406E", "#8A6A1F"];
 
 const MEMBERSHIP: Record<string, Community["membership"]> = {
   public: "Public",

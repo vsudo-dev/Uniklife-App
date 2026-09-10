@@ -182,8 +182,19 @@ function ReactionDetailsSheet({
     router.push(profilePath({ id: userId, selfId: myId }) as never);
   }
 
+  // navigationBarTranslucent, together with statusBarTranslucent, is what lets
+  // this modal's window reach the bottom of the screen. Without it the window
+  // stopped above the navigation bar, the sheet was cut off at that line, and the
+  // floating tab bar showed through the gap.
   return (
-    <Modal visible={open} transparent statusBarTranslucent animationType="none" onRequestClose={onClose}>
+    <Modal
+      visible={open}
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="none"
+      onRequestClose={onClose}
+    >
       <View style={styles.sheetRoot}>
         <Animated.View entering={FadeIn.duration(160)} style={StyleSheet.absoluteFill}>
           <Pressable style={styles.sheetBackdrop} onPress={onClose} />
@@ -252,11 +263,12 @@ function ReactionDetailsSheet({
           ) : filtered.length === 0 ? (
             <Text style={styles.empty}>No one here yet.</Text>
           ) : (
-            <FlatList contentInsetAdjustmentBehavior="automatic"
+            <FlatList
               data={filtered}
               keyExtractor={(item) => `${item.userId}-${item.reaction}`}
               style={styles.list}
               showsVerticalScrollIndicator={false}
+              ItemSeparatorComponent={() => <View style={styles.personDivider} />}
               renderItem={({ item, index }) => {
                 return (
                   <Animated.View entering={FadeInDown.delay(Math.min(index * 22, 160)).duration(180)}>
@@ -322,6 +334,9 @@ const useStyles = createThemedStyles((c) => ({
     borderTopRightRadius: 20,
     maxHeight: "72%",
     paddingTop: 8,
+    // Rounded top corners only clip their content when overflow is hidden;
+    // without it a scrolling row paints over the curve.
+    overflow: "hidden" as const,
   },
   handle: {
     alignSelf: "center" as const,
@@ -377,8 +392,13 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
     paddingVertical: 10,
     paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
+  },
+  /* The separator belongs BETWEEN people, not under the last one. It starts
+     past the avatar so the list reads as one column rather than a table. */
+  personDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.border,
+    marginLeft: 58,
   },
   personName: {
     fontSize: 14,

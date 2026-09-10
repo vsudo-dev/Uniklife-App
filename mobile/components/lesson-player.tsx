@@ -320,6 +320,7 @@ function CinemaShell(props: ShellProps) {
         presentationStyle="fullScreen"
         supportedOrientations={["landscape", "landscape-left", "landscape-right"]}
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={closeFullscreen}
       >
         <StatusBar hidden />

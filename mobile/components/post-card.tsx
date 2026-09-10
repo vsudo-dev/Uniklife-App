@@ -699,7 +699,7 @@ export const PostCard = memo(function PostCard({
       {/* Comment sheet */}
       <Modal
         visible={commentOpen}
-        transparent statusBarTranslucent
+        transparent statusBarTranslucent navigationBarTranslucent
         animationType="slide"
         onRequestClose={() => setCommentOpen(false)}
       >
@@ -741,7 +741,7 @@ export const PostCard = memo(function PostCard({
         </View>
       </Modal>
 
-      <Modal visible={menuOpen} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal visible={menuOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuBackdrop}>
           {/*
             Backdrop is a sibling, not a parent, of the card. When it wrapped
@@ -853,6 +853,7 @@ export const PostCard = memo(function PostCard({
         visible={reelOpen}
         animationType="slide"
         statusBarTranslucent
+        navigationBarTranslucent
         presentationStyle="fullScreen"
         onRequestClose={() => setReelOpen(false)}
       >

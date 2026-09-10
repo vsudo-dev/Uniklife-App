@@ -227,6 +227,7 @@ export function ApplySheet({
       visible={visible}
       animationType="slide"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={[s.screen, { paddingTop: insets.top }]}>

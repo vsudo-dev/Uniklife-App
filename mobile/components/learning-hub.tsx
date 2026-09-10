@@ -75,7 +75,7 @@ type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 const TABS: { id: HubTab; label: string }[] = [
   { id: "mine", label: "My learning" },
-  { id: "catalog", label: "Browse" },
+  { id: "catalog", label: "Discover" },
   { id: "wishlist", label: "Saved" },
   { id: "certificates", label: "Progress" },
 ];
@@ -188,7 +188,7 @@ export function LearningHub({
     [LEARNING_KEY],
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<HubTab>("mine");
+  const [tab, setTab] = useState<HubTab>("catalog");
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [tab]);
   const [query, setQuery] = useState("");
@@ -240,6 +240,11 @@ export function LearningHub({
     }
     return ["All", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [courses]);
+
+  const collections = useMemo(() => categories.filter(name => name !== "All").map(name => ({
+    name, courses: courses.filter(course => (course.category || course.level || "").trim() === name),
+  })).filter(group => group.courses.length > 0), [categories, courses]);
+  const continuing = mine.filter(course => (progressMap[course.id]?.pct ?? 0) > 0 && (progressMap[course.id]?.pct ?? 0) < 100);
 
   const featured = useMemo(() => {
     const list = [...courses];
@@ -415,7 +420,16 @@ export function LearningHub({
             </View>
           )}
 
-          {tab === "catalog" && (
+          {tab === "catalog" && !query.trim() && category === "All" && <View style={{ gap: 24, paddingVertical: 12 }}>
+            <View><Text style={s.sectionTitle}>Find your next course</Text><Text style={s.sectionSub}>Learn at your pace, with guidance for your business.</Text></View>
+            {continuing.length > 0 && <Section title="Continue watching" sub="Pick up your unfinished lessons"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>{continuing.map(c => <ContinueCard key={c.id} course={c} progress={progressMap[c.id] ?? null} onPress={() => openCourse(c)} />)}</ScrollView></Section>}
+            {(collections.length ? collections : [{ name: "All courses", courses }]).map(group => <Section key={group.name} title={group.name}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>{group.courses.map(c => <Touchable key={c.id} onPress={() => openCourse(c)} accessibilityLabel={`View course: ${c.title}`} style={{ width: 264, borderRadius: 16, overflow: "hidden", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.hairline }}>
+              <Image source={c.coverUrl ? {uri: c.coverUrl} : undefined} contentFit="cover" style={{ width: 264, height: 148, backgroundColor: colors.card2 }} />
+              <View style={{ padding: 14, gap: 7 }}><Text style={s.cardTitle} numberOfLines={2}>{c.title}</Text><Text style={s.cardMentor} numberOfLines={1}>{c.mentorName}{c.duration ? ` · ${c.duration}` : ""}</Text><Text style={s.catText}>{enrolledSet.has(c.id) ? "In your library" : "View course"}</Text></View>
+            </Touchable>)}</ScrollView></Section>)}
+            {!courses.length && <Empty title="Courses are on the way" copy="New courses will appear here when they are published." />}
+          </View>}
+          {tab === "catalog" && (!!query.trim() || category !== "All") && (
             <Section
               title="Course library"
               sub={
@@ -857,7 +871,7 @@ function CourseCard({
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
         ) : (
-          <LinearGradient colors={[LEARN.soft, "#DBEAFE"]} style={[s.cardCover, s.cardCoverFallback]}>
+          <LinearGradient colors={[LEARN.soft, "#EDF1F6"]} style={[s.cardCover, s.cardCoverFallback]}>
             <GraduationCap size={28} color={LEARN.solid} strokeWidth={2} />
           </LinearGradient>
         )}

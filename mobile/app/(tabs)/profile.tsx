@@ -296,7 +296,9 @@ export default function Profile() {
                   <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
                 ) : (
                   <LinearGradient
-                    colors={["#14406E", "#14406E", "#22D3EE"]}
+                    // Navy into the launch ground. The third stop was a cyan,
+                    // so a cover that began on brand ended somewhere else.
+                    colors={["#14406E", "#14406E", "#0A1424"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={s.cover}
@@ -478,7 +480,9 @@ export default function Profile() {
                 </View>
                 <View style={s.progressTrack}>
                   <LinearGradient
-                    colors={[colors.blue, "#22D3EE"]}
+                    // The platform's two colours, in the one place a gradient
+                    // earns its keep: a bar filling toward something.
+                    colors={[colors.blue, colors.gold]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={[s.progressFill, { width: `${completion}%` }]}
@@ -942,7 +946,7 @@ function BusinessPanel({
         {primary.coverUrl ? (
           <Image source={{ uri: primary.coverUrl }} style={s.bizCover} contentFit="cover" />
         ) : (
-          <LinearGradient colors={["#DBEAFE", "#E0E7FF"]} style={s.bizCover} />
+          <LinearGradient colors={["#E7EDF6", "#EDF1F6"]} style={s.bizCover} />
         )}
         <View style={s.sectionBody}>
           <View style={s.bizRow}>

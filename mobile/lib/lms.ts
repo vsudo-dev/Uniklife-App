@@ -96,13 +96,20 @@ export type LearningLeaderEntry = {
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
-/** Brand accent for Learning (matches web --learn teal). */
+/**
+ * Learning's accent — which is the brand accent, because there is only one.
+ *
+ * This used to be teal, and half of it still was: solid and mid had been moved to
+ * the navy while soft, text and border kept the mint fill, the teal label and the
+ * pale green hairline. Every value here is now a colour that already exists in
+ * lib/theme.ts, so Learning cannot drift from the rest of the app again.
+ */
 export const LEARN = {
   solid: "#14406E",
-  soft: "#F0FDFA",
+  soft: "#E7EDF6",
   mid: "#14406E",
-  text: "#0F766E",
-  border: "#99F6E4",
+  text: "#14406E",
+  border: "#DDE3EC",
 };
 
 export function detectVideoProvider(url: string): VideoProvider {

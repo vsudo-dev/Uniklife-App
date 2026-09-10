@@ -7,6 +7,114 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Every sheet was a window short
+
+### Fixed
+
+- **Bottom sheets were cut off at the navigation bar, and the tab bar showed
+  through the cut.** Reported on the Reactions sheet, where the last person in
+  the list was sliced in half and the floating glass tab bar was visible below
+  the slice. That reads as a z-order bug and is not one.
+
+  On Android a `<Modal>` is its own window. `statusBarTranslucent` lets that
+  window extend under the **status** bar; nothing was letting it extend under the
+  **navigation** bar, so the modal window stopped short of the bottom of the
+  screen. The last strip still belonged to the main window — which is where the
+  glass tab bar floats. One cause, both symptoms: content clipped exactly at the
+  window edge, and the tab bar visible below it rather than hidden behind.
+
+  RN 0.86 has the matching flag, `navigationBarTranslucent`. **All 39 modals in
+  the app were missing it**, across 29 files, so this affected every sheet in the
+  product and not only Reactions. The two sheets whose bottom padding was a fixed
+  number rather than the safe-area inset — the personalisation sheet and the reel
+  caption — now read the real inset, keeping their old number as the floor, since
+  those numbers are what now stands between content and the gesture bar.
+
+- **The launch wordmark rendered "Uniklif".** Reported before and fixed before —
+  the previous attempt read it as a layout squeeze and answered with
+  `flexShrink: 0` and `paddingRight: 8`. Neither could have worked.
+  `flexShrink: 0` is already React Native's default for flex children, unlike the
+  web, so it changed nothing — and nothing was shrinking, as the wide empty gap
+  to the right of the wordmark shows. `paddingRight` sits outside the text
+  layout, and the glyph is cut inside it.
+
+  The trigger is `letterSpacing: 0`. Android applies letter spacing whenever the
+  property is set **at all**, zero included, and that measurement path
+  under-reports the width of the final glyph. The corroboration: this was the
+  only `letterSpacing: 0` in the entire app, and it sat on the only Text in the
+  app that loses its last letter. It is a no-op by intent — zero is the default —
+  so removing it costs nothing. The "MEMBER SPACE" badge beside it, which
+  truncated to "MEMBER SPA…" with room to spare, is the same bug at a non-zero
+  tracking; there the tracking is deliberate, so the under-measure is absorbed by
+  a trailing space instead of by the final E.
+
+### Changed
+
+- **The business profile said everything three times.** Counting one screen:
+  the trust score appeared as the ring in the AI card *and* as "Trust score" in
+  Trust Center; GST verification as a chip under the business name, *and* as
+  "GST" in Trust Center, *and* in the Credentials card; years in business as
+  "In business" *and* as "Years active"; response time twice under the same name.
+
+  Trust Center and Credentials are gone. Every cell and every chip they held was
+  already visible without scrolling. On a business missing those details Trust
+  Center rendered "70 / — / Verified / —" — a card titled Trust Center whose
+  contents are two em-dashes does not build confidence, it spends attention to
+  report an absence. The trust ring gains its own caption, since Trust Center was
+  the only thing on the screen saying what that number meant.
+
+  Empty hero stats stop rendering rather than printing "—", the AI summary card
+  hides itself instead of heading a "No description yet.", and the quick-action
+  row gets trailing room so its last action is not sliced flush by the screen
+  edge — it scrolls, but cut flush it read as broken rather than as more to see.
+
+- **The colours a search could not find.** Three previous sweeps reported success
+  and each missed a family, so this one enumerated every non-neutral hex in
+  `mobile/` and classified it rather than searching for colours already known.
+
+  What was left were mostly the *second and third stops* of `LinearGradient`
+  arrays — chosen years ago to sit beside a brand colour that has since changed,
+  so the array still began on the navy and ended on a cyan, a periwinkle or a
+  bottle green, and the eye reads the end of a gradient rather than its start.
+  Also the `LEARN` and `EVENTS` accent objects, half-repainted: `solid` and
+  `mid` moved to the navy while `soft`, `text` and `border` kept the mint fill,
+  teal label and pale green hairline. Their doc comments still described the
+  design the app no longer had, which is why reading the file confirmed the wrong
+  thing.
+
+  Repainted: both accent objects, the profile cover and progress gradients, the
+  other-profile header (navy → aubergine → bottle green on dark), three business
+  cover placeholders, the course cover, the leaderboard header, the AI hero, the
+  course "completed" button, four orange community accents, and the explore badge
+  and pill fills — including a budget pill that was still green. The leaderboard
+  podium loses bronze: rank now reads gold, navy, muted, which stays inside the
+  palette and still ranks at a glance because the three differ in weight as well
+  as hue. Every replacement is a value that already exists in
+  `mobile/lib/theme.ts`; none is a new shade invented to bridge two others.
+
+  **Left alone deliberately:** the explore illustrations, which were asked for as
+  a colourful set, and the Google and social brand marks, which must keep their
+  real colours to be those marks at all.
+
+### Key files
+- `mobile/components/reaction-summary.tsx` — the reported sheet; also drops an
+  iOS-only `contentInsetAdjustmentBehavior` that did nothing inside a modal, and
+  moves the row separator between people instead of under the last one.
+- 28 further files carrying the other 38 modals.
+- `mobile/components/personalize-sheet.tsx`, `mobile/components/video-reel-feed.tsx`
+- `mobile/components/launch-splash.tsx`
+- `mobile/app/business/[slug].tsx` — also removes the styles, icon import and
+  `badges` prop the deleted cards orphaned.
+- `mobile/lib/lms.ts`, `mobile/lib/events.ts`, `mobile/app/(tabs)/profile.tsx`,
+  `mobile/app/profile/[key].tsx`, `mobile/app/ai/index.tsx`,
+  `mobile/app/course/[slug].tsx`, `mobile/app/leaderboard/index.tsx`,
+  `mobile/components/learning-hub.tsx`, `mobile/components/communities-hub.tsx`,
+  `mobile/components/explore-panel.tsx`
+
+No migration. `tsc --noEmit` clean.
+
+---
+
 ## 2026-09-10 — The launch screen
 
 ### Added

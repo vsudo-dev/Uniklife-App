@@ -520,6 +520,7 @@ function SectionNameModal({
       animationType="fade"
       onRequestClose={onCancel}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <Pressable style={s.modalScrim} onPress={onCancel}>
         <View style={s.modalCard} onStartShouldSetResponder={() => true}>

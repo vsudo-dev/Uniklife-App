@@ -186,7 +186,7 @@ export function AttachSheet({
   ];
 
   return (
-    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.attachScrim} onPress={onClose} />
       <View style={[s.attachSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={s.attachHandle} />

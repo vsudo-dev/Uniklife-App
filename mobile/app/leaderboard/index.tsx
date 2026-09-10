@@ -375,7 +375,7 @@ export default function LeaderboardScreen() {
               colors={
                 isDark
                   ? [colors.softMint, colors.softBlue]
-                  : ["#E7EDF6", "#EFF6FF"]
+                  : ["#E7EDF6", "#F6F8FB"]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -615,8 +615,15 @@ function PodiumProfile({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  /**
+   * Gold, navy, grey — descending, and inside the palette.
+   *
+   * The podium used gold/silver/bronze, and bronze is an orange the platform no
+   * longer has. Rank still reads at a glance because the three differ in weight
+   * as well as hue: the brand gold, then the brand navy, then muted.
+   */
   const medal =
-    place === 1 ? colors.gold : place === 2 ? "#94A3B8" : "#C77B30";
+    place === 1 ? colors.gold : place === 2 ? colors.blue : colors.muted3;
   const signal = strongestSignal(leader);
 
   return (
@@ -923,6 +930,7 @@ function PointsGuideSheet({
       transparent
       animationType="fade"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={s.sheetRoot}>

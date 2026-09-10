@@ -194,7 +194,7 @@ export function ConversationDetailSheet({
   const admins = members.filter((m) => m.role !== "member").length;
 
   return (
-    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.sheetScrim} onPress={onClose} accessibilityLabel="Close" />
       <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={s.sheetHandle} />

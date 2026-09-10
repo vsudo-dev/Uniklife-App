@@ -48,13 +48,19 @@ export type UbEvent = {
   communityId?: string;
 };
 
-/** Brand accent for Events (cyan — distinct from Learning teal). */
+/**
+ * Events' accent — identical to Learning's, and to everything else.
+ *
+ * The old comment promised "cyan — distinct from Learning teal", and that
+ * distinction is exactly what was removed: sections are no longer colour-coded.
+ * Same three theme colours as LEARN, deliberately.
+ */
 export const EVENTS = {
   solid: "#14406E",
-  soft: "#ECFEFF",
+  soft: "#E7EDF6",
   mid: "#14406E",
-  text: "#0E7490",
-  border: "#A5F3FC",
+  text: "#14406E",
+  border: "#DDE3EC",
 };
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);

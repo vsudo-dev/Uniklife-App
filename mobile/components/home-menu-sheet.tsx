@@ -234,6 +234,7 @@ export function HomeMenuSheet({
       visible={modalVisible}
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onRequestClose={handleClose}
     >

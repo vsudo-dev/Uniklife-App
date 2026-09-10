@@ -61,7 +61,7 @@ export function UpdateSheet({
   const pct = Math.round(progress * 100);
 
   return (
-    <Modal visible={visible} transparent statusBarTranslucent animationType="slide" onRequestClose={busy ? undefined : onClose}>
+    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={busy ? undefined : onClose}>
       <Pressable style={s.backdrop} onPress={busy ? undefined : onClose} />
       <View style={[s.sheet, { paddingBottom: 20 + insets.bottom }]}>
         <View style={s.grabber} />

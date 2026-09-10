@@ -22,7 +22,6 @@ import {
   Award,
   Sparkles,
   ChevronRight,
-  CheckCircle2,
   Navigation,
 } from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -261,14 +260,21 @@ export default function BusinessProfileScreen() {
     );
   }
 
+  /**
+   * Only the facts we actually have.
+   *
+   * This used to emit "—" for anything unknown, so a business with no recorded
+   * years and no response time still spent two thirds of the stat row saying so
+   * twice. A dash is not a value; it is the absence of one, and it does not need
+   * a third of the width to be communicated.
+   */
   const stats = [
-    { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
-    {
-      label: "Responds",
-      value: business.response && business.response !== "—" ? business.response : "—",
-    },
-    { label: "City", value: business.city || "—" },
-  ];
+    business.years > 0 ? { label: "In business", value: `${business.years} yrs` } : null,
+    business.response && business.response !== "—"
+      ? { label: "Responds", value: business.response }
+      : null,
+    business.city ? { label: "City", value: business.city } : null,
+  ].filter(Boolean) as { label: string; value: string }[];
 
   async function openUrl(url: string) {
     try {
@@ -453,6 +459,7 @@ export default function BusinessProfileScreen() {
               />
             </ScrollView>
 
+            {stats.length > 0 ? (
             <View style={s.stats}>
               {stats.map((st) => (
                 <View key={st.label} style={s.stat}>
@@ -463,6 +470,7 @@ export default function BusinessProfileScreen() {
                 </View>
               ))}
             </View>
+            ) : null}
           </View>
         </View>
 
@@ -471,7 +479,6 @@ export default function BusinessProfileScreen() {
             <AboutTab
               business={business}
               trust={trust}
-              badges={badges}
               onOpenInsights={() => setInsightsOpen(true)}
             />
           )}
@@ -576,12 +583,10 @@ function Quick({
 function AboutTab({
   business,
   trust,
-  badges,
   onOpenInsights,
 }: {
   business: DirectoryBusiness;
   trust: number;
-  badges: string[];
   onOpenInsights: () => void;
 }) {
   const { colors } = useTheme();
@@ -590,8 +595,14 @@ function AboutTab({
   return (
     <View style={s.panel}>
       <View style={s.aiCard}>
-        <View style={s.ring}>
-          <Text style={s.ringVal}>{trust}</Text>
+        {/* The caption used to live in the Trust Center card below, which was
+            the only thing on the screen saying what this number meant. That card
+            is gone, so the number carries its own label. */}
+        <View style={s.ringWrap}>
+          <View style={s.ring}>
+            <Text style={s.ringVal}>{trust}</Text>
+          </View>
+          <Text style={s.ringLab}>Trust</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.aiTitle}>
@@ -613,41 +624,25 @@ function AboutTab({
         </Touchable>
       </View>
 
-      <Card title="AI business summary" icon="sparkles-outline">
-        <Text style={s.body}>{business.blurb || "No description yet."}</Text>
-      </Card>
-
-      <Card title="Trust Center" icon="shield-checkmark-outline">
-        <View style={s.trustGrid}>
-          {[
-            { label: "Trust score", value: String(trust) },
-            { label: "Years active", value: String(business.years || "—") },
-            { label: "GST", value: business.gst ? "Verified" : "—" },
-            { label: "Responds", value: business.response || "—" },
-          ].map((t) => (
-            <View key={t.label} style={s.trustCell}>
-              <Text style={s.trustVal}>{t.value}</Text>
-              <Text style={s.trustLab}>{t.label}</Text>
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      {/* Credentials — was its own tab rendering this exact array, which the hero
-          already shows. Here it reads as supporting detail instead of a
-          destination that repeats what you just saw. */}
-      {badges.length > 0 ? (
-        <Card title="Credentials" icon="ribbon-outline">
-          <View style={s.credWrap}>
-            {badges.map((b) => (
-              <View key={b} style={s.credChip}>
-                <CheckCircle2 size={15} color={colors.green} strokeWidth={2.2} />
-                <Text style={s.credChipText}>{b}</Text>
-              </View>
-            ))}
-          </View>
+      {/* A card whose whole content is "No description yet." is a heading with
+          an apology under it. When there is no summary there is no card. */}
+      {business.blurb ? (
+        <Card title="AI business summary" icon="sparkles-outline">
+          <Text style={s.body}>{business.blurb}</Text>
         </Card>
       ) : null}
+
+      {/* Trust Center was here. All four of its cells restated something the
+          reader could already see without scrolling: the trust score is the ring
+          above, "Years active" is the hero's "In business", "GST" is the verified
+          chip under the business name, and "Responds" is the hero stat of the
+          same name. On a business missing those details it rendered "70 / — /
+          Verified / —", spending a whole card to report two absences. */}
+
+      {/* Credentials was here, rendering the same badge array the hero already
+          shows as chips directly under the business name — which is where a
+          credential belongs, next to who is claiming it. Demoting the copy to a
+          card lower down did not stop it being a copy. */}
 
       {/* Team — was a tab that refetched on every switch. */}
       <TeamCard businessId={business.id} />
@@ -981,19 +976,6 @@ const useStyles = createThemedStyles((colors) => ({
   segTextOn: { color: colors.text },
 
   /* Credentials chips (was the Certificates tab) */
-  credWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  credChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  credChipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
 
   /* "See all" signpost rows */
   seeAllRow: {
@@ -1147,7 +1129,9 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   badgeText: { color: colors.green, fontSize: 11, fontWeight: "800" },
-  quickRow: { gap: 8, marginTop: 12, paddingRight: 8 },
+  // paddingRight is generous on purpose: this row scrolls, and a chip cut flush
+  // by the screen edge reads as broken layout rather than as more to the right.
+  quickRow: { gap: 8, marginTop: 12, paddingRight: 20 },
   quick: {
     flexDirection: "row",
     alignItems: "center",
@@ -1205,7 +1189,9 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  ringWrap: { alignItems: "center", gap: 3 },
   ringVal: { color: colors.ai, fontWeight: "900", fontSize: 14 },
+  ringLab: { color: colors.muted, fontSize: 10, fontWeight: "700" },
   aiTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
   aiSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
   aiBtn: {
@@ -1215,16 +1201,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   aiBtnText: { color: onColor(colors.ai), fontWeight: "800", fontSize: 12 },
-  trustGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  trustCell: {
-    width: "30%",
-    flexGrow: 1,
-    backgroundColor: colors.bg,
-    borderRadius: 10,
-    padding: 10,
-  },
-  trustVal: { color: colors.text, fontWeight: "800", fontSize: 14 },
-  trustLab: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: "700" },
   prodRow: {
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,

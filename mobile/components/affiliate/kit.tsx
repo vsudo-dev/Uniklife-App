@@ -402,6 +402,7 @@ export function BottomSheet({
       transparent
       animationType="slide"
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={s.backdrop}>

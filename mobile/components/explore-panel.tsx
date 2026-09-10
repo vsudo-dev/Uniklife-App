@@ -707,7 +707,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "FEATURED BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.18)" : "#EFF6FF", icon: "business" as const }
+      ? { label: "FEATURED BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.18)" : "#E7EDF6", icon: "business" as const }
       : { label: "UPCOMING EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
@@ -766,7 +766,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
       </View>
 
       <View style={s.leadFooter}>
-        <View style={[s.budgetPill, { backgroundColor: isDark ? "rgba(18,183,106,0.15)" : "#E7F8EF" }]}>
+        <View style={[s.budgetPill, { backgroundColor: isDark ? "rgba(217, 190, 134, 0.14)" : "#F5EFE0" }]}>
           <Text style={s.budgetText}>{item.badge}</Text>
         </View>
 
@@ -792,7 +792,7 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.14)" : "#EFF6FF", icon: "business" as const }
+      ? { label: "BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.14)" : "#E7EDF6", icon: "business" as const }
       : { label: "EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
@@ -857,7 +857,7 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
       {/* 3. Footer: Value Metric Badge + Action Button */}
       <View style={s.liveCardFooter}>
-        <View style={[s.liveValueBadge, { backgroundColor: isDark ? "rgba(18,183,106,0.12)" : "#E7F8EF" }]}>
+        <View style={[s.liveValueBadge, { backgroundColor: isDark ? "rgba(217, 190, 134, 0.14)" : "#F5EFE0" }]}>
           <Text style={s.liveValueText} numberOfLines={1}>
             {item.badge}
           </Text>
@@ -917,7 +917,7 @@ function CourseCard({
           />
         ) : (
           <LinearGradient
-            colors={isDark ? ["#1E293B", "#0F172A"] : ["#EEF2FF", "#E0E7FF"]}
+            colors={isDark ? ["#16273E", "#0A1424"] : ["#E7EDF6", "#EDF1F6"]}
             style={s.courseCoverFallback}
           >
             <GraduationCap size={28} color={colors.blue} strokeWidth={1.8} />

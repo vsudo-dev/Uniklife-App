@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
   StyleSheet,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -107,6 +108,10 @@ export default function CourseDetailScreen() {
   const [enrolled, setEnrolled] = useState(false);
   const [openMods, setOpenMods] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<ContentTab>("curriculum");
+  const [watching, setWatching] = useState(false);
+  const courseScroll = useRef<ScrollView>(null);
+  const lastProgressBucket = useRef({lessonId: "", bucket: -1});
+  useEffect(() => { courseScroll.current?.scrollTo({y: 0, animated: false}); }, [watching, activeLessonId]);
   const [enrolling, setEnrolling] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [, setStats] = useState<LearningStats | null>(null);
@@ -149,14 +154,14 @@ export default function CourseDetailScreen() {
   const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
 
   useEffect(() => {
-    if (!active || !tree || !canPlay(active)) return;
+    if (!watching || !active || !tree || !canPlay(active)) return;
     void recordLessonView({
       userId,
       lessonId: active.id,
       courseId: tree.id,
       watchedSeconds: 0,
     });
-  }, [active, tree, enrolled, userId]);
+  }, [active, tree, enrolled, userId, watching]);
 
   async function onEnroll() {
     if (!userId || !tree) {
@@ -229,6 +234,7 @@ export default function CourseDetailScreen() {
       if (ok) void onEnroll();
       return;
     }
+    setWatching(true);
     setActiveLessonId(l.id);
   }
 
@@ -281,9 +287,27 @@ export default function CourseDetailScreen() {
     tabsToShow.push({ id: "resources", label: `Files · ${allResources.length}` });
   }
 
+  if (!watching) return <View style={s.page}>
+    <Animated.ScrollView ref={courseScroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={{paddingTop: H, paddingBottom: insets.bottom + 32}} onScroll={onScroll} scrollEventThrottle={16}>
+      {tree.coverUrl ? <Image source={{uri: tree.coverUrl}} contentFit="cover" style={{width: "100%", aspectRatio: 16 / 9, backgroundColor: colors.card2}} /> : null}
+      <View style={{padding: 20, gap: 14}}>
+        <Text style={s.activeTitle}>{tree.title}</Text>
+        <Text style={s.activeMeta}>With {tree.mentorName} · {total} lessons{tree.duration ? ` · ${tree.duration}` : ""}</Text>
+        <Text style={s.panelBody}>{tree.description || "Explore the lessons in this course."}</Text>
+        <Touchable disabled={enrolling || !total} style={[s.dockCompleteBtn, {minHeight: 50}]} onPress={() => { if(enrolled) { const next = lessonsFlat.find(item => !done.has(item.id)) ?? lessonsFlat[0]; if(next) void selectLesson(next); } else if(locked) router.push("/pricing" as never); else void onEnroll(); }}><Text style={s.dockCompleteText}>{!total ? "Lessons coming soon" : enrolling ? "Enrolling…" : enrolled ? (completed ? "Continue learning" : "Start course") : locked ? "View access options" : "Enroll in course"}</Text></Touchable>
+        {enrolled && <Text style={s.progressLabel}>{completed} of {total} lessons completed</Text>}
+        <Text style={s.readerTitle}>Course content</Text>
+        <Text style={s.activeMeta}>{tree.modules.length} sections · {total} lessons</Text>
+        {tree.modules.map((mod,index) => <ModuleBlock key={mod.id} module={mod} index={index} open={openMods.has(mod.id)} onToggle={() => toggleMod(mod.id)} activeId={null} done={done} enrolled={enrolled} onSelect={selectLesson} />)}
+      </View>
+    </Animated.ScrollView>
+    <GlassHeader title="Course overview" back scrollY={scrollY} />
+  </View>;
+
   return (
     <View style={s.page}>
       <Animated.ScrollView
+        ref={courseScroll}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: H, paddingBottom: 120 + insets.bottom }}
@@ -306,7 +330,7 @@ export default function CourseDetailScreen() {
             Text lessons still get the reader below, chosen automatically from
             the lesson rather than by asking the learner to pick a mode. */}
         <View style={s.cinemaFrame}>
-          {isReader ? (
+          {canWatch && isReader ? (
             <View style={s.readerStage}>
               <Text style={s.readerTitle}>{active?.title}</Text>
               <Text style={s.readerBody}>
@@ -331,7 +355,9 @@ export default function CourseDetailScreen() {
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
               onPrev={prevLesson ? () => selectLesson(prevLesson) : undefined}
               onProgress={({ currentTime, playing: isPlaying }) => {
-                if (isPlaying && tree && active && Math.floor(currentTime) % 15 === 0) {
+                const bucket = Math.floor(currentTime / 15);
+                if (isPlaying && tree && active && bucket > 0 && (lastProgressBucket.current.lessonId !== active.id || lastProgressBucket.current.bucket !== bucket)) {
+                  lastProgressBucket.current = {lessonId: active.id, bucket};
                   void recordLessonView({
                     userId,
                     lessonId: active.id,
@@ -370,11 +396,12 @@ export default function CourseDetailScreen() {
 
         {/* ─── 2. Where you are ──────────────────────────────────── */}
         <View style={s.lessonInfoCard}>
+          <Touchable onPress={() => setWatching(false)} accessibilityLabel="Back to course overview"><Text style={s.activeMeta}>‹ Course overview</Text></Touchable>
           <View style={s.progressTrack}>
             <View style={[s.progressFill, { width: `${pct}%` }]} />
           </View>
           <Text style={s.progressLabel}>
-            Lesson {Math.max(1, activeIndex + 1)} of {total} · {pct}% complete
+            {total ? `Lesson ${Math.max(1, activeIndex + 1)} of ${total}` : "No lessons yet"} · {pct}% complete
           </Text>
           <Text style={s.activeTitle} numberOfLines={3}>
             {active?.title}
@@ -936,6 +963,8 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 11,
     borderRadius: 10,
   },
-  dockCompleteBtnDone: { backgroundColor: "#0F766E" },
+  // Completed reads in the brand gold. It was teal — the last of the old
+  // section colours on this screen.
+  dockCompleteBtnDone: { backgroundColor: colors.gold },
   dockCompleteText: { color: "#fff", fontWeight: "800", fontSize: 13 },
 }));
