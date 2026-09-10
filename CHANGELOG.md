@@ -41,6 +41,35 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Released: 1.2.42 (145) and the web
+
+### Released
+- **Web deployed to Cloudflare** — version `318ce0e9`. Verified against
+  `unikbiz.com` (HTTP 200, correct title), not the `workers.dev` URL, because
+  the custom domain is what members actually use.
+- **Release 1.2.42 (145)** — built locally with Gradle, published to R2 at
+  `app/android/unikbiz-1.2.42-145.apk`. 151 MB. Carries the reicon set, the new
+  launch screen, and the event scanner from 1.2.41.
+
+  Ordering verified rather than assumed — newest source 11:25:08 < bundle
+  11:30:43 < APK 11:37:57 — and the bundle checked for `REICON`, `INTRO_MOTION`
+  and the splash card strings, since a fresh timestamp alone does not prove the
+  code reached the binary.
+
+### Fixed — a build failure I caused
+- The first attempt at this build died with
+  `:app:mergeExtDexRelease → DexArchiveMergerException`. Running the dex task
+  alone afterwards succeeded, so the failure was **transient contention**: dex
+  merging is memory-hungry and I had it running concurrently with the OpenNext
+  build to save wall-clock. It cost seven minutes instead. Rebuilt alone: 45s.
+
+- Worth recording separately: the failure was nearly missed. `gradlew -q` piped
+  through `tail` reported **exit code 0** while Gradle printed `BUILD FAILED`,
+  so the completion notification looked clean. Do not use `-q` on a build whose
+  result you intend to trust.
+
+---
+
 ## 2026-09-10 — One icon set, everywhere
 
 ### Changed
