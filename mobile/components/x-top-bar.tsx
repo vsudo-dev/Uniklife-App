@@ -13,8 +13,6 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
-import { LinearGradient } from "expo-linear-gradient";
-import { useMyTier } from "@/lib/tier-tag";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -77,7 +75,6 @@ export function XTopBar({
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const tier = useMyTier();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
   const { unread } = useNotifications();
@@ -114,21 +111,10 @@ export function XTopBar({
             unik<Text style={{ color: colors.blue }}>life</Text>
             <Text style={{ color: colors.blue }}>.</Text>
           </Text>
-          {/* Subscriber badge, locked to the wordmark like Amazon Prime or
-              Flipkart Plus. A pill rather than coloured text because the wordmark
-              already carries a brand colour, and two coloured words side by side
-              read as one wordmark instead of brand + status. Colours arrive from
-              the plan row, so they cannot be theme tokens. */}
-          {tier?.tag ? (
-            <LinearGradient
-              colors={[tier.from || "#14406E", tier.to || "#14406E"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.tierPill}
-            >
-              <Text style={styles.tierText}>{tier.tag}</Text>
-            </LinearGradient>
-          ) : null}
+          {/* No tier badge. It read "MAX" beside the logo, which is branding
+              for a subscription this product does not sell — the plan is granted
+              per account, never bought. The wordmark says what the app is
+              called and nothing else. */}
         </View>
 
         {/* Messages and notifications — the two things you check.
@@ -210,19 +196,6 @@ const styles = sheet({
     bottom: 0,
     alignItems: "center",
     justifyContent: "center",
-  },
-  tierPill: {
-    paddingHorizontal: 6.5,
-    paddingVertical: 2.5,
-    borderRadius: 6,
-    borderCurve: "continuous",
-  },
-  tierText: {
-    fontSize: 9,
-    fontWeight: "900",
-    color: "#fff",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
   },
   logo: {
     fontSize: 20,

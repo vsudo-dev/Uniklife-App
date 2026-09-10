@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { useMyTier } from "@/lib/tier-tag";
 import { useBrandLogo } from "@/lib/branding";
 
 /** Shipped with the app, and used until (or unless) the admin sets another. */
@@ -91,7 +90,8 @@ export function TierBadge({
  */
 export function Wordmark({
   className,
-  showTier = true,
+  /** No longer draws anything — see the note where the badge used to render. */
+  showTier = false,
   accentClassName = "text-brand",
 }: {
   className?: string;
@@ -120,14 +120,13 @@ export function Wordmark({
             the my_plan RPC even on public marketing chrome where there is no
             session — two 401s in the console on the homepage, for a badge that
             was never going to be drawn. */}
-        {showTier ? <WordmarkTier /> : null}
+        {/* No tier badge on the wordmark. It read "MAX" beside the logo —
+            branding for a subscription this product does not sell, since plans
+            are granted per account rather than bought. TierBadge is still
+            exported for the admin editor, which previews the tag being
+            configured. */}
       </span>
     </span>
   );
 }
 
-function WordmarkTier() {
-  const tier = useMyTier();
-  if (!tier?.tag) return null;
-  return <TierBadge tag={tier.tag} from={tier.from} to={tier.to} />;
-}

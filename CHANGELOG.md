@@ -7,6 +7,82 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The icon and the first second — Release 1.2.56 (159)
+
+### Fixed
+- **The app icon and native splash had never been regenerated.** Every file under
+  `mobile/android/app/src/main/res/` was still dated **1 August** — months after
+  the brand mark changed. The JS side updated; the launcher icon and the first
+  second of the app did not.
+
+  This is a bare-workflow project: `mobile/android/` is committed, so `app.json`'s
+  `icon`, `adaptiveIcon` and `splash` keys are inert and only `res/` ships.
+  `scripts/generate-brand-icons.mjs` covers web and PWA — despite a comment
+  claiming it covers Android too. Nothing generated the Android half, so nothing
+  ever did.
+
+  Beyond staleness, four things were wired wrong:
+
+  - **`@color/splashscreen_background` was `#FFFFFF`** — a white flash before the
+    first frame of a near-black launch screen. Now `#050E21`, with a
+    `values-night` override of `#0B0E14` so it matches whichever launch colour the
+    app is about to paint.
+  - **`windowBackground` pointed at a raw bitmap** (`@drawable/splashscreen_logo`),
+    which Android stretches to fill the window rather than centring.
+  - **The layer-list that should have been the window background** — colour plus
+    centred logo — existed but was named `drawable/ic_launcher_background.xml`,
+    so nothing referenced it and it occupied a name the adaptive icon needs.
+  - **There was no adaptive icon at all.** `mipmap-anydpi-v26/` did not exist, so
+    Android 8+ fell back to the legacy bitmap and applied its own crop.
+
+  New `scripts/generate-android-native-icons.mjs` produces all 26 resources from
+  the brand masters: legacy launcher icons at five densities (with the round
+  variant actually masked to a circle, which is what `android:roundIcon`
+  promises), an adaptive foreground at five densities, the splash logo at 180dp —
+  the width `app.json` already declares — drawn from the mark that has real
+  transparency so it sits *on* the background rather than on a visible square,
+  plus the adaptive-icon XML, the splash layer-list and both colour files.
+
+  **Verified inside the built APK**, not just on disk: the icon resolves to the
+  adaptive XML at every density; the foreground bitmaps are pixel-identical to
+  the generated files (mean channel difference 0.00) and 0.29 from the master,
+  which is resampling; `splashscreen_background` reads `#ff050e21` with
+  `(night) #ff0b0e14`; and `android:windowBackground` resolves to the layer-list.
+
+### Removed
+- **The MAX badge beside the wordmark**, on mobile and web. Its own comment
+  described it as "locked to the wordmark like Amazon Prime or Flipkart Plus" —
+  but Uniklife sells no plan, and the pricing page and every upgrade path were
+  removed earlier today. A permanent tier badge tells a member about a purchase
+  they never made and cannot make, in the one place on screen that should say
+  only what the app is called.
+
+  The tier itself stays: plans are granted per account from the admin side, and
+  `useMyTier` remains for anywhere that legitimately needs it. `TierBadge` stays
+  exported for the admin monetization editor, which previews the tag being
+  configured — now its only caller.
+
+### Key files
+- `scripts/generate-android-native-icons.mjs` (new)
+- `mobile/android/app/src/main/res/` — 26 regenerated resources
+- `mobile/components/x-top-bar.tsx`, `src/components/layout/logo.tsx`
+
+### Note — why this went stale, and how it stays fixed
+`mobile/android/` is in `.gitignore` (line 37), so the 26 regenerated resources
+live only on the machine that built them. They are in the published APK; they are
+not in the repo. That is precisely how the icon drifted five months out of date:
+nothing in version control ever pointed at it, so nothing showed it was wrong.
+
+The generator IS committed, which is the part that matters —
+`node scripts/generate-android-native-icons.mjs` rebuilds all 26 from the masters
+in `mobile/assets/` on any machine. It should run whenever the brand mark changes,
+and after any `expo prebuild`, which would overwrite these files.
+
+### Released
+**1.2.56 (159) → R2.** Published file byte-matches the local APK.
+
+---
+
 ## 2026-09-10 — A tab bar you could read through — Release 1.2.55 (158)
 
 ### Fixed
