@@ -9,36 +9,39 @@ export type ThemeMode = "light" | "dark";
  */
 export const light = {
   /** App wash — modern clean slate */
-  bg: "#F8FAFC",
+  bg: "#F6F8FB",
   /** Elevated chrome / sheets */
   surface: "#FFFFFF",
   /** Feed cards, list rows */
   card: "#FFFFFF",
   /** Nested / muted panels */
-  card2: "#F1F5F9",
+  card2: "#EDF1F6",
   /** Primary ink — deep obsidian slate */
-  text: "#0F172A",
+  text: "#0B1626",
   /** Secondary ink — slate-500 */
-  muted: "#64748B",
+  muted: "#44526B",
   /** Tertiary ink — slate-400 */
-  muted3: "#94A3B8",
+  muted3: "#606D85",
   /** Hairline border */
-  border: "#E2E8F0",
-  hairline: "#E2E8F0",
+  border: "#DDE3EC",
+  hairline: "#DDE3EC",
   /** Stronger divider */
-  borderStrong: "#CBD5E1",
+  borderStrong: "#C3CCDA",
   /** Brand blue */
-  blue: "#2563EB",
+  /* The action colour. Deep navy, not indigo and not a bright social blue —
+     white on it is 10.56:1. Named `blue` only because ~200 call sites say so. */
+  blue: "#14406E",
   /** Brand soft fill */
-  blueSoft: "#EFF6FF",
+  blueSoft: "#E7EDF6",
   green: "#10B981",
   orange: "#F59E0B",
   danger: "#EF4444",
-  gold: "#F59E0B",
-  softBlue: "#EFF6FF",
+  /* Champagne, dark enough to read on white (5.05:1). */
+  gold: "#8A6A1F",
+  softBlue: "#E7EDF6",
   softMint: "#ECFDF5",
   softOrange: "#FFFBEB",
-  softGold: "#FFFBEB",
+  softGold: "#F5EFE0",
   softPurple: "#F5F3FF",
   softTeal: "#F0FDFA",
   softRed: "#FEF2F2",
@@ -47,7 +50,7 @@ export const light = {
   overlay: "rgba(15, 23, 42, 0.54)",
   chrome: "#FFFFFF",
   chromeVeil: "rgba(255,255,255,0.65)",
-  inputBg: "#F1F5F9",
+  inputBg: "#EDF1F6",
   white: "#FFFFFF",
   /** Feature accents */
   /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
@@ -63,31 +66,34 @@ export const light = {
 
 export const dark = {
   /** Deep space midnight background */
-  bg: "#090D16",
+  bg: "#0A1424",
   /** Elevated surfaces */
-  surface: "#111827",
+  surface: "#0F1D31",
   /** Primary cards */
-  card: "#111827",
+  card: "#0F1D31",
   /** Nested panels / chips */
-  card2: "#1E293B",
+  card2: "#16273E",
   /** Primary ink, dark */
-  text: "#F8FAFC",
+  text: "#FFFFFF",
   /** Secondary ink, dark */
-  muted: "#94A3B8",
+  muted: "#C3CEE3",
   /** Tertiary */
-  muted3: "#64748B",
+  muted3: "#8FA0BC",
   /** Hairline */
-  border: "#1E293B",
-  hairline: "#1E293B",
-  borderStrong: "#334155",
+  border: "#22344E",
+  hairline: "#22344E",
+  borderStrong: "#33496A",
   /** Brand luminous blue */
-  blue: "#3B82F6",
+  /* Light enough to read as text on navy (6.94:1). Button fills use a darker
+     navy so white labels still clear AA — see softBlue's neighbours. */
+  blue: "#7FA9DC",
   /** Brand soft (~16% brand on dark) */
-  blueSoft: "rgba(59, 130, 246, 0.16)",
+  blueSoft: "rgba(127, 169, 220, 0.16)",
   green: "#34D399",
   orange: "#FBBF24",
   danger: "#F87171",
-  gold: "#FBBF24",
+  /* The reference gold, 9.40:1 on the navy card. */
+  gold: "#D9BE86",
   softBlue: "rgba(59, 130, 246, 0.14)",
   softMint: "rgba(52, 211, 153, 0.14)",
   softOrange: "rgba(251, 191, 36, 0.14)",
@@ -100,7 +106,7 @@ export const dark = {
   overlay: "rgba(0, 0, 0, 0.72)",
   chrome: "#111827",
   chromeVeil: "rgba(17, 24, 39, 0.65)",
-  inputBg: "#1E293B",
+  inputBg: "#16273E",
   white: "#FFFFFF",
   /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
   launch: "#050E21",

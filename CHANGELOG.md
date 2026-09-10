@@ -41,6 +41,56 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Navy and gold, everywhere
+
+### Changed
+- **The platform palette is now navy and gold**, on web and mobile, light and
+  dark — replacing the blue-and-slate scheme.
+
+  Read off the reference rather than invented: deep navy surfaces, a white
+  headline, a pale periwinkle beneath it, muted slate body text, and champagne
+  gold used sparingly — an eyebrow label and an icon.
+
+  | | Light | Dark |
+  | --- | --- | --- |
+  | Ground | `#f6f8fb` | `#0a1424` |
+  | Card | `#ffffff` | `#0f1d31` |
+  | Heading | `#0b1626` | `#ffffff` |
+  | Body | `#44526b` | `#c3cee3` |
+  | Action | `#14406e` | `#1f5590` fill / `#7fa9dc` text |
+  | Gold | `#8a6a1f` | `#d9be86` |
+
+### The three decisions behind it
+- **Navy is the action colour; gold is the accent.** In the reference, navy is
+  the identity and gold appears twice as a highlight. Making gold the button
+  fill would put the existing white label on it at about **1.7:1** — not a
+  matter of taste. Navy keeps solid buttons at 10.56:1 and needed no change to
+  `button.tsx` at all.
+- **Dark mode needs two brand values, not one.** `--brand` is brand-coloured
+  *text* and must be light enough to read on navy (6.94:1); `--action-brand` is
+  the button *fill* and must be dark enough for white on it (7.61:1). One value
+  cannot do both jobs on a dark ground.
+- **One gold, not two.** `--color-gold: #a87918` already existed for the trophy
+  and leaderboard rails. Adding a second beside it is the exact failure this
+  file warns about — the one that gave Learning three different oranges. The
+  existing token became theme-aware instead: fixed at `#a87918` it measures
+  **3.6:1 on the new navy card**, so it would have quietly dropped under AA the
+  moment the shell turned navy.
+
+### Verified
+Every value was contrast-checked **before** it was written, then read back out
+of the shipped files and checked again. Thirteen pairs on web, ten on mobile,
+all clearing WCAG AA 4.5:1.
+
+One value changed because of it: light muted text was `#66748c` and measured
+**4.44:1** — under AA. It is `#606d85` and measures 4.91:1. It is that value
+because it passes, not because it looked right.
+
+### Key files
+- `src/app/globals.css`, `mobile/lib/theme.ts`
+
+---
+
 ## 2026-09-10 — A corrupted file, restored
 
 ### Fixed
