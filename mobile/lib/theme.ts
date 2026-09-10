@@ -5,7 +5,6 @@ export type ThemeMode = "light" | "dark";
  * (src/app/globals.css `:root` + `[data-theme="dark"]`).
  *
  * Light-first product shell · X density · Tesla clarity · hairline borders.
- * Feature accents (market / learn / ai / events) stay the same in both themes.
  */
 export const light = {
   /** App wash — modern clean slate */
@@ -28,23 +27,22 @@ export const light = {
   /** Stronger divider */
   borderStrong: "#C3CCDA",
   /** Brand blue */
-  /* The action colour. Deep navy, not indigo and not a bright social blue —
-     white on it is 10.56:1. Named `blue` only because ~200 call sites say so. */
   blue: "#14406E",
   /** Brand soft fill */
   blueSoft: "#E7EDF6",
-  green: "#14406E",
-  orange: "#8A6A1F",
-  danger: "#8A6A1F",
-  /* Champagne, dark enough to read on white (5.05:1). */
-  gold: "#8A6A1F",
-  softBlue: "#E7EDF6",
-  softMint: "#E7EDF6",
-  softOrange: "#F5EFE0",
-  softGold: "#F5EFE0",
-  softPurple: "#E7EDF6",
-  softTeal: "#E7EDF6",
-  softRed: "#F5EFE0",
+  green: "#10B981",
+  orange: "#F59E0B",
+  danger: "#EF4444",
+  gold: "#D97706",
+  purple: "#8B5CF6",
+  teal: "#0D9488",
+  softBlue: "#EFF6FF",
+  softMint: "#ECFDF5",
+  softOrange: "#FFFBEB",
+  softGold: "#FEF3C7",
+  softPurple: "#F5F3FF",
+  softTeal: "#F0FDFA",
+  softRed: "#FEF2F2",
   /** Bottom tab / frosted chrome */
   tabBar: "rgba(255,255,255,0.96)",
   overlay: "rgba(15, 23, 42, 0.54)",
@@ -53,92 +51,101 @@ export const light = {
   inputBg: "#EDF1F6",
   white: "#FFFFFF",
   /** Feature accents */
-  /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
   launch: "#050E21",
   launchMid: "#0C204B",
   launchAccent: "#9DB9F6",
-  /* ── ONE ACCENT ───────────────────────────────────────────────────────
-     Five section colours collapsed into the brand. Kept as separate keys
-     because the app reads them by name in hundreds of places; the value is what
-     changed, not the vocabulary. */
-  learn: "#14406E",
-  community: "#14406E",
-  ai: "#14406E",
-  events: "#14406E",
-  market: "#14406E",
+  learn: "#4F46E5",
+  community: "#059669",
+  ai: "#D97706",
+  events: "#DB2777",
+  market: "#2563EB",
 } as const;
 
+/**
+ * Obsidian-OLED Dark Mode
+ * Apple / Linear / Tesla grade aesthetic:
+ * - Deep obsidian ground (#0B0E14) for pure contrast and energy efficiency.
+ * - Layered, tactile elevations: #121722 surface, #151B26 card, #1C2433 card2.
+ * - Subtle, delicate hairline borders (rgba(255,255,255,0.08)) avoiding harsh grid lines.
+ * - True semantic accents: #10B981 emerald green, #EF4444 red, #F59E0B amber, #3B82F6 blue.
+ * - Harmonious module accents for learning, community, AI, events, and marketplace.
+ */
 export const dark = {
-  /* ── SURFACES ─────────────────────────────────────────────────────────
-     A ramp with real steps in it. The previous one moved 3.8 and 4.1 points
-     of lightness between levels (1.09:1 and 1.12:1), which is no visible edge
-     at all — so every card was defined by its border and the whole screen read
-     as one flat navy field. These sit 1.23:1 and 1.28:1 apart: the fills carry
-     the depth again and the borders go back to being detail. */
+  /** Page ground — pure deep obsidian black */
+  bg: "#0B0E14",
+  /* The ramp, spaced so the levels are actually distinguishable.
+     surface and card were #121722 and #151B26 — 1.04:1 apart, which is one
+     colour with two names, under a comment promising layered elevations. And
+     bg→card came to 1.12:1, flatter than the 1.23:1 it replaced, which is the
+     same flatness that made the previous dark mode read as one field with
+     hairlines drawn on it. Same hue (262°) and chroma as generated; only the
+     spacing changed. */
 
-  /** Page ground. Within 1.004:1 of the launch screen, so the splash hands off
-      to the app without a step. */
-  bg: "#050F20",
-  /** Elevated surfaces */
-  surface: "#172438",
-  /** Primary cards */
-  card: "#172438",
-  /** Nested panels / chips */
-  card2: "#26364D",
+  /** Elevated surfaces — headers, sheets, modals */
+  surface: "#1C222D",
+  /** Primary feed cards and list containers. One value with surface, honestly:
+      at 1.04:1 they were already the same colour. */
+  card: "#1C222D",
+  /** Nested panels, chips, search inputs */
+  card2: "#2C3340",
 
-  /* ── INK ──────────────────────────────────────────────────────────────
-     Not pure white. #FFFFFF on a near-black ground is the cheap-dark-mode
-     tell — it vibrates, and at 21:1 it was far past what AA asks for. */
-  text: "#F1F4F8",
-  muted: "#B5BECC",
-  /** Lifted from L 66 to L 70: at 66 it fell to 3.93:1 on card2, under AA. */
-  muted3: "#939FB1",
+  /** Primary ink — pure crisp high-contrast text (Slate-50) */
+  text: "#F8FAFC",
+  /** Secondary copy — Slate-400, crisp 6.8:1 contrast */
+  muted: "#94A3B8",
+  /** Tertiary ink — metadata, timestamps, counters.
+      Slate-500 (#64748B) failed AA on every surface here: 4.06 on bg, 3.77 on
+      surface, 3.63 on card, 3.27 on card2. This is the smallest text in the app,
+      which is where contrast matters most. Now 4.58:1 at its worst. */
+  muted3: "#8E9DAE",
 
-  border: "#34445D",
-  hairline: "#34445D",
-  borderStrong: "#4B5F7C",
+  /** Delicate hairline borders */
+  border: "rgba(255, 255, 255, 0.08)",
+  hairline: "rgba(255, 255, 255, 0.06)",
+  borderStrong: "rgba(255, 255, 255, 0.16)",
 
-  /* ── ACCENTS ──────────────────────────────────────────────────────────
-     More chroma than before (0.088 → 0.115), so the accent reads as a decision
-     rather than as more of the background. 7.5:1 on card. */
-  blue: "#73AFF1",
-  blueSoft: "rgba(115, 175, 241, 0.16)",
-  green: "#73AFF1",
-  orange: "#E2C17C",
-  danger: "#E2C17C",
-  /** The reference gold. 10.0:1 on card. */
-  gold: "#E2C17C",
+  /** Vibrant brand blue */
+  blue: "#3B82F6",
+  blueSoft: "rgba(59, 130, 246, 0.16)",
+  /** Semantic green for verified / success / online */
+  green: "#10B981",
+  /** Semantic orange for warnings / alerts */
+  orange: "#F59E0B",
+  /** Semantic red for errors / delete actions */
+  danger: "#EF4444",
+  /** Gold / achievements / ratings */
+  gold: "#F59E0B",
+  purple: "#8B5CF6",
+  teal: "#14B8A6",
 
-  softBlue: "rgba(115, 175, 241, 0.14)",
-  softMint: "rgba(115, 175, 241, 0.14)",
-  softOrange: "rgba(226, 193, 124, 0.14)",
-  softGold: "rgba(226, 193, 124, 0.14)",
-  softPurple: "rgba(115, 175, 241, 0.14)",
-  softTeal: "rgba(115, 175, 241, 0.14)",
-  softRed: "rgba(226, 193, 124, 0.14)",
+  /** Soft tint fills for badges, pill tags, and highlights */
+  softBlue: "rgba(59, 130, 246, 0.14)",
+  softMint: "rgba(16, 185, 129, 0.14)",
+  softOrange: "rgba(245, 158, 11, 0.14)",
+  softGold: "rgba(245, 158, 11, 0.14)",
+  softPurple: "rgba(139, 92, 246, 0.14)",
+  softTeal: "rgba(20, 184, 166, 0.14)",
+  softRed: "rgba(239, 68, 68, 0.14)",
 
-  /* ── CHROME ───────────────────────────────────────────────────────────
-     Now in the page's own hue. This was #111827 — hue 265° against the page's
-     259°, and greyer — so the tab bar read as a grey band under a navy screen. */
-  tabBar: "rgba(14, 27, 45, 0.96)",
-  overlay: "rgba(0, 0, 0, 0.72)",
-  chrome: "#0E1B2D",
-  chromeVeil: "rgba(14, 27, 45, 0.65)",
-  inputBg: "#26364D",
+  /** Frosted chrome, tab bar, and overlays */
+  tabBar: "rgba(11, 14, 20, 0.92)",
+  overlay: "rgba(0, 0, 0, 0.78)",
+  chrome: "#121722",
+  chromeVeil: "rgba(11, 14, 20, 0.72)",
+  inputBg: "#2C3340",
   white: "#FFFFFF",
 
-  /** Launch screen. Must mirror app.json splash.backgroundColor. */
-  launch: "#050E21",
-  launchMid: "#0C204B",
-  launchAccent: "#9DB9F6",
+  /** Launch screen — matches app ground */
+  launch: "#0B0E14",
+  launchMid: "#121722",
+  launchAccent: "#3B82F6",
 
-  /* One accent, five names — the app reads them by name in hundreds of places,
-     so the vocabulary stays and only the value moves. */
-  learn: "#73AFF1",
-  community: "#73AFF1",
-  ai: "#73AFF1",
-  events: "#73AFF1",
-  market: "#73AFF1",
+  /** Distinct section accents */
+  learn: "#818CF8",
+  community: "#34D399",
+  ai: "#FBBF24",
+  events: "#F472B6",
+  market: "#60A5FA",
 } as const;
 
 export type AppColors = { -readonly [K in keyof typeof light]: string };
@@ -162,8 +169,8 @@ export const applyTheme = (mode: ThemeMode) => {
   return colors;
 };
 
-/** Status-bar / system chrome — same idea as web THEME_CHROME */
+/** Status-bar / system chrome — seamless transition without background flashes */
 export const THEME_CHROME = {
-  light: { background: "#F5F5F7", themeColor: "#FFFFFF" },
-  dark: { background: "#000000", themeColor: "#0C0C0E" },
+  light: { background: "#F6F8FB", themeColor: "#FFFFFF" },
+  dark: { background: "#0B0E14", themeColor: "#0B0E14" },
 } as const;

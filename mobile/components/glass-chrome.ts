@@ -1,8 +1,9 @@
 /**
  * Shared glass chrome tokens — X (Twitter) iOS material language.
- * Safe tints only (supported across expo-blur 57+).
+ * Platform-safe tints and tuned intensities for silky 60/120fps performance on Android & iOS.
  */
 import type { BlurTint } from "expo-blur";
+import { Platform } from "react-native";
 
 export type GlassChrome = {
   fill: string;
@@ -23,20 +24,25 @@ export function setBlurEnabled(on: boolean) {
 }
 
 export function glassChrome(isDark: boolean): GlassChrome {
+  const isIOS = Platform.OS === "ios" || process.env.EXPO_OS === "ios";
+  const tint: BlurTint = isIOS
+    ? (isDark ? "systemChromeMaterialDark" : "systemChromeMaterialLight")
+    : (isDark ? "dark" : "light");
+
   const base: GlassChrome = isDark
     ? {
-        fill: "rgba(0,0,0,0.45)",
-        solid: "rgba(0,0,0,0.94)",
-        edge: "rgba(255,255,255,0.09)",
-        intensity: process.env.EXPO_OS === "ios" ? 64 : 40,
-        tint: "systemChromeMaterialDark",
+        fill: "rgba(11, 14, 20, 0.45)",
+        solid: "rgba(11, 14, 20, 0.95)",
+        edge: "rgba(255, 255, 255, 0.08)",
+        intensity: isIOS ? 64 : 20,
+        tint,
       }
     : {
-        fill: "rgba(255,255,255,0.55)",
-        solid: "rgba(255,255,255,0.97)",
-        edge: "rgba(0,0,0,0.08)",
-        intensity: process.env.EXPO_OS === "ios" ? 55 : 35,
-        tint: "systemChromeMaterialLight",
+        fill: "rgba(255, 255, 255, 0.55)",
+        solid: "rgba(255, 255, 255, 0.97)",
+        edge: "rgba(0, 0, 0, 0.08)",
+        intensity: isIOS ? 55 : 20,
+        tint,
       };
   return blurEnabled ? base : { ...base, intensity: 0 };
 }

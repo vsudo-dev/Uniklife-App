@@ -88,7 +88,7 @@ export function SystemGlass({
           // Android's blur is an approximation and costs more per pixel, so it
           // runs lighter and leans on the tint instead.
           intensity={Platform.OS === "ios" ? 40 : 18}
-          tint={isDark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
+          tint={g.tint}
           style={StyleSheet.absoluteFill}
         />
       ) : null}

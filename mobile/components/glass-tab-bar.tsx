@@ -91,6 +91,8 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
   // theme and ignored any published brand color.
   const activeColor = colors.blue;
   const idleColor = colors.muted;
+  const blurOff = g.intensity === 0;
+
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View
@@ -98,19 +100,21 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
           styles.shell,
           {
             paddingBottom: bottom,
-            backgroundColor: g.solid,
+            backgroundColor: blurOff ? g.solid : "transparent",
             borderTopColor: g.edge,
           },
         ]}
       >
-        <BlurView
-          intensity={g.intensity}
-          tint={g.tint}
-          style={StyleSheet.absoluteFill}
-        />
+        {!blurOff ? (
+          <BlurView
+            intensity={g.intensity}
+            tint={g.tint}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: g.fill }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: blurOff ? "transparent" : g.fill }]}
         />
         <View style={[styles.hairline, { backgroundColor: g.edge }]} />
 

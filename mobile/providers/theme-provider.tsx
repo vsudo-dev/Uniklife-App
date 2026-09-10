@@ -109,8 +109,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <Context.Provider value={value}>
-      {/* key remounts subtree so components re-read theme on switch */}
-      <View key={mode} style={{ flex: 1, backgroundColor: palette.bg }}>
+      {/* Smooth reconciliation without subtree remounting */}
+      <View style={{ flex: 1, backgroundColor: palette.bg }}>
         {children}
       </View>
     </Context.Provider>

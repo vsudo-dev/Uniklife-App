@@ -51,10 +51,15 @@ export function GlassSurface({
     };
   }, [scrollY]);
 
+  const blurOff = g.intensity === 0;
+
   return (
     <Animated.View style={[styles.wrap, style]} pointerEvents="box-none">
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.solid }]} />
-      <BlurView intensity={g.intensity} tint={g.tint} style={StyleSheet.absoluteFill} />
+      {blurOff ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.solid }]} />
+      ) : (
+        <BlurView intensity={g.intensity} tint={g.tint} style={StyleSheet.absoluteFill} />
+      )}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.fill }]} />
       <Animated.View
         pointerEvents="none"

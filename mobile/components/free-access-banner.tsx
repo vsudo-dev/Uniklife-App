@@ -22,9 +22,9 @@ import { Sparkles, X } from "@/components/ui/app-icon";
 import { useEntitlements } from "@/lib/entitlements";
 import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
 import { alpha } from "@/lib/color";
-import { sheet } from "@/lib/sheet";
 import { storage } from "@/lib/storage";
-import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 import { useSession } from "@/providers/session-provider";
 import { hasUserFlag, setUserFlag } from "@/lib/user-flags";
 
@@ -57,6 +57,8 @@ function publishDismissed(value: boolean): void {
 }
 
 export function FreeAccessBanner() {
+  const { colors } = useTheme();
+  const s = useStyles();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const { config, live } = useFreeAccess();
@@ -129,7 +131,7 @@ export function FreeAccessBanner() {
   );
 }
 
-const s = sheet({
+const useStyles = createThemedStyles((colors) => ({
   wrap: {
     flexDirection: "row",
     alignItems: "center",
@@ -151,4 +153,4 @@ const s = sheet({
   title: { color: colors.text, fontSize: 13, fontWeight: "800", letterSpacing: -0.2 },
   sub: { color: colors.muted, fontSize: 12, fontWeight: "500", marginTop: 1 },
   close: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
-});
+}));

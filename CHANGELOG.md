@@ -7,6 +7,93 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The obsidian dark theme, reviewed — Release 1.2.54 (157)
+
+A dark theme generated with Gemini Flash (in Antigravity) arrived in the tree.
+Reviewed, two measurable defects fixed, shipped. The palette, hues and obsidian
+ground are left exactly as generated — the changes below are the places it fails
+a test rather than a matter of taste.
+
+### Fixed
+- **The elevation ramp was flatter than the one it replaced.**
+
+  ```
+  bg      L 16.3
+  surface L 20.5   bg→surface   1.08:1
+  card    L 22.1   surface→card 1.04:1   ← no visible edge at all
+  card2   L 26.0   card→card2   1.11:1
+                   bg→card      1.12:1
+  ```
+
+  The comment above it promises "layered, tactile elevations", but `surface` and
+  `card` sat 1.6 lightness points apart — one colour with two names. And bg→card
+  at **1.12:1** is flatter than the **1.23:1** it replaced, so it reintroduced
+  exactly the flatness that prompted the rework: a screen held together by
+  hairlines because the fills do nothing.
+
+  Reworked at Gemini's own surface hue (262°) and chroma, so no colour shifts —
+  only the spacing. `surface` and `card` collapse to one honest value.
+  **bg→card 1.21:1, card→card2 1.26:1.**
+
+- **`muted3` failed AA on all four surfaces** — 4.06 / 3.77 / 3.63 / 3.27:1.
+  Slate-500 carries metadata, timestamps and counters, which is the smallest text
+  in the app and where contrast matters most. Now **4.58:1 at its worst**.
+
+- **The banner that the removed remount was holding up.** `theme-provider` drops
+  `key={mode}` from its root View, and that is correct — `createThemedStyles`
+  memoises on `[mode, colors]` from context and rebuilds without a remount. But
+  the remount was also the only thing re-rendering components that read the
+  mutable module-level `colors` object without subscribing to the theme. There
+  was exactly one: `free-access-banner`. Its `sheet()` styles were frozen at
+  import anyway (a remount never re-ran module-level code), so it was already
+  half-broken and would now have gone fully stale. Converted to
+  `createThemedStyles` + `useTheme()`.
+
+### Reviewed and left alone
+- **Android blur tints.** `systemChromeMaterialDark/Light` are iOS-only, and the
+  new code branches to `"dark"`/`"light"` on Android with lower intensity. That is
+  a genuine correctness fix, not just a colour change.
+- **`onColor()` covers the accent fills.** Raw numbers look alarming — white on
+  the new green is 2.54:1, on orange/gold 2.15:1, on blue 3.68:1 — but the app
+  picks button ink through `onColor()`, which returns near-black when white would
+  fail. The eight sites that hardcode `colors.white` all sit on dark grounds
+  (launch screen, login hero), so they are correct.
+- **rgba borders.** `border` is now `rgba(255,255,255,0.08)`. The `alpha()`/
+  `shade()` helpers parse rgba as well as hex, and nothing calls them on a border,
+  so this is safe.
+- Key parity between `light` and `dark` holds at 39 each (`purple` and `teal`
+  were added to both).
+
+### Note — the LIGHT theme was changed too, and it reverses earlier decisions
+The generated change was not limited to dark mode. In `light`:
+
+| key | was | now |
+|---|---|---|
+| `green` | `#14406E` | `#10B981` emerald |
+| `orange` | `#8A6A1F` | `#F59E0B` amber |
+| `danger` | `#8A6A1F` | `#EF4444` red |
+| `learn` | `#14406E` | `#4F46E5` indigo |
+| `community` | `#14406E` | `#059669` green |
+| `ai` | `#14406E` | `#D97706` amber |
+| `events` | `#14406E` | `#DB2777` pink |
+| `market` | `#14406E` | `#2563EB` blue |
+
+That undoes two decisions made earlier in this session: collapsing the five
+section accents into one brand colour, and removing green, red and amber in
+favour of navy and gold. It also brings back indigo specifically.
+
+**Left as generated and not reverted** — it is a deliberate change and the
+instruction was to review and ship it, not to overrule it. Flagged here because
+it is a reversal rather than an addition, and because it was not the stated
+subject of the change.
+
+### Released
+**1.2.54 (157) → R2.** Build ordering verified (newest source < build start <
+bundle < APK), the new values confirmed present in the bundle and the old ones
+absent, and the published file byte-matches the local APK.
+
+---
+
 ## 2026-09-10 — The ledger repaired, 0186 applied, and two functions nobody was deploying
 
 ### Database
