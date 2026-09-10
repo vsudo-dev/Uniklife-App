@@ -1,10 +1,13 @@
 import { Text, useWindowDimensions, View } from "react-native";
-import { BookOpen } from "lucide-react-native";
+import { Image } from "expo-image";
 import { LearningPhoto } from "./launch-splash";
 import { LinearGradient } from "expo-linear-gradient";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+
+/* Bundled, so the mark is on screen before any network call. */
+const MARK = require("../assets/brand-mark.png");
 
 export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   const styles = useStyles();
@@ -13,7 +16,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   const imageWidth = Math.min(180, width * 0.44);
   return <View style={[styles.hero, { paddingTop: safeTop + 18 }]}>
     <View style={styles.brand}>
-      <BookOpen size={24} color={colors.launchAccent} />
+      <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
       <Text style={styles.name}>Uniklife</Text>
     </View>
     <View style={styles.editorial}>
@@ -32,6 +35,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
 const useStyles = createThemedStyles(colors => ({
   hero: { backgroundColor: colors.launch, paddingHorizontal: 24, paddingBottom: 24 },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  mark: { width: 34, height: 34, borderRadius: 10 },
   name: { color: colors.white, fontSize: 24, fontWeight: "700", flexShrink: 0, paddingRight: 8, letterSpacing: 0 },
   editorial: { flexDirection: "row", alignItems: "center", marginTop: 20, gap: 16 },
   copy: { flex: 1, gap: 10 },

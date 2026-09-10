@@ -2,31 +2,36 @@
 
 import { cn } from "@/lib/utils";
 import { useMyTier } from "@/lib/tier-tag";
+import { useBrandLogo } from "@/lib/branding";
 
+/** Shipped with the app, and used until (or unless) the admin sets another. */
+export const DEFAULT_LOGO = "/brand/uniklife-mark.png";
+
+/**
+ * The brand mark.
+ *
+ * The source comes from `system_settings.branding.logoUrl` when one is set, so
+ * the logo can be replaced from the admin console without a deploy. The bundled
+ * file is the fallback and renders immediately — a logo that shows nothing while
+ * a fetch is in flight is worse than one that never changes.
+ *
+ * The mark already carries its own dark ground and ring, so it is not tinted,
+ * gradient-backed or given a border here. Putting a brand mark inside a coloured
+ * chip is how you end up with two competing shapes.
+ */
 export function Logo({ size = 32, className }: { size?: number; className?: string }) {
+  const src = useBrandLogo();
   return (
-    <span
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
       style={{ width: size, height: size }}
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-[11px]",
-        "bg-gradient-to-br from-brand to-ai text-white",
-        className,
-      )}
+      className={cn("shrink-0 rounded-[11px] object-cover", className)}
       aria-hidden
-    >
-      <svg
-        viewBox="0 0 24 24"
-        width={Math.round(size * 0.55)}
-        height={Math.round(size * 0.55)}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M6 4v9a6 6 0 0 0 12 0V4" />
-      </svg>
-    </span>
+    />
   );
 }
 

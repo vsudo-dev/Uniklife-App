@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -71,15 +71,13 @@ import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board";
+type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 const TABS: { id: HubTab; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "catalog", label: "Explore" },
   { id: "mine", label: "My learning" },
-  { id: "wishlist", label: "Wishlist" },
-  { id: "certificates", label: "Certificates" },
-  { id: "board", label: "Leaders" },
+  { id: "catalog", label: "Browse" },
+  { id: "wishlist", label: "Saved" },
+  { id: "certificates", label: "Progress" },
 ];
 
 export function LearningHub({
@@ -136,6 +134,7 @@ export function LearningHub({
   const {
     data: hub,
     loading,
+    error: loadError,
     refresh: load,
   } = useCached(
     LEARNING_KEY,
@@ -189,7 +188,9 @@ export function LearningHub({
     [LEARNING_KEY],
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<HubTab>("home");
+  const [tab, setTab] = useState<HubTab>("mine");
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [tab]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [enrolling, setEnrolling] = useState<string | null>(null);
@@ -229,21 +230,7 @@ export function LearningHub({
     [courses, wishlistSet],
   );
 
-  const headerTabs = useMemo(
-    () =>
-      TABS.map((t) => {
-        const badge =
-          t.id === "mine"
-            ? mine.length
-            : t.id === "wishlist"
-              ? wishlistCourses.length
-              : t.id === "certificates"
-                ? certificates.length
-                : 0;
-        return badge > 0 ? { id: t.id, label: `${t.label} ${badge}` } : t;
-      }),
-    [mine.length, wishlistCourses.length, certificates.length],
-  );
+  const headerTabs = TABS;
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -347,8 +334,11 @@ export function LearningHub({
     <View style={s.page}>
       {loading ? (
         <ActivityIndicator color={LEARN.solid} style={{ marginTop: H + 48 }} />
+      ) : loadError && !hub ? (
+        <View style={{ paddingTop: H + 24, paddingHorizontal: 20 }}><Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} /></View>
       ) : (
         <Animated.ScrollView
+          ref={scrollRef}
           contentInsetAdjustmentBehavior="never"
           onScroll={onScroll}
           scrollEventThrottle={16}
@@ -368,14 +358,23 @@ export function LearningHub({
             />
           }
         >
-          {/* Search + categories (home / explore) */}
-          {(tab === "home" || tab === "catalog") && (
+          {!!loadError && <Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} />}
+          {(tab === "certificates" || tab === "board") && <View style={{ gap: 14, paddingVertical: 16 }}>
+            <Text style={s.sectionTitle}>Your progress</Text>
+            <Text style={s.sectionSub}>{shown.lessonsCompleted} lessons completed · {shown.streak} day streak</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {([{id: "certificates", label: "Certificates"}, {id: "board", label: "Leaderboard"}] as const).map(item => <Touchable key={item.id} selected={tab === item.id} onPress={() => setTab(item.id)} style={[s.cat, tab === item.id && s.catOn]}><Text style={[s.catText, tab === item.id && s.catTextOn]}>{item.label}</Text></Touchable>)}
+            </View>
+          </View>}
+          {/* Browse filters */}
+          {(tab === "catalog") && (
             <View style={s.searchBlock}>
               <View style={s.search}>
                 <Search size={18} color={colors.muted} strokeWidth={2.2} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
+                  accessibilityLabel="Search courses"
                   placeholder="Search courses, mentors, skills…"
                   placeholderTextColor={colors.muted}
                   style={s.searchInput}
@@ -399,7 +398,7 @@ export function LearningHub({
                       key={cat}
                       onPress={() => {
                         setCategory(cat);
-                        if (tab === "home") setTab("catalog");
+
                       }}
                       haptics={on ? null : "selection"}
                       selected={on}
@@ -416,80 +415,6 @@ export function LearningHub({
             </View>
           )}
 
-          {/* HOME */}
-          {tab === "home" && (
-            <>
-              {userId && (shown.points > 0 || shown.streak > 0 || mine.length > 0) && (
-                <ProgressCard shown={shown} onPress={() => setTab("board")} />
-              )}
-
-              {mine.length > 0 && (
-                <Section
-                  title="Continue learning"
-                  sub="Pick up where you left off"
-                  actionLabel="See all"
-                  onAction={() => setTab("mine")}
-                >
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 10 }}
-                  >
-                    {mine.slice(0, 6).map((c) => (
-                      <ContinueCard
-                        key={c.id}
-                        course={c}
-                        progress={progressMap[c.id] ?? null}
-                        onPress={() => openCourse(c)}
-                      />
-                    ))}
-                  </ScrollView>
-                </Section>
-              )}
-
-              {featured && (
-                <FeaturedHero
-                  course={featured}
-                  enrolled={enrolledSet.has(featured.id)}
-                  enrolling={enrolling === featured.id}
-                  onOpen={() => openCourse(featured)}
-                  onEnroll={() => void enroll(featured.id)}
-                />
-              )}
-
-              <Section
-                title="Popular courses"
-                sub={`${courses.length} published on Uniklife`}
-                actionLabel="Browse all"
-                onAction={() => setTab("catalog")}
-              >
-                <View style={s.grid}>
-                  {(popular.length ? popular : filtered).map((c) => (
-                    <CourseCard
-                      key={c.id}
-                      course={c}
-                      enrolled={enrolledSet.has(c.id)}
-                      enrolling={enrolling === c.id}
-                      progress={progressMap[c.id] ?? null}
-                      wishlisted={wishlistSet.has(c.id)}
-                      canWishlist={canWishlist}
-                      onOpen={() => openCourse(c)}
-                      onEnroll={() => void enroll(c.id)}
-                      onToggleWishlist={() => void onToggleWishlist(c.id)}
-                    />
-                  ))}
-                </View>
-                {!courses.length && (
-                  <Empty
-                    title="No courses yet"
-                    copy="Published courses from the web LMS will appear here."
-                  />
-                )}
-              </Section>
-            </>
-          )}
-
-          {/* EXPLORE / CATALOG */}
           {tab === "catalog" && (
             <Section
               title="Course library"
@@ -527,14 +452,14 @@ export function LearningHub({
               title="My learning"
               sub={
                 mine.length
-                  ? `${mine.length} enrolled · keep your streak alive`
+                  ? `${mine.length} courses · pick up where you left off`
                   : "Enroll to build your library"
               }
             >
               {mine.length === 0 ? (
                 <Empty
                   title="No enrollments yet"
-                  copy="Browse the catalog and enroll — your streak starts with the first completed lesson."
+                  copy="Find a course you want to learn. Your enrolled courses will appear here."
                   cta="Browse courses"
                   onCta={() => setTab("catalog")}
                 />
@@ -563,7 +488,7 @@ export function LearningHub({
           {/* WISHLIST */}
           {tab === "wishlist" && (
             <Section
-              title="Wishlist"
+              title="Saved courses"
               sub={
                 wishlistCourses.length
                   ? `${wishlistCourses.length} saved course${wishlistCourses.length === 1 ? "" : "s"}`
@@ -572,7 +497,7 @@ export function LearningHub({
             >
               {wishlistCourses.length === 0 ? (
                 <Empty
-                  title={userId ? "Your wishlist is empty" : "Sign in to save courses"}
+                  title={userId ? "No saved courses yet" : "Sign in to save courses"}
                   copy={
                     userId
                       ? "Tap the heart on any course to save it here for later."
@@ -690,17 +615,9 @@ export function LearningHub({
         back={!inTab}
         scrollY={scrollY}
         tabs={headerTabs}
-        activeTab={tab}
+        activeTab={tab === "board" ? "certificates" : tab}
         onTabChange={setTab}
-        actions={
-          <View style={s.statPill}>
-            <Flame size={13} color={LEARN.solid} strokeWidth={2} />
-            <Text style={s.statPillText}>{shown.streak}d</Text>
-            <Text style={s.statPillDot}>·</Text>
-            <Zap size={13} color={LEARN.solid} strokeWidth={2} />
-            <Text style={s.statPillText}>{shown.points}</Text>
-          </View>
-        }
+
       />
     </View>
   );
@@ -985,7 +902,7 @@ function CourseCard({
           {course.mentorName}
           {course.duration ? ` · ${course.duration}` : ""}
         </Text>
-        {course.description ? (
+        {!enrolled && course.description ? (
           <Text style={s.cardDesc} numberOfLines={2}>
             {course.description}
           </Text>
@@ -1010,7 +927,7 @@ function CourseCard({
           {continueMode || enrolled ? (
             <View style={s.cardBtn}>
               <Play size={13} color="#fff" strokeWidth={2} fill="#fff" />
-              <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : "Continue"}</Text>
+              <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : pct > 0 ? "Continue" : "Start course"}</Text>
             </View>
           ) : (
             <Touchable
@@ -1353,7 +1270,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  cardCover: { height: 158, width: "100%", backgroundColor: LEARN.soft },
+  cardCover: { height: 128, width: "100%", backgroundColor: LEARN.soft },
   cardCoverFallback: { alignItems: "center", justifyContent: "center" },
   cardCoverScrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
   cardCoverFoot: {

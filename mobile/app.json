@@ -4,12 +4,12 @@
     "slug": "uniklife",
     "owner": "uniklife01",
     "scheme": "unikbiz",
-    "version": "1.2.45",
+    "version": "1.2.46",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
       "backgroundColor": "#050E21",
-      "image": "./assets/launch-learning-mark.png",
+      "image": "./assets/brand-mark.png",
       "resizeMode": "contain"
     },
     "ios": {
@@ -30,9 +30,10 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 148,
+      "versionCode": 149,
       "adaptiveIcon": {
-        "backgroundColor": "#050E21"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A1424"
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
@@ -135,6 +136,7 @@
       "eas": {
         "projectId": "909fbf05-fd99-4101-a0d6-3ea929c0b85b"
       }
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }

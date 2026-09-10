@@ -19,6 +19,7 @@ export const INTRO_MOTION = {
   STAGGER_MS: 30, SETTLE_MS: 1100, CTA_MS: 400, DRIFT_MS: 4000,
 };
 const ART = require("../assets/venu-learning-sheet.png");
+const MARK = require("../assets/brand-mark.png");
 const CARDS = [
   { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
   { label: "Online learning", Icon: Video, x: 0.25, y: -0.19, r: 8 },
@@ -95,7 +96,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color={colors.launchAccent} /></View><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>MEMBER SPACE</Text></View>
+      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>MEMBER SPACE</Text></View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -132,7 +133,7 @@ const useStyles = createThemedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.launch, overflow: "hidden" },
   content: { paddingHorizontal: 24, justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-  mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: alpha(colors.launchAccent, 0.16), alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.34) },
+  mark: { width: 38, height: 38, borderRadius: 11 },
   /* flexShrink 0: the product's own name must never be the thing that gives
      way in a tight row. Android clips rather than ellipsising, so a shrunk
      wordmark simply loses its last letter — which is how this read "Uniklif". */

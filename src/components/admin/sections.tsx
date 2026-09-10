@@ -82,6 +82,7 @@ import { MobileConfigSection } from "./mobile-config";
 import { AiAdmin } from "./ai-admin";
 import { AnalyticsAdmin } from "./analytics-admin";
 import { CmsAdmin } from "./cms-admin";
+import { BrandingAdmin } from "./branding-admin";
 import { SeoAdmin } from "./seo-admin";
 import { CommunicationsAdmin } from "./communications-admin";
 import { EmailStudio } from "./email-studio";
@@ -171,6 +172,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "mobile": body = <MobileConfigSection />; break;
     case "feed-promo": body = <CmsAdmin defaultTab="feed" />; break;
     case "flags": body = <PlanFeaturesAdmin />; break;
+    case "branding": body = <BrandingAdmin />; break;
     case "cms": body = <CmsAdmin />; break;
     case "seo": body = <SeoAdmin />; break;
     case "reports": body = <Reports />; break;

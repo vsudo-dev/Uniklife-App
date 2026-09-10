@@ -41,6 +41,56 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — The brand mark, and Release 1.2.46 (149)
+
+### Added
+- **The Uniklife mark is now the platform's icon everywhere** — favicon, PWA,
+  Android launcher, launch screen, sign-in and the in-app header.
+
+  `scripts/generate-brand-icons.mjs` produces all **eighteen** files from one
+  master. That is a script and not a manual job for a reason: the first pass did
+  it by hand, replaced three PWA sizes, and left the other seven quietly showing
+  the previous logo.
+
+  Two families, because the platforms want different things:
+  - **square, opaque** — favicons, PWA, the iOS app icon (iOS rejects an app
+    icon with an alpha channel)
+  - **padded** — the Android adaptive icon, masked by the launcher to a circle,
+    a squircle or a rounded square, where only the middle ~66% is guaranteed to
+    survive
+
+  The ground behind the mark is `#0a1424` — the `--launch` token — so the icon,
+  the adaptive-icon background and the splash are the same colour and never seam.
+
+- **Admin → Branding.** The mark is stored as a URL in
+  `system_settings.branding`, so it can be replaced **without a deploy**. Upload
+  goes to R2 through the storage gateway, or paste a URL. Previews on both light
+  and dark, because the mark has to survive both.
+
+  The bundled file is the fallback and renders **immediately**: a logo that shows
+  nothing while a fetch is in flight is worse than one that never changes.
+
+  The panel says plainly what the setting cannot do — the browser favicon and the
+  Android launcher icon are baked into their builds, so those two change on the
+  next release rather than straight away.
+
+### Removed
+- `public/icons/icon.svg`, and its manifest entry. A raster master cannot produce
+  a meaningful vector, and browsers **prefer** the SVG when one is listed — so a
+  stale SVG would have won over nine correct PNGs and served the old logo.
+
+### Released
+- **Release 1.2.46 (149)** — to R2, 153 MB. Also carries the navy-and-gold
+  palette on mobile and the Learning hub changes.
+- **Cloudflare `13a47fda`**, and the Supabase `branding` row seeded.
+
+  Verified rather than assumed: ordering (source 13:31:40 < bundle 13:35:31 <
+  APK 13:36:46), and the **live** favicon fetched back from `unikbiz.com` and
+  measured — 13.8% gold coverage, matching the master, so it is genuinely the new
+  mark and not a cached old one.
+
+---
+
 ## 2026-09-10 — Navy and gold, actually everywhere, and deployed
 
 ### Fixed
