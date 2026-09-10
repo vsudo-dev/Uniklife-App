@@ -77,7 +77,11 @@ export function LearningScreen() {
   /** Authoritative, DB-derived score; local stats are only a pre-hydration hint. */
   const [serverScore, setServerScore] = useState<MyLearningScore | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, CourseProgressSummary>>({});
-  const [tab, setTab] = useState<HubTab>("home");
+  const [tab, setTab] = useState<HubTab>("mine");
+  /* A failed load used to render as an empty hub, which reads as "you have no
+     courses" rather than "this did not load". */
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("All");
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
@@ -109,6 +113,7 @@ export function LearningScreen() {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadError(false);
       try {
         refreshLocal();
         const list = await fetchPublishedCourses();
@@ -134,6 +139,8 @@ export function LearningScreen() {
           setCertificates([]);
         }
         if (!cancelled) setProgressMap(loadAllCourseProgressMap(authUser?.id));
+      } catch {
+        if (!cancelled) setLoadError(true);
       } finally {
         // Without this the hub sat on "Loading Learning…" forever if any
         // fetch rejected.
@@ -145,7 +152,7 @@ export function LearningScreen() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser?.id]);
+  }, [authUser?.id, retry]);
 
   // Live updates when lessons complete / watch progress changes / tab focus
   useEffect(() => {
@@ -284,6 +291,27 @@ export function LearningScreen() {
 
   return (
     <div className="ub-lms space-y-5 sm:space-y-6">
+      {/* An empty hub after a failed fetch reads as "you have no courses",
+          which is a lie, and leaves nothing to do about it. Say what happened
+          and offer the one action that helps. */}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/25 bg-danger/5 px-4 py-3"
+        >
+          <p className="text-[13px] font-semibold text-ink">
+            Your learning hub could not load. Check your connection.
+          </p>
+          <button
+            type="button"
+            className={btn("soft", "sm")}
+            onClick={() => setRetry((n) => n + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
       {/* ── Sticky TagMango-style subnav ─────────────────────────── */}
       <div className="ub-lms-subnav sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-20 -mx-1 px-1">
         <div className="flex flex-col gap-2.5 rounded-2xl border border-line/80 bg-card/90 px-3 py-2.5 shadow-soft backdrop-blur-xl sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-4">
@@ -296,7 +324,7 @@ export function LearningScreen() {
                 Learning
               </p>
               <p className="hidden text-[11px] font-medium text-ink-3 sm:block">
-                Courses · streaks · certificates
+                Your courses, saved lessons and progress
               </p>
             </div>
           </div>
@@ -308,10 +336,10 @@ export function LearningScreen() {
             {(
               [
                 { id: "home" as const, label: "Home" },
-                { id: "catalog" as const, label: "Explore" },
+                { id: "catalog" as const, label: "Browse" },
                 { id: "mine" as const, label: "My learning" },
-                { id: "wishlist" as const, label: "Wishlist" },
-                { id: "certificates" as const, label: "Certificates" },
+                { id: "wishlist" as const, label: "Saved" },
+                { id: "certificates" as const, label: "Progress" },
                 { id: "board" as const, label: "Leaders" },
               ] as const
             ).map((t) => {

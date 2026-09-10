@@ -41,6 +41,35 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — A corrupted file, restored
+
+### Fixed
+- **`learning-screen.tsx` would not parse, and the Learning page would not
+  build.** Reported as `Expected '</', got '}'` at the icon import.
+
+  The import was not the problem. The file had been left holding **two partial
+  copies of itself**, with an orphaned `<nav>` fragment sitting above the second
+  set of imports. Measured rather than guessed at: braces unbalanced by two,
+  **four of its six functions gone**, 718 lines against 1085 committed, and the
+  file ending mid-JSX. There was nothing to repair — only to rebuild.
+
+  Restored from HEAD, then the lost edit re-applied by hand. The corrupted copy
+  contained just **14 substantive lines** of real change; everything else was
+  the file duplicating itself:
+
+  - the hub opens on the member's own courses rather than the marketing home
+  - a failed load is recorded instead of silently producing an empty hub
+  - plainer tab labels: Browse, Saved, Progress
+
+- **Finished a half-feature while re-applying it.** The lost edit set
+  `loadError` and `retry` and rendered neither, so a failed fetch still showed
+  an empty hub — which reads as "you have no courses", a lie, with nothing to do
+  about it. There is now an alert that says the hub could not load and a **Try
+  again** button that actually re-runs the fetch. State that nothing renders is
+  worse than no state at all: it looks handled.
+
+---
+
 ## 2026-09-10 — Release 1.2.45 (148): a better keyboard fix than mine
 
 ### Changed
