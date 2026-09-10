@@ -7,6 +7,52 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The colour the theme could not reach — Release 1.2.61 (164)
+
+### Fixed
+- **A dark-mode branch that did nothing.** In the feed's composer row:
+
+  ```ts
+  const glyph = isDark ? undefined : TINTS[tint][0];
+  <Icon color={glyph ?? TINTS[tint][0]} />
+  ```
+
+  In dark mode `glyph` is `undefined`, and `undefined ?? TINTS[tint][0]` **is**
+  `TINTS[tint][0]`. Both branches produce the same value, so the `isDark` test
+  did nothing whatsoever — Photo, Video and Poll rendered their light-mode colour
+  on the dark feed. Most of those are `#14406E`, which measures 1.5:1 there: the
+  same invisibility as the chips, on a different surface. Now the theme accent.
+
+- **Eleven hardcoded chip palettes that no repaint could touch.**
+  `components/ui/tint-icon.tsx` carried `TINTS` (eleven colour families) plus
+  `DARK_CHIP` and `DARK_GLYPH` — hardcoded dark-mode gradients in aubergine,
+  maroon, bottle green and cyan. Nothing in `theme.ts` could reach them, so every
+  repaint of this app has left them exactly as they were. That is a large part of
+  why dark mode kept looking like several designs at once no matter what the
+  palette said.
+
+  Collapsed to one chip: the brand on a quiet brand tint, in both themes, drawn
+  from the theme's own values. The eleven keys stay, because thirteen call sites
+  and the `TintName` type use them and a name like "events" is still a useful
+  label for what a chip is *for* — it just no longer decides what colour it is.
+  That single accent is where X's calm comes from.
+
+  Verified by grepping the built bundle: all eleven dark families
+  (`#221F4F`, `#43152E`, `#0E3327`, `#F397C4`, `#5DD3A8`, `#67D3EC` …) are
+  absent, and the dark accent is present.
+
+### Released
+**1.2.61 (164) → R2.** Published file byte-matches the local APK.
+
+### Note
+The screenshots that prompted this still showed the MAX badge (removed in 1.2.56)
+and the pink affiliate chip (replaced in 1.2.60), so they predate most of this
+work. The findings above stand on their own — they were verified in the source
+and in the bundle, not inferred from the images — but a screenshot of **1.2.61**
+is what the next pass needs.
+
+---
+
 ## 2026-09-10 — Dark mode on X's structure, and the override that was defeating it — Release 1.2.60 (163)
 
 ### Fixed

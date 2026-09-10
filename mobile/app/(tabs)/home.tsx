@@ -16,7 +16,7 @@ import {
   Image as Image2,
   VideoPlay,
   ChartBar,} from "@/components/ui/app-icon";
-import { SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
+import { SpringPress, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
 import { SkeletonList } from "@/components/ui/skeleton";
@@ -735,14 +735,19 @@ function ComposerAction({
   tint: TintName;
   onPress: () => void;
 }) {
-  const { isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useStyles();
-  const glyph = isDark ? undefined : TINTS[tint][0];
 
+  /* One accent, from the theme.
+     This used to read TINTS[tint][0], behind a dark-mode branch that could not
+     work: `isDark ? undefined : TINTS[tint][0]` followed by
+     `glyph ?? TINTS[tint][0]` returns the same value either way. So the dark
+     feed drew these in their light-mode colour — #14406E for most of them,
+     which is 1.5:1 on that background. */
   return (
     <SpringPress onPress={onPress} style={styles.composerAct}>
       <View style={styles.composerActInner}>
-        <Icon size={18} weight="Outline" color={glyph ?? TINTS[tint][0]} strokeWidth={1.8} />
+        <Icon size={18} weight="Outline" color={colors.blue} strokeWidth={1.8} />
         <Text style={styles.composerActLabel}>{label}</Text>
       </View>
     </SpringPress>

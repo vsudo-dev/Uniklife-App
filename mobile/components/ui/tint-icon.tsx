@@ -25,42 +25,48 @@ export type ReiconProps = {
   strokeWidth?: number;
 };
 
-/** Trendy tint pairs — [glyph, gradFrom, gradTo, shadow]. */
-export const TINTS = {
-  blue: ["#14406E", "#DBEAFE", "#EFF6FF", "rgba(20, 64, 110,0.35)"],
-  indigo: ["#14406E", "#E0E7FF", "#EEF2FF", "rgba(20, 64, 110,0.35)"],
-  violet: ["#14406E", "#EDE9FE", "#F5F3FF", "rgba(20, 64, 110,0.35)"],
-  pink: ["#8A6A1F", "#FCE7F3", "#FDF2F8", "rgba(219,39,119,0.32)"],
-  rose: ["#8A6A1F", "#FFE4E6", "#FFF1F2", "rgba(225,29,72,0.32)"],
-  orange: ["#EA580C", "#FFEDD5", "#FFF7ED", "rgba(234,88,12,0.35)"],
-  amber: ["#8A6A1F", "#F5EFE0", "#F5EFE0", "rgba(217,119,6,0.35)"],
-  emerald: ["#14406E", "#E7EDF6", "#E7EDF6", "rgba(5,150,105,0.32)"],
-  teal: ["#14406E", "#CCFBF1", "#F0FDFA", "rgba(20, 64, 110,0.32)"],
-  cyan: ["#14406E", "#CFFAFE", "#ECFEFF", "rgba(20, 64, 110,0.32)"],
-  sky: ["#0284C7", "#E0F2FE", "#F0F9FF", "rgba(2,132,199,0.32)"],
-} as const;
+/**
+ * One chip, eleven names.
+ *
+ * These were eleven colour families, with `DARK_CHIP` and `DARK_GLYPH` holding
+ * hardcoded dark-mode gradients — aubergine, maroon, bottle green, cyan — that
+ * nothing in `theme.ts` could reach. Every repaint of the app left them exactly
+ * as they were, which is a large part of why dark mode kept looking like several
+ * designs at once.
+ *
+ * X's dark mode is calm because one accent carries everything. So every entry is
+ * now the same chip: the brand on a quiet brand tint. The keys stay because the
+ * call sites and the `TintName` type use them, and a name like "events" is still
+ * a meaningful label for what a chip is FOR — it just no longer decides what
+ * colour it is.
+ */
+const LIGHT_CHIP: readonly [string, string, string, string] = [
+  "#14406E", // glyph — light.blue
+  "#E7EDF6", // gradient from — light.softBlue
+  "#F6F8FB", // gradient to — light.bg
+  "rgba(20, 64, 110, 0.18)",
+];
+const DARK_CHIP_PAIR: readonly [string, string] = ["#26303B", "#18212B"]; // dark.card2 → dark.card
+const DARK_GLYPH_COLOR = "#2B99E7"; // dark.blue
 
-export type TintName = keyof typeof TINTS;
+const TINT_NAMES = [
+  "blue", "indigo", "violet", "pink", "rose", "orange",
+  "amber", "emerald", "teal", "cyan", "sky",
+] as const;
 
-const DARK_CHIP: Record<TintName, [string, string]> = {
-  blue: ["#16294F", "#0F1D3A"],
-  indigo: ["#221F4F", "#171536"],
-  violet: ["#2C1B4F", "#1E1338"],
-  pink: ["#43152E", "#2E0F20"],
-  rose: ["#471421", "#301016"],
-  orange: ["#40200C", "#2C1608"],
-  amber: ["#3D2A08", "#2A1D06"],
-  emerald: ["#0E3327", "#0A241C"],
-  teal: ["#0C332F", "#082421"],
-  cyan: ["#0B3341", "#07242E"],
-  sky: ["#0C2E44", "#082130"],
-};
+export type TintName = (typeof TINT_NAMES)[number];
 
-const DARK_GLYPH: Record<TintName, string> = {
-  blue: "#7CA5F8", indigo: "#9BA3F5", violet: "#B79CF6", pink: "#F397C4",
-  rose: "#F79BAB", orange: "#F8A268", amber: "#F5BE58", emerald: "#5DD3A8",
-  teal: "#5CD1C6", cyan: "#67D3EC", sky: "#68C1F0",
-};
+export const TINTS = Object.fromEntries(
+  TINT_NAMES.map((n) => [n, LIGHT_CHIP]),
+) as Record<TintName, readonly [string, string, string, string]>;
+
+const DARK_CHIP = Object.fromEntries(
+  TINT_NAMES.map((n) => [n, DARK_CHIP_PAIR]),
+) as Record<TintName, readonly [string, string]>;
+
+const DARK_GLYPH = Object.fromEntries(
+  TINT_NAMES.map((n) => [n, DARK_GLYPH_COLOR]),
+) as Record<TintName, string>;
 
 export function IconChip({
   icon: Icon,
