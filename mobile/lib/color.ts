@@ -99,6 +99,74 @@ export function onColor(bg: string): string {
 }
 
 /**
+ * The same colour, lightened until it can actually be read on `bg`.
+ *
+ * Exists because the admin-published brand colour is applied over the palette in
+ * both themes. The published value is chosen against a white page — #14406E, say
+ * — and on the dark ground that measures 1.51:1, so every brand-coloured chip,
+ * handle and badge in dark mode became almost invisible. The palette could not
+ * defend itself: the override happens after it.
+ *
+ * The admin's hue is kept; only lightness moves, and only as far as it must. A
+ * colour that already passes is returned untouched, so light mode is unaffected.
+ */
+export function readableOn(color: string, bg: string, min = 4.5): string {
+  if (contrast(color, bg) >= min) return color;
+
+  const rgb = parse(color);
+  if (!rgb) return onColor(bg);
+
+  const [h, s0, l0] = toHsl(rgb);
+
+  /* Climb lightness, not whiteness.
+     Mixing toward white would reach the same contrast but arrive grey — the
+     published navy came out #6F8AA7 that way. Holding the hue and lifting only
+     L keeps it a blue. S is nudged up as L climbs because a colour lightened at
+     constant saturation reads flatter than it started. */
+  for (let l = l0; l <= 0.94; l += 0.02) {
+    // A greyscale brand colour has no hue to preserve; boosting saturation
+    // there would invent one (black came out dusty red at hue 0).
+    const boost = s0 === 0 ? 0 : Math.min(1, s0 + (l - l0) * 0.35);
+    const candidate = fromHsl(h, boost, l);
+    if (contrast(candidate, bg) >= min) return candidate;
+  }
+
+  // Nothing readable even at near-white: fall back to the ink the surface
+  // already guarantees rather than returning something that fails.
+  return onColor(bg);
+}
+
+/** sRGB → HSL, h in turns [0,1). */
+function toHsl({ r, g, b }: Rgb): [number, number, number] {
+  const R = r / 255, G = g / 255, B = b / 255;
+  const max = Math.max(R, G, B), min = Math.min(R, G, B);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h: number;
+  if (max === R) h = ((G - B) / d) % 6;
+  else if (max === G) h = (B - R) / d + 2;
+  else h = (R - G) / d + 4;
+  return [(((h * 60) + 360) % 360) / 360, s, l];
+}
+
+/** HSL → hex. */
+function fromHsl(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const hp = h * 6;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  const [r1, g1, b1] =
+    hp < 1 ? [c, x, 0] :
+    hp < 2 ? [x, c, 0] :
+    hp < 3 ? [0, c, x] :
+    hp < 4 ? [0, x, c] :
+    hp < 5 ? [x, 0, c] : [c, 0, x];
+  const m = l - c / 2;
+  return toHex({ r: (r1 + m) * 255, g: (g1 + m) * 255, b: (b1 + m) * 255 });
+}
+
+/**
  * Two-stop gradient derived from one palette color — the app's standard CTA
  * fill. Slightly lighter at the start, deeper at the end, so it reads as a
  * single lit surface regardless of which brand color is published.

@@ -7,6 +7,76 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Dark mode on X's structure, and the override that was defeating it — Release 1.2.60 (163)
+
+### Fixed
+- **Every tinted chip in dark mode was nearly invisible** — "@uniklife",
+  "Hyderabad", "YOUR DISTRICT", "Primary", the district names. Not a palette
+  problem, and no edit to `theme.ts` could have fixed it.
+
+  `theme-provider` applies the admin's published brand colour over the palette:
+
+  ```ts
+  if (HEX.test(brand)) base.blue = brand;
+  ```
+
+  …for **both** modes. The published value is `#14406E`, a colour chosen against
+  a white page. On the dark ground it measures **1.51:1**, against 4.5:1 for
+  readable text. So whatever the palette said, every `colors.blue` in dark mode
+  resolved to something one and a half times its own background.
+
+  New `readableOn(color, bg)` sits between the two: it keeps the admin's hue and
+  raises lightness only as far as it must to clear the surface. `#14406E` now
+  arrives as `#338BE8` (4.65:1) in dark and is returned **untouched** in light,
+  where it already passes at 10.56:1. Any brand colour an admin publishes is now
+  legible in both themes.
+
+  It lightens in **HSL, not toward white** — the first version mixed with white
+  and produced `#6F8AA7`, a grey-blue: readable, and nothing like a brand accent.
+  Holding hue and saturation keeps it a blue. A greyscale brand colour is a
+  special case and stays grey; boosting saturation there invented a hue (black
+  came out dusty red).
+
+### Changed
+- **Dark mode rebuilt on X's structure**, measured rather than copied by eye.
+  What actually makes X's dark mode work:
+
+  - the card sits clearly above the ground **and** the border is a real line —
+    X's `#38444D` reads 1.51:1 on its card, not a 6%-alpha whisper. Both do work,
+    so neither has to shout;
+  - secondary text is a proper grey at readable contrast (X's `#8B98A5` is
+    5.6:1) — quiet because it is grey, not because it has been dimmed;
+  - one bright accent carries everything interactive.
+
+  Same structure at this product's hue, on a darker ground than X Dim so it keeps
+  its own character: **bg → card 1.17:1** (X: 1.09), **border on card 1.56:1**
+  (X: 1.51), muted **7.07:1** on card, accent **5.28:1**.
+
+  Two values were set by a failing test rather than by eye: the soft-tint alpha
+  dropped 0.16 → **0.10**, because at 0.16 an accent drawn on its own tint falls
+  under AA — the exact pairing behind the unreadable chips; and `danger` moved
+  L65 → L69 for the same reason (4.17:1 on its own tint, now 4.80:1). The five
+  section accents collapse back to one, which is where X's calm comes from.
+
+- **Four places still painting the previous theme**, two of them visible bugs:
+  `THEME_CHROME.dark` is what the root Stack paints as every screen's background,
+  and `glassChrome`'s opaque Android `solid` is the tab bar and header fill —
+  both were still `#0B0E14`, so the chrome and the page would have been two
+  different darks. Also the error boundary's literals, and a doc comment still
+  describing the obsidian theme it had replaced.
+
+### Released
+**1.2.60 (163) → R2.** New values confirmed in the bundle and every old one
+absent; published file byte-matches the local APK. The native night splash was
+regenerated to `#0A1119` so it still hands off to the app without a step.
+
+### Key files
+- `mobile/lib/theme.ts`, `mobile/lib/color.ts`,
+  `mobile/providers/theme-provider.tsx`, `mobile/components/glass-chrome.ts`,
+  `mobile/app/_layout.tsx`, `scripts/generate-android-native-icons.mjs`
+
+---
+
 ## 2026-09-10 — The first second shows the logo — Release 1.2.59 (162)
 
 ### Fixed

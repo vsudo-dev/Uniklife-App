@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Appearance, View } from "react-native";
+import { readableOn } from "@/lib/color";
 import {
   applyTheme,
   getColors,
@@ -91,7 +92,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // recolor live when an admin republishes.
   const palette = useMemo(() => {
     const base = getColors(mode);
-    if (HEX.test(brand)) base.blue = brand;
+    if (HEX.test(brand)) {
+      /* The published brand colour is picked against a white page. Applied raw
+         to dark mode it can be unreadable — #14406E measured 1.51:1 on the dark
+         ground, which is why every brand-coloured chip and handle had all but
+         disappeared. readableOn keeps the admin's hue and lifts it only as far
+         as it must to clear the surface it is drawn on. Light mode passes
+         already, so it is returned untouched there. */
+      base.blue = readableOn(brand, base.card);
+    }
     return base;
   }, [mode, brand]);
 

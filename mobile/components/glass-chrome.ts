@@ -44,9 +44,11 @@ export function glassChrome(isDark: boolean): GlassChrome {
 
   const base: GlassChrome = isDark
     ? {
-        fill: "rgba(11, 14, 20, 0.45)",
+        fill: "rgba(10, 17, 25, 0.45)",
         // Opaque, not 0.95: on Android this IS the bar, with nothing behind it.
-        solid: isIOS ? "rgba(11, 14, 20, 0.95)" : "#0B0E14",
+        // Tracks dark.chrome in lib/theme.ts — if the two drift, the tab bar
+        // becomes a slightly different dark from the page it sits on.
+        solid: isIOS ? "rgba(15, 23, 31, 0.95)" : "#0F171F",
         edge: "rgba(255, 255, 255, 0.08)",
         intensity: isIOS ? 64 : 0,
         tint,

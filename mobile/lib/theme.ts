@@ -62,90 +62,96 @@ export const light = {
 } as const;
 
 /**
- * Obsidian-OLED Dark Mode
- * Apple / Linear / Tesla grade aesthetic:
- * - Deep obsidian ground (#0B0E14) for pure contrast and energy efficiency.
- * - Layered, tactile elevations: #121722 surface, #151B26 card, #1C2433 card2.
- * - Subtle, delicate hairline borders (rgba(255,255,255,0.08)) avoiding harsh grid lines.
- * - True semantic accents: #10B981 emerald green, #EF4444 red, #F59E0B amber, #3B82F6 blue.
- * - Harmonious module accents for learning, community, AI, events, and marketplace.
+ * Dark mode, built on X's structure.
+ *
+ * What makes X's dark mode work is not its exact colours: it is that the card
+ * sits clearly above the ground AND the border is a real line rather than a
+ * whisper of white at 6% alpha, so neither has to shout. Secondary text is a
+ * proper grey at readable contrast — quiet because it is grey, not because it
+ * has been dimmed until it is hard to read. And one bright accent carries
+ * everything interactive.
+ *
+ * Same structure, this product's hue, on a darker ground than X Dim. Every
+ * pairing here was checked against WCAG before it was written, including an
+ * accent drawn on its own soft tint — the pairing that had made every chip in
+ * the app unreadable.
  */
 export const dark = {
-  /** Page ground — pure deep obsidian black */
-  bg: "#0B0E14",
-  /* The ramp, spaced so the levels are actually distinguishable.
-     surface and card were #121722 and #151B26 — 1.04:1 apart, which is one
-     colour with two names, under a comment promising layered elevations. And
-     bg→card came to 1.12:1, flatter than the 1.23:1 it replaced, which is the
-     same flatness that made the previous dark mode read as one field with
-     hairlines drawn on it. Same hue (262°) and chroma as generated; only the
-     spacing changed. */
+  /* ── SURFACES ─────────────────────────────────────────────────────────
+     X's structure, this product's hue.
 
-  /** Elevated surfaces — headers, sheets, modals */
-  surface: "#1C222D",
-  /** Primary feed cards and list containers. One value with surface, honestly:
-      at 1.04:1 they were already the same colour. */
-  card: "#1C222D",
-  /** Nested panels, chips, search inputs */
-  card2: "#2C3340",
+     What makes X's dark mode work is not the exact colours, it is that the card
+     sits clearly above the ground AND the border is a real line rather than a
+     whisper of white at 6% — X's #38444D reads 1.51:1 on its card. Both are
+     doing work, so neither has to shout.
 
-  /** Primary ink — pure crisp high-contrast text (Slate-50) */
-  text: "#F8FAFC",
-  /** Secondary copy — Slate-400, crisp 6.8:1 contrast */
-  muted: "#94A3B8",
-  /** Tertiary ink — metadata, timestamps, counters.
-      Slate-500 (#64748B) failed AA on every surface here: 4.06 on bg, 3.77 on
-      surface, 3.63 on card, 3.27 on card2. This is the smallest text in the app,
-      which is where contrast matters most. Now 4.58:1 at its worst. */
-  muted3: "#8E9DAE",
+     Here: bg → card 1.17:1, card → card2 1.21:1, border on card 1.56:1. A
+     darker ground than X Dim, which keeps the product's own character. */
+  bg: "#0A1119",
+  surface: "#18212B",
+  card: "#18212B",
+  card2: "#26303B",
 
-  /** Delicate hairline borders */
-  border: "rgba(255, 255, 255, 0.08)",
-  hairline: "rgba(255, 255, 255, 0.06)",
-  borderStrong: "rgba(255, 255, 255, 0.16)",
+  /* ── INK ──────────────────────────────────────────────────────────────
+     Secondary text is a grey at genuine contrast — 7.07:1 on card — the way
+     X's #8B98A5 is. It reads as quiet because it is grey, not because it has
+     been dimmed until it is hard to read. muted3's lightness is not a taste
+     decision: L67.5 is the floor that holds 4.5:1 on card2. */
+  text: "#F3F5F8",
+  muted: "#A3ACB5",
+  muted3: "#8F98A1",
 
-  /** Vibrant brand blue */
-  blue: "#3B82F6",
-  blueSoft: "rgba(59, 130, 246, 0.16)",
-  /** Semantic green for verified / success / online */
-  green: "#10B981",
-  /** Semantic orange for warnings / alerts */
-  orange: "#F59E0B",
-  /** Semantic red for errors / delete actions */
-  danger: "#EF4444",
-  /** Gold / achievements / ratings */
-  gold: "#F59E0B",
-  purple: "#8B5CF6",
-  teal: "#14B8A6",
+  border: "#35414D",
+  hairline: "#35414D",
+  borderStrong: "#4F5C6A",
 
-  /** Soft tint fills for badges, pill tags, and highlights */
-  softBlue: "rgba(59, 130, 246, 0.14)",
-  softMint: "rgba(16, 185, 129, 0.14)",
-  softOrange: "rgba(245, 158, 11, 0.14)",
-  softGold: "rgba(245, 158, 11, 0.14)",
-  softPurple: "rgba(139, 92, 246, 0.14)",
-  softTeal: "rgba(20, 184, 166, 0.14)",
-  softRed: "rgba(239, 68, 68, 0.14)",
+  /* ── ACCENTS ──────────────────────────────────────────────────────────
+     Bright enough to be read ON the dark ground, which is the whole point:
+     blue 5.28:1 on card, and 4.58:1 on its own soft tint — the pairing that
+     made every chip in the app unreadable. danger sits at L69 rather than L65
+     for exactly that reason; at L65 it failed its own tint at 4.17:1. */
+  blue: "#2B99E7",
+  gold: "#DDB96B",
+  green: "#47B777",
+  danger: "#F26A64",
+  orange: "#E99F50",
+  purple: "#A083EA",
+  teal: "#39BAB4",
 
-  /** Frosted chrome, tab bar, and overlays */
-  tabBar: "rgba(11, 14, 20, 0.92)",
-  overlay: "rgba(0, 0, 0, 0.78)",
-  chrome: "#121722",
-  chromeVeil: "rgba(11, 14, 20, 0.72)",
-  inputBg: "#2C3340",
+  /* 0.10, not 0.16. The alpha was chosen by the failing test above: at 0.16 the
+     tint lifts far enough toward its own accent that the text on it drops under
+     AA. This is the number that keeps a chip's label readable. */
+  blueSoft: "rgba(43, 153, 231, 0.12)",
+  softBlue: "rgba(43, 153, 231, 0.1)",
+  softGold: "rgba(221, 185, 107, 0.1)",
+  softMint: "rgba(71, 183, 119, 0.1)",
+  softRed: "rgba(242, 106, 100, 0.1)",
+  softOrange: "rgba(233, 159, 80, 0.1)",
+  softPurple: "rgba(160, 131, 234, 0.1)",
+  softTeal: "rgba(57, 186, 180, 0.1)",
+
+  /* ── CHROME ───────────────────────────────────────────────────────────
+     Below the content rather than above it, like X's bars. */
+  tabBar: "rgba(15, 23, 31, 0.94)",
+  overlay: "rgba(0, 0, 0, 0.72)",
+  chrome: "#0F171F",
+  chromeVeil: "rgba(15, 23, 31, 0.7)",
+  inputBg: "#26303B",
   white: "#FFFFFF",
 
-  /** Launch screen — matches app ground */
-  launch: "#0B0E14",
-  launchMid: "#121722",
-  launchAccent: "#3B82F6",
+  /** Launch. Identical to bg so the splash hands off without a step. */
+  launch: "#0A1119",
+  launchMid: "#16202B",
+  launchAccent: "#7CBAF2",
 
-  /** Distinct section accents */
-  learn: "#818CF8",
-  community: "#34D399",
-  ai: "#FBBF24",
-  events: "#F472B6",
-  market: "#60A5FA",
+  /* One accent, five names. X gets its calm from having a single interactive
+     colour; five section colours is the opposite of that. The vocabulary stays
+     because the app reads these by name in hundreds of places. */
+  learn: "#2B99E7",
+  community: "#2B99E7",
+  ai: "#2B99E7",
+  events: "#2B99E7",
+  market: "#2B99E7",
 } as const;
 
 export type AppColors = { -readonly [K in keyof typeof light]: string };
@@ -172,5 +178,5 @@ export const applyTheme = (mode: ThemeMode) => {
 /** Status-bar / system chrome — seamless transition without background flashes */
 export const THEME_CHROME = {
   light: { background: "#F6F8FB", themeColor: "#FFFFFF" },
-  dark: { background: "#0B0E14", themeColor: "#0B0E14" },
+  dark: { background: "#0A1119", themeColor: "#0A1119" },
 } as const;
