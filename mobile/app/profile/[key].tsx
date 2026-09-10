@@ -377,8 +377,8 @@ export default function PublicProfileScreen() {
                 // Was navy → aubergine → bottle green on dark, and navy → sky
                 // on light. Both now stay inside the palette they start in.
                 isDark
-                  ? ["#0A1424", "#0F1D31", "#16273E"]
-                  : ["#14406E", "#14406E", "#0A1424"]
+                  ? ["#050F20", "#172438", "#26364D"]
+                  : ["#14406E", "#14406E", "#050F20"]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -487,7 +487,11 @@ export default function PublicProfileScreen() {
                 />
               ))}
             </View>
-            <Text style={s.handleChip}>@{profile.handle}</Text>
+            {/* The pill is the View; the Text is only type. Padding on a Text
+                draws the glyphs inside (width − padding) on Android, and the
+                overflow:hidden that makes the radius work then crops the tail —
+                so a handle could lose its last character. */}
+            <View style={s.handleChip}><Text style={s.handleChipText}>@{profile.handle}</Text></View>
           </View>
 
           {/* Role/company and the headline are usually the same sentence — the
@@ -1192,14 +1196,17 @@ const useStyles = createThemedStyles((c) => ({
   },
   levelDotOn: { backgroundColor: c.blue },
   handleChip: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: c.muted,
     backgroundColor: c.card2,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
     overflow: "hidden" as const,
+    alignSelf: "flex-start" as const,
+  },
+  handleChipText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
   },
   roleLine: {
     marginTop: 8,

@@ -917,7 +917,7 @@ function CourseCard({
           />
         ) : (
           <LinearGradient
-            colors={isDark ? ["#16273E", "#0A1424"] : ["#E7EDF6", "#EDF1F6"]}
+            colors={isDark ? ["#26364D", "#050F20"] : ["#E7EDF6", "#EDF1F6"]}
             style={s.courseCoverFallback}
           >
             <GraduationCap size={28} color={colors.blue} strokeWidth={1.8} />

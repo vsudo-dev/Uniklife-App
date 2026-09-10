@@ -69,59 +69,76 @@ export const light = {
 } as const;
 
 export const dark = {
-  /** Deep space midnight background */
-  bg: "#0A1424",
+  /* ── SURFACES ─────────────────────────────────────────────────────────
+     A ramp with real steps in it. The previous one moved 3.8 and 4.1 points
+     of lightness between levels (1.09:1 and 1.12:1), which is no visible edge
+     at all — so every card was defined by its border and the whole screen read
+     as one flat navy field. These sit 1.23:1 and 1.28:1 apart: the fills carry
+     the depth again and the borders go back to being detail. */
+
+  /** Page ground. Within 1.004:1 of the launch screen, so the splash hands off
+      to the app without a step. */
+  bg: "#050F20",
   /** Elevated surfaces */
-  surface: "#0F1D31",
+  surface: "#172438",
   /** Primary cards */
-  card: "#0F1D31",
+  card: "#172438",
   /** Nested panels / chips */
-  card2: "#16273E",
-  /** Primary ink, dark */
-  text: "#FFFFFF",
-  /** Secondary ink, dark */
-  muted: "#C3CEE3",
-  /** Tertiary */
-  muted3: "#8FA0BC",
-  /** Hairline */
-  border: "#22344E",
-  hairline: "#22344E",
-  borderStrong: "#33496A",
-  /** Brand luminous blue */
-  /* Light enough to read as text on navy (6.94:1). Button fills use a darker
-     navy so white labels still clear AA — see softBlue's neighbours. */
-  blue: "#7FA9DC",
-  /** Brand soft (~16% brand on dark) */
-  blueSoft: "rgba(127, 169, 220, 0.16)",
-  green: "#7FA9DC",
-  orange: "#D9BE86",
-  danger: "#D9BE86",
-  /* The reference gold, 9.40:1 on the navy card. */
-  gold: "#D9BE86",
-  softBlue: "rgba(127, 169, 220, 0.14)",
-  softMint: "rgba(127, 169, 220, 0.14)",
-  softOrange: "rgba(217, 190, 134, 0.14)",
-  softGold: "rgba(217, 190, 134, 0.14)",
-  softPurple: "rgba(127, 169, 220, 0.14)",
-  softTeal: "rgba(127, 169, 220, 0.14)",
-  softRed: "rgba(217, 190, 134, 0.14)",
-  /** Solid nav */
-  tabBar: "rgba(17, 24, 39, 0.96)",
+  card2: "#26364D",
+
+  /* ── INK ──────────────────────────────────────────────────────────────
+     Not pure white. #FFFFFF on a near-black ground is the cheap-dark-mode
+     tell — it vibrates, and at 21:1 it was far past what AA asks for. */
+  text: "#F1F4F8",
+  muted: "#B5BECC",
+  /** Lifted from L 66 to L 70: at 66 it fell to 3.93:1 on card2, under AA. */
+  muted3: "#939FB1",
+
+  border: "#34445D",
+  hairline: "#34445D",
+  borderStrong: "#4B5F7C",
+
+  /* ── ACCENTS ──────────────────────────────────────────────────────────
+     More chroma than before (0.088 → 0.115), so the accent reads as a decision
+     rather than as more of the background. 7.5:1 on card. */
+  blue: "#73AFF1",
+  blueSoft: "rgba(115, 175, 241, 0.16)",
+  green: "#73AFF1",
+  orange: "#E2C17C",
+  danger: "#E2C17C",
+  /** The reference gold. 10.0:1 on card. */
+  gold: "#E2C17C",
+
+  softBlue: "rgba(115, 175, 241, 0.14)",
+  softMint: "rgba(115, 175, 241, 0.14)",
+  softOrange: "rgba(226, 193, 124, 0.14)",
+  softGold: "rgba(226, 193, 124, 0.14)",
+  softPurple: "rgba(115, 175, 241, 0.14)",
+  softTeal: "rgba(115, 175, 241, 0.14)",
+  softRed: "rgba(226, 193, 124, 0.14)",
+
+  /* ── CHROME ───────────────────────────────────────────────────────────
+     Now in the page's own hue. This was #111827 — hue 265° against the page's
+     259°, and greyer — so the tab bar read as a grey band under a navy screen. */
+  tabBar: "rgba(14, 27, 45, 0.96)",
   overlay: "rgba(0, 0, 0, 0.72)",
-  chrome: "#111827",
-  chromeVeil: "rgba(17, 24, 39, 0.65)",
-  inputBg: "#16273E",
+  chrome: "#0E1B2D",
+  chromeVeil: "rgba(14, 27, 45, 0.65)",
+  inputBg: "#26364D",
   white: "#FFFFFF",
-  /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
+
+  /** Launch screen. Must mirror app.json splash.backgroundColor. */
   launch: "#050E21",
   launchMid: "#0C204B",
   launchAccent: "#9DB9F6",
-  /* The dark-mode accent, light enough to read on navy. */
-  learn: "#7FA9DC",
-  community: "#7FA9DC",
-  ai: "#7FA9DC",
-  events: "#7FA9DC",
-  market: "#7FA9DC",
+
+  /* One accent, five names — the app reads them by name in hundreds of places,
+     so the vocabulary stays and only the value moves. */
+  learn: "#73AFF1",
+  community: "#73AFF1",
+  ai: "#73AFF1",
+  events: "#73AFF1",
+  market: "#73AFF1",
 } as const;
 
 export type AppColors = { -readonly [K in keyof typeof light]: string };

@@ -298,7 +298,7 @@ export default function Profile() {
                   <LinearGradient
                     // Navy into the launch ground. The third stop was a cyan,
                     // so a cover that began on brand ended somewhere else.
-                    colors={["#14406E", "#14406E", "#0A1424"]}
+                    colors={["#14406E", "#14406E", "#050F20"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={s.cover}

@@ -357,7 +357,7 @@ export default function UnikAiScreen() {
             <LinearGradient
               colors={
                 isDark
-                  ? ["#16273E", "#0A1424", "#0F1D31"]
+                  ? ["#26364D", "#050F20", "#172438"]
                   : ["#E7EDF6", "#FFFFFF", "#EDF1F6"]
               }
               start={{ x: 0, y: 0 }}

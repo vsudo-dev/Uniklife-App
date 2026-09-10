@@ -74,8 +74,8 @@ import { useTheme } from "@/providers/theme-provider";
 type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 const TABS: { id: HubTab; label: string }[] = [
-  { id: "mine", label: "My learning" },
   { id: "catalog", label: "Discover" },
+  { id: "mine", label: "My learning" },
   { id: "wishlist", label: "Saved" },
   { id: "certificates", label: "Progress" },
 ];
@@ -193,6 +193,7 @@ export function LearningHub({
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [tab]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const [mineFilter, setMineFilter] = useState<"all" | "in_progress" | "completed">("all");
   const [enrolling, setEnrolling] = useState<string | null>(null);
 
   const H = glassHeaderHeight(insets.top, { tabs: true });
@@ -229,6 +230,15 @@ export function LearningHub({
     () => courses.filter((c) => wishlistSet.has(c.id)),
     [courses, wishlistSet],
   );
+
+  const filteredMine = useMemo(() => {
+    return mine.filter((c) => {
+      const pct = progressMap[c.id]?.pct ?? 0;
+      if (mineFilter === "in_progress") return pct > 0 && pct < 100;
+      if (mineFilter === "completed") return pct >= 100;
+      return true;
+    });
+  }, [mine, mineFilter, progressMap]);
 
   const headerTabs = TABS;
 
@@ -420,15 +430,85 @@ export function LearningHub({
             </View>
           )}
 
-          {tab === "catalog" && !query.trim() && category === "All" && <View style={{ gap: 24, paddingVertical: 12 }}>
-            <View><Text style={s.sectionTitle}>Find your next course</Text><Text style={s.sectionSub}>Learn at your pace, with guidance for your business.</Text></View>
-            {continuing.length > 0 && <Section title="Continue watching" sub="Pick up your unfinished lessons"><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>{continuing.map(c => <ContinueCard key={c.id} course={c} progress={progressMap[c.id] ?? null} onPress={() => openCourse(c)} />)}</ScrollView></Section>}
-            {(collections.length ? collections : [{ name: "All courses", courses }]).map(group => <Section key={group.name} title={group.name}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>{group.courses.map(c => <Touchable key={c.id} onPress={() => openCourse(c)} accessibilityLabel={`View course: ${c.title}`} style={{ width: 264, borderRadius: 16, overflow: "hidden", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.hairline }}>
-              <Image source={c.coverUrl ? {uri: c.coverUrl} : undefined} contentFit="cover" style={{ width: 264, height: 148, backgroundColor: colors.card2 }} />
-              <View style={{ padding: 14, gap: 7 }}><Text style={s.cardTitle} numberOfLines={2}>{c.title}</Text><Text style={s.cardMentor} numberOfLines={1}>{c.mentorName}{c.duration ? ` · ${c.duration}` : ""}</Text><Text style={s.catText}>{enrolledSet.has(c.id) ? "In your library" : "View course"}</Text></View>
-            </Touchable>)}</ScrollView></Section>)}
-            {!courses.length && <Empty title="Courses are on the way" copy="New courses will appear here when they are published." />}
-          </View>}
+          {tab === "catalog" && !query.trim() && category === "All" && (
+            <View style={{ gap: 24, paddingVertical: 10 }}>
+              {featured && (
+                <FeaturedHero
+                  course={featured}
+                  enrolled={enrolledSet.has(featured.id)}
+                  enrolling={enrolling === featured.id}
+                  onOpen={() => openCourse(featured)}
+                  onEnroll={() => void enroll(featured.id)}
+                />
+              )}
+
+              {continuing.length > 0 && (
+                <Section title="Continue watching" sub="Pick up your unfinished lessons">
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                    {continuing.map((c) => (
+                      <ContinueCard
+                        key={c.id}
+                        course={c}
+                        progress={progressMap[c.id] ?? null}
+                        onPress={() => router.push(`/course/${c.slug || c.id}?watch=1` as never)}
+                      />
+                    ))}
+                  </ScrollView>
+                </Section>
+              )}
+
+              {courses.length > 0 && (
+                <Section title="🔥 Trending Masterclasses" sub="Top enrolled by founders">
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                    {[...courses]
+                      .sort((a, b) => (b.learnerCount || 0) - (a.learnerCount || 0))
+                      .map((c) => (
+                        <View key={c.id} style={{ width: 270 }}>
+                          <CourseCard
+                            course={c}
+                            enrolled={enrolledSet.has(c.id)}
+                            enrolling={enrolling === c.id}
+                            progress={progressMap[c.id] ?? null}
+                            wishlisted={wishlistSet.has(c.id)}
+                            canWishlist={canWishlist}
+                            onOpen={() => openCourse(c)}
+                            onEnroll={() => void enroll(c.id)}
+                            onToggleWishlist={() => void onToggleWishlist(c.id)}
+                          />
+                        </View>
+                      ))}
+                  </ScrollView>
+                </Section>
+              )}
+
+              {collections.map((group) => (
+                <Section key={group.name} title={`✨ ${group.name}`} sub={`Curated ${group.name.toLowerCase()} masterclasses`}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                    {group.courses.map((c) => (
+                      <View key={c.id} style={{ width: 270 }}>
+                        <CourseCard
+                          course={c}
+                          enrolled={enrolledSet.has(c.id)}
+                          enrolling={enrolling === c.id}
+                          progress={progressMap[c.id] ?? null}
+                          wishlisted={wishlistSet.has(c.id)}
+                          canWishlist={canWishlist}
+                          onOpen={() => openCourse(c)}
+                          onEnroll={() => void enroll(c.id)}
+                          onToggleWishlist={() => void onToggleWishlist(c.id)}
+                        />
+                      </View>
+                    ))}
+                  </ScrollView>
+                </Section>
+              ))}
+
+              {!courses.length && (
+                <Empty title="Courses are on the way" copy="New courses will appear here when they are published." />
+              )}
+            </View>
+          )}
+
           {tab === "catalog" && (!!query.trim() || category !== "All") && (
             <Section
               title="Course library"
@@ -470,6 +550,28 @@ export function LearningHub({
                   : "Enroll to build your library"
               }
             >
+              {mine.length > 0 && (
+                <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+                  {(
+                    [
+                      { id: "all", label: "All" },
+                      { id: "in_progress", label: "In Progress" },
+                      { id: "completed", label: "Completed" },
+                    ] as const
+                  ).map((f) => (
+                    <Touchable
+                      key={f.id}
+                      onPress={() => setMineFilter(f.id)}
+                      style={[s.cat, mineFilter === f.id && s.catOn]}
+                    >
+                      <Text style={[s.catText, mineFilter === f.id && s.catTextOn]}>
+                        {f.label}
+                      </Text>
+                    </Touchable>
+                  ))}
+                </View>
+              )}
+
               {mine.length === 0 ? (
                 <Empty
                   title="No enrollments yet"
@@ -477,9 +579,14 @@ export function LearningHub({
                   cta="Browse courses"
                   onCta={() => setTab("catalog")}
                 />
+              ) : filteredMine.length === 0 ? (
+                <Empty
+                  title="No courses found"
+                  copy="No enrolled courses match this filter."
+                />
               ) : (
                 <View style={s.grid}>
-                  {mine.map((c) => (
+                  {filteredMine.map((c) => (
                     <CourseCard
                       key={c.id}
                       course={c}
@@ -901,10 +1008,18 @@ function CourseCard({
           pointerEvents="none"
         />
         <View style={s.cardCoverFoot} pointerEvents="none">
-          <Text style={s.cardCat} numberOfLines={1}>
-            {course.category || course.level || "Course"}
-          </Text>
-          <Text style={s.cardPrice}>{formatPrice(course)}</Text>
+          {/* Both pills are Views wrapping Text. As padded Texts with
+              overflow:hidden they clipped their own tails on Android — which on
+              a price is not a cosmetic loss but a wrong number that still looks
+              like a right one. */}
+          <View style={s.cardCat}>
+            <Text style={s.cardCatText} numberOfLines={1}>
+              {course.category || course.level || "Course"}
+            </Text>
+          </View>
+          <View style={s.cardPrice}>
+            <Text style={s.cardPriceText}>{formatPrice(course)}</Text>
+          </View>
         </View>
       </View>
 
@@ -1298,11 +1413,6 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 8,
   },
   cardCat: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
     backgroundColor: "rgba(0,0,0,0.35)",
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1310,17 +1420,26 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: "hidden",
     maxWidth: "62%",
   },
+  cardCatText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
   cardPrice: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: colors.text,
-    // Was hardcoded #fff, so in dark mode this put near-white ink on a white
-    // pill. The other whites on this card sit on scrims and stay literal.
     backgroundColor: colors.card,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
     overflow: "hidden",
+  },
+  cardPriceText: {
+    fontSize: 12,
+    fontWeight: "900",
+    // Was hardcoded #fff, so in dark mode this put near-white ink on a white
+    // pill. The other whites on this card sit on scrims and stay literal.
+    color: colors.text,
   },
   enrolledBadge: {
     position: "absolute",

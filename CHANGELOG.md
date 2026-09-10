@@ -7,6 +7,125 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Padded text loses its tail, and dark mode gets its depth back
+
+### Fixed
+
+- **Words were being cut off across the app, and the cause was padding.** The
+  launch screen showed it plainly. Sorted by whether the `<Text>` carries
+  padding:
+
+  | style | padding | rendered |
+  |---|---|---|
+  | `brandText` | had `paddingRight: 8` | **"Uniklif"** |
+  | `feature` | `paddingHorizontal: 12` | **"Course"**, **"Live"** |
+  | `cardText` | none | "Live masterclasses" ✓ |
+  | `title`, `description`, `buttonText`, `footnote` | none | ✓ |
+
+  Every padded Text lost its tail; every unpadded Text was correct. Not a flex
+  problem — the chips already had `flexShrink: 0` and the row had room for all
+  three at full width.
+
+  On Android a React Native `<Text>` is a TextView and style padding becomes
+  **view** padding: the glyphs are drawn inside `width − padding` while the node
+  was measured as though they had the whole box, so the last characters fall
+  outside the drawing area and are never painted. No ellipsis, no wrap — just
+  gone. `overflow: "hidden"`, which these pills set so Android honours their
+  border radius, turns that overflow into a hard crop.
+
+  This is also why the two previous attempts on the wordmark failed. One **added**
+  `paddingRight` to fix a clip, which is the thing that causes the clip; the
+  other set `flexShrink: 0`, which is already React Native's default.
+
+  Padding now lives on a wrapping View and the Text carries only type. Fixed on
+  the launch chips, and on the three content-sized pills elsewhere where the lost
+  character costs something: the `@handle` pill on a profile (a username missing
+  its last character is wrong information), and a course card's category and
+  **price** pills — "₹1,499" losing its 9 is a price that is wrong and still looks
+  entirely plausible.
+
+  The wordmark also carries a trailing space now, so the fix does not depend on
+  the diagnosis being complete; its accessible name is set explicitly so the
+  padding never reaches a screen reader.
+
+### Changed
+
+- **Dark mode, rebuilt for depth.** Reported as "the navy dark mode looks ugly,
+  the indigo one looked good", which is a real report with a findable cause, so
+  it was measured in OKLCh rather than argued about.
+
+  **The hue was never the problem.** The accent already carried 2.44× the chroma
+  of the ground, which is healthy. (An HSL reading claimed 1.00× and would have
+  sent this the wrong way — HSL saturation is a ratio against a shrinking range,
+  so it inflates every very dark colour. OKLCh chroma is absolute, and it
+  exonerates the navy.)
+
+  The problem was that the surfaces were all the same lightness:
+
+  ```
+  bg L 19.1  →  card L 22.9  →  card2 L 27.0
+       3.8 points        4.1 points
+       1.09:1            1.12:1
+  ```
+
+  A card 1.09:1 above its background has **no visible edge**. Every panel was
+  therefore held up by its border alone, and the screen read as one flat navy
+  field with hairlines ruled across it. That is exactly what changed from the
+  indigo theme: that one had a near-black ground under distinctly lighter cards,
+  so depth came from the fills and borders were only detail. Here the fills did
+  nothing and the borders did everything — which is what "flat and ugly" looks
+  like from the inside.
+
+  The ramp opens up: bg drops to L 17, cards rise to L 26 and L 33, taking the
+  steps to **1.23:1 and 1.28:1**. Three things follow:
+
+  - `chrome` (tab bar, headers) moves into the page's own hue. It sat at 265°
+    against the page's 259° and greyer, so the bar read as a grey band under a
+    navy screen — a seam along the bottom of every screen.
+  - Body text softens from pure `#FFFFFF` to L 96.6. Full white on near-black is
+    the standard cheap-dark-mode tell; at 21:1 it was far past what AA asks.
+  - The accent gains chroma (0.088 → 0.115) so navy and gold read as decisions
+    rather than as more background.
+
+  The new ground `#050F20` lands within **1.004:1** of the launch screen's
+  `#050E21`, so the splash now hands off to the app invisibly instead of stepping.
+
+  Every value was generated from an L/C/H target and checked against WCAG before
+  being written. All ink and accents clear 4.5:1 on all three surfaces — `muted3`
+  needed lifting from L 66 to L 70 to hold that on `card2`, which the check
+  caught. Light theme is unchanged.
+
+### Key files
+- `mobile/lib/theme.ts` — the dark block, rebuilt; light untouched.
+- `mobile/components/launch-splash.tsx`, `mobile/app/profile/[key].tsx`,
+  `mobile/components/learning-hub.tsx`
+- `mobile/app/(tabs)/profile.tsx`, `mobile/app/ai/index.tsx`,
+  `mobile/components/explore-panel.tsx` — five gradients that named the old dark
+  surfaces directly, moved to the new ones.
+
+### Note — concurrent work in the course screen
+A course-detail redesign was being written from outside this session while this
+work was in progress (`mobile/app/course/[slug].tsx`, +310 lines, plus four new
+optional fields and their mapper in `mobile/lib/lms.ts`). It was left alone
+rather than edited underneath whoever is working in it, and **is not part of this
+commit** — both files stay uncommitted.
+
+Two facts about what shipped, since the timing matters:
+
+- `lib/lms.ts` settled **before** the bundle was built, so the field mapper
+  (`learn_points`, `instructor_title`, `instructor_bio`, `instructor_avatar_url`)
+  **is** in 1.2.52 — verified by grepping the bundle.
+- `app/course/[slug].tsx` was edited **again after** the bundle was built, so the
+  APK carries that screen as it stood mid-build, not its latest state. Whatever
+  changed in that last edit needs its own build.
+
+Mid-work the pair did not typecheck — the screen read fields the type did not yet
+have. Both halves have since landed and `tsc --noEmit` is clean.
+
+No migration.
+
+---
+
 ## 2026-09-10 — Every sheet was a window short
 
 ### Fixed

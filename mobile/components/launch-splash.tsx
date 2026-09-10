@@ -20,6 +20,8 @@ export const INTRO_MOTION = {
 };
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
+/** The three chips under the description. */
+const FEATURES = ["Courses", "Live sessions", "Community"];
 const CARDS = [
   { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
   { label: "Online learning", Icon: Video, x: 0.25, y: -0.19, r: 8 },
@@ -96,7 +98,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>{"MEMBER SPACE "}</Text></View>
+      <View style={styles.brand}><Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} /><Text style={styles.brandText} accessibilityLabel="Uniklife">{"Uniklife "}</Text><Text style={styles.member} numberOfLines={1}>{"MEMBER SPACE "}</Text></View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -104,7 +106,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
         <Text style={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</Text>
         <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
         <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
-        <View style={styles.features}><Text style={styles.feature}>Courses</Text><Text style={styles.feature}>Live sessions</Text><Text style={styles.feature}>Community</Text></View>
+        <View style={styles.features}>{FEATURES.map((f) => <View key={f} style={styles.feature}><Text style={styles.featureText}>{f}</Text></View>)}</View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
           <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color={colors.white} />
@@ -135,12 +137,17 @@ const useStyles = createThemedStyles((colors) => ({
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
   mark: { width: 38, height: 38, borderRadius: 11 },
   /* No letterSpacing here, deliberately.
-     Android applies letter spacing whenever the property is set — including
-     when it is set to zero — and that measurement path under-reports the width
-     of the final glyph, so the wordmark rendered as "Uniklif". Zero spacing is
-     already the default, so the property was only ever a no-op with a bug
-     attached. The padding that was added to compensate is gone too: it widened
-     the box around a cut that happens inside it. */
+     Android applies letter spacing whenever the property is set — including when
+     it is set to zero — and that measurement path under-reports the width of the
+     final glyph, which is how this rendered "Uniklif". Zero spacing is already
+     the default, so the property was only ever a no-op with a bug attached. An
+     earlier paddingRight is gone too: it widened the box around a cut that
+     happens inside it.
+
+     The string also carries a trailing space, so the fix does not depend on that
+     diagnosis being complete — if the paint under-measures for any reason, it
+     eats the space rather than the "e". The accessible name is set explicitly on
+     the element so the padding never reaches a screen reader. */
   brandText: { color: colors.white, fontSize: 22, fontWeight: "700", flexShrink: 0 },
   /* Tracking is intentional on this label, so it keeps the same under-measure —
      absorbed by the trailing space in the string rather than by the last E. */
@@ -156,9 +163,16 @@ const useStyles = createThemedStyles((colors) => ({
   title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", letterSpacing: -1.2 },
   description: { color: alpha(colors.white, 0.72), fontSize: 14, lineHeight: 22, marginTop: 12 },
   features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 16 },
-  /* The row already wraps; letting a chip shrink as well meant "Live sessions"
-     was clipped to "Live" instead of moving to the next line. */
-  feature: { color: alpha(colors.white, 0.84), fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20, flexShrink: 0 },
+  /* The padding lives on the View, not on the Text.
+     On Android a Text's padding becomes view padding on a TextView: the glyphs
+     are drawn inside (width − padding) while the node was measured as if they
+     had the whole box, so the tail is silently not painted. That is what turned
+     "Courses" into "Course" and "Live sessions" into "Live" — not the flex
+     shrink an earlier fix blamed, which was already 0 by default.
+     flexShrink: 0 stays: the row wraps, and a chip should move to the next line
+     rather than compress. */
+  feature: { paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20, flexShrink: 0 },
+  featureText: { color: alpha(colors.white, 0.84), fontSize: 11 },
   button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
   footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14 },
