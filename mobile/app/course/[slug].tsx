@@ -2,20 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { key, update } from "@/lib/query-cache";
+import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import {
   AppIcon,
-  GraduationCap,
   Play,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -38,13 +37,10 @@ import {
   enrollInCourse,
   fetchCompletedLessonIds,
   fetchCourseBySlug,
-  formatPrice,
-  LEARN,
   lessonTypeIcon,
   markLessonComplete,
   recordLessonView,
   planMeetsCourse,
-  coursePlanLabel,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -58,11 +54,12 @@ import {
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
 import { useEntitlements } from "@/lib/entitlements";
+import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
-type ContentTab = "overview" | "curriculum" | "resources";
+type ContentTab = "curriculum" | "overview" | "resources";
 
 export default function CourseDetailScreen() {
   const { colors } = useTheme();
@@ -73,27 +70,16 @@ export default function CourseDetailScreen() {
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
 
-  /* Same guard as the Learning hub — a course link outlives the switch. */
   const surfaces = useSurfaces();
   useEffect(() => {
     if (!surfaces.ready || surfaces.learning) return;
     if (router.canGoBack()) router.back();
-    // Home, not /learning: this guard fires precisely when Learning is switched
-    // off, so the hub is the one place that is certainly no better than here.
     else router.replace("/(tabs)/home" as never);
   }, [surfaces.ready, surfaces.learning]);
 
-  /**
-   * Course tree + my enrollment, completed lessons and points, in ONE wave.
-   *
-   * The old loader was three sequential waves: course, then enrollments+progress,
-   * then stats. Only the enrollment membership check actually relates them, so all
-   * four requests now go out together. A revisit paints from cache, not a spinner.
-   */
   const {
     data: bundle,
     loading,
-    refresh: load,
   } = useCached(
     slug ? key("course", String(slug), userId) : null,
     async () => {
@@ -114,6 +100,7 @@ export default function CourseDetailScreen() {
     },
     { ttl: 60_000 },
   );
+
   const tree = bundle?.tree ?? null;
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
@@ -122,8 +109,7 @@ export default function CourseDetailScreen() {
   const [tab, setTab] = useState<ContentTab>("curriculum");
   const [enrolling, setEnrolling] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const [stats, setStats] = useState<LearningStats | null>(null);
-  const [pointsFlash, setPointsFlash] = useState<string | null>(null);
+  const [, setStats] = useState<LearningStats | null>(null);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -133,14 +119,6 @@ export default function CourseDetailScreen() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  /**
-   * Seed the interactive state from the cached payload.
-   *
-   * enrolled / done / stats stay local useState because completing a lesson mutates
-   * them optimistically and awards points; this only supplies their server starting
-   * point. activeLessonId keeps any existing selection, so a background
-   * revalidation cannot yank the learner back to lesson one mid-course.
-   */
   useEffect(() => {
     if (!bundle) return;
     setEnrolled(bundle.enrolled);
@@ -167,11 +145,8 @@ export default function CourseDetailScreen() {
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
 
-  /* Plan gate — cumulative, so a Max member clears a Pro course. Locked never
-     hides the page; preview lessons still play and Enrol becomes Upgrade. */
   const { plan } = useEntitlements(userId);
   const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
-  const needPlan = tree ? coursePlanLabel(tree.minPlan) : "Pro";
 
   useEffect(() => {
     if (!active || !tree || !canPlay(active)) return;
@@ -181,20 +156,11 @@ export default function CourseDetailScreen() {
       courseId: tree.id,
       watchedSeconds: 0,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active?.id, tree?.id, enrolled]);
+  }, [active, tree, enrolled, userId]);
 
   async function onEnroll() {
     if (!userId || !tree) {
       toastInfo("Sign in required", "Sign in to enroll in this course.");
-      return;
-    }
-    if (locked) {
-      toastInfo(
-        `This course needs ${needPlan}`,
-        "Plans are managed on the web — opening unikbiz.com/pricing.",
-      );
-      void Linking.openURL("https://unikbiz.com/pricing");
       return;
     }
     setEnrolling(true);
@@ -222,10 +188,6 @@ export default function CourseDetailScreen() {
     if (ok) {
       setDone((prev) => new Set([...prev, active.id]));
       const award = await awardLessonComplete(active.id);
-      if (award.isNew && award.gained) {
-        setPointsFlash(`+${award.gained} pts`);
-        setTimeout(() => setPointsFlash(null), 2200);
-      }
       setStats(award.stats);
 
       const nextDone = new Set([...done, active.id]);
@@ -234,7 +196,6 @@ export default function CourseDetailScreen() {
       if (allDone) {
         const courseAward = await awardCourseComplete(tree.id);
         if (courseAward.gained) {
-          setPointsFlash(`Course complete · +${courseAward.gained} pts`);
           setStats(courseAward.stats);
         }
       }
@@ -245,6 +206,11 @@ export default function CourseDetailScreen() {
         courseId: tree.id,
         completed: true,
       });
+      toastSuccess("Lesson complete", "Great job! Keep progressing.");
+
+      if (nextLesson && canPlay(nextLesson)) {
+        setActiveLessonId(nextLesson.id);
+      }
     } else {
       toastError("Could not save", "Progress was not saved. Try again.");
     }
@@ -254,8 +220,8 @@ export default function CourseDetailScreen() {
   async function selectLesson(l: LmsLesson) {
     if (!canPlay(l)) {
       const ok = await confirm({
-        title: "Preview locked",
-        message: "Enroll in this course to unlock the full curriculum.",
+        title: "Lesson Locked",
+        message: "Enroll in this course to unlock all lessons and chapters.",
         confirmLabel: "Enroll",
         cancelLabel: "Cancel",
         tone: "brand",
@@ -264,7 +230,6 @@ export default function CourseDetailScreen() {
       return;
     }
     setActiveLessonId(l.id);
-    setTab("curriculum");
   }
 
   function toggleMod(id: string) {
@@ -280,7 +245,7 @@ export default function CourseDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <ActivityIndicator color={LEARN.solid} size="large" />
+          <ActivityIndicator color={colors.learn} size="large" />
           <Text style={s.loadingText}>Loading course…</Text>
         </View>
         <GlassHeader title="Course" />
@@ -292,7 +257,6 @@ export default function CourseDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <GraduationCap size={40} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyTitle}>Course not found</Text>
           <Touchable onPress={() => backOr("/learning")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
@@ -304,20 +268,52 @@ export default function CourseDetailScreen() {
   }
 
   const canWatch = !!(active && canPlay(active));
+  const isReader = !!active && (active.type === "article" || !active.contentUrl?.trim());
+  const isDoneActive = done.has(active?.id ?? "");
+  const allResources = [...tree.resources, ...(active?.resources ?? [])];
+
+  /* Files earns its tab only when there are files behind it. */
+  const tabsToShow: { id: ContentTab; label: string }[] = [
+    { id: "curriculum", label: `Chapters · ${total}` },
+    { id: "overview", label: "About" },
+  ];
+  if (allResources.length > 0) {
+    tabsToShow.push({ id: "resources", label: `Files · ${allResources.length}` });
+  }
 
   return (
     <View style={s.page}>
       <Animated.ScrollView
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 100 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 120 + insets.bottom }}
         bounces={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
-        {/* Player stage — edge-to-edge cinema frame */}
+        {/* ─── 1. Stage ────────────────────────────────────────────
+            One stage, and it is the real player.
+
+            There used to be a three-way Video / Listen / Read switcher above
+            this. Listen was a mockup: its rewind and forward buttons called
+            toastInfo("Rewind", "15s back"), its play button flipped an icon,
+            its speed pills set a value nothing read, and no audio player was
+            ever constructed — so tapping play produced silence. A control that
+            lies is worse than no control.
+
+            The real player already does everything Listen promised, including
+            `staysActiveInBackground`, so audio keeps going with the screen off.
+            Text lessons still get the reader below, chosen automatically from
+            the lesson rather than by asking the learner to pick a mode. */}
         <View style={s.cinemaFrame}>
-          {canWatch && active?.contentUrl ? (
+          {isReader ? (
+            <View style={s.readerStage}>
+              <Text style={s.readerTitle}>{active?.title}</Text>
+              <Text style={s.readerBody}>
+                {active?.bodyMd || active?.description || "No notes for this lesson yet."}
+              </Text>
+            </View>
+          ) : canWatch && active?.contentUrl ? (
             <LessonPlayer
               key={active.id}
               url={active.contentUrl}
@@ -355,20 +351,16 @@ export default function CourseDetailScreen() {
                 />
               ) : null}
               <View style={s.posterScrim} />
-              <View style={s.posterPlay}>
-                <Play size={32} color="#0F172A" strokeWidth={2} fill="#0F172A" style={{ marginLeft: 3 }} />
+              <View style={s.posterLock}>
+                <Lock size={22} color="#fff" strokeWidth={2} />
               </View>
-              <Text style={s.posterHint}>
-                {!enrolled && active && !active.isPreview
-                  ? "Enroll free to unlock this lesson"
-                  : active
-                    ? active.title
-                    : "Select a lesson"}
+              <Text style={s.posterHint} numberOfLines={2}>
+                {active ? active.title : "Select a lesson"}
               </Text>
               {!enrolled && (
                 <Touchable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
-                    {enrolling ? "Enrolling…" : locked ? `Upgrade to ${needPlan}` : `Enroll · ${formatPrice(tree)}`}
+                    {enrolling ? "Enrolling…" : "Enroll free"}
                   </Text>
                 </Touchable>
               )}
@@ -376,172 +368,44 @@ export default function CourseDetailScreen() {
           )}
         </View>
 
-        {/* Progress + lesson chrome */}
-        <View style={s.lessonChrome}>
-          <View style={s.progressRow}>
-            <Text style={s.progressLabel}>
-              {completed}/{total} lessons · {pct}% complete
-            </Text>
-            <View style={s.progressTrack}>
-              <View style={[s.progressFill, { width: `${pct}%` }]} />
-            </View>
+        {/* ─── 2. Where you are ──────────────────────────────────── */}
+        <View style={s.lessonInfoCard}>
+          <View style={s.progressTrack}>
+            <View style={[s.progressFill, { width: `${pct}%` }]} />
           </View>
-
-          {active ? (
-            <>
-              <View style={s.lessonBadgeRow}>
-                {done.has(active.id) ? (
-                  <View style={s.doneBadge}>
-                    <CheckCircle2 size={13} color={LEARN.solid} strokeWidth={2.2} />
-                    <Text style={s.doneBadgeText}>Completed</Text>
-                  </View>
-                ) : active.isPreview ? (
-                  <View style={s.previewBadge}>
-                    <Text style={s.previewBadgeText}>Preview</Text>
-                  </View>
-                ) : null}
-                <Text style={s.lessonIndex}>
-                  Lesson {Math.max(1, activeIndex + 1)} of {total || 1}
-                </Text>
-              </View>
-              <Text style={s.activeTitle}>{active.title}</Text>
-              {active.durationLabel ? (
-                <Text style={s.activeMeta}>{active.durationLabel} · {tree.mentorName}</Text>
-              ) : (
-                <Text style={s.activeMeta}>{tree.mentorName}</Text>
-              )}
-              {active.description ? (
-                <Text style={s.activeDesc}>{active.description}</Text>
-              ) : null}
-              {active.bodyMd && !active.contentUrl ? (
-                <Text style={s.bodyMd}>{active.bodyMd}</Text>
-              ) : null}
-            </>
-          ) : null}
-
-          <View style={s.lessonActions}>
-            <Touchable
-              style={[s.navBtn, !prevLesson && s.navBtnDisabled]}
-              disabled={!prevLesson}
-              onPress={() => prevLesson && selectLesson(prevLesson)}
-            >
-              <ChevronLeft size={18} color={colors.text} strokeWidth={2.2} />
-              <Text style={s.navBtnText}>Prev</Text>
-            </Touchable>
-
-            {canWatch ? (
-              <Touchable
-                style={[s.completeBtn, done.has(active!.id) && s.completeBtnDone]}
-                onPress={() => void onCompleteLesson()}
-                disabled={completing || done.has(active!.id)}
-              >
-                <CheckCircle2
-                  size={18}
-                  color="#fff"
-                  strokeWidth={2.2}
-                />
-                <Text style={s.completeBtnText}>
-                  {completing
-                    ? "Saving…"
-                    : done.has(active!.id)
-                      ? "Completed"
-                      : "Mark complete"}
-                </Text>
-              </Touchable>
-            ) : (
-              <Touchable
-                style={s.completeBtn}
-                onPress={() => void onEnroll()}
-                disabled={enrolling}
-              >
-                <Text style={s.completeBtnText}>
-                  {enrolling ? "Enrolling…" : "Enroll to learn"}
-                </Text>
-              </Touchable>
-            )}
-
-            <Touchable
-              style={[s.navBtn, !nextLesson && s.navBtnDisabled]}
-              disabled={!nextLesson}
-              onPress={() => nextLesson && selectLesson(nextLesson)}
-            >
-              <Text style={s.navBtnText}>Next</Text>
-              <ChevronRight size={18} color={colors.text} strokeWidth={2.2} />
-            </Touchable>
-          </View>
-
-          {/* Up next strip */}
-          {nextLesson ? (
-            <Touchable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
-              <View style={s.upNextIcon}>
-                <Play size={14} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.upNextKicker}>Up next</Text>
-                <Text style={s.upNextTitle} numberOfLines={1}>
-                  {nextLesson.title}
-                </Text>
-              </View>
-              <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
-            </Touchable>
-          ) : null}
+          <Text style={s.progressLabel}>
+            Lesson {Math.max(1, activeIndex + 1)} of {total} · {pct}% complete
+          </Text>
+          <Text style={s.activeTitle} numberOfLines={3}>
+            {active?.title}
+          </Text>
+          <Text style={s.activeMeta}>
+            {tree.mentorName}
+            {active?.durationLabel ? ` · ${active.durationLabel}` : ""}
+          </Text>
         </View>
 
-        {/* Content tabs */}
+        {/* ─── 3. Tabs ───────────────────────────────────────────────
+            Files only appears when there are files. An always-present tab that
+            is usually empty teaches people to stop tapping tabs. */}
         <View style={s.tabs}>
-          {(
-            [
-              { id: "curriculum" as const, label: "Curriculum" },
-              { id: "overview" as const, label: "Overview" },
-              { id: "resources" as const, label: "Resources" },
-            ] as const
-          ).map((t) => (
+          {tabsToShow.map((t) => (
             <Touchable
               key={t.id}
               onPress={() => setTab(t.id)}
               style={[s.tab, tab === t.id && s.tabOn]}
             >
-              <Text style={[s.tabText, tab === t.id && s.tabTextOn]}>{t.label}</Text>
+              <Text style={[s.tabText, tab === t.id && s.tabTextOn]} numberOfLines={1}>
+                {t.label}
+              </Text>
             </Touchable>
           ))}
         </View>
 
-        {tab === "overview" && (
-          <View style={s.panel}>
-            <Text style={s.panelTitle}>{tree.title}</Text>
-            <Text style={s.panelMeta}>
-              {tree.mentorName}
-              {tree.level ? ` · ${tree.level}` : ""}
-              {tree.duration ? ` · ${tree.duration}` : ""}
-              {` · ${formatPrice(tree)}`}
-            </Text>
-            <Text style={s.panelBody}>
-              {tree.description ||
-                "Practical lessons for Indian businesses — watch, practice, and earn Learning points."}
-            </Text>
-            <View style={s.statGrid}>
-              <MiniStat label="Lessons" value={String(total)} />
-              <MiniStat label="Modules" value={String(tree.modules.length)} />
-              <MiniStat label="Learners" value={String(tree.learnerCount || 0)} />
-            </View>
-            {!enrolled && (
-              <Touchable
-                style={s.enrollWide}
-                onPress={() => void onEnroll()}
-                disabled={enrolling}
-              >
-                <Text style={s.enrollWideText}>
-                  {enrolling ? "Enrolling…" : locked ? `Upgrade to ${needPlan}` : `Enroll · ${formatPrice(tree)}`}
-                </Text>
-              </Touchable>
-            )}
-          </View>
-        )}
-
         {tab === "curriculum" && (
           <View style={s.panel}>
             {tree.modules.length === 0 ? (
-              <Text style={s.panelBody}>Curriculum is being prepared.</Text>
+              <Text style={s.panelBody}>Chapters are being prepared.</Text>
             ) : (
               tree.modules.map((mod, mi) => (
                 <ModuleBlock
@@ -560,63 +424,113 @@ export default function CourseDetailScreen() {
           </View>
         )}
 
-        {tab === "resources" && (
+        {tab === "overview" && (
           <View style={s.panel}>
-            {[
-              ...tree.resources,
-              ...(active?.resources ?? []),
-            ].length === 0 ? (
-              <Text style={s.panelBody}>No downloads yet for this course.</Text>
-            ) : (
-              [...tree.resources, ...(active?.resources ?? [])].map((r) => (
-                <Touchable
-                  key={r.id}
-                  style={s.resourceRow}
-                  onPress={() => r.url && void Linking.openURL(r.url)}
-                >
-                  <View style={s.resourceIcon}>
-                    <FileText size={18} color={LEARN.solid} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.resourceTitle}>{r.title || r.fileName || "Resource"}</Text>
-                    <Text style={s.resourceMeta}>{r.kind}</Text>
-                  </View>
-                  <ExternalLink size={18} color={colors.muted} strokeWidth={2} />
-                </Touchable>
-              ))
+            <Text style={s.panelBody}>
+              {active?.description || tree.description || "No description for this lesson yet."}
+            </Text>
+
+            {nextLesson && (
+              <Touchable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
+                <View style={s.upNextIcon}>
+                  <Play size={13} color={colors.learn} strokeWidth={2} fill={colors.learn} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.upNextKicker}>Up next</Text>
+                  <Text style={s.upNextTitle} numberOfLines={1}>
+                    {nextLesson.title}
+                  </Text>
+                </View>
+                <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
+              </Touchable>
             )}
           </View>
         )}
+
+        {tab === "resources" && (
+          <View style={s.panel}>
+            {allResources.map((r) => (
+              <Touchable
+                key={r.id}
+                style={s.resourceRow}
+                onPress={() => r.url && void Linking.openURL(r.url)}
+              >
+                <View style={s.resourceIcon}>
+                  <FileText size={17} color={colors.learn} strokeWidth={2} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.resourceTitle} numberOfLines={1}>
+                    {r.title || r.fileName || "Resource"}
+                  </Text>
+                  <Text style={s.resourceMeta}>{r.kind}</Text>
+                </View>
+                <ExternalLink size={17} color={colors.muted} strokeWidth={2} />
+              </Touchable>
+            ))}
+          </View>
+        )}
       </Animated.ScrollView>
+
+      {/* ─── 4. The dock ─────────────────────────────────────────────
+          Three controls, in the order they are used: where I was, what I am
+          doing, where I am going. */}
+      <View style={[s.bottomDock, { paddingBottom: Math.max(12, insets.bottom) }]}>
+        <Touchable
+          style={[s.dockNavBtn, !prevLesson && s.dockBtnDisabled]}
+          disabled={!prevLesson}
+          onPress={() => prevLesson && selectLesson(prevLesson)}
+          accessibilityLabel="Previous lesson"
+        >
+          <ChevronLeft size={18} color={colors.text} strokeWidth={2.2} />
+        </Touchable>
+
+        {canWatch ? (
+          <Touchable
+            style={[s.dockCompleteBtn, isDoneActive && s.dockCompleteBtnDone]}
+            onPress={() => void onCompleteLesson()}
+            disabled={completing}
+          >
+            {isDoneActive ? (
+              <Check size={16} color={colors.white} strokeWidth={2.5} />
+            ) : (
+              <CheckCircle2 size={16} color={colors.white} strokeWidth={2.2} />
+            )}
+            <Text style={s.dockCompleteText}>
+              {completing ? "Saving…" : isDoneActive ? "Completed" : "Mark complete"}
+            </Text>
+          </Touchable>
+        ) : (
+          <Touchable
+            style={s.dockCompleteBtn}
+            onPress={() => void onEnroll()}
+            disabled={enrolling}
+          >
+            <Text style={s.dockCompleteText}>
+              {enrolling ? "Enrolling…" : "Enroll free"}
+            </Text>
+          </Touchable>
+        )}
+
+        <Touchable
+          style={[s.dockNavBtn, !nextLesson && s.dockBtnDisabled]}
+          disabled={!nextLesson}
+          onPress={() => nextLesson && selectLesson(nextLesson)}
+          accessibilityLabel="Next lesson"
+        >
+          <ChevronRight size={18} color={colors.text} strokeWidth={2.2} />
+        </Touchable>
+      </View>
 
       <GlassHeader
         title={tree.title}
         subtitle={tree.mentorName}
         scrollY={scrollY}
         actions={
-          pointsFlash ? (
-            <View style={s.flash}>
-              <Text style={s.flashText}>{pointsFlash}</Text>
-            </View>
-          ) : (
-            <View style={s.pctPill}>
-              <Text style={s.pctPillText}>{pct}%</Text>
-            </View>
-          )
+          <View style={s.pctPill}>
+            <Text style={s.pctPillText}>{pct}%</Text>
+          </View>
         }
       />
-    </View>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  return (
-    <View style={s.miniStat}>
-      <Text style={s.miniStatValue}>{value}</Text>
-      <Text style={s.miniStatLabel}>{label}</Text>
     </View>
   );
 }
@@ -656,7 +570,7 @@ function ModuleBlock({
             {module.title}
           </Text>
           <Text style={s.modMeta}>
-            {modDone}/{module.lessons.length} lessons
+            {modDone}/{module.lessons.length} complete
           </Text>
         </View>
         {open ? (
@@ -666,7 +580,7 @@ function ModuleBlock({
         )}
       </Touchable>
       {open &&
-        module.lessons.map((l) => {
+        module.lessons.map((l, li) => {
           const locked = !enrolled && !l.isPreview;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
@@ -677,36 +591,36 @@ function ModuleBlock({
               style={[s.lessonRow, isActive && s.lessonRowActive]}
             >
               {isDone ? (
-                <CheckCircle2 size={20} color={LEARN.solid} strokeWidth={2.2} />
+                <CheckCircle2 size={18} color={colors.learn} strokeWidth={2.2} />
               ) : locked ? (
-                <Lock size={20} color={colors.muted} strokeWidth={2} />
+                <Lock size={18} color={colors.muted} strokeWidth={2} />
               ) : (
                 <AppIcon
                   name={lessonTypeIcon(l.type)}
-                  size={20}
-                  color={isActive ? LEARN.solid : colors.text}
+                  size={18}
+                  color={isActive ? colors.learn : colors.text}
                   strokeWidth={2}
                 />
               )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text
-                  style={[s.lessonTitle, isActive && { color: LEARN.solid }]}
+                  style={[s.lessonTitle, isActive && { color: colors.learn }]}
                   numberOfLines={2}
                 >
-                  {l.title}
+                  {li + 1}. {l.title}
                 </Text>
                 <Text style={s.lessonMeta}>
                   {l.type}
                   {l.durationLabel ? ` · ${l.durationLabel}` : ""}
-                  {l.isPreview ? " · Preview" : ""}
+                  {l.isPreview ? " · Free Preview" : ""}
                 </Text>
               </View>
               {!locked && (
                 <Play
-                  size={16}
-                  color={isActive ? LEARN.solid : colors.muted}
+                  size={14}
+                  color={isActive ? colors.learn : colors.muted}
                   strokeWidth={2}
-                  fill={isActive ? LEARN.solid : colors.muted}
+                  fill={isActive ? colors.learn : colors.muted}
                 />
               )}
             </Touchable>
@@ -722,24 +636,15 @@ const useStyles = createThemedStyles((colors) => ({
   loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
   emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
 
-  flash: {
-    backgroundColor: LEARN.soft,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
-  },
-  flashText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
   pctPill: {
-    backgroundColor: LEARN.soft,
+    backgroundColor: alpha(colors.learn, 0.12),
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: alpha(colors.learn, 0.28),
   },
-  pctPillText: { color: LEARN.text, fontSize: 12, fontWeight: "800" },
+  pctPillText: { color: colors.learn, fontSize: 12, fontWeight: "800" },
 
   cinemaFrame: {
     backgroundColor: "#000",
@@ -758,113 +663,63 @@ const useStyles = createThemedStyles((colors) => ({
     ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.5)",
   },
-  posterPlay: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: "#fff",
+  posterLock: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: "rgba(255,255,255,0.16)",
     alignItems: "center",
     justifyContent: "center",
   },
   posterHint: {
-    marginTop: 14,
+    marginTop: 12,
     color: "rgba(255,255,255,0.92)",
     fontWeight: "800",
     fontSize: 14,
     textAlign: "center",
-    letterSpacing: -0.2,
   },
   posterEnroll: {
-    marginTop: 14,
-    backgroundColor: LEARN.solid,
+    marginTop: 12,
+    backgroundColor: colors.learn,
     paddingHorizontal: 18,
-    paddingVertical: 11,
+    paddingVertical: 10,
     borderRadius: 999,
   },
-  posterEnrollText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  posterEnrollText: { color: "#fff", fontWeight: "900", fontSize: 13 },
 
-  lessonChrome: {
+  readerStage: {
+    padding: 20,
     backgroundColor: colors.card,
-    padding: 14,
+  },
+  readerTitle: { fontSize: 18, fontWeight: "900", color: colors.text, marginTop: 4 },
+  readerBody: { fontSize: 14, lineHeight: 22, color: colors.text, marginTop: 10 },
+
+  lessonInfoCard: {
+    backgroundColor: colors.card,
+    padding: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
-  lessonBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 6,
-  },
-  doneBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: LEARN.soft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  doneBadgeText: { fontSize: 11, fontWeight: "800", color: LEARN.text },
-  previewBadge: {
-    backgroundColor: colors.softBlue,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  previewBadgeText: { fontSize: 11, fontWeight: "800", color: colors.blue },
-  lessonIndex: { fontSize: 12, fontWeight: "700", color: colors.muted },
-  upNext: {
-    marginTop: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: colors.bg,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-  },
-  upNextIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: LEARN.soft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  upNextKicker: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: LEARN.solid,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  upNextTitle: {
-    marginTop: 2,
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  progressRow: { marginBottom: 12 },
+  progressRow: { marginBottom: 10 },
   progressLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     color: colors.muted,
     marginBottom: 6,
   },
   progressTrack: {
-    height: 6,
-    borderRadius: 3,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.bg,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
-    backgroundColor: LEARN.solid,
-    borderRadius: 3,
+    backgroundColor: colors.learn,
+    borderRadius: 2,
   },
   activeTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
@@ -875,127 +730,125 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "600",
     color: colors.muted,
   },
-  activeDesc: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.muted,
-    fontWeight: "500",
-  },
-  bodyMd: {
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.text,
-  },
-  lessonActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 14,
-  },
-  navBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
-  },
-  navBtnDisabled: { opacity: 0.4 },
-  navBtnText: { fontSize: 14, fontWeight: "700", color: colors.text },
-  completeBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: LEARN.solid,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  completeBtnDone: { backgroundColor: "#0F766E" },
-  completeBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 
   tabs: {
     flexDirection: "row",
     backgroundColor: colors.card,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    gap: 6,
+    gap: 8,
     marginTop: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
   tab: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.bg,
   },
-  tabOn: { backgroundColor: LEARN.soft },
-  tabText: { fontSize: 14, fontWeight: "700", color: colors.muted },
-  tabTextOn: { color: LEARN.solid },
+  tabOn: { backgroundColor: alpha(colors.learn, 0.12) },
+  tabText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  tabTextOn: { color: colors.learn },
 
   panel: {
     backgroundColor: colors.card,
-    padding: 14,
-    marginTop: 0,
+    padding: 16,
   },
   panelTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "900",
     color: colors.text,
-    letterSpacing: -0.3,
-  },
-  panelMeta: {
-    marginTop: 4,
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.muted,
+    letterSpacing: -0.2,
   },
   panelBody: {
-    marginTop: 12,
-    fontSize: 14,
-    lineHeight: 21,
+    marginTop: 8,
+    fontSize: 13,
+    lineHeight: 20,
     color: colors.muted,
-    fontWeight: "500",
   },
-  statGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+  learnBox: {
     marginTop: 16,
-  },
-  miniStat: {
-    width: "47%",
+    padding: 14,
+    borderRadius: 14,
     backgroundColor: colors.bg,
-    borderRadius: 12,
-    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
-  miniStatValue: {
-    fontSize: 18,
-    fontWeight: "900",
+  learnBoxTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.learn,
+    textTransform: "uppercase",
+    marginBottom: 10,
+  },
+  learnPointRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+  },
+  learnPointText: { fontSize: 13, color: colors.text, flex: 1 },
+
+  upNext: {
+    marginTop: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.bg,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  upNextIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: alpha(colors.learn, 0.12),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  upNextKicker: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.learn,
+    textTransform: "uppercase",
+  },
+  upNextTitle: {
+    fontSize: 13,
+    fontWeight: "800",
     color: colors.text,
   },
-  miniStatLabel: {
-    marginTop: 2,
-    fontSize: 12,
+
+  resourceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  resourceIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: alpha(colors.learn, 0.12),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resourceTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
+  resourceMeta: {
+    fontSize: 11,
     fontWeight: "600",
     color: colors.muted,
+    marginTop: 2,
+    textTransform: "capitalize",
   },
-  enrollWide: {
-    marginTop: 16,
-    backgroundColor: LEARN.solid,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  enrollWideText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+
   primaryBtn: {
     marginTop: 8,
-    backgroundColor: LEARN.solid,
+    backgroundColor: colors.learn,
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 12,
@@ -1014,57 +867,75 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 12,
   },
   modBadge: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
     borderRadius: 8,
-    backgroundColor: LEARN.soft,
+    backgroundColor: alpha(colors.learn, 0.12),
     alignItems: "center",
     justifyContent: "center",
   },
-  modBadgeText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
-  modTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
-  modMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
+  modBadgeText: { fontSize: 11, fontWeight: "800", color: colors.learn },
+  modTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
+  modMeta: { fontSize: 11, fontWeight: "600", color: colors.muted, marginTop: 2 },
   lessonRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 12,
+    paddingVertical: 10,
     paddingLeft: 8,
     paddingRight: 4,
-    borderRadius: 10,
+    borderRadius: 8,
   },
-  lessonRowActive: { backgroundColor: LEARN.soft },
-  lessonTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
+  lessonRowActive: { backgroundColor: alpha(colors.learn, 0.12) },
+  lessonTitle: { fontSize: 13, fontWeight: "700", color: colors.text },
   lessonMeta: {
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "500",
     color: colors.muted,
     marginTop: 2,
     textTransform: "capitalize",
   },
 
-  resourceRow: {
+  bottomDock: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    gap: 8,
+    backgroundColor: colors.card,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 8,
   },
-  resourceIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: LEARN.soft,
+  dockNavBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.bg,
+  },
+  dockBtnDisabled: { opacity: 0.4 },
+  dockNavText: { fontSize: 13, fontWeight: "700", color: colors.text },
+  dockCompleteBtn: {
+    flex: 1,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.learn,
+    paddingVertical: 11,
+    borderRadius: 10,
   },
-  resourceTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
-  resourceMeta: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.muted,
-    marginTop: 2,
-    textTransform: "capitalize",
-  },
+  dockCompleteBtnDone: { backgroundColor: "#0F766E" },
+  dockCompleteText: { color: "#fff", fontWeight: "800", fontSize: 13 },
 }));

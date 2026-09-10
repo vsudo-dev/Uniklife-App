@@ -7,6 +7,92 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The course player stops competing with the course
+
+### Changed
+- **The lesson screen has one job again, on both platforms.** A learner on a
+  course page is doing two things: consuming the lesson in front of them, and
+  working out what is next. The old screen put seven controls above the video
+  and printed the entire curriculum twice.
+
+  Web, what went and why:
+
+  - **The Curriculum tab.** The rail beside the stage *is* the curriculum. Two
+    copies meant two places to look and two components to keep in step. The rail
+    is now one component rendered in two positions — sticky sidebar on desktop,
+    inline directly under the player on phones — so they cannot drift.
+  - **The curriculum search box.** A course has tens of lessons in a scrollable
+    rail, not thousands in a table.
+  - **The picture-in-picture button** in the stage chrome, which duplicated the
+    pop-out control the player already draws a few pixels away.
+  - **Two stacked control bars became one.** Modes and theater sat above the
+    video, prev/next and complete below it. They are one row of decisions.
+  - **Reader stopped being a peer of Watch and Listen.** Reader is not a way of
+    playing a lesson, it is the lesson's text, so it now appears only for
+    lessons that have any — as do Watch and Listen, which are no longer offered
+    for lessons with no media. An option that cannot work is a promise the
+    learner has to click to discover is empty.
+
+  Mobile got the same treatment, and one thing more serious (below).
+
+### Fixed
+- **Listen mode on mobile was a mockup, shipped.** Its rewind and forward
+  buttons called `toastInfo("Rewind", "15s back")`. Its play button flipped an
+  icon. Its speed pills wrote to a state variable nothing read. **No audio
+  player was ever constructed**, so a learner who switched to Listen and pressed
+  play watched the pause icon appear and heard silence.
+
+  It is gone, along with the mode switcher that offered it. The real player
+  underneath already does everything Listen promised — full transport, seven
+  speeds, and `staysActiveInBackground`, so audio genuinely continues with the
+  screen off. The fake stage was a worse reimplementation of a control that
+  already worked, sitting on top of it.
+
+- **A live styling bug in the web course screen.** Every `bg-surface-1`,
+  `bg-surface-2` and `text-ink-1` in the entire web app was in this one file,
+  and none of those tokens exist — so those surfaces have been rendering with no
+  background at all. Replaced with the real tokens (`card-2`, `line`, `ink`).
+
+### Changed (colour)
+- **One module, one accent — it had three.** `globals.css` is explicit that
+  `--brand` is the action colour, a section accent marks the section and never
+  fills a button, and `--success` means done. Learning was not following any of
+  it:
+
+  | Where | Value | |
+  | --- | --- | --- |
+  | `globals.css` `--color-learn` | `#b64a2b` | orange-red |
+  | `mobile/lib/theme.ts` `colors.learn` | `#4F46E5` / `#818CF8` | indigo |
+  | `mobile/lib/lms.ts` `LEARN.solid` | `#0D9488` | **teal — the events colour** |
+
+  On top of that the web screen was mixing brand blue, emerald, rose and indigo
+  at the same weight, so nothing read as primary.
+
+  Now, on both platforms: the section accent marks (rail, active lesson, active
+  tab, section glyphs), `success` means completed and nothing else, and `brand`
+  fills the one button worth pressing. The mobile screen no longer references
+  the hard-coded `LEARN` palette at all — it reads `colors.learn` from the
+  theme and tints with `alpha()`, which also means it finally works in dark
+  mode; `LEARN.soft` was `#F0FDFA`, a light-mode-only value.
+
+  **The token values themselves were left alone** — the brief was to use the
+  colour we already use, not to pick a new one. The three-way divergence is
+  recorded here as a decision still to make, not silently resolved.
+
+### Removed
+- **The upgrade call-to-action in the mobile course screen.** It rendered
+  "Upgrade to Pro" and opened `unikbiz.com/pricing`. Three reasons: no course
+  in production carries a `min_plan` so nothing reaches it; it names a plan that
+  no longer exists; and it is precisely the purchase call-to-action Apple's
+  guideline 3.1.1 prohibits, in the app whose iOS build we just proved compiles.
+  The gate itself stays — a locked lesson says so, in the app.
+
+### Key files
+- `src/components/learning/course-detail.tsx` (1333 → 1231 lines)
+- `mobile/app/course/[slug].tsx` (1119 → 941 lines)
+
+---
+
 ## 2026-09-10 — Messaging becomes groups and channels, and the platform is documented for the stores
 
 ### Added
