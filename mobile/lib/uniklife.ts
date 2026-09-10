@@ -26,10 +26,10 @@ export type JourneyStage = {
 
 export const JOURNEY_STAGES: JourneyStage[] = [
   { key: "boss", code: "BOSS", rank: 1, color: "#64748B" },
-  { key: "ubm", code: "UBM", rank: 2, color: "#2563EB" },
-  { key: "msgb", code: "MSGB", rank: 3, color: "#0D9488" },
-  { key: "sip", code: "SIP", rank: 4, color: "#D97706" },
-  { key: "vkm", code: "VKM", rank: 5, color: "#7C3AED" },
+  { key: "ubm", code: "UBM", rank: 2, color: "#14406E" },
+  { key: "msgb", code: "MSGB", rank: 3, color: "#14406E" },
+  { key: "sip", code: "SIP", rank: 4, color: "#8A6A1F" },
+  { key: "vkm", code: "VKM", rank: 5, color: "#14406E" },
 ];
 
 export const JOURNEY_KEYS = JOURNEY_STAGES.map((s) => s.key);

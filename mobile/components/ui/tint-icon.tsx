@@ -27,16 +27,16 @@ export type ReiconProps = {
 
 /** Trendy tint pairs — [glyph, gradFrom, gradTo, shadow]. */
 export const TINTS = {
-  blue: ["#2563EB", "#DBEAFE", "#EFF6FF", "rgba(37,99,235,0.35)"],
-  indigo: ["#4F46E5", "#E0E7FF", "#EEF2FF", "rgba(79,70,229,0.35)"],
-  violet: ["#7C3AED", "#EDE9FE", "#F5F3FF", "rgba(124,58,237,0.35)"],
-  pink: ["#DB2777", "#FCE7F3", "#FDF2F8", "rgba(219,39,119,0.32)"],
-  rose: ["#E11D48", "#FFE4E6", "#FFF1F2", "rgba(225,29,72,0.32)"],
+  blue: ["#14406E", "#DBEAFE", "#EFF6FF", "rgba(20, 64, 110,0.35)"],
+  indigo: ["#14406E", "#E0E7FF", "#EEF2FF", "rgba(20, 64, 110,0.35)"],
+  violet: ["#14406E", "#EDE9FE", "#F5F3FF", "rgba(20, 64, 110,0.35)"],
+  pink: ["#8A6A1F", "#FCE7F3", "#FDF2F8", "rgba(219,39,119,0.32)"],
+  rose: ["#8A6A1F", "#FFE4E6", "#FFF1F2", "rgba(225,29,72,0.32)"],
   orange: ["#EA580C", "#FFEDD5", "#FFF7ED", "rgba(234,88,12,0.35)"],
-  amber: ["#D97706", "#FEF3C7", "#FFFBEB", "rgba(217,119,6,0.35)"],
-  emerald: ["#059669", "#D1FAE5", "#ECFDF5", "rgba(5,150,105,0.32)"],
-  teal: ["#0D9488", "#CCFBF1", "#F0FDFA", "rgba(13,148,136,0.32)"],
-  cyan: ["#0891B2", "#CFFAFE", "#ECFEFF", "rgba(8,145,178,0.32)"],
+  amber: ["#8A6A1F", "#F5EFE0", "#F5EFE0", "rgba(217,119,6,0.35)"],
+  emerald: ["#14406E", "#E7EDF6", "#E7EDF6", "rgba(5,150,105,0.32)"],
+  teal: ["#14406E", "#CCFBF1", "#F0FDFA", "rgba(20, 64, 110,0.32)"],
+  cyan: ["#14406E", "#CFFAFE", "#ECFEFF", "rgba(20, 64, 110,0.32)"],
   sky: ["#0284C7", "#E0F2FE", "#F0F9FF", "rgba(2,132,199,0.32)"],
 } as const;
 

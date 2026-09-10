@@ -5,11 +5,12 @@ import Link from "next/link";
 import {
   BadgeCheck,
   Building2,
-  Gem,
+  Filter,
   LayoutGrid,
-  Map,
+  Map as MapIcon,
   Search,
   Star,
+  Tag,
   X,
 } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,7 +19,7 @@ import { MapView } from "@/components/maps/map-view";
 import { SkeletonGrid } from "@/components/ui/skeleton";
 import { AskAiButton, AskAiPanel, supplierMatch } from "@/components/business/ask-ai-panel";
 import { matchesIntent, type MarketIntent } from "@/lib/market-intent";
-import { RecommendView } from "@/components/recommend/recommend-screen";
+import { KIND_META, kindOfCategory } from "@/lib/geo";
 import { btn } from "@/components/ui/button";
 import {
   userBusinessAsDirectoryCard,
@@ -35,18 +36,16 @@ const FILTERS = [
   { id: "Mapped", label: "On map" },
 ] as const;
 
-type View = "list" | "map" | "foryou";
+type View = "list" | "map";
 
 const SUBTITLE: Record<View, string> = {
-  list: "Discover verified businesses — your listing stays pinned first.",
-  map: "Live pins from the directory — suppliers, buyers and partners near you.",
-  foryou: "AI recommendations that grow your business — with reasons you can see.",
+  list: "Discover verified MSME businesses across India — your listing stays pinned first.",
+  map: "Interactive Google Maps view — explore verified businesses and suppliers by category.",
 };
 
 const VIEWS = [
   { id: "list" as const, label: "Directory", icon: LayoutGrid },
-  { id: "map" as const, label: "Map", icon: Map },
-  { id: "foryou" as const, label: "For You", icon: Gem },
+  { id: "map" as const, label: "Google Map", icon: MapIcon },
 ];
 
 /** Merge store list + own business; own always first. Real data only (no mock seeds). */
@@ -84,14 +83,20 @@ export function DirectoryScreen() {
   const [view, setView] = useState<View>("list");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("All");
-  /* The assistant's contract: it filters, it shows its working, it never acts
-     on anyone's behalf. */
+  const [category, setCategory] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
   const [intent, setIntent] = useState<MarketIntent | null>(null);
 
+  // Sync URL view param, gracefully redirecting any legacy 'foryou' to 'list'
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("view");
-    if (v === "map" || v === "foryou") setView(v);
+    if (v === "map") {
+      setView("map");
+    } else if (v === "foryou") {
+      // Legacy cleanup: silently clear foryou param
+      window.history.replaceState(null, "", "/directory");
+      setView("list");
+    }
   }, []);
 
   function changeView(v: View) {
@@ -109,22 +114,22 @@ export function DirectoryScreen() {
     [businesses, userBusiness, authUser?.id],
   );
 
+  // Extract all categories dynamically with business counts
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of directory) {
+      const cat = (b.category || "General").trim();
+      if (cat) map.set(cat, (map.get(cat) || 0) + 1);
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+  }, [directory]);
+
   const q = query.trim().toLowerCase();
-  /**
-   * The assistant's filter, on top of whatever is already selected.
-   *
-   * Businesses have no budget field, so only words and city apply here — a
-   * budget in a directory query is about what they can supply, which is not
-   * something this data can answer, and pretending otherwise would filter on a
-   * guess.
-   */
+
   function applyIntent<T extends { name: string; category?: string; city?: string; blurb?: string }>(
     list: T[],
   ) {
     if (!intent) return list;
-    /* Shared rule, and passing no budget is what excludes budget from it — see
-       lib/market-intent. Rewriting the words-and-city test here is how the
-       assistant's own result list came to disagree with this count. */
     return list.filter((b) =>
       matchesIntent(intent, {
         text: `${b.name} ${b.category || ""} ${b.city || ""} ${b.blurb || ""}`,
@@ -141,34 +146,33 @@ export function DirectoryScreen() {
         (b.category || "").toLowerCase().includes(q) ||
         (b.city || "").toLowerCase().includes(q) ||
         (b.blurb || "").toLowerCase().includes(q);
+
       const matchesFilter =
         filter === "All" ||
         (filter === "Verified" && (b.gst || b.verified)) ||
         (filter === "Exporters" && b.exporter) ||
         (filter === "Mapped" && b.lat !== 0 && b.lng !== 0);
-      return matchesQuery && matchesFilter;
+
+      const matchesCategory =
+        !category ||
+        (b.category || "").toLowerCase().includes(category.toLowerCase());
+
+      return matchesQuery && matchesFilter && matchesCategory;
     });
+
     return [...filtered].sort((a, b) => {
       if (!!b.isOwn !== !!a.isOwn) return Number(!!b.isOwn) - Number(!!a.isOwn);
-      /* Ranked on what the platform verified, not on how anyone scored them. */
       const score = (x: typeof a) => (x.gst ? 5 : 0) + (x.verified ? 3 : 0);
       return score(b) - score(a);
     });
-  }, [q, filter, directory]);
+  }, [q, filter, category, directory]);
 
-  /* The assistant narrows what the ordinary filters already produced, so both
-     are visible at once rather than one silently replacing the other. */
   const shownFinal = applyIntent(shown);
-
-  /* An empty list before the first payload is "not loaded yet", not "there is
-     nothing here" — and it is the businesses payload specifically that decides
-     which of those this screen is looking at. */
   const loading = !useStore((s) => s.hydrated.businesses);
-
-    const hasFilters = filter !== "All" || query.trim().length > 0;
+  const hasFilters = filter !== "All" || query.trim().length > 0 || category !== null;
 
   return (
-    <div className="ub-directory mx-auto max-w-5xl space-y-5">
+    <div className="ub-directory mx-auto max-w-6xl space-y-4">
       <AskAiPanel
         open={askOpen}
         onClose={() => setAskOpen(false)}
@@ -183,27 +187,27 @@ export function DirectoryScreen() {
         onApply={setIntent}
       />
 
-      {/* ── Header ─────────────────────────────────────────────── */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* ── Top Header ─────────────────────────────────────────── */}
+      <header className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-10 items-center justify-center rounded-2xl bg-brand/10 text-brand shadow-sm">
               <Building2 className="size-5" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">
+              <h1 className="text-[1.4rem] font-extrabold tracking-tight text-ink sm:text-[1.6rem]">
                 Business Directory
               </h1>
-              <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{SUBTITLE[view]}</p>
+              <p className="mt-0.5 text-[12.5px] font-medium text-ink-3">{SUBTITLE[view]}</p>
             </div>
           </div>
         </div>
 
-        {/* View switch — brand-active, equal height */}
+        {/* 2-Way View Switcher: Directory List ⇄ Google Map */}
         <div
           role="tablist"
           aria-label="Directory views"
-          className="inline-flex h-10 shrink-0 items-stretch rounded-xl border border-line bg-card p-1 shadow-soft"
+          className="inline-flex h-11 shrink-0 items-stretch rounded-2xl border border-line bg-card p-1 shadow-soft"
         >
           {VIEWS.map((v) => {
             const Icon = v.icon;
@@ -216,7 +220,7 @@ export function DirectoryScreen() {
                 aria-selected={active}
                 onClick={() => changeView(v.id)}
                 className={cn(
-                  "inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-bold transition",
+                  "inline-flex items-center justify-center gap-2 rounded-xl px-4 text-[13px] font-bold transition",
                   active
                     ? "bg-brand text-white shadow-sm"
                     : "text-ink-2 hover:bg-card-2 hover:text-ink",
@@ -230,27 +234,27 @@ export function DirectoryScreen() {
         </div>
       </header>
 
+      {/* ── Main Content: Map or Directory List ───────────────── */}
       {view === "map" ? (
-        <MapView />
-      ) : view === "foryou" ? (
-        <RecommendView />
+        <MapView initialCategory={category} onCategoryChange={setCategory} />
       ) : (
         <>
-          {/* ── Search + filters ───────────────────────────────── */}
-          <section className="space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
+          {/* ── Search + Dynamic Category Carousel ──────────────── */}
+          <section className="space-y-3.5 rounded-3xl border border-line bg-card p-3.5 shadow-card sm:p-4.5">
+            {/* Search Input Bar */}
             <div className="relative">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
+                className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
               <input
                 className={cn(
-                  "w-full rounded-xl border border-line bg-bg py-2.5 pr-10 pl-10",
+                  "w-full rounded-2xl border border-line bg-bg py-3 pr-10 pl-11",
                   "text-[14px] font-medium text-ink outline-none transition",
                   "placeholder:text-ink-3",
                   "focus:border-brand/40 focus:ring-4 focus:ring-brand/10",
                 )}
-                placeholder="Search by name, category or city…"
+                placeholder="Search by business name, category, products, or city…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search directory"
@@ -259,71 +263,139 @@ export function DirectoryScreen() {
                 <button
                   type="button"
                   onClick={() => setQuery("")}
-                  className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
+                  className="absolute top-1/2 right-3 flex size-7 -translate-y-1/2 items-center justify-center rounded-xl text-ink-3 transition hover:bg-card-2 hover:text-ink"
                   aria-label="Clear search"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-4" />
                 </button>
               ) : null}
             </div>
 
-            {/* One AI entry point on this screen, not a second search box. */}
-            <div className="flex flex-wrap items-center gap-2">
-              <AskAiButton onClick={() => setAskOpen(true)} />
-              {intent ? (
-                <button
-                  type="button"
-                  onClick={() => setIntent(null)}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12px] font-semibold text-ai transition hover:bg-ai/12"
+            {/* Dynamic Category Chips Scroll Rail */}
+            <div className="scroll-rail flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setCategory(null)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
+                  !category
+                    ? "bg-brand text-white shadow-sm"
+                    : "border border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                )}
+              >
+                <span>All Categories</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.2 text-[10px]",
+                    !category ? "bg-white/20 text-white" : "bg-card-2 text-ink-3",
+                  )}
                 >
-                  <X className="size-3" /> Clear AI filter
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {FILTERS.map((f) => {
-                const active = filter === f.id;
+                  {directory.length}
+                </span>
+              </button>
+              {categoryCounts.map(([cat, count]) => {
+                const active = category === cat;
+                const kind = kindOfCategory(cat);
+                const color = KIND_META[kind]?.color || "#2563EB";
                 return (
                   <button
-                    key={f.id}
+                    key={cat}
                     type="button"
-                    onClick={() => setFilter(f.id)}
+                    onClick={() => setCategory(active ? null : cat)}
                     className={cn(
-                      "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
                       active
-                        ? "border-brand bg-brand text-white shadow-sm"
-                        : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                        ? "bg-ink text-bg shadow-sm"
+                        : "border border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
                     )}
                   >
-                    {f.id === "Verified" ? (
-                      <BadgeCheck className={cn("mr-1 size-3.5", active ? "text-white" : "text-brand")} />
-                    ) : null}
-                    {f.label}
+                    <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                    <span>{cat}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.2 text-[10px]",
+                        active ? "bg-bg/20 text-bg" : "bg-card-2 text-ink-3",
+                      )}
+                    >
+                      {count}
+                    </span>
                   </button>
                 );
               })}
-              {hasFilters ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilter("All");
-                    setQuery("");
-                  }}
-                  className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
-                >
-                  <X className="size-3" /> Clear
-                </button>
-              ) : null}
             </div>
 
+            {/* AI Assistant Hook & Filters */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <AskAiButton onClick={() => setAskOpen(true)} />
+                {intent ? (
+                  <button
+                    type="button"
+                    onClick={() => setIntent(null)}
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12px] font-semibold text-ai transition hover:bg-ai/12"
+                  >
+                    <X className="size-3" /> Clear AI filter
+                  </button>
+                ) : null}
+
+                {FILTERS.map((f) => {
+                  const active = filter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilter(f.id)}
+                      className={cn(
+                        "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                        active
+                          ? "border-brand bg-brand text-white shadow-sm"
+                          : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                      )}
+                    >
+                      {f.id === "Verified" ? (
+                        <BadgeCheck className={cn("mr-1 size-3.5", active ? "text-white" : "text-brand")} />
+                      ) : null}
+                      {f.label}
+                    </button>
+                  );
+                })}
+
+                {hasFilters ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter("All");
+                      setCategory(null);
+                      setQuery("");
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+                  >
+                    <X className="size-3" /> Reset all
+                  </button>
+                ) : null}
+              </div>
+
+              {/* View on Google Map Shortcut */}
+              <button
+                type="button"
+                onClick={() => changeView("map")}
+                className="inline-flex items-center gap-1.5 text-[12px] font-bold text-brand hover:underline"
+              >
+                <MapIcon className="size-3.5" /> View on Google Map →
+              </button>
+            </div>
+
+            {/* Results count & Pinned info */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
               <p className="text-[12px] font-semibold text-ink-2">
-                <span className="tabular-nums text-ink">{loading ? "—" : shownFinal.length}</span>
+                <span className="tabular-nums font-bold text-ink">
+                  {loading ? "—" : shownFinal.length}
+                </span>
                 {" · "}
                 business{shownFinal.length === 1 ? "" : "es"}
+                {category && <span className="text-brand"> in {category}</span>}
                 {live ? (
-                  <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                  <span className="ml-2 inline-flex items-center gap-1 text-[11px] font-bold text-success">
                     <span className="size-1.5 rounded-full bg-success" /> Live
                   </span>
                 ) : null}
@@ -333,17 +405,14 @@ export function DirectoryScreen() {
                   <Star className="size-3 fill-brand" /> Your listing is pinned first
                 </p>
               ) : (
-                <Link
-                  href="/profile"
-                  className="text-[11px] font-bold text-brand hover:underline"
-                >
+                <Link href="/profile" className="text-[11px] font-bold text-brand hover:underline">
                   Add your business →
                 </Link>
               )}
             </div>
           </section>
 
-          {/* ── Results — equal-height B2B grid (not masonry) ──── */}
+          {/* ── Results: Equal-Height B2B Business Cards Grid ───── */}
           <div id="ub-directory-results" className="scroll-mt-20" aria-hidden />
           {loading ? (
             <SkeletonGrid />
@@ -353,7 +422,7 @@ export function DirectoryScreen() {
               title="No businesses found"
               description={
                 hasFilters
-                  ? "Try clearing search or filters to see more listings."
+                  ? "Try clearing your search or category filters to see more listings."
                   : "Add your business from Profile so it appears first in the directory."
               }
               action={
@@ -363,6 +432,7 @@ export function DirectoryScreen() {
                     className={btn("outline", "sm")}
                     onClick={() => {
                       setFilter("All");
+                      setCategory(null);
                       setQuery("");
                     }}
                   >

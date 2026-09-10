@@ -33,18 +33,18 @@ export const light = {
   blue: "#14406E",
   /** Brand soft fill */
   blueSoft: "#E7EDF6",
-  green: "#10B981",
-  orange: "#F59E0B",
-  danger: "#EF4444",
+  green: "#14406E",
+  orange: "#8A6A1F",
+  danger: "#8A6A1F",
   /* Champagne, dark enough to read on white (5.05:1). */
   gold: "#8A6A1F",
   softBlue: "#E7EDF6",
-  softMint: "#ECFDF5",
-  softOrange: "#FFFBEB",
+  softMint: "#E7EDF6",
+  softOrange: "#F5EFE0",
   softGold: "#F5EFE0",
-  softPurple: "#F5F3FF",
-  softTeal: "#F0FDFA",
-  softRed: "#FEF2F2",
+  softPurple: "#E7EDF6",
+  softTeal: "#E7EDF6",
+  softRed: "#F5EFE0",
   /** Bottom tab / frosted chrome */
   tabBar: "rgba(255,255,255,0.96)",
   overlay: "rgba(15, 23, 42, 0.54)",
@@ -57,11 +57,15 @@ export const light = {
   launch: "#050E21",
   launchMid: "#0C204B",
   launchAccent: "#9DB9F6",
-  learn: "#4F46E5",
-  community: "#287c68",
-  ai: "#7C3AED",
-  events: "#0D9488",
-  market: "#F59E0B",
+  /* ── ONE ACCENT ───────────────────────────────────────────────────────
+     Five section colours collapsed into the brand. Kept as separate keys
+     because the app reads them by name in hundreds of places; the value is what
+     changed, not the vocabulary. */
+  learn: "#14406E",
+  community: "#14406E",
+  ai: "#14406E",
+  events: "#14406E",
+  market: "#14406E",
 } as const;
 
 export const dark = {
@@ -89,18 +93,18 @@ export const dark = {
   blue: "#7FA9DC",
   /** Brand soft (~16% brand on dark) */
   blueSoft: "rgba(127, 169, 220, 0.16)",
-  green: "#34D399",
-  orange: "#FBBF24",
-  danger: "#F87171",
+  green: "#7FA9DC",
+  orange: "#D9BE86",
+  danger: "#D9BE86",
   /* The reference gold, 9.40:1 on the navy card. */
   gold: "#D9BE86",
-  softBlue: "rgba(59, 130, 246, 0.14)",
-  softMint: "rgba(52, 211, 153, 0.14)",
-  softOrange: "rgba(251, 191, 36, 0.14)",
-  softGold: "rgba(251, 191, 36, 0.14)",
-  softPurple: "rgba(167, 139, 250, 0.14)",
-  softTeal: "rgba(45, 212, 191, 0.14)",
-  softRed: "rgba(248, 113, 113, 0.14)",
+  softBlue: "rgba(127, 169, 220, 0.14)",
+  softMint: "rgba(127, 169, 220, 0.14)",
+  softOrange: "rgba(217, 190, 134, 0.14)",
+  softGold: "rgba(217, 190, 134, 0.14)",
+  softPurple: "rgba(127, 169, 220, 0.14)",
+  softTeal: "rgba(127, 169, 220, 0.14)",
+  softRed: "rgba(217, 190, 134, 0.14)",
   /** Solid nav */
   tabBar: "rgba(17, 24, 39, 0.96)",
   overlay: "rgba(0, 0, 0, 0.72)",
@@ -112,11 +116,12 @@ export const dark = {
   launch: "#050E21",
   launchMid: "#0C204B",
   launchAccent: "#9DB9F6",
-  learn: "#818CF8",
-  community: "#3f9d84",
-  ai: "#A78BFA",
-  events: "#2DD4BF",
-  market: "#FBBF24",
+  /* The dark-mode accent, light enough to read on navy. */
+  learn: "#7FA9DC",
+  community: "#7FA9DC",
+  ai: "#7FA9DC",
+  events: "#7FA9DC",
+  market: "#7FA9DC",
 } as const;
 
 export type AppColors = { -readonly [K in keyof typeof light]: string };

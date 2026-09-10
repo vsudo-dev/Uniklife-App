@@ -942,11 +942,11 @@ function scorePassword(pw: string): { n: number; label: string; color: string } 
   if (/\d/.test(pw)) n++;
   if (/[^A-Za-z0-9]/.test(pw)) n++;
   const map = [
-    { label: "Too short", color: "#EF4444" },
-    { label: "Weak", color: "#F59E0B" },
-    { label: "Okay", color: "#F59E0B" },
-    { label: "Good", color: "#10B981" },
-    { label: "Strong", color: "#10B981" },
+    { label: "Too short", color: "#8A6A1F" },
+    { label: "Weak", color: "#8A6A1F" },
+    { label: "Okay", color: "#8A6A1F" },
+    { label: "Good", color: "#14406E" },
+    { label: "Strong", color: "#14406E" },
   ];
   return { n, ...map[n] };
 }

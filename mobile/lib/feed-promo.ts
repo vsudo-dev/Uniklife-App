@@ -82,7 +82,7 @@ function coerceCard(raw: unknown, i: number): FeedFlipCard | null {
     subtitle: s(o.subtitle),
     backText: s(o.backText),
     imageUrl: s(o.imageUrl),
-    accent: s(o.accent, "#2563EB"),
+    accent: s(o.accent, "#14406E"),
     badge: s(o.badge),
     ctaLabel: s(o.ctaLabel, "Open"),
     linkKind: s(o.linkKind, "page") as FlipLinkKind,

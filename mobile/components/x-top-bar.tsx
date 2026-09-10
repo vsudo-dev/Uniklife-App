@@ -121,7 +121,7 @@ export function XTopBar({
               the plan row, so they cannot be theme tokens. */}
           {tier?.tag ? (
             <LinearGradient
-              colors={[tier.from || "#2563EB", tier.to || "#7C3AED"]}
+              colors={[tier.from || "#14406E", tier.to || "#14406E"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.tierPill}

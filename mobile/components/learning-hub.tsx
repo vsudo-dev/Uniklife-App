@@ -721,7 +721,7 @@ function FeaturedHero({
         colors={
           course.coverUrl
             ? ["rgba(15,23,42,0.92)", "rgba(15,23,42,0.55)", "rgba(15,23,42,0.3)"]
-            : [LEARN.solid, "#1D4ED8", "#7C3AED"]
+            : [LEARN.solid, "#14406E", "#14406E"]
         }
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
@@ -973,7 +973,7 @@ function CertificateCard({
         {cert.coverUrl ? (
           <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
-          <LinearGradient colors={[LEARN.solid, "#1D4ED8"]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[LEARN.solid, "#14406E"]} style={StyleSheet.absoluteFill} />
         )}
         <LinearGradient
           colors={["transparent", "rgba(0,0,0,0.65)"]}
@@ -1332,7 +1332,7 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.4)",
   },
-  heartOn: { backgroundColor: "#F43F5E" },
+  heartOn: { backgroundColor: "#8A6A1F" },
   cardBody: { padding: 13 },
   cardTitle: {
     fontSize: 16,

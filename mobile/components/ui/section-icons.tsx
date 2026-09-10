@@ -177,27 +177,13 @@ export const SECTION_ICONS: Record<
  * sections to them, it does not invent colours.
  */
 export function sectionTint(
-  id: SectionIconId,
+  _id: SectionIconId,
   colors: Record<string, string>,
 ): string {
-  switch (id) {
-    case "directory":
-      return colors.blue;
-    case "community":
-      return colors.community ?? colors.events;
-    case "events":
-      return colors.events;
-    case "ai":
-      return colors.ai;
-    case "learning":
-      return colors.learn;
-    case "leaderboard":
-      return colors.gold;
-    case "affiliate":
-      return colors.green;
-    default:
-      return colors.text;
-  }
+  /* One accent for every section. These were seven hues so a section could be
+     recognised by colour; the product now uses a single accent, so the shape is
+     what distinguishes them - which was always doing most of the work. */
+  return colors.blue;
 }
 
 /**

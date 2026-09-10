@@ -26,11 +26,11 @@ export const REACTION_UI: {
   emoji: string;
   color: string;
 }[] = [
-  { id: "like", label: "Like", emoji: "👍", color: "#2563EB" },
-  { id: "celebrate", label: "Celebrate", emoji: "🎉", color: "#D97706" },
-  { id: "support", label: "Love", emoji: "❤️", color: "#E11D48" },
-  { id: "insightful", label: "Insightful", emoji: "💡", color: "#0891B2" },
-  { id: "interested", label: "Curious", emoji: "✨", color: "#7C3AED" },
+  { id: "like", label: "Like", emoji: "👍", color: "#14406E" },
+  { id: "celebrate", label: "Celebrate", emoji: "🎉", color: "#8A6A1F" },
+  { id: "support", label: "Love", emoji: "❤️", color: "#8A6A1F" },
+  { id: "insightful", label: "Insightful", emoji: "💡", color: "#14406E" },
+  { id: "interested", label: "Curious", emoji: "✨", color: "#14406E" },
 ];
 
 export type PostReactions = {

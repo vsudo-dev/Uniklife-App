@@ -74,7 +74,7 @@ import {
 
 const PAD = 16;
 const GRID_GAP = 10;
-const MINT = "#12B76A";
+const MINT = "#14406E";
 
 type Destination = {
   id: string;
@@ -707,8 +707,8 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "FEATURED BUSINESS", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.18)" : "#EFF6FF", icon: "business" as const }
-      : { label: "UPCOMING EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
+      ? { label: "FEATURED BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.18)" : "#EFF6FF", icon: "business" as const }
+      : { label: "UPCOMING EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
     <SpringPress
@@ -792,8 +792,8 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "BUSINESS", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.14)" : "#EFF6FF", icon: "business" as const }
-      : { label: "EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
+      ? { label: "BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.14)" : "#EFF6FF", icon: "business" as const }
+      : { label: "EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
     <SpringPress

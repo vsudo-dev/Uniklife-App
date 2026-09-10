@@ -50,7 +50,7 @@ export interface ModernIconProps {
  * Filled SVG silhouettes for active states (Heart, Bookmark, Bell, Home, User, Star, etc.)
  * engineered with 2026 rounded continuous bezier contours.
  */
-export function FilledHeart({ size = 22, color = "#E11D48" }: { size?: number; color?: string }) {
+export function FilledHeart({ size = 22, color = "#8A6A1F" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -61,7 +61,7 @@ export function FilledHeart({ size = 22, color = "#E11D48" }: { size?: number; c
   );
 }
 
-export function FilledBookmark({ size = 22, color = "#F59E0B" }: { size?: number; color?: string }) {
+export function FilledBookmark({ size = 22, color = "#8A6A1F" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -72,7 +72,7 @@ export function FilledBookmark({ size = 22, color = "#F59E0B" }: { size?: number
   );
 }
 
-export function FilledBell({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
+export function FilledBell({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -83,7 +83,7 @@ export function FilledBell({ size = 22, color = "#2563EB" }: { size?: number; co
   );
 }
 
-export function FilledHome({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
+export function FilledHome({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -94,7 +94,7 @@ export function FilledHome({ size = 22, color = "#2563EB" }: { size?: number; co
   );
 }
 
-export function FilledUser({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
+export function FilledUser({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -105,7 +105,7 @@ export function FilledUser({ size = 22, color = "#2563EB" }: { size?: number; co
   );
 }
 
-export function FilledStar({ size = 22, color = "#F59E0B" }: { size?: number; color?: string }) {
+export function FilledStar({ size = 22, color = "#8A6A1F" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -116,7 +116,7 @@ export function FilledStar({ size = 22, color = "#F59E0B" }: { size?: number; co
   );
 }
 
-export function FilledShieldCheck({ size = 22, color = "#10B981" }: { size?: number; color?: string }) {
+export function FilledShieldCheck({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -128,7 +128,7 @@ export function FilledShieldCheck({ size = 22, color = "#10B981" }: { size?: num
 }
 
 
-export function FilledMessage({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
+export function FilledMessage({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -139,7 +139,7 @@ export function FilledMessage({ size = 22, color = "#2563EB" }: { size?: number;
   );
 }
 
-export function FilledCrown({ size = 22, color = "#F59E0B" }: { size?: number; color?: string }) {
+export function FilledCrown({ size = 22, color = "#8A6A1F" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -150,7 +150,7 @@ export function FilledCrown({ size = 22, color = "#F59E0B" }: { size?: number; c
   );
 }
 
-export function FilledLock({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
+export function FilledLock({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -161,7 +161,7 @@ export function FilledLock({ size = 22, color = "#2563EB" }: { size?: number; co
   );
 }
 
-export function FilledCheckCircle({ size = 22, color = "#10B981" }: { size?: number; color?: string }) {
+export function FilledCheckCircle({ size = 22, color = "#14406E" }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path

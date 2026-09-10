@@ -98,9 +98,9 @@ const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
 /** Brand accent for Learning (matches web --learn teal). */
 export const LEARN = {
-  solid: "#0D9488",
+  solid: "#14406E",
   soft: "#F0FDFA",
-  mid: "#14B8A6",
+  mid: "#14406E",
   text: "#0F766E",
   border: "#99F6E4",
 };

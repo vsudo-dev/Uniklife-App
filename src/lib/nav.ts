@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Compass,
   CreditCard,
-  Gem,
   Gift,
   GraduationCap,
   Handshake,
@@ -73,7 +72,6 @@ const EVENTS: NavItem = { href: "/events", label: "Events", icon: CalendarDays, 
 
 const BUSINESSES: NavItem = { href: "/businesses", label: "Businesses", short: "Business", icon: Building2, accent: "text-market", tint: "bg-market/10" };
 const DIRECTORY: NavItem = { href: "/directory", label: "Business Directory", short: "Directory", icon: Building2, accent: "text-brand", tint: "bg-brand/10" };
-const FOR_YOU: NavItem = { href: "/directory?view=foryou", label: "For You", icon: Gem, accent: "text-gold", tint: "bg-gold/10" };
 const PROFILE: NavItem = { href: "/profile", label: "Profile", icon: User, accent: "text-brand", tint: "bg-brand/10" };
 
 const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10", gate: "learning" };
@@ -185,7 +183,7 @@ export const workspaceGroups: NavGroup[] = [
     id: "deal",
     label: "Deal",
     icon: Briefcase,
-    items: [MY_PROFILE, BUSINESSES, DIRECTORY, FOR_YOU],
+    items: [MY_PROFILE, BUSINESSES, DIRECTORY],
   },
   {
     id: "learn",

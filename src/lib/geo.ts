@@ -36,21 +36,42 @@ export const METROS = [
   { name: "Chennai", lat: 13.0827, lng: 80.2707 },
 ];
 
-export const KIND_META: Record<PinKind, { label: string; color: string }> = {
-  manufacturer: { label: "Manufacturer", color: "#2563EB" },
-  supplier: { label: "Supplier", color: "#F59E0B" },
-  distributor: { label: "Distributor", color: "#0891B2" },
-  retailer: { label: "Retailer", color: "#EC4899" },
-  service: { label: "Service", color: "#7C3AED" },
-  warehouse: { label: "Warehouse", color: "#475569" },
-  community: { label: "Community", color: "#10B981" },
-  event: { label: "Event", color: "#EC4899" },
+export const KIND_META: Record<PinKind, { label: string; color: string; iconName?: string }> = {
+  manufacturer: { label: "Manufacturer", color: "#2563EB", iconName: "factory" },
+  supplier: { label: "Supplier", color: "#D97706", iconName: "package" },
+  distributor: { label: "Distributor", color: "#0284C7", iconName: "boxes" },
+  retailer: { label: "Retailer", color: "#E11D48", iconName: "store" },
+  service: { label: "Service", color: "#7C3AED", iconName: "briefcase" },
+  warehouse: { label: "Warehouse / Logistics", color: "#0D9488", iconName: "truck" },
+  community: { label: "Community", color: "#10B981", iconName: "users" },
+  event: { label: "Event", color: "#EC4899", iconName: "calendar" },
 };
+
+export function kindOfCategory(cat: string): PinKind {
+  if (!cat) return "supplier";
+  if (/logistic|freight|warehouse|transport|supply chain/i.test(cat)) return "warehouse";
+  if (/packag|engineer|textile|manufact|apparel|industrial|fabric/i.test(cat)) return "manufacturer";
+  if (/decor|retail|fashion|jewel|store|shop/i.test(cat)) return "retailer";
+  if (/service|consult|agency|tech|software|legal|financial/i.test(cat)) return "service";
+  if (/distribut|wholesale|trade/i.test(cat)) return "distributor";
+  return "supplier";
+}
 
 /** Empty — directory map uses live store businesses only (map-view.tsx). */
 export const MAP_PINS: MapPin[] = [];
 
-export const INDUSTRIES = ["Textiles", "Engineering", "Packaging", "Food & FMCG", "Logistics", "Home Decor", "Electricals"];
+export const INDUSTRIES = [
+  "All",
+  "Manufacturing",
+  "Suppliers & Wholesale",
+  "Logistics & Freight",
+  "Textiles & Apparel",
+  "Engineering & Hardware",
+  "Packaging",
+  "Food & FMCG",
+  "IT & Services",
+  "Retail & Decor",
+];
 
 /* Haversine great-circle distance in km. */
 export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {

@@ -22,7 +22,7 @@ export default function CommunityScreen() {
     >
       <View style={s.noticeCard}>
         <View style={s.iconCircle}>
-          <ShieldCheck size={28} color="#2563EB" />
+          <ShieldCheck size={28} color="#14406E" />
         </View>
         <Text style={s.noticeTitle}>Admin-Curated Channels</Text>
         <Text style={s.noticeText}>
@@ -41,16 +41,16 @@ const s = StyleSheet.create({
     alignItems: "center",
     padding: 24,
     borderRadius: 20,
-    backgroundColor: "rgba(37,99,235,0.06)",
+    backgroundColor: "rgba(20, 64, 110,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(37,99,235,0.18)",
+    borderColor: "rgba(20, 64, 110,0.18)",
     marginVertical: 12,
   },
   iconCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "rgba(37,99,235,0.12)",
+    backgroundColor: "rgba(20, 64, 110,0.12)",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -72,7 +72,7 @@ const s = StyleSheet.create({
   noticeSubtext: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#2563EB",
+    color: "#14406E",
     fontWeight: "600",
     textAlign: "center",
   },

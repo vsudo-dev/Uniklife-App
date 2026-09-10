@@ -873,7 +873,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blue,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    boxShadow: "0 2px 7px rgba(29,78,216,0.3)",
+    boxShadow: "0 2px 7px rgba(20, 64, 110,0.3)",
   },
   unreadBadgeText: {
     color: c.white,
@@ -929,7 +929,7 @@ const useStyles = createThemedStyles((c) => ({
     position: "absolute" as const,
     right: 16,
     borderRadius: 28,
-    boxShadow: "0 8px 22px rgba(37,99,235,0.32)",
+    boxShadow: "0 8px 22px rgba(20, 64, 110,0.32)",
   },
   composeFab: {
     width: 56,

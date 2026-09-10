@@ -110,11 +110,11 @@ export type PinKind =
   | "warehouse";
 
 export const KIND_META: Record<PinKind, { label: string; color: string }> = {
-  manufacturer: { label: "Manufacturer", color: "#2563EB" },
-  supplier: { label: "Supplier", color: "#F59E0B" },
-  distributor: { label: "Distributor", color: "#0891B2" },
-  retailer: { label: "Retailer", color: "#EC4899" },
-  service: { label: "Service", color: "#7C3AED" },
+  manufacturer: { label: "Manufacturer", color: "#14406E" },
+  supplier: { label: "Supplier", color: "#8A6A1F" },
+  distributor: { label: "Distributor", color: "#14406E" },
+  retailer: { label: "Retailer", color: "#8A6A1F" },
+  service: { label: "Service", color: "#14406E" },
   warehouse: { label: "Warehouse", color: "#475569" },
 };
 
@@ -378,7 +378,7 @@ export function buildMapHtml(
   pins: MapPinLite[],
   center: { lat: number; lng: number },
   me: { lat: number; lng: number } | null,
-  mode: "standard" | "dark",
+  mode: "standard" | "satellite" | "dark",
   selectedId: string | null,
 ): string {
   const data = JSON.stringify(pins);
@@ -389,89 +389,215 @@ export function buildMapHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
-  html,body,#map{margin:0;height:100%;width:100%}
-  body{background:#E8EEF6}
+  html,body,#map{margin:0;height:100%;width:100%;overflow:hidden;background:#E8EEF6}
   .leaflet-container{background:#E8EEF6}
-  .mk{position:relative;width:30px;height:30px}
-  .mk .b{width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;
-    box-shadow:0 3px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;
-    overflow:hidden;transition:transform .15s ease}
-  .mk .b img{width:100%;height:100%;object-fit:cover}
-  .mk .g{width:9px;height:9px;border-radius:50%;background:#fff}
-  .mk.sel .b{transform:scale(1.25);border-color:#fff;box-shadow:0 0 0 3px var(--c),0 4px 12px rgba(0,0,0,.4)}
-  .mk .v{position:absolute;right:-3px;top:-3px;width:13px;height:13px;border-radius:50%;
-    background:#16A34A;border:2px solid #fff;display:flex;align-items:center;justify-content:center}
-  .mk .v svg{width:8px;height:8px}
-  .me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;
-    box-shadow:0 0 0 4px rgba(37,99,235,.25)}
-  .me .ring{position:absolute;left:-11px;top:-11px;width:40px;height:40px;border-radius:50%;
-    background:rgba(37,99,235,.18);animation:pulse 2s ease-out infinite}
-  @keyframes pulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+
+  /* Authentic Google Maps Teardrop Marker Pin */
+  .gpin {
+    position: relative;
+    width: 34px;
+    height: 44px;
+    filter: drop-shadow(0 4px 6px rgba(15,23,42,0.38));
+    transition: transform .2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    cursor: pointer;
+  }
+  .gpin.sel {
+    transform: scale(1.22) translateY(-4px);
+    filter: drop-shadow(0 7px 14px rgba(15,23,42,0.5));
+    z-index: 9999 !important;
+  }
+  .gpin .pin-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    background: var(--c);
+    border: 2.5px solid #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+  .gpin .pin-inner {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    transform: rotate(45deg);
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .gpin .pin-inner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gpin .pin-initial {
+    font-size: 11px;
+    font-weight: 900;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: var(--c);
+    line-height: 1;
+  }
+  .gpin .v {
+    position: absolute;
+    right: -2px;
+    top: -2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #14406E;
+    border: 2px solid #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    z-index: 2;
+  }
+  .gpin .v svg {
+    width: 7px;
+    height: 7px;
+  }
+
+  /* User Location Marker */
+  .me {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #14406E;
+    border: 3px solid #ffffff;
+    box-shadow: 0 0 0 4px rgba(20, 64, 110,.28);
+  }
+  .me .ring {
+    position: absolute;
+    left: -11px;
+    top: -11px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(20, 64, 110,.2);
+    animation: pulse 2s ease-out infinite;
+  }
+  @keyframes pulse {
+    0% { transform: scale(.4); opacity: .9; }
+    100% { transform: scale(1.6); opacity: 0; }
+  .dark-mode .leaflet-tile {
+    filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%);
+  }
 </style>
 </head>
-<body>
+<body class="${mode === 'dark' ? 'dark-mode' : ''}">
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   var pins = ${data};
   var me = ${meJson};
   var TILES = {
-    standard: { url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; OpenStreetMap' },
-    dark: { url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution:'&copy; OSM &copy; CARTO' }
+    standard: {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attribution: '&copy; OpenStreetMap contributors'
+    },
+    satellite: {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attribution: '&copy; OpenStreetMap contributors'
+    },
+    dark: {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attribution: '&copy; OpenStreetMap contributors'
+    }
   };
+  var currentMode = '${mode}';
+  if (!TILES[currentMode]) currentMode = 'standard';
+
   var map = L.map('map', { zoomControl: false, attributionControl: false })
-    .setView([${center.lat}, ${center.lng}], pins.length === 1 ? 11 : 5);
-  var tile = L.tileLayer(TILES['${mode}'].url, { maxZoom: 19 }).addTo(map);
+    .setView([${center.lat}, ${center.lng}], pins.length === 1 ? 12 : 5);
+  var tile = L.tileLayer(TILES[currentMode].url, { maxZoom: 19 }).addTo(map);
   var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
 
   var markers = {};
   var selId = ${selectedId ? JSON.stringify(selectedId) : "null"};
-  var check = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M20 6L9 17l-5-5"/></svg>';
+  var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M20 6L9 17l-5-5"/></svg>';
 
   function iconFor(p, sel){
     var inner = p.logoUrl
-      ? '<img src="'+p.logoUrl+'"/>'
-      : '<span class="g"></span>';
-    var v = p.verified ? '<span class="v">'+check+'</span>' : '';
+      ? '<img src="' + p.logoUrl + '"/>'
+      : '<span class="pin-initial">' + ((p.name || 'B').charAt(0).toUpperCase()) + '</span>';
+    var v = p.verified ? '<div class="v">' + checkSvg + '</div>' : '';
     return L.divIcon({
-      className:'', iconSize:[30,30], iconAnchor:[15,15],
-      html:'<div class="mk'+(sel?' sel':'')+'" style="--c:'+p.color+'">'
-        +'<div class="b" style="background:'+p.color+'">'+inner+'</div>'+v+'</div>'
+      className: '',
+      iconSize: [34, 44],
+      iconAnchor: [17, 44],
+      html: '<div class="gpin' + (sel ? ' sel' : '') + '" style="--c:' + p.color + '">'
+          +   '<div class="pin-head"><div class="pin-inner">' + inner + '</div></div>'
+          +   v
+          + '</div>'
     });
   }
 
   var bounds = [];
   pins.forEach(function(p){
-    var m = L.marker([p.lat, p.lng], { icon: iconFor(p, p.id===selId) }).addTo(map);
-    m.on('click', function(){ selectPin(p.id, false); post({ type:'select', id:p.id }); });
-    markers[p.id] = { m:m, p:p };
+    var m = L.marker([p.lat, p.lng], { icon: iconFor(p, p.id === selId) }).addTo(map);
+    m.on('click', function(){
+      selectPin(p.id, false);
+      post({ type: 'select', id: p.id });
+    });
+    markers[p.id] = { m: m, p: p };
     bounds.push([p.lat, p.lng]);
   });
 
   if (me) {
     L.marker([me.lat, me.lng], {
-      icon: L.divIcon({ className:'', iconSize:[18,18], iconAnchor:[9,9],
-        html:'<div class="me"><div class="ring"></div></div>' }),
-      interactive:false, zIndexOffset:-100
+      icon: L.divIcon({
+        className: '',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        html: '<div class="me"><div class="ring"></div></div>'
+      }),
+      interactive: false,
+      zIndexOffset: -100
     }).addTo(map);
   }
 
-  if (bounds.length > 1) map.fitBounds(bounds, { padding:[50,50], maxZoom:12 });
-  else if (bounds.length === 1) map.setView(bounds[0], 12);
+  if (bounds.length > 1) {
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+  } else if (bounds.length === 1) {
+    map.setView(bounds[0], 12);
+  }
 
   function selectPin(id, fly){
     Object.keys(markers).forEach(function(k){
       var it = markers[k];
-      it.m.setIcon(iconFor(it.p, k===id));
+      it.m.setIcon(iconFor(it.p, k === id));
     });
     selId = id;
-    if (fly && markers[id]) map.flyTo([markers[id].p.lat, markers[id].p.lng], Math.max(map.getZoom(), 12), { duration:.4 });
+    if (fly && markers[id]) {
+      map.flyTo([markers[id].p.lat, markers[id].p.lng], Math.max(map.getZoom(), 12), { duration: 0.45 });
+    }
   }
 
-  window.__recenter = function(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 11, { duration:.5 }); };
-  window.__setMode = function(mode){ tile.setUrl(TILES[mode].url); };
-  window.__select = function(id){ selectPin(id, true); };
-  post({ type:'ready' });
+  window.__recenter = function(lat, lng, zoom){
+    map.flyTo([lat, lng], zoom || 11, { duration: 0.5 });
+  };
+  window.__setMode = function(newMode){
+    if (TILES[newMode]) {
+      tile.setUrl(TILES[newMode].url);
+    }
+    if (newMode === 'dark') {
+      document.body.classList.add('dark-mode');
+    } else {
+      document.body.classList.remove('dark-mode');
+    }
+  };
+  window.__select = function(id){
+    selectPin(id, true);
+  };
+  post({ type: 'ready' });
 </script>
 </body>
 </html>`;
@@ -506,7 +632,7 @@ export function buildPinPickerHtml(
   .leaflet-container{background:${mode === "dark" ? "#0C0C0E" : "#E8EEF6"}}
   .pin{width:34px;height:34px;position:relative}
   .pin .dot{position:absolute;inset:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
-    background:#EF4444;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+    background:#8A6A1F;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
   .pin .hole{position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;background:#fff}
   .hint{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:500;
     font:600 12px -apple-system,system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.62);

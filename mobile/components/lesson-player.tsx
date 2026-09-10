@@ -391,7 +391,7 @@ function InteractiveEmbedCinema({
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const webRef = useRef<WebView>(null);
-  const accent = colors.learn || "#2563EB";
+  const accent = colors.learn || "#14406E";
   const accentInk = onColor(accent);
   const accentGradient = gradientFor(accent);
   const initial = resumeRef.current;
@@ -877,7 +877,7 @@ function InteractiveEmbedCinema({
 
               <View style={styles.bottomRightGroup}>
                 <View style={styles.qualityIndicator}>
-                  <View style={[styles.liveDot, { backgroundColor: playing ? "#22C55E" : "rgba(255,255,255,0.4)" }]} />
+                  <View style={[styles.liveDot, { backgroundColor: playing ? "#14406E" : "rgba(255,255,255,0.4)" }]} />
                   <Text style={styles.qualityLabel}>{playing ? "EMBED" : "PAUSED"}</Text>
                 </View>
               </View>
@@ -962,7 +962,7 @@ function ProviderEmbedCinema({
 }: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const accent = colors.learn || "#2563EB";
+  const accent = colors.learn || "#14406E";
   const accentInk = onColor(accent);
   const [loading, setLoading] = useState(true);
   const [chromeOn, setChromeOn] = useState(true);
@@ -1519,7 +1519,7 @@ const styles = sheet({
     zIndex: 40,
   },
   endKicker: {
-    color: "#22C55E",
+    color: "#14406E",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.8,

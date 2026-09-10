@@ -69,8 +69,8 @@ export function defaultMobileConfig(): MobileConfig {
     branding: {
       appName: "Uniklife",
       tagline: "India's Business Operating System",
-      primaryColor: "#1D4ED8",
-      secondaryColor: "#7C3AED",
+      primaryColor: "#14406E",
+      secondaryColor: "#14406E",
       logoLetter: "U",
     },
     features: {

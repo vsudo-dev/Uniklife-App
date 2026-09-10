@@ -376,7 +376,7 @@ export default function PublicProfileScreen() {
               colors={
                 isDark
                   ? ["#0F1C33", "#1A1230", "#042F2E"]
-                  : ["#1D4ED8", "#6366F1", "#0EA5E9"]
+                  : ["#14406E", "#14406E", "#0EA5E9"]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}

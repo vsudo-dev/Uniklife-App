@@ -478,7 +478,7 @@ const useStyles = createThemedStyles((colors) => ({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: "rgba(124,58,237,0.35)",
+    backgroundColor: "rgba(20, 64, 110,0.35)",
   },
   headerRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   sparkBadge: {

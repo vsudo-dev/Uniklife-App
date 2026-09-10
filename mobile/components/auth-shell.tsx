@@ -141,7 +141,7 @@ export function AuthShell({
         >
           <AnimatedView style={[styles.brandMotion, brandStyle]}>
             <LinearGradient
-              colors={[colors.blue, "#4F46E5"]}
+              colors={[colors.blue, "#14406E"]}
               style={styles.brandMark}
             >
               <Text style={styles.brandMarkText}>U</Text>
@@ -254,7 +254,7 @@ const styles = sheet({
     width: 8,
     height: 8,
     borderRadius: 8,
-    boxShadow: shadow(0, 0, 10, "#2563EB", 0.5),
+    boxShadow: shadow(0, 0, 10, "#14406E", 0.5),
   },
   nodeSmall: { width: 6, height: 6 },
   hero: { alignItems: "center", marginBottom: 20 },
@@ -266,7 +266,7 @@ const styles = sheet({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: shadow(0, 8, 20, "#1D4ED8", 0.32),
+    boxShadow: shadow(0, 8, 20, "#14406E", 0.32),
   },
   brandMarkText: { color: "#FFFFFF", fontWeight: "900", fontSize: 23 },
   brandSignal: {
@@ -276,7 +276,7 @@ const styles = sheet({
     width: 21,
     height: 21,
     borderRadius: 8,
-    backgroundColor: "#7C3AED",
+    backgroundColor: "#14406E",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.9)",
     alignItems: "center",

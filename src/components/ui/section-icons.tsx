@@ -166,17 +166,21 @@ export const SECTION_ICONS: Record<SectionIconId, (p: IconProps) => React.ReactE
 };
 
 /**
- * The disc colour, as a CSS variable rather than a value — so it follows the
- * theme, and so this file never becomes a place colours are decided.
+ * The disc colour.
+ *
+ * One accent for every section. These were seven different hues so a section
+ * could be recognised by colour; the product now uses a single accent, so the
+ * SHAPE is what distinguishes them - which was always doing most of the work.
+ * Still a variable rather than a value, so it follows the theme.
  */
 const TINT_VAR: Record<SectionIconId, string> = {
   directory: "var(--color-brand)",
-  community: "var(--color-community)",
-  events: "var(--color-events)",
-  ai: "var(--color-ai)",
-  learning: "var(--color-learn)",
-  leaderboard: "var(--color-warning)",
-  affiliate: "var(--color-success)",
+  community: "var(--color-brand)",
+  events: "var(--color-brand)",
+  ai: "var(--color-brand)",
+  learning: "var(--color-brand)",
+  leaderboard: "var(--color-brand)",
+  affiliate: "var(--color-brand)",
 };
 
 /**

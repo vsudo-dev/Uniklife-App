@@ -54,74 +54,74 @@ type IllustrationConfig = {
 
 export const ILLUSTRATION_CONFIG: Record<ExploreIllustrationId, IllustrationConfig> = {
   directory: {
-    accent: "#3B82F6",
-    gradient: ["#5B9BFF", "#2563EB"],
+    accent: "#14406E",
+    gradient: ["#5B9BFF", "#14406E"],
     darkGradient: ["#0F1D3A", "#1E3A8A"],
-    glowColor: "rgba(59, 130, 246, 0.35)",
-    badgeColor: "#3B82F6",
+    glowColor: "rgba(20, 64, 110, 0.35)",
+    badgeColor: "#14406E",
   },
   communities: {
-    accent: "#12B76A",
-    gradient: ["#2DD4A0", "#12B76A"],
+    accent: "#14406E",
+    gradient: ["#2DD4A0", "#14406E"],
     darkGradient: ["#064E3B", "#115E59"],
     glowColor: "rgba(18, 183, 106, 0.35)",
-    badgeColor: "#12B76A",
+    badgeColor: "#14406E",
   },
   events: {
-    accent: "#F43F5E",
-    gradient: ["#FB7185", "#E11D48"],
+    accent: "#8A6A1F",
+    gradient: ["#FB7185", "#8A6A1F"],
     darkGradient: ["#4C0519", "#881337"],
     glowColor: "rgba(244, 63, 94, 0.35)",
-    badgeColor: "#F43F5E",
+    badgeColor: "#8A6A1F",
   },
   ai: {
-    accent: "#8B5CF6",
-    gradient: ["#C4B5FD", "#7C3AED"],
+    accent: "#14406E",
+    gradient: ["#C4B5FD", "#14406E"],
     darkGradient: ["#2E1065", "#4C1D95"],
-    glowColor: "rgba(139, 92, 246, 0.4)",
-    badgeColor: "#8B5CF6",
+    glowColor: "rgba(20, 64, 110, 0.4)",
+    badgeColor: "#14406E",
   },
   learning: {
-    accent: "#6366F1",
-    gradient: ["#A5B4FC", "#4F46E5"],
+    accent: "#14406E",
+    gradient: ["#A5B4FC", "#14406E"],
     darkGradient: ["#1E1B4B", "#312E81"],
-    glowColor: "rgba(99, 102, 241, 0.35)",
-    badgeColor: "#6366F1",
+    glowColor: "rgba(20, 64, 110, 0.35)",
+    badgeColor: "#14406E",
   },
   leaderboard: {
     accent: "#F5A523",
-    gradient: ["#FBBF24", "#D97706"],
+    gradient: ["#8A6A1F", "#8A6A1F"],
     darkGradient: ["#451A03", "#78350F"],
     glowColor: "rgba(245, 165, 35, 0.4)",
     badgeColor: "#F5A523",
   },
   refer: {
-    accent: "#EC4899",
-    gradient: ["#F9A8D4", "#DB2777"],
+    accent: "#8A6A1F",
+    gradient: ["#F9A8D4", "#8A6A1F"],
     darkGradient: ["#500724", "#831843"],
     glowColor: "rgba(236, 72, 153, 0.35)",
-    badgeColor: "#EC4899",
+    badgeColor: "#8A6A1F",
   },
   more: {
-    accent: "#8B5CF6",
-    gradient: ["#C4B5FD", "#7C3AED"],
+    accent: "#14406E",
+    gradient: ["#C4B5FD", "#14406E"],
     darkGradient: ["#2E1065", "#4C1D95"],
-    glowColor: "rgba(139, 92, 246, 0.35)",
-    badgeColor: "#8B5CF6",
+    glowColor: "rgba(20, 64, 110, 0.35)",
+    badgeColor: "#14406E",
   },
   "business-live": {
-    accent: "#3B82F6",
-    gradient: ["#5B9BFF", "#2563EB"],
+    accent: "#14406E",
+    gradient: ["#5B9BFF", "#14406E"],
     darkGradient: ["#0F1D3A", "#1E3A8A"],
-    glowColor: "rgba(59, 130, 246, 0.3)",
-    badgeColor: "#3B82F6",
+    glowColor: "rgba(20, 64, 110, 0.3)",
+    badgeColor: "#14406E",
   },
   "event-live": {
-    accent: "#F43F5E",
-    gradient: ["#FB7185", "#E11D48"],
+    accent: "#8A6A1F",
+    gradient: ["#FB7185", "#8A6A1F"],
     darkGradient: ["#4C0519", "#881337"],
     glowColor: "rgba(244, 63, 94, 0.3)",
-    badgeColor: "#F43F5E",
+    badgeColor: "#8A6A1F",
   },
 };
 
@@ -143,10 +143,10 @@ function SceneSvg({
           <Defs>
             <SvgGradient id={`${uid}-tow`} x1="14" y1="8" x2="34" y2="40" gradientUnits="userSpaceOnUse">
               <Stop offset="0%" stopColor="#93C5FD" />
-              <Stop offset="100%" stopColor="#2563EB" />
+              <Stop offset="100%" stopColor="#14406E" />
             </SvgGradient>
           </Defs>
-          <Ellipse cx="24" cy="42.5" rx="13" ry="3" fill="#3B82F6" opacity="0.2" />
+          <Ellipse cx="24" cy="42.5" rx="13" ry="3" fill="#14406E" opacity="0.2" />
           <Rect x="10" y="18" width="12" height="22" rx="2.2" fill="#7DB0FF" />
           <Rect x="20" y="8" width="18" height="32" rx="2.6" fill={`url(#${uid}-tow)`} />
           <Rect x="13" y="22" width="2.4" height="2.4" rx="0.5" fill="#FFFFFF" opacity="0.9" />
@@ -160,7 +160,7 @@ function SceneSvg({
           <Rect x="24.5" y="25" width="3" height="3" rx="0.6" fill="#FFFFFF" />
           <Rect x="29.5" y="25" width="3" height="3" rx="0.6" fill="#FFFFFF" />
           <Rect x="26.2" y="32" width="5.6" height="8" rx="1.2" fill="#DBEAFE" />
-          <Circle cx="35.5" cy="35.5" r="6" fill="#12B76A" />
+          <Circle cx="35.5" cy="35.5" r="6" fill="#14406E" />
           <Path d="M33.2 35.6L34.8 37.2L38 33.8" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       );
@@ -168,14 +168,14 @@ function SceneSvg({
     case "communities":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Ellipse cx="24" cy="43" rx="14" ry="3" fill="#12B76A" opacity="0.2" />
+          <Ellipse cx="24" cy="43" rx="14" ry="3" fill="#14406E" opacity="0.2" />
           <Circle cx="15" cy="18" r="6.2" fill="#86EFB5" />
           <Path d="M7.5 34.5C7.5 29.8 11 26.4 15.4 26.4C19.8 26.4 23.3 29.8 23.3 34.5" fill="#BBF7D0" />
-          <Circle cx="33" cy="17.5" r="6.2" fill="#34D399" />
+          <Circle cx="33" cy="17.5" r="6.2" fill="#14406E" />
           <Path d="M24.8 34.2C24.8 29.6 28.3 26.2 32.8 26.2C37.3 26.2 40.8 29.6 40.8 34.2" fill="#6EE7B7" />
-          <Circle cx="24" cy="15" r="7.4" fill="#12B76A" />
+          <Circle cx="24" cy="15" r="7.4" fill="#14406E" />
           <Ellipse cx="22.2" cy="12.6" rx="2.4" ry="1.5" fill="#FFFFFF" opacity="0.35" />
-          <Path d="M14.2 36.8C14.2 31.2 18.4 27 24 27C29.6 27 33.8 31.2 33.8 36.8" fill="#059669" />
+          <Path d="M14.2 36.8C14.2 31.2 18.4 27 24 27C29.6 27 33.8 31.2 33.8 36.8" fill="#14406E" />
         </Svg>
       );
 
@@ -189,14 +189,14 @@ function SceneSvg({
               <Stop offset="100%" stopColor="#FFE4E6" />
             </SvgGradient>
           </Defs>
-          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#F43F5E" opacity="0.2" />
+          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#8A6A1F" opacity="0.2" />
           <Rect x="10" y="12" width="28" height="28" rx="6" fill={`url(#${uid}-cal)`} />
-          <Path d="M10 18H38V22C38 22 10 22 10 22V18Z" fill="#F43F5E" />
+          <Path d="M10 18H38V22C38 22 10 22 10 22V18Z" fill="#8A6A1F" />
           <Path d="M10 12H38C38 12 38 18 38 18H10V14C10 12.9 10.9 12 12 12Z" fill="#FB7185" />
-          <Circle cx="16.5" cy="10.5" r="2.1" fill="#BE123C" />
-          <Circle cx="31.5" cy="10.5" r="2.1" fill="#BE123C" />
+          <Circle cx="16.5" cy="10.5" r="2.1" fill="#8A6A1F" />
+          <Circle cx="31.5" cy="10.5" r="2.1" fill="#8A6A1F" />
           <Rect x="15" y="26" width="5" height="5" rx="1.2" fill="#FDA4AF" />
-          <Rect x="21.5" y="26" width="5" height="5" rx="1.2" fill="#F43F5E" />
+          <Rect x="21.5" y="26" width="5" height="5" rx="1.2" fill="#8A6A1F" />
           <Rect x="28" y="26" width="5" height="5" rx="1.2" fill="#FECDD3" />
           <Rect x="15" y="33" width="5" height="4" rx="1.1" fill="#FECDD3" />
           <Rect x="21.5" y="33" width="5" height="4" rx="1.1" fill="#FDA4AF" />
@@ -209,11 +209,11 @@ function SceneSvg({
           <Defs>
             <SvgGradient id={`${uid}-orb`} x1="12" y1="10" x2="36" y2="38" gradientUnits="userSpaceOnUse">
               <Stop offset="0%" stopColor="#DDD6FE" />
-              <Stop offset="50%" stopColor="#A78BFA" />
-              <Stop offset="100%" stopColor="#7C3AED" />
+              <Stop offset="50%" stopColor="#14406E" />
+              <Stop offset="100%" stopColor="#14406E" />
             </SvgGradient>
           </Defs>
-          <Ellipse cx="24" cy="42.5" rx="12" ry="3" fill="#8B5CF6" opacity="0.22" />
+          <Ellipse cx="24" cy="42.5" rx="12" ry="3" fill="#14406E" opacity="0.22" />
           <Circle cx="24" cy="24" r="13" fill={`url(#${uid}-orb)`} />
           <Ellipse cx="19.5" cy="19" rx="5" ry="3.4" fill="#FFFFFF" opacity="0.4" />
           <Path
@@ -232,13 +232,13 @@ function SceneSvg({
     case "learning":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#6366F1" opacity="0.2" />
+          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#14406E" opacity="0.2" />
           <Path d="M8 20C13.5 17.6 19 19.2 24 22.2C29 19.2 34.5 17.6 40 20V36.5C34.5 34.2 29 35.8 24 38.8C19 35.8 13.5 34.2 8 36.5V20Z" fill="#A5B4FC" />
-          <Path d="M24 22.2V38.8" stroke="#4F46E5" strokeWidth="1.6" strokeLinecap="round" />
-          <Path d="M8 20C13.5 17.6 19 19.2 24 22.2C29 19.2 34.5 17.6 40 20L37.5 17C32.5 15 27.5 16.4 24 19C20.5 16.4 15.5 15 10.5 17L8 20Z" fill="#4F46E5" />
+          <Path d="M24 22.2V38.8" stroke="#14406E" strokeWidth="1.6" strokeLinecap="round" />
+          <Path d="M8 20C13.5 17.6 19 19.2 24 22.2C29 19.2 34.5 17.6 40 20L37.5 17C32.5 15 27.5 16.4 24 19C20.5 16.4 15.5 15 10.5 17L8 20Z" fill="#14406E" />
           <Path d="M14 24.5C17 23.4 20.5 24.2 24 26" stroke="#EEF2FF" strokeWidth="1.3" strokeLinecap="round" />
           <Path d="M34 24.5C31 23.4 27.5 24.2 24 26" stroke="#EEF2FF" strokeWidth="1.3" strokeLinecap="round" />
-          <Rect x="22.4" y="8" width="3.2" height="8" rx="1.2" fill="#FBBF24" />
+          <Rect x="22.4" y="8" width="3.2" height="8" rx="1.2" fill="#8A6A1F" />
         </Svg>
       );
 
@@ -248,31 +248,31 @@ function SceneSvg({
           <Defs>
             <SvgGradient id={`${uid}-cup`} x1="16" y1="8" x2="32" y2="30" gradientUnits="userSpaceOnUse">
               <Stop offset="0%" stopColor="#FDE68A" />
-              <Stop offset="100%" stopColor="#D97706" />
+              <Stop offset="100%" stopColor="#8A6A1F" />
             </SvgGradient>
           </Defs>
           <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#F5A523" opacity="0.22" />
           <Path d="M15 10H33V20C33 25 29 29 24 29C19 29 15 25 15 20V10Z" fill={`url(#${uid}-cup)`} />
           <Rect x="14" y="8" width="20" height="4.2" rx="2" fill="#FDE68A" />
-          <Path d="M15 12H10.5C9.1 12 8 13.1 8 14.5V16.5C8 19.5 10.5 22 13.5 22H15" stroke="#FBBF24" strokeWidth="2.2" fill="none" />
-          <Path d="M33 12H37.5C38.9 12 40 13.1 40 14.5V16.5C40 19.5 37.5 22 34.5 22H33" stroke="#FBBF24" strokeWidth="2.2" fill="none" />
-          <Rect x="22" y="29" width="4" height="6" fill="#FBBF24" />
-          <Rect x="16" y="35" width="16" height="4.2" rx="2" fill="#F59E0B" />
-          <Path d="M24 14.5L25.1 17.2L28 17.5L25.8 19.4L26.4 22.2L24 20.8L21.6 22.2L22.2 19.4L20 17.5L22.9 17.2L24 14.5Z" fill="#B45309" />
+          <Path d="M15 12H10.5C9.1 12 8 13.1 8 14.5V16.5C8 19.5 10.5 22 13.5 22H15" stroke="#8A6A1F" strokeWidth="2.2" fill="none" />
+          <Path d="M33 12H37.5C38.9 12 40 13.1 40 14.5V16.5C40 19.5 37.5 22 34.5 22H33" stroke="#8A6A1F" strokeWidth="2.2" fill="none" />
+          <Rect x="22" y="29" width="4" height="6" fill="#8A6A1F" />
+          <Rect x="16" y="35" width="16" height="4.2" rx="2" fill="#8A6A1F" />
+          <Path d="M24 14.5L25.1 17.2L28 17.5L25.8 19.4L26.4 22.2L24 20.8L21.6 22.2L22.2 19.4L20 17.5L22.9 17.2L24 14.5Z" fill="#8A6A1F" />
         </Svg>
       );
 
     case "refer":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#EC4899" opacity="0.2" />
+          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#8A6A1F" opacity="0.2" />
           <Rect x="11" y="20" width="26" height="20" rx="4" fill="#F472B6" />
-          <Rect x="11" y="20" width="26" height="20" rx="4" fill="#DB2777" opacity="0.25" />
+          <Rect x="11" y="20" width="26" height="20" rx="4" fill="#8A6A1F" opacity="0.25" />
           <Rect x="9" y="15" width="30" height="7" rx="2.4" fill="#F9A8D4" />
           <Rect x="22" y="15" width="4" height="25" fill="#FCE7F3" />
           <Path d="M24 15C24 15 20.2 8.5 16.5 8.5C14.2 8.5 13 10.4 13.6 12.4C14.3 14.6 19.5 15 24 15Z" fill="#FBCFE8" />
           <Path d="M24 15C24 15 27.8 8.5 31.5 8.5C33.8 8.5 35 10.4 34.4 12.4C33.7 14.6 28.5 15 24 15Z" fill="#FBCFE8" />
-          <Circle cx="36.5" cy="11" r="4" fill="#FBBF24" />
+          <Circle cx="36.5" cy="11" r="4" fill="#8A6A1F" />
           <Path d="M36.5 9.2V12.8M34.8 11H38.2" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
         </Svg>
       );
@@ -280,7 +280,7 @@ function SceneSvg({
     case "more":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Ellipse cx="24" cy="43" rx="12" ry="3" fill="#8B5CF6" opacity="0.18" />
+          <Ellipse cx="24" cy="43" rx="12" ry="3" fill="#14406E" opacity="0.18" />
           {[0, 1, 2].flatMap((row) =>
             [0, 1, 2].map((col) => {
               const x = 12 + col * 10;
@@ -294,7 +294,7 @@ function SceneSvg({
                   width="8"
                   height="8"
                   rx="2.4"
-                  fill={mid ? "#7C3AED" : "#C4B5FD"}
+                  fill={mid ? "#14406E" : "#C4B5FD"}
                 />
               );
             }),

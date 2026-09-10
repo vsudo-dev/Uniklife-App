@@ -649,8 +649,8 @@ function Meta({ icon, text, highlight }: { icon: string; text: string; highlight
 
   return (
     <View style={s.metaItem}>
-      <AppIcon name={icon} size={13} color={highlight ? "#0E9F6E" : colors.muted} strokeWidth={2} />
-      <Text style={[s.metaText, highlight && { color: "#0E9F6E", fontWeight: "800" }]}>{text}</Text>
+      <AppIcon name={icon} size={13} color={highlight ? "#14406E" : colors.muted} strokeWidth={2} />
+      <Text style={[s.metaText, highlight && { color: "#14406E", fontWeight: "800" }]}>{text}</Text>
     </View>
   );
 }
@@ -1868,7 +1868,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  ownerChipText: { color: "#B45309", fontWeight: "800", fontSize: 11 },
+  ownerChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
   officialChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -1885,7 +1885,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  paidChipText: { color: "#B45309", fontWeight: "800", fontSize: 11 },
+  paidChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
   heroCtas: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   heroPrimary: {
     flex: 1,

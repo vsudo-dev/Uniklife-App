@@ -259,7 +259,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    boxShadow: shadow(0, 6, 16, "#1D4ED8", 0.08),
+    boxShadow: shadow(0, 6, 16, "#14406E", 0.08),
   },
   heroTitle: {
     fontSize: 22,

@@ -4,14 +4,25 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  Building2,
+  Check,
+  Clock,
+  Compass,
   Crosshair,
+  ExternalLink,
+  Layers,
   MapPin,
   MessageSquare,
+  Minus,
   Navigation,
   Phone,
+  Plus,
   Search,
+  Share2,
+  Sparkles,
   Star,
   X,
 } from "@/components/ui/icons";
@@ -20,7 +31,14 @@ import { TrustScore } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isOpenNow } from "@/lib/business-hours";
-import { KIND_META, METROS, distanceKm, type MapPin as Pin, type PinKind } from "@/lib/geo";
+import {
+  KIND_META,
+  METROS,
+  distanceKm,
+  kindOfCategory,
+  type MapPin as Pin,
+  type PinKind,
+} from "@/lib/geo";
 import type { Business } from "@/lib/mock";
 import {
   startChatWith,
@@ -30,26 +48,19 @@ import {
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import type { Focus, MapMode } from "@/components/maps/map-canvas";
 
 const MapCanvas = dynamic(() => import("@/components/maps/map-canvas").then((m) => m.MapCanvas), {
   ssr: false,
   loading: () => (
-    <div className="grid h-full place-items-center bg-card-2 text-sm text-ink-3">Loading map…</div>
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#E8EEF6] dark:bg-card-2">
+      <div className="size-8 animate-spin rounded-full border-3 border-brand border-t-transparent" />
+      <span className="text-[13px] font-semibold text-ink-3">Loading Google Maps…</span>
+    </div>
   ),
 });
 
-type Mode = "standard" | "dark";
-type Focus = { lat: number; lng: number; zoom?: number } | null;
-
 const FALLBACK_ME = { lat: 20.5937, lng: 78.9629, city: "India" }; // India center
-
-function kindOf(cat: string): PinKind {
-  if (/logistic|freight|warehouse/i.test(cat)) return "warehouse";
-  if (/packag|engineer|textile|food|manufact|apparel/i.test(cat)) return "manufacturer";
-  if (/decor|retail/i.test(cat)) return "retailer";
-  if (/service|consult|agency/i.test(cat)) return "service";
-  return "supplier";
-}
 
 function hasCoords(b: Business): boolean {
   return (
@@ -64,16 +75,17 @@ function hasCoords(b: Business): boolean {
 function businessToPin(b: Business): Pin | null {
   if (!hasCoords(b)) return null;
   const open = isOpenNow(b.hours);
+  const cat = b.category || "Business";
   return {
     id: b.id,
     name: b.name,
     lat: b.lat,
     lng: b.lng,
-    kind: kindOf(b.category || ""),
-    category: b.category || "Business",
+    kind: kindOfCategory(cat),
+    category: cat,
     city: b.city || "—",
-    trust: b.gst ? 70 : 50,
-    verified: !!b.gst,
+    trust: b.gst ? 75 : 50,
+    verified: !!b.gst || !!b.verified,
     open: open === null ? true : open,
     slug: b.slug || b.id,
     real: true,
@@ -81,25 +93,52 @@ function businessToPin(b: Business): Pin | null {
   };
 }
 
-/**
- * Directory map — pins from live store businesses only (no MAP_PINS mock).
- */
-export function MapView() {
+export function MapView({
+  initialCategory,
+  onCategoryChange,
+}: {
+  initialCategory?: string | null;
+  onCategoryChange?: (cat: string | null) => void;
+}) {
   const router = useRouter();
   const businesses = useStore((s) => s.businesses);
   const userBusiness = useStore((s) => s.userBusiness);
   const authUser = useStore((s) => s.authUser);
 
-  const [mode, setMode] = useState<Mode>("standard");
+  const [mode, setMode] = useState<MapMode>("standard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
   const [query, setQuery] = useState("");
-  const [industry, setIndustry] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ?? null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [openNow, setOpenNowFilter] = useState(false);
+  const [openNowOnly, setOpenNowOnly] = useState(false);
   const [me, setMe] = useState(FALLBACK_ME);
+  const [hasGps, setHasGps] = useState(false);
+  const [showLayersMenu, setShowLayersMenu] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  // Prefer browser location, else own business pin, else India
+  // Sync category prop if provided
+  useEffect(() => {
+    if (initialCategory !== undefined) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
+  function handleCategorySelect(cat: string | null) {
+    setSelectedCategory(cat);
+    onCategoryChange?.(cat);
+    // If selecting a category, automatically frame map to its pins
+    if (cat) {
+      const match = directoryList.filter(
+        (b) => hasCoords(b) && (b.category || "").toLowerCase().includes(cat.toLowerCase()),
+      );
+      if (match.length > 0) {
+        setFocus({ lat: match[0].lat, lng: match[0].lng, zoom: match.length === 1 ? 12 : 7 });
+      }
+    }
+  }
+
+  // Geolocation
   useEffect(() => {
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -109,31 +148,24 @@ export function MapView() {
             lng: pos.coords.longitude,
             city: "Near you",
           });
+          setHasGps(true);
         },
         () => {
-          if (
-            typeof userBusiness.lat === "number" &&
-            typeof userBusiness.lng === "number" &&
-            Number.isFinite(userBusiness.lat)
-          ) {
+          if (typeof userBusiness.lat === "number" && typeof userBusiness.lng === "number" && Number.isFinite(userBusiness.lat)) {
             setMe({
               lat: userBusiness.lat,
               lng: userBusiness.lng,
-              city: userBusiness.city || "Your business",
+              city: userBusiness.city || "Your location",
             });
           }
         },
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 600_000 },
       );
-    } else if (
-      typeof userBusiness.lat === "number" &&
-      typeof userBusiness.lng === "number" &&
-      Number.isFinite(userBusiness.lat)
-    ) {
+    } else if (typeof userBusiness.lat === "number" && typeof userBusiness.lng === "number" && Number.isFinite(userBusiness.lat)) {
       setMe({
         lat: userBusiness.lat,
         lng: userBusiness.lng,
-        city: userBusiness.city || "Your business",
+        city: userBusiness.city || "Your location",
       });
     }
   }, [userBusiness.lat, userBusiness.lng, userBusiness.city]);
@@ -153,23 +185,29 @@ export function MapView() {
     return [...uniqueHead, ...rest];
   }, [businesses, userBusiness, authUser?.id]);
 
-  const industries = useMemo(() => {
-    const set = new Set<string>();
+  // Extract all categories with real business counts
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
     for (const b of directoryList) {
-      if (b.category?.trim()) set.add(b.category.trim());
+      if (!hasCoords(b)) continue;
+      const cat = (b.category || "General").trim();
+      if (cat) map.set(cat, (map.get(cat) || 0) + 1);
     }
-    return [...set].sort();
+    return [...map.entries()].sort((a, b) => b[1] - a[1]);
   }, [directoryList]);
 
+  // Filter pins based on category, search query, verified, open now
   const pins = useMemo(() => {
     const out: Pin[] = [];
+    const q = query.trim().toLowerCase();
     for (const b of directoryList) {
       const p = businessToPin(b);
       if (!p) continue;
-      if (industry && !p.category.toLowerCase().includes(industry.toLowerCase())) continue;
+      if (selectedCategory && !p.category.toLowerCase().includes(selectedCategory.toLowerCase())) {
+        continue;
+      }
       if (verifiedOnly && !p.verified) continue;
-      if (openNow && !p.open) continue;
-      const q = query.trim().toLowerCase();
+      if (openNowOnly && !p.open) continue;
       if (
         q &&
         !p.name.toLowerCase().includes(q) &&
@@ -181,267 +219,501 @@ export function MapView() {
       out.push(p);
     }
     return out;
-  }, [directoryList, industry, verifiedOnly, openNow, query]);
+  }, [directoryList, selectedCategory, verifiedOnly, openNowOnly, query]);
 
-  const nearby = useMemo(
-    () => [...pins].map((p) => ({ p, d: distanceKm(me, p) })).sort((a, b) => a.d - b.d),
-    [pins, me],
-  );
+  // List of nearby businesses sorted by distance from user
+  const nearbyList = useMemo(() => {
+    return [...pins]
+      .map((p) => {
+        const fullBiz = directoryList.find((b) => b.id === p.id);
+        return {
+          pin: p,
+          biz: fullBiz,
+          dist: distanceKm(me, p),
+        };
+      })
+      .sort((a, b) => a.dist - b.dist);
+  }, [pins, me, directoryList]);
 
-  const selected = pins.find((p) => p.id === selectedId) ?? null;
-  const unmapped = directoryList.filter((b) => !hasCoords(b)).length;
+  const selectedPin = useMemo(() => {
+    if (!selectedId) return null;
+    return pins.find((p) => p.id === selectedId) ?? null;
+  }, [pins, selectedId]);
+
+  const selectedBiz = useMemo(() => {
+    if (!selectedId) return null;
+    return directoryList.find((b) => b.id === selectedId) ?? null;
+  }, [directoryList, selectedId]);
+
+  function pickPin(p: Pin) {
+    setSelectedId(p.id);
+    setFocus({ lat: p.lat, lng: p.lng, zoom: 14 });
+  }
 
   function runSearch() {
     const t = query.toLowerCase().trim();
     if (!t) return;
     const metro = METROS.find((m) => t.includes(m.name.toLowerCase()));
-    if (metro) setFocus({ lat: metro.lat, lng: metro.lng, zoom: 10 });
-    toast(`${pins.length} business${pins.length === 1 ? "" : "es"} on the map`, "info");
+    if (metro) {
+      setFocus({ lat: metro.lat, lng: metro.lng, zoom: 11 });
+    } else if (pins.length > 0) {
+      setFocus({ lat: pins[0].lat, lng: pins[0].lng, zoom: 12 });
+    }
+    toast(`${pins.length} business${pins.length === 1 ? "" : "es"} found`, "info");
   }
 
-  function pick(p: Pin) {
-    setSelectedId(p.id);
-    setFocus({ lat: p.lat, lng: p.lng, zoom: 12 });
+  function handleShare(slugOrId: string, name: string) {
+    const url = `${window.location.origin}/business/${slugOrId}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast("Business link copied to clipboard", "success");
+      setTimeout(() => setCopied(false), 2000);
+    }
   }
 
   return (
-    <div className="space-y-3">
-      <div className="card flex items-center gap-2 p-2">
-        <Search className="ml-1.5 size-4 shrink-0 text-ink-3" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && runSearch()}
-          placeholder="Search mapped businesses or a city…"
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-3"
-        />
-        <button type="button" onClick={runSearch} className={btn("primary", "sm")}>
-          Search
-        </button>
-      </div>
-
-      <div className="scroll-rail -mx-1 flex gap-1.5 px-1">
-        <FilterChip active={!industry} onClick={() => setIndustry(null)}>
-          All
-        </FilterChip>
-        {industries.slice(0, 12).map((i) => (
-          <FilterChip key={i} active={industry === i} onClick={() => setIndustry(industry === i ? null : i)}>
-            {i}
-          </FilterChip>
-        ))}
-        <FilterChip active={verifiedOnly} onClick={() => setVerifiedOnly((v) => !v)}>
-          <BadgeCheck className="size-3" /> GST verified
-        </FilterChip>
-        <FilterChip active={openNow} onClick={() => setOpenNowFilter((v) => !v)}>
-          Open now
-        </FilterChip>
-      </div>
-
-      {pins.length === 0 ? (
-        <EmptyState
-          title="No mapped businesses yet"
-          description={
-            unmapped > 0
-              ? `${unmapped} listing${unmapped === 1 ? "" : "s"} have no pin. Add your location in Edit business.`
-              : "Pin your shop or factory from Profile → Edit business so it appears here."
-          }
-          action={
-            <Link href="/profile" className={btn("primary", "sm")}>
-              <MapPin className="size-3.5" /> Set business location
-            </Link>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <div className="relative h-[56vh] overflow-hidden rounded-2xl border border-line lg:h-[calc(100dvh-18rem)]">
-            <MapCanvas
-              pins={pins}
-              mode={mode}
-              focus={focus ?? { lat: me.lat, lng: me.lng, zoom: pins.length === 1 ? 11 : 5 }}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
+    <div className="relative flex flex-col overflow-hidden rounded-3xl border border-line bg-card shadow-card lg:h-[calc(100dvh-13rem)] lg:flex-row">
+      {/* ─────────────────────────────────────────────────────────────
+          LEFT PANEL: Google Maps Search & Place Directory Rail
+      ───────────────────────────────────────────────────────────── */}
+      <aside className="z-10 flex w-full flex-col border-b border-line bg-card lg:w-[410px] lg:border-r lg:border-b-0">
+        {/* Top Google Maps Floating Search Bar */}
+        <div className="p-3.5 pb-2">
+          <div className="relative flex items-center rounded-2xl border border-line bg-bg px-3.5 py-2.5 shadow-sm transition focus-within:border-brand/50 focus-within:ring-4 focus-within:ring-brand/10">
+            <Search className="size-4 shrink-0 text-ink-3" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && runSearch()}
+              placeholder="Search businesses, category, city…"
+              className="ml-2.5 min-w-0 flex-1 bg-transparent text-[13.5px] font-medium text-ink outline-none placeholder:text-ink-3"
             />
-
-            <div className="absolute top-3 left-3 flex flex-col gap-2">
-              <div className="flex overflow-hidden rounded-full border border-line bg-card shadow-soft">
-                {(["standard", "dark"] as Mode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMode(m)}
-                    className={cn(
-                      "px-3 py-1.5 text-[12px] font-semibold capitalize transition",
-                      mode === m ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+            {query ? (
               <button
                 type="button"
-                onClick={() => setFocus({ lat: me.lat, lng: me.lng, zoom: 11 })}
-                className="flex items-center gap-1.5 self-start rounded-full border border-line bg-card px-3 py-1.5 text-[12px] font-semibold shadow-soft transition hover:bg-card-2"
+                onClick={() => setQuery("")}
+                className="flex size-6 items-center justify-center rounded-full text-ink-3 hover:bg-card-2 hover:text-ink"
+                aria-label="Clear search"
               >
-                <Crosshair className="size-3.5 text-brand" /> Near me
+                <X className="size-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={runSearch}
+                className="ml-1 rounded-xl bg-brand px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-brand/90"
+              >
+                Find
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Dynamic Category Chips Carousel */}
+        <div className="scroll-rail flex items-center gap-1.5 overflow-x-auto px-3.5 pb-2.5">
+          <button
+            type="button"
+            onClick={() => handleCategorySelect(null)}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition",
+              !selectedCategory
+                ? "bg-brand text-white shadow-sm"
+                : "border border-line bg-card text-ink-2 hover:bg-card-2 hover:text-ink",
+            )}
+          >
+            <span>All Categories</span>
+            <span className={cn("rounded-full px-1.5 py-0.2 text-[10px]", !selectedCategory ? "bg-white/20 text-white" : "bg-card-2 text-ink-3")}>
+              {directoryList.filter(hasCoords).length}
+            </span>
+          </button>
+          {categoryCounts.map(([cat, count]) => {
+            const active = selectedCategory === cat;
+            const kind = kindOfCategory(cat);
+            const color = KIND_META[kind]?.color || "#2563EB";
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => handleCategorySelect(active ? null : cat)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition",
+                  active
+                    ? "bg-ink text-bg shadow-sm"
+                    : "border border-line bg-card text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                )}
+              >
+                <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                <span>{cat}</span>
+                <span className={cn("rounded-full px-1.5 py-0.2 text-[10px]", active ? "bg-bg/20 text-bg" : "bg-card-2 text-ink-3")}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Quick Filter Toggles */}
+        <div className="flex items-center justify-between border-y border-line/60 bg-card-2/30 px-3.5 py-2 text-[12px]">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVerifiedOnly((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                verifiedOnly
+                  ? "border border-success/40 bg-success/10 text-success"
+                  : "text-ink-3 hover:bg-card-2 hover:text-ink",
+              )}
+            >
+              <BadgeCheck className="size-3.5" />
+              <span>GST Verified</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenNowOnly((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                openNowOnly
+                  ? "border border-brand/40 bg-brand/10 text-brand"
+                  : "text-ink-3 hover:bg-card-2 hover:text-ink",
+              )}
+            >
+              <Clock className="size-3" />
+              <span>Open now</span>
+            </button>
+          </div>
+          <span className="text-[11px] font-semibold text-ink-3">
+            {pins.length} place{pins.length === 1 ? "" : "s"}
+          </span>
+        </div>
+
+        {/* ── Place Details View (When Pin/Business is selected) ──── */}
+        {selectedPin && selectedBiz ? (
+          <div className="flex flex-1 flex-col overflow-y-auto">
+            {/* Back button */}
+            <div className="p-3">
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="inline-flex items-center gap-1.5 text-[12px] font-bold text-brand hover:underline"
+              >
+                <ArrowLeft className="size-3.5" /> Back to places
               </button>
             </div>
 
-            <span className="absolute bottom-1 left-2 rounded bg-card/80 px-1.5 py-0.5 text-[9px] text-ink-3 backdrop-blur-sm">
-              {pins.length} pin{pins.length === 1 ? "" : "s"} · OpenStreetMap · live data
-            </span>
+            {/* Hero Cover */}
+            <div className="relative h-32 w-full shrink-0 overflow-hidden bg-gradient-to-br from-brand/20 via-card-2 to-gold/15">
+              {selectedBiz.coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={selectedBiz.coverUrl}
+                  alt={selectedBiz.name}
+                  className="size-full object-cover"
+                />
+              ) : null}
+              <div className="absolute right-3 top-3">
+                <span
+                  className="rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm"
+                  style={{ backgroundColor: KIND_META[selectedPin.kind]?.color || "#2563EB" }}
+                >
+                  {selectedPin.category}
+                </span>
+              </div>
+            </div>
 
-            {selected && (
-              <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-line bg-card p-3.5 shadow-lift sm:right-auto sm:w-[340px]">
-                <div className="flex items-start gap-3">
-                  <Avatar
-                    name={selected.name}
-                    src={selected.logoUrl}
-                    size={44}
-                    shape="squircle"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className="pill font-semibold"
-                        style={{
-                          background: `${KIND_META[selected.kind].color}1a`,
-                          color: KIND_META[selected.kind].color,
-                        }}
-                      >
-                        {KIND_META[selected.kind].label}
-                      </span>
-                      {selected.verified && <TrustScore score={selected.trust} />}
-                    </div>
-                    <p className="mt-1 truncate text-[14px] font-bold">{selected.name}</p>
-                    <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
-                      <span className="inline-flex items-center gap-0.5">
-                        <MapPin className="size-3" /> {distanceKm(me, selected)} km
-                      </span>
-                      <span className={selected.open ? "font-semibold text-success" : "text-ink-3"}>
-                        {selected.open ? "Open now" : "Closed"}
-                      </span>
-                    </p>
+            {/* Place Header Info */}
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <Avatar
+                  name={selectedBiz.name}
+                  src={selectedBiz.logoUrl}
+                  size={48}
+                  shape="squircle"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate text-[16px] font-black text-ink">{selectedBiz.name}</h2>
+                    {selectedPin.verified && <BadgeCheck className="size-4 shrink-0 text-success" />}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(null)}
-                    aria-label="Close"
-                    className="text-ink-3 hover:text-ink"
-                  >
-                    <X className="size-4" />
-                  </button>
+                  <p className="mt-0.5 text-[12px] font-medium text-ink-3">
+                    {selectedBiz.city || "India"} · {distanceKm(me, selectedPin)} km away
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold",
+                        selectedPin.open
+                          ? "bg-success/10 text-success"
+                          : "bg-danger/10 text-danger",
+                      )}
+                    >
+                      <span className={cn("size-1.5 rounded-full", selectedPin.open ? "bg-success" : "bg-danger")} />
+                      {selectedPin.open ? "Open now" : "Closed"}
+                    </span>
+                    <TrustScore score={selectedPin.trust} />
+                  </div>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
+              </div>
+
+              {/* Action Buttons Bar (Google Maps style) */}
+              <div className="mt-4 grid grid-cols-4 gap-2">
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPin.lat},${selectedPin.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl bg-brand py-2.5 text-center text-white shadow-sm transition hover:bg-brand/90"
+                >
+                  <Navigation className="size-4" />
+                  <span className="text-[11px] font-bold">Directions</span>
+                </a>
+
+                {selectedBiz.phone ? (
+                  <a
+                    href={`tel:${selectedBiz.phone.replace(/\s/g, "")}`}
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-card py-2.5 text-center text-ink transition hover:bg-card-2"
+                  >
+                    <Phone className="size-4 text-brand" />
+                    <span className="text-[11px] font-bold">Call</span>
+                  </a>
+                ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      startChatWith(selected.name);
+                      startChatWith(selectedPin.name);
                       router.push("/messages");
                     }}
-                    className={btn("soft", "sm")}
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-card py-2.5 text-center text-ink transition hover:bg-card-2"
                   >
-                    <MessageSquare className="size-3.5" /> Chat
+                    <MessageSquare className="size-4 text-brand" />
+                    <span className="text-[11px] font-bold">Chat</span>
                   </button>
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={btn("primary", "sm")}
-                  >
-                    <Navigation className="size-3.5" /> Directions
-                  </a>
-                  {selected.slug && (
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/business/${selected.slug}`)}
-                      className={btn("ghost", "sm")}
-                    >
-                      View profile <ArrowRight className="size-3.5" />
-                    </button>
-                  )}
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => router.push(`/business/${selectedPin.slug || selectedPin.id}`)}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-card py-2.5 text-center text-ink transition hover:bg-card-2"
+                >
+                  <ExternalLink className="size-4 text-ink-2" />
+                  <span className="text-[11px] font-bold">Profile</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleShare(selectedPin.slug || selectedPin.id, selectedPin.name)}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-card py-2.5 text-center text-ink transition hover:bg-card-2"
+                >
+                  {copied ? <Check className="size-4 text-success" /> : <Share2 className="size-4 text-ink-2" />}
+                  <span className="text-[11px] font-bold">{copied ? "Copied" : "Share"}</span>
+                </button>
+              </div>
+
+              {/* Details & Blurb */}
+              {selectedBiz.blurb ? (
+                <div className="mt-4 rounded-2xl border border-line/70 bg-card-2/40 p-3.5">
+                  <h3 className="text-[11.5px] font-bold text-ink-3 uppercase tracking-wider">About</h3>
+                  <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{selectedBiz.blurb}</p>
                 </div>
+              ) : null}
+
+              {/* Attributes */}
+              <div className="mt-3 space-y-2 rounded-2xl border border-line/70 bg-card p-3">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-ink-3">GST Registered</span>
+                  <span className="font-bold text-ink">{selectedBiz.gst ? "Verified Active" : "Unverified"}</span>
+                </div>
+                {selectedBiz.exporter ? (
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-medium text-ink-3">Trade Scope</span>
+                    <span className="font-bold text-brand">Exporter Verified</span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-ink-3">Coordinates</span>
+                  <span className="font-mono text-[11px] text-ink-3">
+                    {selectedPin.lat.toFixed(4)}, {selectedPin.lng.toFixed(4)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* ── Places List ── */
+          <div className="flex-1 overflow-y-auto divide-y divide-line/60">
+            {nearbyList.length === 0 ? (
+              <div className="p-8 text-center">
+                <Building2 className="mx-auto size-9 text-ink-3" />
+                <p className="mt-2 text-[14px] font-bold text-ink">No businesses found</p>
+                <p className="mt-1 text-[12px] text-ink-3">Try adjusting your search or category filters.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(null);
+                    setQuery("");
+                    setVerifiedOnly(false);
+                    setOpenNowOnly(false);
+                  }}
+                  className="mt-3 inline-flex rounded-xl bg-card-2 px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-card-3"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              nearbyList.map(({ pin: p, biz, dist }) => {
+                const isSelected = selectedId === p.id;
+                const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => pickPin(p)}
+                    className={cn(
+                      "group flex cursor-pointer items-start gap-3 p-3.5 transition hover:bg-card-2/60",
+                      isSelected && "bg-brand/5 ring-2 ring-inset ring-brand",
+                    )}
+                  >
+                    {/* Thumbnail / Avatar */}
+                    <div className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-line bg-card shadow-soft">
+                      {p.logoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.logoUrl} alt={p.name} className="size-full object-cover" />
+                      ) : (
+                        <div
+                          className="flex size-full items-center justify-center font-black text-white"
+                          style={{ backgroundColor: kindMeta.color }}
+                        >
+                          {(p.name || "B").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Card Content */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <h4 className="truncate text-[13.5px] font-bold text-ink group-hover:text-brand">
+                          {p.name}
+                        </h4>
+                        {p.verified && <BadgeCheck className="size-3.5 shrink-0 text-success" />}
+                      </div>
+
+                      <p className="mt-0.5 truncate text-[11.5px] font-medium text-ink-3">
+                        <span className="font-semibold text-ink-2">{p.category}</span>
+                        {" · "}
+                        {p.city}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-bold text-ink-2">{dist} km</span>
+                        <span className={cn("font-bold", p.open ? "text-success" : "text-danger")}>
+                          {p.open ? "Open now" : "Closed"}
+                        </span>
+                        {biz?.gst && (
+                          <span className="rounded bg-success/10 px-1.5 py-0.2 font-extrabold text-success">
+                            GST
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Quick Directions Arrow */}
+                    <div className="self-center">
+                      <ArrowRight className="size-4 text-ink-3 group-hover:translate-x-0.5 group-hover:text-brand transition" />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </aside>
+
+      {/* ─────────────────────────────────────────────────────────────
+          RIGHT PANEL: Full-Bleed Google Maps Canvas
+      ───────────────────────────────────────────────────────────── */}
+      <main className="relative h-[62vh] flex-1 overflow-hidden bg-[#E8EEF6] lg:h-full">
+        <MapCanvas
+          pins={pins}
+          mode={mode}
+          focus={focus ?? { lat: me.lat, lng: me.lng, zoom: pins.length === 1 ? 12 : 5 }}
+          selectedId={selectedId}
+          onSelect={(id) => {
+            const pin = pins.find((p) => p.id === id);
+            if (pin) pickPin(pin);
+          }}
+        />
+
+        {/* ── Google Maps Floating Layer Switcher ─────────────────── */}
+        <div className="absolute top-3.5 left-3.5 flex items-center gap-2">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowLayersMenu((v) => !v)}
+              className="flex items-center gap-1.5 rounded-2xl border border-line bg-card/95 px-3 py-2 text-[12px] font-bold text-ink shadow-card backdrop-blur-md transition hover:bg-card"
+              aria-label="Map layers"
+            >
+              <Layers className="size-3.5 text-brand" />
+              <span className="capitalize">{mode}</span>
+            </button>
+
+            {showLayersMenu && (
+              <div className="absolute top-full left-0 mt-1.5 flex flex-col overflow-hidden rounded-2xl border border-line bg-card p-1 shadow-card backdrop-blur-md">
+                {(["standard", "satellite", "dark"] as MapMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMode(m);
+                      setShowLayersMenu(false);
+                    }}
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[12px] font-bold capitalize transition",
+                      mode === m ? "bg-brand text-white" : "text-ink hover:bg-card-2",
+                    )}
+                  >
+                    <span>{m === "standard" ? "Google Map" : m}</span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          <aside className="flex flex-col gap-2 lg:h-[calc(100dvh-18rem)] lg:overflow-y-auto lg:pr-1">
-            <p className="px-1 text-[11px] font-bold tracking-wide text-ink-3 uppercase">
-              {nearby.length} nearby · from {me.city}
-            </p>
-            {nearby.map(({ p, d }) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => pick(p)}
-                className={cn(
-                  "card flex items-center gap-3 p-3 text-left transition hover:bg-card-2",
-                  selectedId === p.id && "ring-2 ring-brand",
-                )}
-              >
-                {p.logoUrl ? (
-                  // Their own mark reads faster than a generic category pin.
-                  <span
-                    className="size-9 shrink-0 overflow-hidden rounded-xl ring-1"
-                    style={{ ["--tw-ring-color" as string]: `${KIND_META[p.kind].color}33` }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={p.logoUrl}
-                      alt=""
-                      loading="lazy"
-                      className="size-full object-cover"
-                    />
-                  </span>
-                ) : (
-                  <span
-                    className="flex size-9 shrink-0 items-center justify-center rounded-xl"
-                    style={{
-                      background: `${KIND_META[p.kind].color}1a`,
-                      color: KIND_META[p.kind].color,
-                    }}
-                  >
-                    <MapPin className="size-4.5" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] font-bold">{p.name}</span>
-                    {p.verified && <BadgeCheck className="size-3.5 shrink-0 text-success" />}
-                  </span>
-                  <span className="block truncate text-[11px] text-ink-3">
-                    {KIND_META[p.kind].label} · {p.city} · {d} km
-                  </span>
-                </span>
-                <span className="shrink-0 text-[11px] font-bold text-ink-3">{p.open ? "Open" : "—"}</span>
-              </button>
-            ))}
-          </aside>
+          {/* Near Me Re-center FAB */}
+          <button
+            type="button"
+            onClick={() => setFocus({ lat: me.lat, lng: me.lng, zoom: 12 })}
+            className="flex items-center gap-1.5 rounded-2xl border border-line bg-card/95 px-3 py-2 text-[12px] font-bold text-ink shadow-card backdrop-blur-md transition hover:bg-card"
+          >
+            <Crosshair className="size-3.5 text-brand" />
+            <span>Near me</span>
+          </button>
         </div>
-      )}
-    </div>
-  );
-}
 
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-semibold whitespace-nowrap transition",
-        active ? "bg-ink text-bg" : "bg-card-2 text-ink-2 hover:text-ink",
-      )}
-    >
-      {children}
-    </button>
+        {/* ── Zoom Controls (+ / -) ───────────────────────────────── */}
+        <div className="absolute bottom-6 right-3.5 hidden flex-col overflow-hidden rounded-2xl border border-line bg-card/95 shadow-card backdrop-blur-md sm:flex">
+          <button
+            type="button"
+            onClick={() => setFocus((f) => ({ lat: f?.lat ?? me.lat, lng: f?.lng ?? me.lng, zoom: (f?.zoom ?? 10) + 1.5 }))}
+            className="flex size-9 items-center justify-center text-ink transition hover:bg-card-2"
+            aria-label="Zoom in"
+          >
+            <Plus className="size-4" />
+          </button>
+          <div className="h-px w-full bg-line" />
+          <button
+            type="button"
+            onClick={() => setFocus((f) => ({ lat: f?.lat ?? me.lat, lng: f?.lng ?? me.lng, zoom: Math.max((f?.zoom ?? 10) - 1.5, 3) }))}
+            className="flex size-9 items-center justify-center text-ink transition hover:bg-card-2"
+            aria-label="Zoom out"
+          >
+            <Minus className="size-4" />
+          </button>
+        </div>
+
+        {/* ── Bottom Map Badge ────────────────────────────────────── */}
+        <div className="absolute bottom-2 left-3 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
+          {pins.length} active business pins · Real Google Maps Live
+        </div>
+      </main>
+    </div>
   );
 }

@@ -107,7 +107,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Motors, pumps, foundry casting, auto-ancillaries, and precision engineering community.",
     membership: "Public",
     verified: true,
-    accent: "#0E9F6E",
+    accent: "#14406E",
     activity: "Active discussions · 84 online",
   },
   {
@@ -123,7 +123,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Automobile OEMs, software parks, port exporters, and electronics manufacturing.",
     membership: "Public",
     verified: true,
-    accent: "#2166E5",
+    accent: "#14406E",
     activity: "Daily RFQs & business connects",
   },
   {
@@ -139,7 +139,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "SaaS founders, deep-tech engineering, hardware makers, and angel investors.",
     membership: "Public",
     verified: true,
-    accent: "#7C3AED",
+    accent: "#14406E",
     activity: "High activity · 120+ discussions daily",
   },
   {
@@ -155,7 +155,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Genome valley life sciences, bulk drugs, IT services, and defense aerospace.",
     membership: "Public",
     verified: true,
-    accent: "#0891B2",
+    accent: "#14406E",
     activity: "Supplier queries & market updates",
   },
   {
@@ -187,7 +187,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Bhosari-Chakan auto cluster, fabrication units, and industrial automation.",
     membership: "Public",
     verified: true,
-    accent: "#DB2777",
+    accent: "#8A6A1F",
     activity: "Industrial job-work & machining RFQs",
   },
   {
@@ -203,7 +203,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Synthetic textiles, embroidery machinery, yarn spinners, and diamond merchants.",
     membership: "Public",
     verified: true,
-    accent: "#0E9F6E",
+    accent: "#14406E",
     activity: "Yarn rates & fabric catalogue exchange",
   },
   {
@@ -219,7 +219,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Cotton knitwear manufacturing, dyeing, export documentation, and sustainable fashion.",
     membership: "Public",
     verified: true,
-    accent: "#2166E5",
+    accent: "#14406E",
     activity: "Export buyers & seasonal orders",
   },
   {
@@ -251,7 +251,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Okhla, Gurugram, and Noida manufacturers, distributors, and logistics players.",
     membership: "Public",
     verified: true,
-    accent: "#7C3AED",
+    accent: "#14406E",
     activity: "Government tenders & business networking",
   },
 
@@ -267,7 +267,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "VMC, CNC turning, carbide cutting tools, jigs & fixtures job work discussion.",
     membership: "Public",
     verified: true,
-    accent: "#2166E5",
+    accent: "#14406E",
     activity: "CAD/CAM queries & drawing RFQs",
   },
   {
@@ -281,7 +281,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Laser cutting, CNC bending, TIG/MIG welding, and stainless steel enclosures.",
     membership: "Public",
     verified: true,
-    accent: "#0E9F6E",
+    accent: "#14406E",
     activity: "Raw material prices & cutting capacity",
   },
   {
@@ -295,7 +295,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Polymer granules (PP, HDPE, ABS), mould design, and custom packaging products.",
     membership: "Public",
     verified: false,
-    accent: "#0891B2",
+    accent: "#14406E",
     activity: "Polymer market daily rates",
   },
   {
@@ -325,7 +325,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "SaaS metrics, international payment gateways, product-led growth, and tech hiring.",
     membership: "Public",
     verified: true,
-    accent: "#7C3AED",
+    accent: "#14406E",
     activity: "Product launches & investor Q&A",
   },
   {
@@ -339,7 +339,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Practical AI integration, CRM automation, WhatsApp bot pipelines, and ERP workflows.",
     membership: "Public",
     verified: true,
-    accent: "#2166E5",
+    accent: "#14406E",
     activity: "Active coding & case studies",
   },
   {
@@ -353,7 +353,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Sensor telemetry, machine monitoring, energy management, and SCADA systems.",
     membership: "Public",
     verified: false,
-    accent: "#0E9F6E",
+    accent: "#14406E",
     activity: "Sensor hardware & MQTT setups",
   },
 
@@ -383,7 +383,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Amazon/Flipkart seller strategies, Quick Commerce onboarding, and packaging solutions.",
     membership: "Public",
     verified: true,
-    accent: "#DB2777",
+    accent: "#8A6A1F",
     activity: "Ads optimization & logistics tips",
   },
 
@@ -399,7 +399,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "Sea freight container booking, customs clearance, port logistics, and trucking.",
     membership: "Public",
     verified: true,
-    accent: "#0891B2",
+    accent: "#14406E",
     activity: "Freight spot rates & vessel updates",
   },
   {
@@ -413,7 +413,7 @@ const SEED_COMMUNITIES: Community[] = [
     blurb: "GST filing, e-way bills, audit guidelines, input tax credit, and business licensing.",
     membership: "Public",
     verified: true,
-    accent: "#2166E5",
+    accent: "#14406E",
     activity: "Compliance alerts & GST notifications",
   },
 ];

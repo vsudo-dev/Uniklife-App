@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
-const GRADS = ["#0E9F6E", "#2166E5", "#E87931", "#7C3AED", "#0891B2", "#DB2777"];
+const GRADS = ["#14406E", "#14406E", "#E87931", "#14406E", "#14406E", "#8A6A1F"];
 
 const MEMBERSHIP: Record<string, Community["membership"]> = {
   public: "Public",

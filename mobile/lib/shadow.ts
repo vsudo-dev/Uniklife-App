@@ -4,7 +4,7 @@
  * platforms on the New Architecture, inset supported).
  */
 
-/** "#1D4ED8", 0.28 → "rgba(29,78,216,0.28)". Non-hex colors pass through. */
+/** "#14406E", 0.28 → "rgba(20, 64, 110,0.28)". Non-hex colors pass through. */
 export function shadowColor(color: string, opacity = 1): string {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
   if (!hex) return color;

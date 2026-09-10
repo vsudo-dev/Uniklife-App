@@ -30,7 +30,7 @@
      teal/10 tint still landed at ~4.3:1, so teal-800 for the margin needed
      there too. Dark mode keeps teal-600 below, which already clears AA
      against the dark card. */
-  --events: #2b6f69;
+  --events: var(--brand);
   /* Deep navy, not indigo and not a bright social blue. White on it is
      10.56:1, so every solid button stays legible without touching button.tsx. */
   --brand: #14406e;
@@ -315,7 +315,7 @@
   /* 6.96:1 on --bg, 5.68:1 on --card-2 — the tighter of the two is what
      matters, since muted text sits on both. */
   --ink-3: #8fa0bc;
-  --events: #58a39a;
+  --events: var(--brand);
   /* Two values on purpose: --brand is brand-coloured TEXT and icons, which
      must be light enough to read on navy (6.94:1 on --card); --action-brand is
      the button FILL, which must be dark enough for white on it (7.61:1). One
@@ -352,22 +352,29 @@
    both themes to keep colour recognition (Color System doc, Final Palette).
 --------------------------------------------------------------------------- */
 @theme {
-  --color-market: #a96512;
-  /* Learning — TagMango-style orange-red. Chosen for balanced contrast in both
-     themes (~4.4:1 on the light shell, ~4.3:1 on the dark card); the previous
-     indigo dropped to ~3.0:1 on dark. One token drives the whole module. */
-  --color-learn: #b64a2b;
-  --color-ai: #6557c5;
+  /* ── ONE ACCENT ───────────────────────────────────────────────────────
+     These were five section colours: market amber, learn orange-red, ai violet,
+     community green, events teal. The product now uses a single accent on every
+     page, so all of them resolve to the brand.
+
+     They remain as separate tokens because ~400 call sites read them by name;
+     changing five values does what renaming four hundred call sites would, and
+     leaves the door open if section colour ever comes back.
+
+     success / danger / warning are NOT here. Those mean a state, not a place. */
+  --color-market: var(--brand);
+  --color-learn: var(--brand);
+  --color-ai: var(--brand);
   /* The brand blue for text sitting on dark photography — the same stop the
      hero headline's gradient opens on. --brand (var(--brand)) is tuned for the
      near-white app shell and measures ~2.2:1 against the hero backdrop; this
      clears 7:1 there. Never use it on a light surface, where it fails the
      other way. */
   --color-brand-on-dark: #60a5fa;
-  --color-community: #287c68;
+  --color-community: var(--brand);
   /* Events teal is theme-aware — see --events in :root / [data-theme="dark"] above. */
-  --color-msg: #237e9a;
-  --color-analytics: #326b8e;
+  --color-msg: var(--brand);
+  --color-analytics: var(--brand);
   --color-admin: #475569;
   /**
    * Gold gets its own hue.
@@ -384,10 +391,20 @@
      #a87918, which measures 3.6:1 on the new navy card — under AA. A feature
      colour has to follow the shell it sits on. */
   --color-gold: var(--gold);
-  --color-success: #2d7d58;
-  --color-warning: #a96512;
-  --color-danger: #c83b3b;
-  --color-info: #2f6fa3;
+  /* ── TWO COLOURS ──────────────────────────────────────────────────────
+     Navy and gold, and nothing else. The state colours resolve to them:
+     success and info are navy (in a two-colour system, "fine" is the
+     default state), warning and danger are gold (the attention colour).
+
+     The cost, said plainly: danger and warning are now the same hue, so
+     "check this" and "this deletes things" no longer differ by colour.
+     They still differ by wording, icon and confirm dialog — which is where
+     the safety actually lives — but the pre-reading signal red carried is
+     gone. Deliberate, and worth knowing. */
+  --color-success: var(--brand);
+  --color-warning: var(--gold);
+  --color-danger: var(--gold);
+  --color-info: var(--brand);
 
   --font-sans: var(--font-geist-sans), "Inter", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans",
@@ -1168,7 +1185,7 @@ html.ub-standalone .ub-bottom-nav {
   opacity: 0.62;
 }
 .ub-biz-card--danger {
-  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 28%, var(--line));
+  border-color: color-mix(in srgb, var(--color-danger, var(--gold)) 28%, var(--line));
 }
 .ub-biz-card-cover {
   position: relative;
@@ -1244,7 +1261,7 @@ html.ub-standalone .ub-bottom-nav {
   color: var(--brand);
 }
 .ub-biz-hint--danger {
-  color: var(--color-danger, #ef4444);
+  color: var(--color-danger, var(--gold));
 }
 .ub-biz-stats {
   display: grid;
@@ -3701,7 +3718,7 @@ html.ub-standalone .ub-bottom-nav {
   background:
     linear-gradient(
       165deg,
-      color-mix(in srgb, var(--market, #f59e0b) 7%, transparent) 0%,
+      color-mix(in srgb, var(--market, var(--gold)) 7%, transparent) 0%,
       transparent 42%
     ),
     var(--card);
@@ -3730,8 +3747,8 @@ html.ub-standalone .ub-bottom-nav {
   background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 .ub-product-chip--market {
-  color: var(--market, #b45309);
-  background: color-mix(in srgb, var(--market, #f59e0b) 16%, transparent);
+  color: var(--market, var(--gold));
+  background: color-mix(in srgb, var(--market, var(--gold)) 16%, transparent);
 }
 
 .ub-product-title {
@@ -3980,7 +3997,7 @@ html.ub-standalone .ub-bottom-nav {
 }
 .ub-lb-glow-ring {
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--gold, #f59e0b) 35%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--gold, var(--gold)) 35%, transparent),
     0 8px 28px -8px color-mix(in srgb, #f59e0b 45%, transparent);
 }
 .ub-lb-live {
@@ -4593,10 +4610,10 @@ select.ub-auth-input.ub-auth-dial {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
 }
 .ub-auth-username--ok {
-  border-color: color-mix(in srgb, var(--success, #10b981) 45%, transparent);
+  border-color: color-mix(in srgb, var(--success, var(--brand)) 45%, transparent);
 }
 .ub-auth-username--err {
-  border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, transparent);
+  border-color: color-mix(in srgb, var(--danger, var(--gold)) 45%, transparent);
 }
 .ub-auth-username input {
   min-width: 0;
@@ -4800,12 +4817,12 @@ select.ub-auth-input.ub-auth-dial {
   box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--brand) 13%, transparent);
 }
 .ub-login-field--err {
-  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 50%, transparent);
-  background: color-mix(in srgb, var(--color-danger, #ef4444) 4%, var(--card));
+  border-color: color-mix(in srgb, var(--color-danger, var(--gold)) 50%, transparent);
+  background: color-mix(in srgb, var(--color-danger, var(--gold)) 4%, var(--card));
 }
 .ub-login-field--err:focus-within {
-  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 60%, transparent);
-  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-danger, #ef4444) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-danger, var(--gold)) 60%, transparent);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-danger, var(--gold)) 12%, transparent);
 }
 .ub-login-ico {
   flex: 0 0 auto;
@@ -4903,17 +4920,17 @@ select.ub-auth-input.ub-auth-dial {
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.3;
-  color: var(--color-danger, #ef4444);
+  color: var(--color-danger, var(--gold));
 }
 .ub-login-alert {
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-danger, #ef4444) 28%, transparent);
-  background: color-mix(in srgb, var(--color-danger, #ef4444) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-danger, var(--gold)) 28%, transparent);
+  background: color-mix(in srgb, var(--color-danger, var(--gold)) 9%, transparent);
   padding: 0.65rem 0.8rem;
   font-size: 0.78rem;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--color-danger, #ef4444);
+  color: var(--color-danger, var(--gold));
 }
 
 /* Cooling-off notice — a security state, not an input error, so it reads amber
@@ -4923,10 +4940,10 @@ select.ub-auth-input.ub-auth-dial {
   gap: 0.6rem;
   align-items: flex-start;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 32%, transparent);
-  background: color-mix(in srgb, var(--color-warning, #f59e0b) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-warning, var(--gold)) 32%, transparent);
+  background: color-mix(in srgb, var(--color-warning, var(--gold)) 10%, transparent);
   padding: 0.7rem 0.8rem;
-  color: color-mix(in srgb, var(--color-warning, #f59e0b) 82%, var(--ink));
+  color: color-mix(in srgb, var(--color-warning, var(--gold)) 82%, var(--ink));
 }
 .ub-login-lock-title {
   font-size: 0.78rem;
@@ -4945,7 +4962,7 @@ select.ub-auth-input.ub-auth-dial {
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.35;
-  color: color-mix(in srgb, var(--color-warning, #f59e0b) 85%, var(--ink));
+  color: color-mix(in srgb, var(--color-warning, var(--gold)) 85%, var(--ink));
 }
 
 /* Meta */

@@ -105,7 +105,7 @@ export function NativeCinema({
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const videoRef = useRef<VideoView>(null);
-  const accent = (colors.learn as string) || "#2563EB";
+  const accent = (colors.learn as string) || "#14406E";
   const accentInk = onColor(accent);
 
   const pb = usePlayback(player, { onProgress, onEnded });
@@ -602,7 +602,7 @@ export function NativeCinema({
         <Animated.View entering={FadeIn.duration(200)} style={styles.endCard}>
           <LinearGradient colors={["rgba(0,0,0,0.55)", "rgba(0,0,0,0.94)"]} style={StyleSheet.absoluteFill} />
           <View style={styles.endBadge}>
-            <CheckCircle2 size={15} color="#22C55E" strokeWidth={2.4} />
+            <CheckCircle2 size={15} color="#14406E" strokeWidth={2.4} />
             <Text style={styles.endKicker}>Lesson complete</Text>
           </View>
           <Text style={styles.endTitle} numberOfLines={2}>
@@ -824,7 +824,7 @@ const styles = sheet({
 
   endCard: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", padding: 24, gap: 10 },
   endBadge: { flexDirection: "row", alignItems: "center", gap: 6 },
-  endKicker: { color: "#22C55E", fontSize: 11.5, fontWeight: "800", letterSpacing: 0.4, textTransform: "uppercase" },
+  endKicker: { color: "#14406E", fontSize: 11.5, fontWeight: "800", letterSpacing: 0.4, textTransform: "uppercase" },
   endTitle: { color: "#fff", fontSize: 17, fontWeight: "800", textAlign: "center" },
   endActions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 6 },
   endGhost: {

@@ -296,7 +296,7 @@ export default function Profile() {
                   <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
                 ) : (
                   <LinearGradient
-                    colors={["#1D4ED8", "#6366F1", "#22D3EE"]}
+                    colors={["#14406E", "#14406E", "#22D3EE"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={s.cover}

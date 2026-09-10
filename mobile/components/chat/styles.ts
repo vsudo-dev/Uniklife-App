@@ -203,7 +203,7 @@ export const useChatStyles = createThemedStyles((c) => ({
   },
   /** Soft lift — modern messenger depth without heavy chrome */
   bubbleMineElev: {
-    boxShadow: "0 4px 14px rgba(29,78,216,0.28)",
+    boxShadow: "0 4px 14px rgba(20, 64, 110,0.28)",
   },
   bubbleThemElev: {
     boxShadow: "0 1px 4px rgba(15,23,42,0.07)",
@@ -460,7 +460,7 @@ export const useChatStyles = createThemedStyles((c) => ({
     borderRadius: 21,
     overflow: "hidden" as const,
     marginBottom: 1,
-    boxShadow: "0 4px 12px rgba(29,78,216,0.36)",
+    boxShadow: "0 4px 12px rgba(20, 64, 110,0.36)",
   },
   sendGrad: {
     width: 42,
@@ -581,7 +581,7 @@ export const useChatStyles = createThemedStyles((c) => ({
     height: 42,
     borderRadius: 21,
     overflow: "hidden" as const,
-    boxShadow: "0 4px 12px rgba(29,78,216,0.36)",
+    boxShadow: "0 4px 12px rgba(20, 64, 110,0.36)",
   },
   recSendGrad: {
     width: 42,

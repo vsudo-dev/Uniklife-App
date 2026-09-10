@@ -230,10 +230,10 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 11,
   },
   barMine: {
-    backgroundColor: "rgba(33, 102, 229, 0.18)",
+    backgroundColor: "rgba(20, 64, 110, 0.18)",
   },
   barOther: {
-    backgroundColor: "rgba(33, 102, 229, 0.08)",
+    backgroundColor: "rgba(20, 64, 110, 0.08)",
   },
   optionInner: {
     position: "relative" as const,

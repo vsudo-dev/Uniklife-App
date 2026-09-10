@@ -174,7 +174,7 @@ const useStyles = createThemedStyles((colors) => ({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: "#F5EFE0",
     alignItems: "center",
     justifyContent: "center",
   },

@@ -375,7 +375,7 @@ export default function LeaderboardScreen() {
               colors={
                 isDark
                   ? [colors.softMint, colors.softBlue]
-                  : ["#ECFDF5", "#EFF6FF"]
+                  : ["#E7EDF6", "#EFF6FF"]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}

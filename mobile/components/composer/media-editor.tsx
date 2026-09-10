@@ -416,7 +416,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
                         {
                           borderRadius: Math.min(f.radius, 16),
                           borderWidth: f.border ? 1.5 : on ? 2 : 0,
-                          borderColor: on ? "#60A5FA" : "rgba(255,255,255,0.25)",
+                          borderColor: on ? "#14406E" : "rgba(255,255,255,0.25)",
                           padding: f.padding ? 4 : 0,
                           backgroundColor: f.bg ?? "#1E293B",
                         },
@@ -467,7 +467,7 @@ const styles = sheet({
     minWidth: 72,
     minHeight: 36,
     borderRadius: 999,
-    backgroundColor: "#2563EB",
+    backgroundColor: "#14406E",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 16,
@@ -486,7 +486,7 @@ const styles = sheet({
     maxWidth: "100%",
   },
   frameShadow: {
-    boxShadow: shadow(0, 10, 24, "#60A5FA", 0.25),
+    boxShadow: shadow(0, 10, 24, "#14406E", 0.25),
   },
   imageWrap: { width: "100%", height: "100%" },
   image: { width: "100%", height: "100%" },
@@ -517,7 +517,7 @@ const styles = sheet({
     borderRadius: 12,
     gap: 3,
   },
-  tabOn: { backgroundColor: "rgba(37,99,235,0.9)" },
+  tabOn: { backgroundColor: "rgba(20, 64, 110,0.9)" },
   tabText: { color: "#94A3B8", fontSize: 11, fontWeight: "700" },
   tabTextOn: { color: "#fff" },
   controls: {
@@ -559,7 +559,7 @@ const styles = sheet({
     paddingVertical: 8,
     borderRadius: 10,
   },
-  zoomDotOn: { backgroundColor: "#2563EB" },
+  zoomDotOn: { backgroundColor: "#14406E" },
   zoomDotText: { color: "#E2E8F0", fontWeight: "800", fontSize: 12 },
   resetBtn: {
     flexDirection: "row",
@@ -582,7 +582,7 @@ const styles = sheet({
     borderColor: "transparent",
     backgroundColor: "#1E293B",
   },
-  filterThumbOn: { borderColor: "#60A5FA" },
+  filterThumbOn: { borderColor: "#14406E" },
   filterImg: { width: "100%", height: "100%" },
   filterLabel: {
     marginTop: 6,

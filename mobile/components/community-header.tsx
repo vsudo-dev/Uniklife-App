@@ -73,7 +73,7 @@ import { FONT, LINE, TEXT, TYPE } from "@/lib/design";
 /* ---- Geometry ------------------------------------------------------------ */
 
 /** The ink the app already uses on its gold Paid / Owner chips. */
-const PAID_INK = "#B45309";
+const PAID_INK = "#8A6A1F";
 
 const BAR = 54;
 const COVER = 120;

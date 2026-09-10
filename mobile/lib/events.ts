@@ -50,9 +50,9 @@ export type UbEvent = {
 
 /** Brand accent for Events (cyan — distinct from Learning teal). */
 export const EVENTS = {
-  solid: "#0891B2",
+  solid: "#14406E",
   soft: "#ECFEFF",
-  mid: "#06B6D4",
+  mid: "#14406E",
   text: "#0E7490",
   border: "#A5F3FC",
 };

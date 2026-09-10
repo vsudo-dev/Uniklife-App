@@ -41,6 +41,72 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Two colours, one accent, and Release 1.2.49 (152)
+
+### Changed
+- **The platform is now two colours: navy and gold.** Nothing else.
+
+  Five section accents — market amber, learn orange-red, ai violet, community
+  green, events teal — all resolve to the brand. Then the state colours went the
+  same way: success and info to navy (in a two-colour system "fine" is the
+  default state), warning and danger to gold (the attention colour).
+
+  The tokens keep their names rather than being deleted. ~400 call sites read
+  `colors.learn`, `text-events`, `bg-ai/10`; changing five values does what
+  renaming four hundred call sites would, and leaves the door open if section
+  colour ever returns.
+
+### The cost, stated rather than discovered
+**Danger and warning are now the same hue.** "Check this" and "this deletes
+things" no longer differ by colour. They still differ by wording, icon and
+confirm dialog — which is where the safety actually lives — but the instant,
+pre-reading signal red carried is gone. White on the light gold measures 5.05:1,
+so destructive buttons still clear AA.
+
+### Fixed
+- **Mobile still looked unchanged after the palette was shipped, because 44
+  files paint with literals instead of reading the theme.** A token nothing
+  reads is not a theme. Retired across three passes:
+
+  | Pass | Found |
+  | --- | --- |
+  | hex literals | 108 in 28 files |
+  | `rgba(...)` spellings | 27 in 11 files |
+  | state colours | 94 in 19 files |
+
+  The rgba pass is the notable one: the hex sweep replaced 108 literals and
+  reported success while 27 more of *the same colours* survived in a different
+  notation. That is the **third** time this session one colour written two ways
+  made a clean sweep look complete.
+
+- **Pressing back after signing in returned to the login screen.** `login.tsx`
+  already called `router.replace`, which is why this looked impossible — but
+  `index`, `(auth)` and `(tabs)` are siblings on the ROOT stack, and a `replace`
+  issued from inside the nested auth stack does not reliably remove the auth
+  group from its parent.
+
+  Fixed with a **guard on the auth layout**, not more navigation calls: if there
+  is a session, that group is not somewhere you can be, however you arrived.
+  Chasing it with `dismissAll` would have fixed the one route that was tested
+  and left every other way in — a deep link, a notification tap, a restored
+  navigation state after the process was killed.
+
+  The guard waits on `loading`, because auth restores asynchronously: without
+  it, a signed-in member opening the app sees the login screen and is thrown out
+  of it a moment later, which is the same flicker wearing a different hat.
+
+### Caught before publishing
+The first 1.2.49 build was **stale and nearly shipped**. Verification showed
+source 15:29:12 *newer* than bundle 15:29:07 — `app/directory/index.tsx` was
+edited five seconds after bundling began, reintroducing two colours the sweep
+had already cleaned. Re-swept (6 more literals), rebuilt, re-verified: ordering
+correct and all seven retired colours at zero in the bundle.
+
+### Released
+- **1.2.49 (152)** to R2, 153 MB. **Cloudflare `bee5ac3d`.**
+
+---
+
 ## 2026-09-10 — The brand mark, and Release 1.2.46 (149)
 
 ### Added
