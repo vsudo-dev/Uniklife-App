@@ -33,7 +33,13 @@ import { fetchCommunityPeers, type CommunityPeer } from "@/lib/community-people"
 import { profilePath } from "@/lib/profiles";
 import { communityPathSlug } from "@/lib/entities";
 import { districtStateCode, resolveDistrict } from "@/lib/districts";
-import { POINT_GUIDE } from "@/lib/leaderboard";
+import {
+  fetchLeaderboardFromSupabase,
+  POINT_GUIDE,
+  rankLeaders,
+  subscribeToLeaderboard,
+  type RankedLeader,
+} from "@/lib/leaderboard";
 import {
   commissionLabel,
   estimatedEarning,
@@ -551,6 +557,130 @@ export function EventHostModule() {
 }
 
 /* ─── Leaderboard ──────────────────────────────────────────────────────── */
+
+/**
+ * Top 10 — the feed's rail card.
+ *
+ * Deliberately the same data path as /leaderboard: fetch, then rankLeaders. If
+ * this computed its own order the rail and the page would drift apart the first
+ * time either changed, and the member would be told two different truths about
+ * the same ten people.
+ *
+ * Ten rows in a 272px column has to stay quiet, so a row is rank, avatar, name
+ * and score — no role, no city, no trend arrow. Those live on the page, which
+ * is one click away and has the width for them.
+ */
+export function LeaderboardTopModule() {
+  const authId = useStore((s) => s.authUser?.id);
+  const meName = useStore((s) => s.userProfile.name);
+
+  const [top, setTop] = useState<RankedLeader[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+
+    const load = async () => {
+      try {
+        const { leaders, error } = await fetchLeaderboardFromSupabase();
+        if (!alive) return;
+        // An error with rows is still worth showing; an error with none is not.
+        if (error && leaders.length === 0) {
+          setFailed(true);
+          setTop([]);
+          return;
+        }
+        setFailed(false);
+        setTop(rankLeaders(leaders, "").slice(0, 10));
+      } catch {
+        if (!alive) return;
+        setFailed(true);
+        setTop([]);
+      }
+    };
+
+    void load();
+    // The same channel the leaderboard page listens on, so a rank that moves
+    // while you are reading the feed moves here too.
+    const stop = subscribeToLeaderboard(() => void load());
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
+
+  return (
+    <RailCard>
+      <RailHeader title="Top 10" href="/leaderboard" />
+
+      {top === null ? (
+        /* Ten rows of skeleton, not a spinner: the card keeps its height, so the
+           events and people cards below it do not jump when this resolves. */
+        <ul className="mt-1 space-y-2" aria-hidden>
+          {Array.from({ length: 10 }).map((_, i) => (
+            <li key={i} className="flex items-center gap-2.5">
+              <span className="h-4 w-4 shrink-0 rounded bg-card-2" />
+              <span className="size-7 shrink-0 rounded-full bg-card-2" />
+              <span className="h-3 flex-1 rounded bg-card-2" />
+            </li>
+          ))}
+        </ul>
+      ) : failed ? (
+        <EmptyLine text="Live rankings are unavailable right now." />
+      ) : top.length === 0 ? (
+        <EmptyLine text="Rankings appear once members start earning points." />
+      ) : (
+        <ol className="mt-1 space-y-0.5">
+          {top.map((leader) => {
+            const isMe = Boolean(
+              (authId && leader.id === authId) ||
+                (meName && leader.name.trim().toLowerCase() === meName.trim().toLowerCase()),
+            );
+            return (
+              <li key={leader.id}>
+                <FastLink
+                  href={profilePath({
+                    id: leader.id,
+                    name: leader.name,
+                    handle: leader.handle,
+                    selfId: authId,
+                    selfName: meName,
+                  })}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-card-2",
+                    isMe && "bg-brand/8",
+                  )}
+                >
+                  {/* Gold for the top three, muted for the rest — the only
+                      colour in the list, so the podium reads without a legend.
+                      tabular-nums keeps 1 and 10 the same width. */}
+                  <span
+                    className={cn(
+                      "w-4 shrink-0 text-right text-[12px] font-black tabular-nums",
+                      leader.rank <= 3 ? "text-gold" : "text-ink-3",
+                    )}
+                  >
+                    {leader.rank}
+                  </span>
+                  <Avatar name={leader.name} src={leader.avatarUrl} size={28} />
+                  <span className="flex min-w-0 flex-1 items-center gap-1">
+                    <span className="truncate text-[13px] font-semibold text-ink">
+                      {leader.name}
+                    </span>
+                    {leader.verified ? <Verified className="size-3.5 shrink-0" /> : null}
+                  </span>
+                  <span className="shrink-0 text-[12px] font-bold tabular-nums text-ink-2">
+                    {leader.reputation}
+                  </span>
+                </FastLink>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </RailCard>
+  );
+}
 
 export function StandingModule() {
   const profile = useStore((s) => s.userProfile);

@@ -35,6 +35,7 @@ export type RailModuleId =
   | "events-yours"
   | "event-host"
   // leaderboard
+  | "leaderboard-top"
   | "standing"
   | "points-guide"
   // refer & affiliates
@@ -95,6 +96,16 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   {
     prefix: "/explore",
     modules: ["communities-discover", "people", "events-upcoming"],
+  },
+  {
+    /* The feed, and only the feed.
+       "/" matches here when the path IS "/" — the startsWith test below is
+       `startsWith("//")`, which never fires — so this binds to home exactly and
+       every other unplanned page still falls through to DEFAULT_PLAN. That
+       matters: DEFAULT_PLAN is shared by /profile, /notifications and the rest,
+       and they keep the AI brief. */
+    prefix: "/",
+    modules: ["leaderboard-top", "events-upcoming", "people"],
   },
 ];
 

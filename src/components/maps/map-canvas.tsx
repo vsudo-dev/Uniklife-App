@@ -10,6 +10,26 @@ export type Focus = { lat: number; lng: number; zoom?: number } | null;
 
 const GLYPHS = "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf";
 
+/**
+ * The tile host.
+ *
+ * One, not several. Each source used to list a mirror alongside it and MapLibre
+ * round-robins across them — but the .de and .fr mirrors enforce their own
+ * hotlink and referer policies, so a share of tiles came back refused while the
+ * rest loaded. That is what a single "Failed to fetch (0)" among a screen of
+ * working tiles was.
+ */
+const OSM_TILES = ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
+
+/**
+ * Fonts that exist on the glyph server.
+ *
+ * "Open Sans Bold" does NOT — it 404s, and MapLibre then falls back to the next
+ * name in the list. The labels looked right, so the failed request went
+ * unnoticed: one 404 per glyph range, every time the map loaded.
+ */
+const TEXT_FONT = ["Open Sans Semibold"];
+
 const STYLES: Record<MapMode, StyleSpecification> = {
   standard: {
     version: 8,
@@ -17,10 +37,7 @@ const STYLES: Record<MapMode, StyleSpecification> = {
     sources: {
       osm: {
         type: "raster",
-        tiles: [
-          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          "https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
-        ],
+        tiles: OSM_TILES,
         tileSize: 256,
         maxzoom: 19,
         attribution: "© OpenStreetMap contributors",
@@ -34,10 +51,7 @@ const STYLES: Record<MapMode, StyleSpecification> = {
     sources: {
       osm: {
         type: "raster",
-        tiles: [
-          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          "https://a.tile.openstreetmap.de/{z}/{x}/{y}.png",
-        ],
+        tiles: OSM_TILES,
         tileSize: 256,
         maxzoom: 19,
         attribution: "© OpenStreetMap contributors",
@@ -51,10 +65,7 @@ const STYLES: Record<MapMode, StyleSpecification> = {
     sources: {
       osmDark: {
         type: "raster",
-        tiles: [
-          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          "https://a.tile.openstreetmap.de/{z}/{x}/{y}.png",
-        ],
+        tiles: OSM_TILES,
         tileSize: 256,
         maxzoom: 19,
         attribution: "© OpenStreetMap contributors",
@@ -320,6 +331,33 @@ export function MapCanvas({
       });
       mapRef.current = map;
 
+      /**
+       * Which map errors are worth a line in the console.
+       *
+       * Not the aborted ones. Every pan cancels the tiles that were in flight,
+       * and each cancellation arrives here as an AJAXError with status 0 — a
+       * request that was deliberately abandoned, described as a failure. With no
+       * listener attached MapLibre logs all of them, which is how a normal drag
+       * produced eleven console errors about nothing.
+       *
+       * A listener replaces that default logging, so a genuine failure — a tile
+       * host actually refusing, a style that will not parse — is now reported on
+       * purpose instead of being buried in the noise.
+       */
+      map.on("error", (e) => {
+        const err = e?.error as (Error & { status?: number }) | undefined;
+        if (!err) return;
+
+        const aborted =
+          err.name === "AbortError" ||
+          // MapLibre's AJAXError for a cancelled request: status 0, no response.
+          (err.name === "AJAXError" && (err.status === 0 || err.status === undefined));
+
+        if (aborted) return;
+
+        console.warn("[map]", err.message);
+      });
+
       map.on("load", () => {
         if (cancelled) return;
 
@@ -354,7 +392,7 @@ export function MapCanvas({
           filter: ["has", "point_count"],
           layout: {
             "text-field": ["get", "point_count_abbreviated"],
-            "text-font": ["Open Sans Bold", "Open Sans Semibold"],
+            "text-font": TEXT_FONT,
             "text-size": 13,
           },
           paint: { "text-color": "#ffffff" },

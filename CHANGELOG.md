@@ -7,6 +7,80 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The feed's rail ranks the room, and the map stops shouting
+
+### Added
+- **Top 10 in the feed's right rail**, where the Unik AI brief was. Rank, avatar,
+  name and score for the ten highest-ranked members, each row linking to that
+  profile. Gold numerals for the top three are the only colour in the list, so
+  the podium reads without a legend.
+
+  It runs the **same two functions the leaderboard page runs** —
+  `fetchLeaderboardFromSupabase()` then `rankLeaders()` — rather than computing
+  its own order. If the rail ranked independently it would drift from the page it
+  links to the first time either changed, and a member would be told two
+  different truths about the same ten people. It subscribes to the same realtime
+  channel too, so a rank that moves while you are reading the feed moves here.
+
+  Nothing is invented: a failed fetch says rankings are unavailable and an empty
+  one says rankings appear once members start earning points. While loading it
+  renders ten skeleton rows rather than a spinner, so the events and people cards
+  below it do not jump when the data lands.
+
+  **Scoped to the feed alone.** `ai-brief` lives in `DEFAULT_PLAN`, which is two
+  things at once: the feed's rail *and* the fallback for every page without a
+  plan of its own — /profile, /notifications, /growth. Editing `DEFAULT_PLAN`
+  would have pulled the AI brief out of all of them. The feed gets an explicit
+  `"/"` plan instead, which binds to the home path exactly: `railPlanFor` matches
+  on `path === prefix` or `path.startsWith(prefix + "/")`, and for `"/"` that
+  second test is `startsWith("//")`, which never fires. Verified by running
+  `railPlanFor` over ten routes — home leads with the new module, and /profile,
+  /notifications and /growth still resolve to the AI brief.
+
+### Fixed
+- **Eleven console errors on the directory map**, from three causes, none of them
+  visible in the UI — which is why they lasted. The map looked correct throughout.
+
+  - **A font that does not exist.** `text-font` asked for `["Open Sans Bold",
+    "Open Sans Semibold"]` and *"Open Sans Bold" 404s* on the glyph server.
+    MapLibre fell back to the second name, so labels rendered correctly and
+    nobody looked again. The cost was a 404 per glyph range on every map load.
+  - **Mirror tile hosts.** Each source listed two hosts and MapLibre round-robins
+    between them. The `.de` and `.fr` mirrors enforce their own hotlink and
+    referer policies, so a share of tiles came back refused while the rest
+    loaded — which is exactly what one `Failed to fetch (0)` among a screen of
+    working tiles means. Now one canonical host.
+  - **Abandoned tiles reported as failures.** Every pan cancels the tile requests
+    still in flight. That is correct behaviour, and each cancellation arrives as
+    an `AJAXError` with status 0 — a request deliberately abandoned, described as
+    a failure. With no `error` listener attached MapLibre logs all of them, so a
+    normal drag across India produced a screenful of errors about nothing.
+
+    The map now has an `error` handler that separates "you moved, so this tile
+    was abandoned" from "this genuinely failed" — which silences the noise and,
+    more usefully, means a real failure is now reported **on purpose** rather
+    than buried among the aborts.
+
+### Key files
+- `src/components/layout/rail-modules.tsx` — `LeaderboardTopModule`
+- `src/lib/rail.ts` — the `"/"` plan and the new module id
+- `src/components/layout/right-rail.tsx` — id → component
+- `src/components/maps/map-canvas.tsx`
+
+Not deployed — see the note below.
+
+### Note — concurrent work, web this time
+Another session is editing this repo live. While the above was written,
+`src/components/learning/learning-screen.tsx` (+1440 lines),
+`src/components/learning/course-detail.tsx` (+519) and `next.config.ts` (map
+hosts in the CSP) were being changed from outside, the most recent of them
+seconds before this commit. Those files are **not** in this commit and the web
+has **not** been deployed: a deploy now would ship roughly 1,900 lines of
+someone else's unfinished work. The rail and map changes are committed and ready
+whenever that settles.
+
+---
+
 ## 2026-09-10 — Padded text loses its tail, and dark mode gets its depth back
 
 ### Fixed
