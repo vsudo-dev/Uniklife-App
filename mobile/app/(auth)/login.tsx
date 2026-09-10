@@ -22,7 +22,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import Animated, {
   FadeIn,
-  FadeInDown,
   useAnimatedKeyboard,
   useAnimatedStyle,
 } from "react-native-reanimated";
@@ -79,6 +78,13 @@ export default function Login() {
   const [lockLeft, setLockLeft] = useState(0);
   const [googleOn, setGoogleOn] = useState(true);
   const passwordRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const formY = useRef(0);
+  const revealForm = () => scrollRef.current?.scrollTo({ y: Math.max(0, formY.current - insets.top), animated: true });
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", revealForm);
+    return () => show.remove();
+  }, [insets.top]);
 
   useEffect(() => {
     const saved = storage.getString(REMEMBER_KEY);
@@ -269,18 +275,18 @@ export default function Login() {
         : "Continue with email";
 
   /* Measured on the UI thread, so a keyboard opening costs no React render. */
-  const keyboard = useAnimatedKeyboard();
+  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
   const keyboardPad = useAnimatedStyle(() => ({ paddingBottom: keyboard.height.value }));
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.bg }]}>
+    <Animated.View style={[styles.page, { backgroundColor: colors.surface }, keyboardPad]}>
       {/* This screen is dark in BOTH themes, so the icons cannot follow the colour
           scheme — they are always light here. */}
       <StatusBar style="light" />
       {/* Opens on the hero's exact colour, so the band, the hero and the
           backdrop are one surface instead of three shades of nearly-the-same. */}
       <LinearGradient
-        colors={[colors.launch, colors.bg, colors.bg]}
+        colors={[colors.launch, colors.launch, colors.launch]}
         locations={[0, 0.43, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -288,25 +294,23 @@ export default function Login() {
         contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        // iOS: inset the scroll view by the keyboard so the focused field is never
-        // underneath it. Android does the same thing natively now that the activity
-        // resizes instead of panning.
-        automaticallyAdjustKeyboardInsets
-        /* The real IME height as bottom padding. Without it the password field
-           and the Continue button sit under the keyboard with no way to reach
-           them, because the window does not resize under edge-to-edge. */
-        contentContainerStyle={[styles.scroll, keyboardPad]}
+        // The parent shrinks by the IME height on the UI thread. Do not also
+        // apply automatic content insets: that would count the keyboard twice.
+        automaticallyAdjustKeyboardInsets={false}
+        contentContainerStyle={styles.scroll}
+        ref={scrollRef}
+        onLayout={() => { if (Keyboard.isVisible()) revealForm(); }}
       >
         <BusinessLoginHero safeTop={insets.top} />
 
         <Animated.View
-          entering={FadeInDown.delay(100).springify().damping(22).stiffness(170)}
+          onLayout={event => { formY.current = event.nativeEvent.layout.y; }}
           style={[
             styles.surface,
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
-              boxShadow: shadow(0, -10, 30, "#020617", 0.18),
+              boxShadow: "none",
               // Room to scroll the last field clear of the keyboard — the code row can
               // otherwise sit flush against the top of the keypad with the Verify button
               // hidden behind it.
@@ -359,8 +363,9 @@ export default function Login() {
             !otpSent ? (
               <>
                 <AuthField
+                  onFocusField={() => { if (Keyboard.isVisible()) revealForm(); }}
                   icon="mail-outline"
-                  label="Work email"
+                  label="Email address"
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="email-address"
@@ -431,6 +436,7 @@ export default function Login() {
           ) : (
             <>
               <AuthField
+                  onFocusField={() => { if (Keyboard.isVisible()) revealForm(); }}
                 icon="mail-outline"
                 label="Work email"
                 autoCapitalize="none"
@@ -446,6 +452,7 @@ export default function Login() {
                 onSubmitEditing={() => passwordRef.current?.focus()}
               />
               <AuthField
+                  onFocusField={() => { if (Keyboard.isVisible()) revealForm(); }}
                 ref={passwordRef}
                 icon="key-outline"
                 label="Password"
@@ -579,7 +586,7 @@ export default function Login() {
           </View>
         </Animated.View>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -725,7 +732,7 @@ const styles = sheet({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 0,
     borderBottomWidth: 0,
     paddingTop: 22,
     paddingHorizontal: 20,

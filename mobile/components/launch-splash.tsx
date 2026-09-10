@@ -18,12 +18,12 @@ export const INTRO_MOTION = {
   ZOOM_MS: 650, ZOOM_CURVE: [0.16, 1, 0.3, 1] as const,
   STAGGER_MS: 30, SETTLE_MS: 1100, CTA_MS: 400, DRIFT_MS: 4000,
 };
-const ART = require("../assets/community-learning-sheet.png");
+const ART = require("../assets/venu-learning-sheet.png");
 const CARDS = [
-  { label: "Your learning journey", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
-  { label: "Learn from experience", Icon: Video, x: 0.25, y: -0.19, r: 8 },
-  { label: "Grow together", Icon: Users, x: -0.24, y: 0.28, r: -5 },
-  { label: "Make time for you", Icon: BookOpen, x: 0.24, y: 0.34, r: 7 },
+  { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
+  { label: "Online learning", Icon: Video, x: 0.25, y: -0.19, r: 8 },
+  { label: "Business workshops", Icon: Users, x: -0.24, y: 0.28, r: -5 },
+  { label: "Personal guidance", Icon: BookOpen, x: 0.24, y: 0.34, r: 7 },
 ];
 
 /** One local contact sheet, cropped in layout: no network requests during boot. */
@@ -101,7 +101,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
       </View>
       <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
         <Text style={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</Text>
-        <Text style={styles.title}>A place to learn.{"\n"}A community to grow.</Text>
+        <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
         <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
         <View style={styles.features}><Text style={styles.feature}>Courses</Text><Text style={styles.feature}>Live sessions</Text><Text style={styles.feature}>Community</Text></View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
@@ -136,7 +136,7 @@ const useStyles = createThemedStyles((colors) => ({
   /* flexShrink 0: the product's own name must never be the thing that gives
      way in a tight row. Android clips rather than ellipsising, so a shrunk
      wordmark simply loses its last letter — which is how this read "Uniklif". */
-  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, flexShrink: 0 },
+  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: 0, paddingRight: 8, flexShrink: 0 },
   /* This may shrink, and ellipsises when it does. */
   member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5, flexShrink: 1 },
   stage: { alignItems: "center", justifyContent: "center", marginVertical: 12 },

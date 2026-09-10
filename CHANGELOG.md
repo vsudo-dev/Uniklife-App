@@ -41,6 +41,41 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Release 1.2.45 (148): a better keyboard fix than mine
+
+### Changed
+- **The sign-in keyboard handling was reworked, and it corrects a flaw in the
+  1.2.44 fix.** Mine applied `automaticallyAdjustKeyboardInsets` *and* bottom
+  padding on the scroll content — on iOS those compound, so the form would have
+  been pushed up roughly twice as far as needed. Android was fine; iOS would
+  have been visibly wrong.
+
+  The new approach shrinks the **outer viewport** by the IME height and sets
+  `automaticallyAdjustKeyboardInsets={false}` explicitly, with a comment saying
+  why. It also passes `isStatusBarTranslucentAndroid` and
+  `isNavigationBarTranslucentAndroid` to `useAnimatedKeyboard` — which matter
+  under edge-to-edge and I had omitted — and adds a `keyboardDidShow` listener
+  that scrolls the form into view rather than leaving the member to find it.
+
+- Backdrop is now solid `colors.launch`; the sign-in card lost its top border
+  and contrasting shadow; the email field is labelled "Email address" rather
+  than "Work email", since not every member has a work address.
+
+- New launch and sign-in artwork (`assets/venu-learning-sheet.png`).
+
+### Released
+- **Release 1.2.45 (148)** — published to R2, 153 MB. Ordering verified (source
+  12:13:52 < bundle 12:22:07 < APK 12:23:03) and the bundle checked for the new
+  keyboard code (`isStatusBarTranslucentAndroid`, `keyboardDidShow`) and for the
+  earlier text fixes still being intact.
+
+### Housekeeping still owed
+- `assets/community-learning-sheet.png` (2.0 MB) is now referenced by nothing
+  and still committed. `expo-updates` is not installed so it should not reach
+  the APK, but it is dead weight in the repository.
+
+---
+
 ## 2026-09-10 — Three sign-in bugs, and Release 1.2.44 (147)
 
 ### Fixed
