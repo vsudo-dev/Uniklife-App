@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUrlChoice } from "@/lib/url-state";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -30,6 +31,9 @@ import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 export type BizStatus = "draft" | "active" | "suspended" | "deleted";
+
+/** The status strip, and therefore also what ?status= accepts. One list. */
+const STATUS_FILTERS = ["all", "active", "draft", "suspended", "deleted"] as const;
 
 export type AdminBusiness = {
   id: string;
@@ -149,6 +153,18 @@ export function BusinessesAdmin() {
   const [selected, setSelected] = useState<AdminBusiness | null>(null);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | BizStatus>("all");
+  /* "Show me the pending verifications" is the most-shared admin view here. */
+  const writeStatusUrl = useUrlChoice(
+    "status",
+    STATUS_FILTERS,
+    "all",
+    (id) => setStatusFilter(id as "all" | BizStatus),
+  );
+
+  function selectStatus(id: "all" | BizStatus) {
+    setStatusFilter(id);
+    writeStatusUrl(id);
+  }
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -320,11 +336,11 @@ export function BusinessesAdmin() {
           onChange={(e) => setQ(e.target.value)}
         />
         <div className="flex flex-wrap gap-1">
-          {(["all", "active", "draft", "suspended", "deleted"] as const).map((f) => (
+          {STATUS_FILTERS.map((f) => (
             <button
               key={f}
               type="button"
-              onClick={() => setStatusFilter(f)}
+              onClick={() => selectStatus(f)}
               className={cn(
                 "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
                 statusFilter === f ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:bg-card-2/80",

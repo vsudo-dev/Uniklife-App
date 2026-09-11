@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useUrlChoice } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 /**
@@ -34,73 +35,14 @@ function tablistKeys(
 }
 
 /**
- * Keep a tab strip and the address bar in step.
+ * Keep any tab strip and the address bar in step.
  *
- * Shared by both strips below so they behave identically: the same URL means the
- * same tab whether the screen happens to use the panel-owning `Tabs` or the
- * externally-controlled `SegmentTabs`.
- *
- * Returns the writer to call when a tab is picked; reading is handled here.
+ * Kept under this name because ~25 call sites use it, but the implementation
+ * now lives in @/lib/url-state next to the hooks for modes, filters and ids —
+ * a tab and a Watch/Listen toggle are the same problem, and were drifting
+ * apart while only one of them had a home.
  */
-/**
- * Keep any tab strip and the address bar in step — including strips that do not
- * use the components below.
- *
- * Exported because several screens predate `Tabs` and own their markup:
- * profile, course detail, the learning hub, communities, business profile and
- * business settings. They keep their own rendering and call this for behaviour,
- * rather than each growing a slightly different copy of it.
- *
- * Pass the ids in the order they appear, the default (which is deliberately kept
- * OUT of the URL), and a setter. The returned function writes the URL; reading,
- * back/forward and hydration safety are handled here.
- */
-export function useTabUrl(
-  urlKey: string | undefined,
-  ids: readonly string[],
-  defaultId: string | undefined,
-  apply: (id: string) => void,
-) {
-  const idsKey = ids.join(",");
-
-  /*
-    Read on mount, not in a useState initializer: these screens are
-    server-rendered, and seeding state from `window` during render is the
-    classic hydration mismatch.
-  */
-  useEffect(() => {
-    if (!urlKey || typeof window === "undefined") return;
-    const fromUrl = new URLSearchParams(window.location.search).get(urlKey);
-    if (fromUrl && ids.includes(fromUrl)) apply(fromUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlKey, idsKey]);
-
-  /* Back/forward should move between tabs that were linked to. */
-  useEffect(() => {
-    if (!urlKey || typeof window === "undefined") return;
-    const onPop = () => {
-      const fromUrl = new URLSearchParams(window.location.search).get(urlKey);
-      if (fromUrl && ids.includes(fromUrl)) apply(fromUrl);
-      else if (!fromUrl && defaultId) apply(defaultId);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlKey, idsKey, defaultId]);
-
-  return useCallback(
-    (id: string) => {
-      if (!urlKey || typeof window === "undefined") return;
-      const url = new URL(window.location.href);
-      /* The default tab stays out of the URL — merely looking at a screen should
-         not rewrite its address. */
-      if (id === defaultId) url.searchParams.delete(urlKey);
-      else url.searchParams.set(urlKey, id);
-      window.history.replaceState(null, "", url.toString());
-    },
-    [urlKey, defaultId],
-  );
-}
+export const useTabUrl = useUrlChoice;
 
 export type TabItem = {
   id: string;

@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTabUrl } from "@/components/ui/tabs";
+import { readUrlParam, useUrlChoice, useUrlParam, writeUrlParam } from "@/lib/url-state";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -79,6 +80,21 @@ import { LessonPlayer } from "./lesson-player";
 import { supabase } from "@/lib/supabase/client";
 
 type StageMode = "video" | "listen" | "reader";
+
+/* What the URL calls each stage mode. "watch" is the default and never appears.
+   Internal names stay as they are — the player branches on them everywhere —
+   so this is the only place the two spellings meet. */
+const MODE_TO_URL: Record<StageMode, string> = {
+  video: "watch",
+  listen: "listen",
+  reader: "read",
+};
+const URL_TO_MODE: Record<string, StageMode> = {
+  watch: "video",
+  listen: "listen",
+  read: "reader",
+};
+const MODE_URL_IDS = Object.keys(URL_TO_MODE);
 /* "curriculum" is deliberately absent: the chapter list is the rail beside the
    stage (and inline under the player on phones), not a tab competing with it. */
 type DetailTab = "overview" | "resources" | "notes";
@@ -124,8 +140,31 @@ export function CourseDetail({
   /* A course link can now point at its curriculum or resources. */
   const writeTabUrl = useTabUrl("tab", DETAIL_TAB_IDS, "overview", (id) => setTab(id as DetailTab));
   const [stageMode, setStageMode] = useState<StageMode>("video");
+  /* Set when the mode came from the URL, so the "sync mode to lesson type"
+     effect below does not immediately overwrite a ?mode=listen deep link on the
+     first render — it runs on every change of active lesson, including the one
+     that first resolves it. */
+  const modeFromUrl = useRef(false);
+  const writeModeUrl = useUrlChoice("mode", MODE_URL_IDS, "watch", (id) => {
+    modeFromUrl.current = true;
+    setStageMode(URL_TO_MODE[id]);
+  });
+  const writeLessonUrl = useUrlParam("lesson", (value) => {
+    /* Only reached on popstate — the mount read is done inside the loader,
+       where the curriculum is available to validate against. Back out of a
+       lesson link closes the player rather than stranding the learner on a
+       lesson the URL no longer names. */
+    if (!value) {
+      setWatchingRef.current?.(false);
+      return;
+    }
+    selectFromUrlRef.current?.(value);
+  });
   const [theaterMode, setTheaterMode] = useState(false);
   const [watching, setWatching] = useState(false);
+  const setWatchingRef = useRef<((on: boolean) => void) | null>(null);
+  const selectFromUrlRef = useRef<((value: string) => void) | null>(null);
+  setWatchingRef.current = setWatching;
   const workspaceRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if(watching) workspaceRef.current?.scrollIntoView({ block: "start", behavior: "auto" }); }, [watching, activeLessonId]);
 
@@ -173,8 +212,22 @@ export function CourseDetail({
     if (c) {
       const flat = c.modules.flatMap((m) => m.lessons);
       const first = flat[0];
-      setActiveLessonId(first?.id ?? null);
-      setOpenMods(new Set(c.modules[0] ? [c.modules[0].id] : []));
+      /* ?lesson= wins over "start at the beginning". Read here rather than in a
+         hook because the ids only exist now: an unknown value falls back to the
+         first lesson instead of showing an empty stage. A bare number is taken
+         as a 1-based position, which is what someone typing "lesson 5" means. */
+      const wantedId = readUrlParam("lesson");
+      const wanted =
+        (wantedId && flat.find((l) => l.id === wantedId)) ||
+        (wantedId && /^\d+$/.test(wantedId) ? flat[Number(wantedId) - 1] : null) ||
+        null;
+      setActiveLessonId((wanted ?? first)?.id ?? null);
+      /* A lesson link opens the player, not the overview. */
+      if (wanted) setWatching(true);
+      const openModule =
+        (wanted && c.modules.find((m) => m.lessons.some((l) => l.id === wanted.id))) ||
+        c.modules[0];
+      setOpenMods(new Set(openModule ? [openModule.id] : []));
       setEnrolled(!!enrolledMap[c.id]);
       let completedIds: string[] = [];
       if (authUser?.id && supabase) {
@@ -250,8 +303,16 @@ export function CourseDetail({
   // Sync mode to lesson type if changed
   useEffect(() => {
     if (!active) return;
+    /* A lesson with no media can only be read, whatever the URL asked for —
+       that is a fact about the lesson, not a preference. Otherwise a mode that
+       came from the URL is left alone exactly once, because this effect also
+       fires on the render that first resolves the active lesson and would
+       otherwise turn every ?mode=listen link back into Watch. */
     if (active.type === "article" || !active.contentUrl?.trim()) {
       setStageMode("reader");
+      modeFromUrl.current = false;
+    } else if (modeFromUrl.current) {
+      modeFromUrl.current = false;
     } else if (stageMode === "reader") {
       setStageMode("video");
     }
@@ -292,7 +353,15 @@ export function CourseDetail({
   useEffect(() => {
     if (loading || !enrolled || resumed.current || new URLSearchParams(window.location.search).get("watch") !== "1") return;
     const next = lessonsFlat.find(lesson => !done.has(lesson.id)) ?? lessonsFlat[0];
-    if(next) { resumed.current = true; setActiveLessonId(next.id); setWatching(true); }
+    if (next) {
+      resumed.current = true;
+      setActiveLessonId(next.id);
+      setWatching(true);
+      /* ?watch=1 resolves to a specific lesson, so say which one. Otherwise the
+         address stays "resume wherever I was", and a reload a week later lands
+         somewhere else — or hands someone else a different lesson entirely. */
+      writeLessonUrl(next.id);
+    }
   }, [loading, enrolled, lessonsFlat, done]);
 
   const { plan } = useEntitlements();
@@ -439,7 +508,20 @@ export function CourseDetail({
     }
     setActiveLessonId(id);
     setIsPlayingAudio(false);
+    writeLessonUrl(id);
   }
+
+  /* Applying a lesson id that arrived from the address bar (back/forward). Goes
+     through the same guard as a click, so a link to a locked lesson is declined
+     the same way. */
+  selectFromUrlRef.current = (value: string) => {
+    const lesson =
+      lessonsFlat.find((l) => l.id === value) ||
+      (/^\d+$/.test(value) ? lessonsFlat[Number(value) - 1] : undefined);
+    if (!lesson || !canPlay(lesson)) return;
+    setActiveLessonId(lesson.id);
+    setWatching(true);
+  };
 
   function handleLocalProgress(currentTime: number, duration: number) {
     setPlayhead(currentTime);
@@ -1083,6 +1165,10 @@ export function CourseDetail({
                 );
               }
               setWatching(false);
+              /* Back to the overview — the address should say so too, or a
+                 reload would drop the learner straight back into the player. */
+              writeLessonUrl(null);
+              writeUrlParam("watch", null);
             }}
             className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-card-2 text-ink-2 transition hover:text-ink"
             aria-label="Back to course overview"
@@ -1413,6 +1499,7 @@ export function CourseDetail({
                           audioElementRef.current.currentTime = playhead;
                         }
                         setStageMode(m.id);
+                        writeModeUrl(MODE_TO_URL[m.id]);
                       }}
                       className={cn(
                         "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition",

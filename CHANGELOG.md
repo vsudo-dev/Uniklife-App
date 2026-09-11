@@ -7,6 +7,103 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — What you are looking at is in the address bar
+
+Reported on a lesson page: switching to **Listen** did not change the URL, so a
+refresh put the learner back on Watch. The lesson was the worse half — standing
+on lesson 5 the address said `?watch=1` and nothing else, so a reload resumed at
+the first unfinished lesson (lesson 1, for anyone new) and a link sent to a
+colleague did the same to them.
+
+### Added
+- **`src/lib/url-state.ts` — one place for view state that survives a refresh.**
+  `useUrlChoice` for a known set of values (tabs, modes, filters, sorts),
+  `useUrlParam` for values whose valid set is not known at mount (a lesson id, a
+  category), and `writeUrlParam`, which edits **one** key and leaves the rest of
+  the query alone.
+
+  The rule it encodes: if a control changes *what you are looking at*, the
+  address bar has to say so. Explicitly **not** in the URL — form fields, OTP
+  channel, wizard direction, modal open/closed, loading/ready/denied status,
+  theme. A half-typed form helps nobody share anything, and on the auth screens
+  it would publish how someone signs in.
+
+  `useTabUrl` keeps its name and its ~25 call sites, but is now an alias for
+  `useUrlChoice`. A tab strip and a Watch/Listen toggle are the same problem,
+  and were drifting apart while only one of them had a home.
+
+### Fixed
+- **The lesson player now says what it is showing.** `?lesson=<id>` opens
+  straight into that lesson, `?mode=listen` (or `read`) picks the stage; `watch`
+  is the default and stays out of the URL. `?watch=1` still means "resume", and
+  now rewrites itself to the lesson it resolved to — otherwise the address means
+  "wherever I was", which is a different lesson next week and a different one
+  again for whoever you send it to.
+
+  The **id** is written rather than the position, because positions move when a
+  curriculum is reordered and a link that silently points at a *different*
+  lesson is worse than one that stops working. A bare number is still accepted
+  on the way in, since "lesson 5" is what a person would type.
+
+  Two traps here: the loader always started at lesson 1, so the URL had to be
+  read where the curriculum exists rather than in a hook that runs before it
+  loads; and the "sync mode to lesson type" effect fires on the render that
+  first resolves the active lesson, so it would have turned every `?mode=listen`
+  link straight back into Watch. It now yields to a URL-supplied mode exactly
+  once — but never for a lesson with no media, which can only be read whatever
+  the link asked for.
+
+- **The business directory stopped discarding your filters.** Its list/map
+  switch rebuilt the whole URL as `/directory?view=map`, so switching to the map
+  silently dropped the search and category you had chosen, and "verified
+  exporters, on the map" could not be linked to at all.
+
+- **Two admin filters would have ignored perfectly valid links.** The id lists I
+  first passed for the user and business status filters were hand-typed and
+  wrong — businesses filter on `draft`/`deleted`, not `pending`/`verified`, and
+  a user can be `banned`, which I had as `restricted`. The hook takes
+  `string[]`, so the compiler could not catch it and the buttons kept working;
+  only the shared link would have failed. Each screen now derives the list from
+  the same const the strip renders from, so they cannot disagree.
+
+### Changed
+Filters, sorts and sub-views now travel in the URL on: **events** (filter +
+search), **leaderboard** (board), **communities** (category strip), **business
+directory** (view + filter + category), **course player** (lesson + mode),
+**admin users** (segment, status, plan, district), **admin businesses**
+(status) and **admin communities** (sort).
+
+Each screen keeps its own markup and gains one `select…` function that sets the
+state and writes the URL together — the setter and the write can no longer be
+called separately by accident, which is how the learning hub ended up reading
+`?tab=` without ever writing it.
+
+The feed was left alone: its strip already passed `urlKey="tab"`, and a second
+hook on the same key would have read and written it twice.
+
+### Verified
+A key audit across `src/components` and `src/app`: **34 files carry URL-backed
+view state, none writes the same key twice.** Admin sections are chosen by path
+(`/admin/<slug>`), so a section owning `?tab=` cannot collide with the shell,
+and every list/detail pair is an early return — the two never render together.
+`tsc --noEmit` clean, production build compiles.
+
+### Key files
+- `src/lib/url-state.ts` (new), `src/components/ui/tabs.tsx`
+- `src/components/learning/course-detail.tsx`,
+  `src/components/directory/directory-screen.tsx`,
+  `src/components/events/events-screen.tsx`,
+  `src/components/leaderboard/leaderboard-screen.tsx`,
+  `src/components/communities/communities-screen.tsx`
+- `src/components/admin/` — users-admin, businesses-admin, community-admin
+
+### Still open
+Admin drill-downs (which user, which community is open) are still local state.
+Deep-linking them needs a fetch-by-id path that does not exist yet, so they were
+left rather than half-done.
+
+---
+
 ## 2026-09-11 — The marketing homepage is gone and the feed takes the root
 
 The platform is served from a subdomain now, so the apex domain answers "what

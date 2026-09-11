@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUrlChoice } from "@/lib/url-state";
 import {
   Archive,
   ArrowLeft,
@@ -187,6 +188,13 @@ export function CommunityAdmin() {
   const [createOpen, setCreateOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [sortBy, setSortBy] = useState<"members" | "newest" | "name" | "trust">("members");
+  /* A sort is part of "the view I am looking at" — same as a filter. */
+  const writeSortUrl = useUrlChoice(
+    "sort",
+    ["members", "newest", "name", "trust"],
+    "members",
+    (id) => setSortBy(id as typeof sortBy),
+  );
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -418,7 +426,11 @@ export function CommunityAdmin() {
           <select
             className="input py-1 text-xs"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            onChange={(e) => {
+              const next = e.target.value as typeof sortBy;
+              setSortBy(next);
+              writeSortUrl(next);
+            }}
           >
             <option value="members">Most Subscribers</option>
             <option value="newest">Newest First</option>

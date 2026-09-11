@@ -4,6 +4,7 @@ import { SkeletonGrid } from "@/components/ui/skeleton";
 import { useSearchParams } from "next/navigation";
 
 import { useEffect, useMemo, useState } from "react";
+import { useUrlChoice, useUrlParam } from "@/lib/url-state";
 import {
   Building2,
   CalendarDays,
@@ -19,6 +20,7 @@ import {
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EventCard } from "@/components/events/event-card";
+import { PromoBanner } from "@/components/feed/promo-banner";
 import { openCreateSheet, useStore } from "@/lib/store";
 import type { EventItem } from "@/lib/mock";
 import { cn } from "@/lib/utils";
@@ -77,7 +79,29 @@ export function EventsScreen() {
   const live = useStore((s) => s.live);
   const authUser = useStore((s) => s.authUser);
   const [q, setQ] = useState("");
+  /* Free text, so it is read with useUrlParam rather than useUrlChoice — there
+     is no known list of valid searches to validate against. */
+  const writeQueryUrl = useUrlParam("q", (value) => setQ(value ?? ""));
   const [filter, setFilter] = useState<Filter>("all");
+  /* "Going", "Hosting", "Online" — each is a view worth linking to, and the
+     search box goes with it so a shared link reproduces the whole list rather
+     than the tab it happened to start on. */
+  const writeFilterUrl = useUrlChoice(
+    "filter",
+    FILTERS.map((item) => item.id),
+    "all",
+    (id) => setFilter(id as Filter),
+  );
+
+  function selectFilter(id: Filter) {
+    setFilter(id);
+    writeFilterUrl(id);
+  }
+
+  function changeQuery(value: string) {
+    setQ(value);
+    writeQueryUrl(value);
+  }
 
   const registeredCount = events.filter((e) => registered[e.id]).length;
   const hostingCount = events.filter(
@@ -128,8 +152,8 @@ export function EventsScreen() {
   const hasFilters = filter !== "all" || q.trim().length > 0;
 
   function clearAll() {
-    setQ("");
-    setFilter("all");
+    changeQuery("");
+    selectFilter("all");
   }
 
   const sectionTitle =
@@ -147,6 +171,7 @@ export function EventsScreen() {
 
   return (
     <div className="ub-events mx-auto max-w-5xl space-y-5">
+      <PromoBanner placement="events" />
       {/* ── Header ─────────────────────────────────────────────── */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
@@ -180,7 +205,7 @@ export function EventsScreen() {
           />
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => changeQuery(e.target.value)}
             placeholder="Search events, hosts, cities…"
             aria-label="Search events"
             className={cn(
@@ -193,7 +218,7 @@ export function EventsScreen() {
           {q ? (
             <button
               type="button"
-              onClick={() => setQ("")}
+              onClick={() => changeQuery("")}
               className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
               aria-label="Clear search"
             >
@@ -226,7 +251,7 @@ export function EventsScreen() {
                 type="button"
                 role="tab"
                 aria-selected={on}
-                onClick={() => setFilter(f.id)}
+                onClick={() => selectFilter(f.id)}
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition",
                   on
@@ -265,7 +290,7 @@ export function EventsScreen() {
               <button
                 key={c}
                 type="button"
-                onClick={() => setQ(c)}
+                onClick={() => changeQuery(c)}
                 className="inline-flex h-7 shrink-0 items-center rounded-full border border-line bg-bg px-2.5 text-[11px] font-bold text-ink-2 transition hover:border-events/30 hover:text-events"
               >
                 {c}
@@ -287,7 +312,7 @@ export function EventsScreen() {
             {hostingCount > 0 && filter !== "hosting" ? (
               <button
                 type="button"
-                onClick={() => setFilter("hosting")}
+                onClick={() => selectFilter("hosting")}
                 className="text-[11px] font-bold text-events hover:underline"
               >
                 Hosting · {hostingCount} →

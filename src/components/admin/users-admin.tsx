@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUrlChoice, useUrlParam } from "@/lib/url-state";
 import {
   AlertCircle,
   ArrowRight,
@@ -95,6 +96,12 @@ export function PlanPill({ plan, imported }: { plan?: string; imported?: boolean
 
 type UserSegment = "all" | "pending" | "owners" | "pro" | "restricted" | "ai";
 
+/** The status and plan strips, and therefore also what ?status= / ?plan=
+    accept. Declared once so a URL cannot be rejected for a value the screen
+    plainly offers. */
+const STATUS_FILTERS = ["all", "active", "pending", "suspended", "banned"] as const;
+const PLAN_FILTERS = ["all", "free", "pro", "max"] as const;
+
 const SEGMENT_TABS: { id: UserSegment; label: string; icon: typeof Users; badgeKey?: "pending" }[] = [
   { id: "all", label: "All Members", icon: Users },
   { id: "pending", label: "Pending Review", icon: Clock, badgeKey: "pending" },
@@ -114,6 +121,50 @@ export function UsersAdmin() {
   const [segment, setSegment] = useState<UserSegment>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | UserStatus>("all");
   const [districtFilter, setDistrictFilter] = useState("all");
+  /* Four keys, none of them "tab" — that one belongs to the admin shell and
+     names the section. The segment strip also moves the status filter, so both
+     writes live in one place rather than at each of the eight call sites. */
+  const writeSegmentUrl = useUrlChoice(
+    "segment",
+    SEGMENT_TABS.map((item) => item.id),
+    "all",
+    (id) => setSegment(id as UserSegment),
+  );
+  const writeStatusUrl = useUrlChoice(
+    "status",
+    STATUS_FILTERS,
+    "all",
+    (id) => setStatusFilter(id as "all" | UserStatus),
+  );
+  const writePlanUrl = useUrlChoice(
+    "plan",
+    PLAN_FILTERS,
+    "all",
+    (id) => setPlanFilter(id as "all" | "free" | "pro" | "max"),
+  );
+  const writeDistrictUrl = useUrlParam("district", (value) => setDistrictFilter(value ?? "all"));
+
+  function selectStatus(id: "all" | UserStatus) {
+    setStatusFilter(id);
+    writeStatusUrl(id);
+  }
+
+  function selectPlan(id: "all" | "free" | "pro" | "max") {
+    setPlanFilter(id);
+    writePlanUrl(id);
+  }
+
+  function selectDistrict(id: string) {
+    setDistrictFilter(id);
+    writeDistrictUrl(id === "all" ? null : id);
+  }
+
+  function selectSegment(id: UserSegment) {
+    setSegment(id);
+    writeSegmentUrl(id);
+    if (id === "pending") selectStatus("pending");
+    else if (id === "restricted") selectStatus("all");
+  }
   const [planFilter, setPlanFilter] = useState<"all" | "free" | "pro" | "max">("all");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(50);
@@ -576,10 +627,10 @@ export function UsersAdmin() {
   // Reset all filters
   function resetFilters() {
     setQ("");
-    setSegment("all");
-    setStatusFilter("all");
-    setDistrictFilter("all");
-    setPlanFilter("all");
+    selectSegment("all");
+    selectStatus("all");
+    selectDistrict("all");
+    selectPlan("all");
   }
 
   const hasActiveFilters = Boolean(
@@ -688,8 +739,8 @@ export function UsersAdmin() {
         <button
           type="button"
           onClick={() => {
-            setSegment("all");
-            setStatusFilter("all");
+            selectSegment("all");
+            selectStatus("all");
           }}
           className={cn(
             "flex flex-col items-start rounded-2xl border bg-card p-3.5 text-left transition hover:border-brand/40 hover:shadow-sm",
@@ -784,9 +835,7 @@ export function UsersAdmin() {
               key={t.id}
               type="button"
               onClick={() => {
-                setSegment(t.id);
-                if (t.id === "pending") setStatusFilter("pending");
-                else if (t.id === "restricted") setStatusFilter("all");
+                selectSegment(t.id);
               }}
               className={cn(
                 "flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition",
@@ -859,11 +908,11 @@ export function UsersAdmin() {
           {/* Plan Pills */}
           <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
             <span className="px-1 text-[11px] font-semibold text-ink-3">Tier:</span>
-            {(["all", "free", "pro", "max"] as const).map((p) => (
+            {PLAN_FILTERS.map((p) => (
               <button
                 key={p}
                 type="button"
-                onClick={() => setPlanFilter(p)}
+                onClick={() => selectPlan(p)}
                 className={cn(
                   "rounded-lg px-2 py-0.5 text-[11px] font-bold capitalize transition",
                   planFilter === p
@@ -880,11 +929,11 @@ export function UsersAdmin() {
           {segment !== "pending" && segment !== "restricted" && (
             <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
               <span className="px-1 text-[11px] font-semibold text-ink-3">Status:</span>
-              {(["all", "active", "pending", "suspended", "banned"] as const).map((s) => (
+              {STATUS_FILTERS.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  onClick={() => setStatusFilter(s)}
+                  onClick={() => selectStatus(s)}
                   className={cn(
                     "rounded-lg px-2 py-0.5 text-[11px] font-bold capitalize transition",
                     statusFilter === s
@@ -942,13 +991,13 @@ export function UsersAdmin() {
             {planFilter !== "all" && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
                 Tier: {planFilter}
-                <X className="size-3 cursor-pointer" onClick={() => setPlanFilter("all")} />
+                <X className="size-3 cursor-pointer" onClick={() => selectPlan("all")} />
               </span>
             )}
             {statusFilter !== "all" && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
                 Status: {statusFilter}
-                <X className="size-3 cursor-pointer" onClick={() => setStatusFilter("all")} />
+                <X className="size-3 cursor-pointer" onClick={() => selectStatus("all")} />
               </span>
             )}
             <button

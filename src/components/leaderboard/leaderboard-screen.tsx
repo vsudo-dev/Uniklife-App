@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useUrlChoice } from "@/lib/url-state";
 import {
   Award,
   Building2,
@@ -92,6 +93,19 @@ const FILTERS: {
 export function LeaderboardScreen() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BoardFilter>("all");
+  /* The learning board and the verified board are different answers to "who is
+     doing well", and both are things people send to each other. */
+  const writeFilterUrl = useUrlChoice(
+    "filter",
+    FILTERS.map((item) => item.id),
+    "all",
+    (id) => setFilter(id as BoardFilter),
+  );
+
+  function selectFilter(id: BoardFilter) {
+    setFilter(id);
+    writeFilterUrl(id);
+  }
   const [followed, setFollowed] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Selected | null>(null);
   const [leaders, setLeaders] = useState<Leader[]>([]);
@@ -310,7 +324,7 @@ export function LeaderboardScreen() {
                 type="button"
                 role="tab"
                 aria-selected={on}
-                onClick={() => setFilter(f.id)}
+                onClick={() => selectFilter(f.id)}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition-all duration-150",
                   on

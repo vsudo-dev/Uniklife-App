@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { readUrlParam, useUrlChoice, useUrlParam, writeUrlParam } from "@/lib/url-state";
 import Link from "next/link";
 import {
   BadgeCheck,
@@ -84,24 +85,44 @@ export function DirectoryScreen() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("All");
   const [category, setCategory] = useState<string | null>(null);
+  /* "Verified exporters in Packaging" is a real thing to send someone, and it
+     was three clicks with no way to link to it. Category is free text — the
+     list comes from the data — so it is read as a raw parameter. */
+  const writeFilterUrl = useUrlChoice(
+    "filter",
+    FILTERS.map((item) => item.id),
+    "All",
+    setFilter,
+  );
+  const writeCategoryUrl = useUrlParam("category", (value) => setCategory(value));
+
+  function selectFilter(id: string) {
+    setFilter(id);
+    writeFilterUrl(id);
+  }
+
+  function selectCategory(next: string | null) {
+    setCategory(next);
+    writeCategoryUrl(next);
+  }
   const [askOpen, setAskOpen] = useState(false);
   const [intent, setIntent] = useState<MarketIntent | null>(null);
 
-  // Sync URL view param, gracefully redirecting any legacy 'foryou' to 'list'
+  /* ?view=map is shareable, and back/forward moves between the two. */
+  const writeViewUrl = useUrlChoice("view", ["list", "map"], "list", (v) => setView(v as View));
+
+  // Legacy: a saved 'foryou' link means the list, and the stale param goes.
   useEffect(() => {
-    const v = new URLSearchParams(window.location.search).get("view");
-    if (v === "map") {
-      setView("map");
-    } else if (v === "foryou") {
-      // Legacy cleanup: silently clear foryou param
-      window.history.replaceState(null, "", "/directory");
+    if (readUrlParam("view") === "foryou") {
+      writeUrlParam("view", null);
       setView("list");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function changeView(v: View) {
     setView(v);
-    window.history.replaceState(null, "", v === "list" ? "/directory" : `/directory?view=${v}`);
+    writeViewUrl(v);
   }
 
   const businesses = useStore((s) => s.businesses);
@@ -275,7 +296,7 @@ export function DirectoryScreen() {
             <div className="scroll-rail flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <button
                 type="button"
-                onClick={() => setCategory(null)}
+                onClick={() => selectCategory(null)}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
                   !category
@@ -301,7 +322,7 @@ export function DirectoryScreen() {
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setCategory(active ? null : cat)}
+                    onClick={() => selectCategory(active ? null : cat)}
                     className={cn(
                       "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
                       active
@@ -344,7 +365,7 @@ export function DirectoryScreen() {
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setFilter(f.id)}
+                      onClick={() => selectFilter(f.id)}
                       className={cn(
                         "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
                         active
@@ -364,8 +385,8 @@ export function DirectoryScreen() {
                   <button
                     type="button"
                     onClick={() => {
-                      setFilter("All");
-                      setCategory(null);
+                      selectFilter("All");
+                      selectCategory(null);
                       setQuery("");
                     }}
                     className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
@@ -431,8 +452,8 @@ export function DirectoryScreen() {
                     type="button"
                     className={btn("outline", "sm")}
                     onClick={() => {
-                      setFilter("All");
-                      setCategory(null);
+                      selectFilter("All");
+                      selectCategory(null);
                       setQuery("");
                     }}
                   >

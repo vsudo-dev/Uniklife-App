@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useUrlChoice } from "@/lib/url-state";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -367,6 +368,19 @@ export function CommunitiesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  /* Districts, Manufacturing, Joined — the strip reads as tabs and now behaves
+     like them: linkable, and back moves between the ones you linked to. */
+  const writeTabUrl = useUrlChoice(
+    "tab",
+    FILTER_TABS.map((item) => item.id),
+    "all",
+    (id) => setActiveTab(id as FilterTab),
+  );
+
+  function selectTab(id: FilterTab) {
+    setActiveTab(id);
+    writeTabUrl(id);
+  }
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -621,7 +635,7 @@ export function CommunitiesScreen() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={cn(
                 "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition",
                 active
@@ -680,7 +694,7 @@ export function CommunitiesScreen() {
                   type="button"
                   className={btn("soft", "sm")}
                   onClick={() => {
-                    setActiveTab("all");
+                    selectTab("all");
                     setQuery("");
                   }}
                 >
@@ -744,7 +758,7 @@ export function CommunitiesScreen() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab("districts")}
+                onClick={() => selectTab("districts")}
                 className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
@@ -771,7 +785,7 @@ export function CommunitiesScreen() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab("manufacturing")}
+                onClick={() => selectTab("manufacturing")}
                 className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
@@ -798,7 +812,7 @@ export function CommunitiesScreen() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab("tech")}
+                onClick={() => selectTab("tech")}
                 className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
@@ -825,7 +839,7 @@ export function CommunitiesScreen() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveTab("trade")}
+                onClick={() => selectTab("trade")}
                 className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
