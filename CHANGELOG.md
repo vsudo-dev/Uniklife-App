@@ -7,6 +7,74 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Signup is three steps again
+
+The platform is an LMS and a community now. Signup was still asking a
+business-networking product’s questions — fifteen steps on web, twelve in the
+app — before letting anyone in.
+
+### Removed
+- **The eleven personalisation steps, on both platforms.** Role, goals,
+  interests, industry, location, experience, company details, expectations,
+  followed topics, two recommendation screens and the “Personalizing
+  Uniklife” AI sequence — five seconds of animation over a write that takes
+  milliseconds.
+
+  What is left is what creates an account: name and username, email and
+  password, then the OTP. Referral capture, the consent gate and the username
+  availability check all stay exactly where they were.
+
+- **Everything that led back into the flow**: the `/onboarding` route and its
+  resume page, the in-app personalise sheet on both platforms, the feed’s
+  “Continue personalizing” card, the post-onboarding rails, and checkout’s
+  “Personalize experience” button (now “Start learning”). There is no
+  `personalize` mode and no resume cursor — the flow is short enough that
+  pausing it has no meaning.
+
+- **Two dead Google branches, one per platform.** `googleSignUp` and
+  `googleOn` were wired up and never rendered on either client, so signup has
+  never actually offered Google. Removing them records that rather than
+  leaving a switch nothing reads. **If Google signup is wanted, it needs
+  building — it was never there.**
+
+### Kept, deliberately
+`loadUserPersonalization` and the For You ranking that reads it. Members who
+answered those questions before today still have rows in
+`user_onboarding.personalization`, and throwing their answers away is not what
+was asked for — not collecting new ones is. New members rank on what they
+engage with, which was doing most of the work regardless.
+
+### Changed
+The app’s `persistOnboarding` now takes an identity, not a questionnaire. Its
+third argument was the eleven-step draft; with nothing collecting those fields
+the enrichment upsert would have written a row of nulls over whatever the
+account already had, which is worse than not writing at all.
+
+### Numbers
+`signup-card.tsx` 1,540 → 587 lines · `lib/onboarding.ts` 1,337 → 241 (54
+exports → 9) · the app’s `signup.tsx` 1,080 → 732 · `mobile/lib/onboarding.ts`
+339 → 134. Roughly 2,600 lines out.
+
+### Verified
+Orphans were found by turning `noUnusedLocals` on for the pass rather than by
+grepping — the compiler knows exactly what a deletion stranded. Restored after.
+`tsc --noEmit` clean on web and mobile; production build compiles.
+
+### Key files
+- `src/components/auth/signup-card.tsx`, `src/lib/onboarding.ts`,
+  `src/app/(auth)/onboarding/` (deleted), `src/components/auth/onboarding-resume.tsx`
+  and `onboarding-sheet.tsx` (deleted), `src/components/feed/personalized-rails.tsx`
+  (deleted), `src/components/feed/home-screen.tsx`,
+  `src/components/billing/checkout-modal.tsx`
+- `mobile/app/(auth)/signup.tsx`, `mobile/app/(tabs)/home.tsx`,
+  `mobile/components/personalize-sheet.tsx` (deleted), `mobile/lib/onboarding.ts`
+
+### Note
+The `user_onboarding` table and its columns are untouched. Nothing writes the
+enrichment columns any more; existing rows are still read.
+
+---
+
 ## 2026-09-11 — The rail stops suggesting strangers
 
 ### Changed

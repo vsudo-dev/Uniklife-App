@@ -2,13 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import type { LucideIcon } from "@/components/ui/icons";
-import { Bookmark, Newspaper, Sparkles, Store, Users, X } from "@/components/ui/icons";
-import { OnboardingSheet } from "@/components/auth/onboarding-sheet";
+import { Bookmark, Newspaper, Users } from "@/components/ui/icons";
 import { Composer } from "@/components/feed/composer";
 import { FeedFlipRail } from "@/components/feed/feed-flip-rail";
-import { PersonalizedRails } from "@/components/feed/personalized-rails";
+import { PromoBanner } from "@/components/feed/promo-banner";
 import { PostCard } from "@/components/feed/post-card";
 import { SiteBanner } from "@/components/cms/site-banner";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,12 +14,11 @@ import { SegmentTabs } from "@/components/ui/tabs";
 import { btn } from "@/components/ui/button";
 import { PersonCard } from "@/components/people/person-card";
 import { fetchFollowedBusinessIds } from "@/lib/business-social";
-import { loadUserPersonalization, needsPersonalization } from "@/lib/onboarding";
+import { loadUserPersonalization } from "@/lib/onboarding";
 import { engagedTopicsFrom, rankForYou, rankTrending } from "@/lib/feed-rank";
 import { markPostSeen } from "@/lib/feed-seen";
 import { openComposer, useStore, type FeedPost } from "@/lib/store";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 
 /**
  * Marks a post as seen once it has genuinely been on screen.
@@ -94,17 +91,7 @@ export function HomeScreen() {
   const live = useStore((s) => s.live);
   const profile = useStore((s) => s.userProfile);
   const authUser = useStore((s) => s.authUser);
-  const searchParams = useSearchParams();
-  const justOnboarded = searchParams?.get("onboarded") === "1";
-  const skipPersonalize = searchParams?.get("skip_personalize") === "1";
-  const welcomePaid = searchParams?.get("welcome_paid") === "1";
-  /** Explicit "open personalization" intents redirected here (old /onboarding,
-      OAuth return, force links) — auto-open the sheet on arrival. */
-  const openIntent =
-    searchParams?.get("personalize") === "1" || searchParams?.get("force") === "1";
   const [tab, setTab] = useState<TabId>("foryou");
-  const [showPersonalize, setShowPersonalize] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
   /**
    * One seed per visit, not per tab switch.
    *
@@ -125,31 +112,6 @@ export function HomeScreen() {
   useEffect(() => {
     setVisible(PAGE);
   }, [tab]);
-
-  useEffect(() => {
-    if (!authUser?.id) {
-      setShowPersonalize(false);
-      return;
-    }
-    let active = true;
-    void needsPersonalization(authUser.id).then((need) => {
-      if (!active) return;
-      setShowPersonalize(need || skipPersonalize || welcomePaid || openIntent);
-      // Straight after checkout / an explicit intent, open the sheet — no extra tap.
-      if ((welcomePaid || openIntent) && need) setSheetOpen(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [authUser?.id, skipPersonalize, welcomePaid, openIntent]);
-
-  // On close, re-check: if they finished, drop the prompt card too.
-  function handleSheetClose() {
-    setSheetOpen(false);
-    if (authUser?.id) {
-      void needsPersonalization(authUser.id).then((need) => setShowPersonalize(need));
-    }
-  }
 
   /**
    * Businesses I follow — the other half of the Following feed.
@@ -300,94 +262,8 @@ export function HomeScreen() {
       and shadow, so the gap only has to separate them, not frame them.
     */
     <div className="mx-auto max-w-2xl space-y-2.5">
-      <OnboardingSheet open={sheetOpen} onClose={handleSheetClose} afterPayment={welcomePaid} />
-      {showPersonalize ? (
-        <div
-          className={cn(
-            "card relative overflow-hidden bg-gradient-to-br from-brand/[0.07] via-card to-ai/[0.045] p-4 sm:p-5",
-            "animate-[ub-ob-step-in_0.4s_var(--ease-emphasized)_both]",
-          )}
-        >
-          {/* Soft ambient orbs — matches personalize sheet language */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -top-10 -right-8 size-32 rounded-full bg-brand/15 blur-2xl"
-          />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -bottom-12 left-6 size-28 rounded-full bg-ai/10 blur-2xl"
-          />
-          <button
-            type="button"
-            aria-label="Dismiss"
-            className="absolute top-3 right-3 z-[1] flex size-8 items-center justify-center rounded-full text-ink-3 transition hover:bg-card-2 hover:text-ink"
-            onClick={() => setShowPersonalize(false)}
-          >
-            <X className="size-4" />
-          </button>
-          <div className="relative flex items-start gap-3 pr-8">
-            <span className="ub-action-grad flex size-11 shrink-0 items-center justify-center rounded-[14px] text-white">
-              <Sparkles className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold tracking-[0.08em] text-brand uppercase">
-                {welcomePaid ? "You're subscribed" : "Personalize"}
-              </p>
-              <p className="mt-0.5 text-[15px] font-extrabold tracking-tight">
-                {welcomePaid
-                  ? "Customize Uniklife for your business"
-                  : "Personalize your business experience"}
-              </p>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2">
-                Role, goals, industry and interests power your feed, recommendations and AI.
-                Progress is saved — pick up exactly where you left off.
-              </p>
-              {/* Mini progress teaser */}
-              <div className="mt-3 flex items-center gap-2" aria-hidden>
-                {["You", "Network", "Ready"].map((label, i) => (
-                  <div key={label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                    <span
-                      className={cn(
-                        "h-[3px] w-full rounded-full",
-                        i === 0
-                          ? "bg-gradient-to-r from-brand to-ai"
-                          : "bg-ink/[0.08]",
-                      )}
-                    />
-                    <span
-                      className={cn(
-                        "text-[10px] font-semibold",
-                        i === 0 ? "text-brand" : "text-ink-3",
-                      )}
-                    >
-                      {label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={btn("primary", "sm", "gap-1.5")}
-                  onClick={() => setSheetOpen(true)}
-                >
-                  <Sparkles className="size-3.5 opacity-90" />
-                  Continue personalizing
-                </button>
-                <button
-                  type="button"
-                  className={btn("soft", "sm")}
-                  onClick={() => setShowPersonalize(false)}
-                >
-                  Later
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      <PersonalizedRails forceShow={justOnboarded} />
       <SiteBanner />
+      <PromoBanner placement="home" />
       <FeedFlipRail />
       <Composer />
 

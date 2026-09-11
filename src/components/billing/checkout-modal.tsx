@@ -287,23 +287,10 @@ export function CheckoutModal({
     onPaidSuccess();
   }
 
-  /** Post-payment success UX: reflect the plan, show the done state, and resume
-      personalization if the user skipped it during signup. */
+  /** Post-payment: reflect the plan and show the done state. */
   function onPaidSuccess() {
     setPlan(plan.id, cycle);
     setDone(true);
-    void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
-      const need = await needsPersonalization(authUser?.id);
-      if (need) {
-        window.setTimeout(() => {
-          try {
-            window.location.assign("/?welcome_paid=1");
-          } catch {
-            /* ignore */
-          }
-        }, 900);
-      }
-    });
   }
 
   return (
@@ -322,14 +309,11 @@ export function CheckoutModal({
             type="button"
             onClick={() => {
               close();
-              void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
-                const need = await needsPersonalization(authUser?.id);
-                if (need) window.location.assign("/?welcome_paid=1");
-              });
+              window.location.assign("/?welcome_paid=1");
             }}
             className={btn("primary", "md", "mt-1")}
           >
-            Personalize experience
+            Start learning
           </button>
         </div>
       ) : (

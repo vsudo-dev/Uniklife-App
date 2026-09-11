@@ -1,21 +1,19 @@
 /**
- * Uniklife mobile signup — animated, step-by-step (web onboarding parity).
+ * Uniklife mobile signup.
  *
- *   Mandatory:  Account (name · username · email · password) → Verify (email OTP)
- *   Skippable:  role → goals → interests → industry → location → experience →
- *               business → expectations → topics → animated finish
+ *   Account (name · username · email · password) → Verify (email OTP) → in.
  *
- * OTP-first: verifying the email mints a session (SessionProvider signs in),
- * so every personalization step can write straight to the profile. A persistent
- * "Skip all" jumps to the finish once the mandatory details are done.
+ * It used to continue into nine personalisation steps and an AI finish
+ * animation. Those asked a business-networking product's questions of people
+ * arriving for courses and a community, so they are gone: verifying the email
+ * mints the session, the profile row is written there, and the member lands on
+ * the feed.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -30,14 +28,12 @@ import {
   Link2,
   CheckSquare,
   Square,
-  Circle,
 } from "@/components/ui/app-icon";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useBackIntercept } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
-  FadeIn,
   FadeInDown,
   SlideInLeft,
   SlideInRight,
@@ -46,33 +42,14 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { AuthField } from "@/components/auth-field";
-import { GoogleMark } from "@/components/google-mark";
-import { isGoogleEnabled, signInWithGoogle } from "@/lib/google-auth";
 import { AuthActionButton } from "@/components/auth-action-button";
-import { Chips } from "@/components/onboarding/chips";
 import {
-  AI_LOAD_STEPS,
-  BUSINESS_ROLES,
-  COMPANY_SIZES,
-  EXPECTATIONS,
-  EXPERIENCE_LEVELS,
-  FOLLOW_TOPICS,
-  INTEREST_GROUPS,
-  LOOKING_FOR,
-  MAX_INTERESTS,
-  MIN_FOLLOW_TOPICS,
-  PRIMARY_INDUSTRIES,
-  COUNTRIES,
-  emptyDraft,
   isUsernameAvailable,
   persistOnboarding,
   slugifyHandle,
-  statesForCountry,
   validateUsername,
-  type OnboardingDraft,
 } from "@/lib/onboarding";
 import { sendEmailOtp, verifyEmailOtp } from "@/lib/auth-otp";
 import { claimReferral, peekRefCode, rememberRefCode } from "@/lib/referrals";
@@ -83,22 +60,19 @@ import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-const STEPS = [
-  "account", "verify", "role", "goals", "interests", "industry",
-  "location", "experience", "business", "expectations", "topics", "finish",
-] as const;
+/* Two steps: who you are, and proof the address is yours. The nine
+   personalisation steps between them asked a business-networking product's
+   questions of people arriving for courses and a community. */
+const STEPS = ["account", "verify"] as const;
 type StepId = (typeof STEPS)[number];
 const idx = (id: StepId) => STEPS.indexOf(id);
-const FINISH = STEPS.length - 1;
-const FIRST_PERSONALIZE = idx("role");
+
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Signup() {
   const { colors } = useTheme();
   const s = useStyles();
-  /** Offer Google unless an admin has switched the provider off. */
-  const [googleOn, setGoogleOn] = useState(true);
   const insets = useSafeAreaInsets();
   const { patchMe, refreshMe } = useSession();
 
@@ -137,12 +111,6 @@ export default function Signup() {
   /** Terms + Privacy consent. Required before an account can be created. */
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [consentError, setConsentError] = useState(false);
-
-  // Personalization
-  const [draft, setDraft] = useState<OnboardingDraft>(emptyDraft);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [aiStep, setAiStep] = useState(0);
-
   const emailRef = useRef<TextInput>(null);
   const handleRef = useRef<TextInput>(null);
   const passRef = useRef<TextInput>(null);
@@ -178,39 +146,6 @@ export default function Signup() {
     return () => clearInterval(t);
   }, [resendIn]);
 
-  /* ---- finish: AI animation + persist + enter app ---- */
-  useEffect(() => {
-    if (step !== FINISH) return;
-    let alive = true;
-    haptic("success");
-    const tick = setInterval(() => {
-      setAiStep((n) => Math.min(AI_LOAD_STEPS.length - 1, n + 1));
-    }, 480);
-    (async () => {
-      let uid = userId;
-      if (!uid && supabase) uid = (await supabase.auth.getUser()).data.user?.id ?? null;
-      if (uid) await persistOnboarding(uid, { name: name.trim(), handle: slugifyHandle(handle), phone: phone.trim() }, draft);
-      // Pull the freshly-written profile back into the app-wide `me` so the city
-      // just entered here reaches the communities Official slot without waiting
-      // for a relaunch. (loadMe now selects city.)
-      if (uid) await refreshMe();
-      // Retry in case the claim right after OTP verification lost the network;
-      // already_attributed makes a second successful call a no-op.
-      if (uid) await claimReferral();
-      // Let the animation breathe, then enter the app.
-      setTimeout(() => {
-        if (!alive) return;
-        clearInterval(tick);
-        router.replace("/(tabs)/home");
-      }, Math.max(600, AI_LOAD_STEPS.length * 480 - 400));
-    })();
-    return () => {
-      alive = false;
-      clearInterval(tick);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
-
   /* ---------- navigation ---------- */
   const go = useCallback((to: number, dir: 1 | -1) => {
     dirRef.current = dir;
@@ -218,7 +153,6 @@ export default function Signup() {
     Keyboard.dismiss();
     setStep(to);
   }, []);
-  const next = () => go(Math.min(FINISH, step + 1), 1);
   const back = () => {
     if (step === 0) {
       // An invite link can open signup directly, so there may be no history to
@@ -240,37 +174,6 @@ export default function Signup() {
     go(Math.max(0, step - 1), -1);
     return true;
   });
-  const skipAll = () => go(FINISH, 1);
-
-  useEffect(() => {
-    let alive = true;
-    void isGoogleEnabled().then((on) => {
-      if (alive) setGoogleOn(on);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  /**
-   * Sign up with Google.
-   *
-   * Google has already verified the address, so this skips the OTP step the email
-   * path needs. Onboarding still runs afterwards — the account exists but the
-   * profile details do not, and dropping someone straight into the feed with an
-   * empty profile is worse than asking for a name.
-   */
-  async function googleSignUp() {
-    setBusy(true);
-    const res = await signInWithGoogle();
-    setBusy(false);
-    if (res.cancelled) return;
-    if (res.error) {
-      toastError("Could not continue with Google", res.error);
-      return;
-    }
-    go(FIRST_PERSONALIZE, 1);
-  }
 
   /* ---------- account → send OTP ---------- */
   async function submitAccount() {
@@ -329,7 +232,6 @@ export default function Signup() {
       if (!uid && supabase) uid = (await supabase.auth.getUser()).data.user?.id ?? null;
       if (supabase) await supabase.auth.updateUser({ password });
       if (uid) {
-        setUserId(uid);
         const cleanHandle = slugifyHandle(handle);
         await supabase?.from("profiles").update({ name: name.trim(), handle: cleanHandle }).eq("id", uid);
         patchMe({ name: name.trim() });
@@ -341,72 +243,33 @@ export default function Signup() {
     // is the moment the session exists, and personalization can be abandoned or
     // skipped entirely. Idempotent, so the retry below costs nothing.
     if (uid) void claimReferral();
+    /* The profile row is written here rather than at a later step, because
+       there is no later step. */
+    if (uid) {
+      await persistOnboarding(uid, {
+        name: name.trim(),
+        handle: slugifyHandle(handle),
+        phone: phone.trim(),
+      });
+      await refreshMe();
+    }
     setBusy(false);
     haptic("success");
-    go(idx("role"), 1);
+    router.replace("/(tabs)/home");
   }
-
-  /* ---------- draft helpers ---------- */
-  const setSingle = (key: keyof OnboardingDraft, val: string) =>
-    setDraft((d) => ({ ...d, [key]: d[key] === val ? "" : val }));
-  const toggleMulti = (key: keyof OnboardingDraft, val: string, cap?: number) =>
-    setDraft((d) => {
-      const arr = d[key] as string[];
-      const has = arr.includes(val);
-      if (!has && cap && arr.length >= cap) {
-        haptic("warning");
-        return d;
-      }
-      return { ...d, [key]: has ? arr.filter((x) => x !== val) : [...arr, val] };
-    });
-
-  /* ---------- per-step meta ---------- */
-  const isPersonalize = step >= FIRST_PERSONALIZE && step < FINISH;
-
-  const footer = useMemo(() => {
-    switch (STEPS[step]) {
-      case "role":
-        return { canGo: !!draft.role, go: next };
-      case "goals":
-        return { canGo: draft.lookingFor.length > 0, go: next };
-      case "interests":
-        return { canGo: draft.interests.length > 0, go: next };
-      case "industry":
-        return { canGo: !!draft.industry, go: next };
-      case "location":
-        return { canGo: !!(draft.state || draft.city.trim()), go: next };
-      case "experience":
-        return { canGo: !!draft.experience, go: next };
-      case "business":
-        return { canGo: true, go: next };
-      case "expectations":
-        return { canGo: draft.expectations.length > 0, go: next };
-      case "topics":
-        return { canGo: draft.followedTopics.length >= MIN_FOLLOW_TOPICS, go: () => go(FINISH, 1) };
-      default:
-        return null;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft]);
 
   const pwScore = scorePassword(password);
 
   return (
     <View style={[s.page, { paddingTop: insets.top }]}>
       {/* ── Header: back · progress · skip all ── */}
-      {step < FINISH ? (
+      {true ? (
         <View style={s.header}>
           <Touchable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
             <ChevronLeft size={22} color={colors.text} strokeWidth={2.4} />
           </Touchable>
-          <Progress value={step / (FINISH - 1)} />
-          {isPersonalize ? (
-            <Touchable onPress={skipAll} hitSlop={12} style={s.skipAll}>
-              <Text style={s.skipAllText}>Skip all</Text>
-            </Touchable>
-          ) : (
-            <View style={s.iconBtn} />
-          )}
+          <Progress value={(step + 1) / STEPS.length} />
+          <View style={s.iconBtn} />
         </View>
       ) : null}
 
@@ -427,20 +290,6 @@ export default function Signup() {
         </Animated.View>
       </KeyboardAvoidingView>
 
-      {/* ── Shared personalization footer ── */}
-      {isPersonalize && footer ? (
-        <Animated.View entering={FadeInDown.duration(220)} style={[s.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
-          <AuthActionButton
-            label="Continue"
-            icon="arrow-forward"
-            disabled={!footer.canGo}
-            onPress={() => footer.go()}
-          />
-          <Touchable onPress={next} hitSlop={8} style={s.skipStep}>
-            <Text style={s.skipStepText}>Skip this step</Text>
-          </Touchable>
-        </Animated.View>
-      ) : null}
     </View>
   );
 
@@ -674,145 +523,6 @@ export default function Signup() {
           </View>
         );
 
-      /* ---- Role ---- */
-      case "role":
-        return (
-          <StepShell
-            eyebrow="About you"
-            title="What best describes you?"
-            sub="Pick the role that fits you today."
-          >
-            <Chips options={BUSINESS_ROLES} isSelected={(o) => draft.role === o} onToggle={(o) => setSingle("role", o)} />
-          </StepShell>
-        );
-
-      /* ---- Goals ---- */
-      case "goals":
-        return (
-          <StepShell
-            eyebrow="Your goals"
-            title="What are you here to do?"
-            sub={`${draft.lookingFor.length} selected · pick a few`}
-          >
-            <Chips options={LOOKING_FOR} isSelected={(o) => draft.lookingFor.includes(o)} onToggle={(o) => toggleMulti("lookingFor", o)} />
-          </StepShell>
-        );
-
-      /* ---- Interests ---- */
-      case "interests":
-        return (
-          <StepShell
-            eyebrow="Interests"
-            title="What are you into?"
-            sub={`${draft.interests.length}/${MAX_INTERESTS} selected`}
-          >
-            <View style={{ gap: 18 }}>
-              {INTEREST_GROUPS.map((g) => (
-                <View key={g.id} style={{ gap: 10 }}>
-                  <Text style={s.groupTitle}>{g.title}</Text>
-                  <Chips
-                    options={g.items}
-                    isSelected={(o) => draft.interests.includes(o)}
-                    onToggle={(o) => toggleMulti("interests", o, MAX_INTERESTS)}
-                  />
-                </View>
-              ))}
-            </View>
-          </StepShell>
-        );
-
-      /* ---- Industry ---- */
-      case "industry":
-        return (
-          <StepShell eyebrow="Industry" title="Your primary industry" sub="Helps us match the right people & leads.">
-            <Chips options={PRIMARY_INDUSTRIES} isSelected={(o) => draft.industry === o} onToggle={(o) => setSingle("industry", o)} />
-          </StepShell>
-        );
-
-      /* ---- Location ---- */
-      case "location":
-        return (
-          <StepShell eyebrow="Location" title="Where do you do business?" sub="Unlocks local networking & discovery.">
-            <View style={{ gap: 16 }}>
-              <Field label="Country">
-                <Chips
-                  options={COUNTRIES.map((c) => c.name)}
-                  isSelected={(o) => COUNTRIES.find((c) => c.code === draft.country)?.name === o}
-                  onToggle={(o) => {
-                    const c = COUNTRIES.find((x) => x.name === o);
-                    if (c) setDraft((d) => ({ ...d, country: c.code, state: "" }));
-                  }}
-                />
-              </Field>
-              <Field label="State / region">
-                <Chips options={statesForCountry(draft.country)} isSelected={(o) => draft.state === o} onToggle={(o) => setSingle("state", o)} />
-              </Field>
-              <Field label="City  ·  optional">
-                <PlainInput placeholder="City or town" value={draft.city} onChangeText={(t) => setDraft((d) => ({ ...d, city: t }))} />
-              </Field>
-            </View>
-          </StepShell>
-        );
-
-      /* ---- Experience ---- */
-      case "experience":
-        return (
-          <StepShell eyebrow="Experience" title="How long in business?" sub="So we can tailor learning & guidance.">
-            <Chips options={EXPERIENCE_LEVELS} isSelected={(o) => draft.experience === o} onToggle={(o) => setSingle("experience", o)} />
-          </StepShell>
-        );
-
-      /* ---- Business ---- */
-      case "business":
-        return (
-          <StepShell eyebrow="Your business" title="Tell us about your business" sub="All optional — add what you like.">
-            <View style={{ gap: 16 }}>
-              <Field label="Business name">
-                <PlainInput placeholder="e.g. Mehta Precision Works" value={draft.company} onChangeText={(t) => setDraft((d) => ({ ...d, company: t }))} />
-              </Field>
-              <Field label="Business category">
-                <PlainInput placeholder={draft.industry || "e.g. Precision components"} value={draft.businessCategory} onChangeText={(t) => setDraft((d) => ({ ...d, businessCategory: t }))} />
-              </Field>
-              <Field label="Products you sell  ·  optional">
-                <PlainInput placeholder="Brass inserts, LED drivers, cotton yarn…" value={draft.products} onChangeText={(t) => setDraft((d) => ({ ...d, products: t }))} multiline />
-              </Field>
-              <Field label="Services you offer  ·  optional">
-                <PlainInput placeholder="CNC machining, logistics, GST consulting…" value={draft.services} onChangeText={(t) => setDraft((d) => ({ ...d, services: t }))} multiline />
-              </Field>
-              <Field label="Company size">
-                <Chips options={COMPANY_SIZES} isSelected={(o) => draft.companySize === o} onToggle={(o) => setSingle("companySize", o)} />
-              </Field>
-              <Field label="Website  ·  optional">
-                <PlainInput placeholder="https://yourcompany.com" autoCapitalize="none" keyboardType="url" value={draft.website} onChangeText={(t) => setDraft((d) => ({ ...d, website: t }))} />
-              </Field>
-            </View>
-          </StepShell>
-        );
-
-      /* ---- Expectations ---- */
-      case "expectations":
-        return (
-          <StepShell eyebrow="Expectations" title="What do you expect from Uniklife?" sub={`${draft.expectations.length} selected`}>
-            <Chips options={EXPECTATIONS} isSelected={(o) => draft.expectations.includes(o)} onToggle={(o) => toggleMulti("expectations", o)} />
-          </StepShell>
-        );
-
-      /* ---- Topics ---- */
-      case "topics":
-        return (
-          <StepShell
-            eyebrow="Your feed"
-            title="Follow topics to get started"
-            sub={`Follow at least ${MIN_FOLLOW_TOPICS} · ${draft.followedTopics.length} selected`}
-          >
-            <Chips options={FOLLOW_TOPICS} isSelected={(o) => draft.followedTopics.includes(o)} onToggle={(o) => toggleMulti("followedTopics", o)} />
-          </StepShell>
-        );
-
-      /* ---- Finish ---- */
-      case "finish":
-        return <FinishView step={aiStep} />;
-
       default:
         return null;
     }
@@ -829,64 +539,6 @@ function StepHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub
       <Text style={s.title}>{title}</Text>
       <Text style={s.sub}>{sub}</Text>
     </Animated.View>
-  );
-}
-
-function StepShell({ eyebrow, title, sub, children }: { eyebrow: string; title: string; sub: string; children: React.ReactNode }) {
-  const s = useStyles();
-  return (
-    <View style={s.body}>
-      <StepHead eyebrow={eyebrow} title={title} sub={sub} />
-      <Animated.View entering={FadeIn.delay(80).duration(280)}>{children}</Animated.View>
-    </View>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  const s = useStyles();
-  return (
-    <View style={{ gap: 9 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      {children}
-    </View>
-  );
-}
-
-function PlainInput(props: React.ComponentProps<typeof TextInput>) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  return (
-    <TextInput placeholderTextColor={colors.muted3} style={[s.input, props.multiline && s.inputMulti]} {...props} />
-  );
-}
-
-function FinishView({ step: aiIdx }: { step: number }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  return (
-    <View style={[s.body, s.finishWrap]}>
-      <Animated.View entering={FadeIn.duration(400)} style={s.finishBadge}>
-        <ActivityIndicator size="large" color="#fff" />
-      </Animated.View>
-      <Text style={s.finishTitle}>Personalizing Uniklife</Text>
-      <View style={s.finishList}>
-        {AI_LOAD_STEPS.map((label, i) => {
-          if (i > aiIdx) return null;
-          const done = i < aiIdx;
-          const active = i === aiIdx;
-          return (
-            <Animated.View key={label} entering={FadeInDown.duration(240)} style={s.finishRow}>
-              {done ? (
-                <CheckCircle2 size={18} color={colors.green} strokeWidth={2.2} />
-              ) : (
-                <Circle size={18} color={colors.blue} strokeWidth={2} />
-              )}
-              <Text style={[s.finishRowText, active && { color: colors.text, fontWeight: "800" }]}>{label}</Text>
-            </Animated.View>
-          );
-        })}
-      </View>
-    </View>
   );
 }
 

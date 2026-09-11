@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
 import { FreeAccessBanner } from "@/components/free-access-banner";
+import { PromoBanner } from "@/components/promo-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
 import { PanePager } from "@/components/pane-pager";
@@ -37,7 +38,6 @@ import {
 import type { HomePane } from "@/components/home-segment";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { useSystemUI } from "@/providers/system-ui-provider";
-import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useSurfaces } from "@/lib/surfaces";
@@ -104,7 +104,6 @@ export default function Home() {
   const meAvatarUrl = me?.avatarUrl;
 
   const [refreshing, setRefreshing] = useState(false);
-  const [needsPersonalize, setNeedsPersonalize] = useState(false);
   const { filter: filterParam, pane: paneParam } = useLocalSearchParams<{
     filter?: string;
     pane?: string;
@@ -149,22 +148,6 @@ export default function Home() {
   // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
   // gently (same ranking formula, new arrangement) — never feels frozen.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
-
-  useEffect(() => {
-    if (!userId || !supabase) return;
-    let active = true;
-    void (async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("onboarding_completed_at")
-        .eq("id", userId)
-        .maybeSingle();
-      if (active && data && !data.onboarding_completed_at) setNeedsPersonalize(true);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [userId]);
 
   /**
    * The topics the member actually chose, plus the seen ledger.
@@ -512,12 +495,6 @@ export default function Home() {
 
   return (
     <View style={styles.page}>
-      <PersonalizeSheet
-        visible={needsPersonalize}
-        userId={userId}
-        onDone={() => setNeedsPersonalize(false)}
-      />
-
       <PanePager
         index={pane === "feed" ? 0 : 1}
         onIndexChange={(i) => switchPane(i === 0 ? "feed" : "explore")}
@@ -575,6 +552,7 @@ export default function Home() {
             <FreeAccessBanner />
             {filter === "foryou" ? (
               <>
+              <PromoBanner placement="home" />
               {/* Feed showcase — flip cards, shared config with web (admin-editable) */}
               <FeedFlipRail />
 
