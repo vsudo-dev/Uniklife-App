@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { SaveButton, useSaveState } from "./save-state";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
@@ -729,6 +730,8 @@ function StaffDetailModal({
     };
   }, [member.id, member.roleId]);
 
+  const save = useSaveState();
+
   async function saveProfile() {
     if (!can("staff.write") && !can("staff.edit") && !can("*")) {
       toast("No permission to edit staff", "danger");
@@ -745,12 +748,17 @@ function StaffDetailModal({
       departmentId: form.departmentId || null,
       managerStaffId: form.managerStaffId || null,
     });
+    let ok = res.ok;
     if (res.ok) {
       await setStaffTeams(member.id, teamIds);
       toast("Staff profile saved", "success");
       await onReload();
-    } else toast(res.error || "Save failed", "danger");
+    } else {
+      ok = false;
+      toast(res.error || "Save failed", "danger");
+    }
     setBusy(false);
+    return ok;
   }
 
   async function onRoleChange(key: string) {
@@ -937,10 +945,14 @@ function StaffDetailModal({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={btn("primary", "sm")} disabled={busy} onClick={() => void saveProfile()}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserCog className="size-3.5" />}
-            Save profile
-          </button>
+          <SaveButton
+            status={save.status}
+            dirty={save.dirty}
+            alwaysEnabled
+            onClick={() => void save.run(saveProfile)}
+            label="Save profile"
+            savedLabel="Profile saved"
+          />
           {(can("staff.reset_password") || can("*")) && (
             <button
               type="button"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useJustSaved } from "./save-state";
 import Link from "next/link";
 import {
   Activity,
@@ -68,6 +69,9 @@ export function EventsAdmin() {
   const [error, setError] = useState<string | null>(null);
   /* null = closed, "" = creating a new one, otherwise the id being edited. */
   const [editing, setEditing] = useState<string | null>(null);
+  /* Lights the row you just saved when the composer closes — a receipt made
+     of the data itself, which a toast is not. */
+  const { markSaved, classFor } = useJustSaved();
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -156,8 +160,15 @@ export function EventsAdmin() {
           setEditing(null);
           void load(true);
         }}
-        onSaved={() => {
+        onSaved={(id, { created }) => {
           void load(true);
+          markSaved(id);
+          /* An edit is done — back to the list, where the row is the receipt.
+             A new event stays open on itself: it still needs tickets and a
+             cover, and hunting for the row you just made would be worse than
+             the confusion this fixes. */
+          if (!created) setEditing(null);
+          else setEditing(id);
         }}
       />
     );
@@ -321,7 +332,7 @@ export function EventsAdmin() {
                 e.gallery?.length ? `${e.gallery.length} photos` : null,
               ].filter(Boolean);
               return (
-                <tr key={e.id}>
+                <tr key={e.id} className={classFor(e.id)}>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-2.5">
                       {e.logoUrl || e.coverUrl ? (

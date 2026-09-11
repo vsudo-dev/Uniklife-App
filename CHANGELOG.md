@@ -132,6 +132,75 @@ feed post.
 
 ---
 
+## 2026-09-11 — "Did that save?" — the admin answers, now
+
+Reported: saving anything in the admin leaves you unsure whether it saved.
+Measured before touching anything — **28 save handlers across the admin, and
+15 of them left the editor exactly as it was after a successful write**: same
+fields, same values, same button, with a toast as the only signal. A toast is
+gone in four seconds and is easy to miss while you are still looking at the
+field you just typed in. One had no feedback at all.
+
+### Added
+**`src/components/admin/save-state.tsx`** — one implementation of the answer,
+because fifteen hand-rolled variants is how the inconsistency happened.
+
+It encodes that there are **two shapes and two right answers**:
+
+- An editor **over a list** should close and return you to the list, where the
+  row now reads back what you typed. The row is the confirmation, and unlike a
+  toast it does not fade. `useJustSaved` lights it for a moment so the eye
+  finds it without reading.
+- A **settings panel or drill-down** has nothing to close, so the button
+  carries the state: "Save changes" → "Saving…" → "Saved", then disabled until
+  something actually changes. A button you cannot press because there is
+  nothing to save is a stronger statement than any message — it means the
+  screen and the database agree.
+
+`run()` returns whether the write succeeded, so a failed save can never show
+"Saved" — the one thing this component must not get wrong.
+
+### Fixed
+- **Events.** The composer's `onSaved` only reloaded the list *behind* it, so
+  after pressing Save you sat in the same form. Editing now returns to the
+  list with the row lit. **Creating deliberately does not close** — a new
+  event still needs its tickets and cover, and being thrown back to a list to
+  find the row you just made would be worse than the confusion being fixed. The
+  callback says which case happened rather than leaving the list to guess.
+- **CMS documents** — same treatment, same reasoning for new documents.
+- **Renaming a lesson was silent AND swallowed failures.** It wrote, reloaded
+  and closed the input without a word, and `updateLesson`'s result was thrown
+  away — so a rejected write closed the editor and put the OLD title back,
+  looking exactly like a save that had worked. It now reports both outcomes.
+- **XP rewards** and **staff profiles** now use the stateful button.
+
+### Already correct, checked rather than assumed
+Branding, SEO, security and storage settings already track dirty state and
+disable the button once saved — that disabled button *is* the signal, so they
+were left alone. The affiliate offer modal closes on the boolean its save
+returns; the member level control says "Already at this level" when there is
+nothing to do. A first pass of the audit flagged all of these, because a
+regex over one function cannot see a caller closing a modal — worth recording,
+since the tool is in `C:\tmp\audit2.mjs` and will flag them again.
+
+### Still open
+`community-admin.saveDistrict` and `lms-admin.saveMeta` remain toast-only.
+Both are inline edits inside a larger panel rather than editors over a list,
+so neither has an obvious place to close to — they want the stateful button,
+which is a follow-up rather than part of this pass.
+
+**The broader ask — "review the confusing, incomplete admin sections" — is not
+done.** This pass fixed one class of problem across the admin (save feedback).
+A section-by-section completeness review of 45 admin files is its own piece of
+work and should not be claimed as part of it.
+
+### Key files
+- `src/components/admin/save-state.tsx` (new)
+- `src/components/admin/event-composer.tsx`, `events-admin.tsx`,
+  `cms-admin.tsx`, `lms-admin.tsx`, `lms-xp-settings.tsx`, `staff-admin.tsx`
+
+---
+
 ## 2026-09-11 — A community is four things, and a business has a place on the map
 
 ### Changed — communities

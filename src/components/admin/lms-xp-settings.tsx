@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Flame, Loader2 } from "lucide-react";
 import { btn } from "@/components/ui/button";
+import { SaveButton, useSaveState } from "./save-state";
 import { toast } from "@/lib/store";
 import {
   DEFAULT_LMS_XP,
@@ -23,14 +24,15 @@ const FIELDS: { key: keyof LmsXpConfig; label: string; hint: string }[] = [
 
 export function LmsXpSettings() {
   const [cfg, setCfg] = useState<LmsXpConfig>(DEFAULT_LMS_XP);
+  const save = useSaveState();
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void fetchLmsXpConfig().then((next) => {
       if (alive) {
         setCfg(next);
+        save.setDirty(false);
         setLoading(false);
       }
     });
@@ -40,11 +42,15 @@ export function LmsXpSettings() {
   }, []);
 
   async function onSave() {
-    setSaving(true);
-    const res = await saveLmsXpConfig(cfg);
-    setSaving(false);
-    if (res.error) toast(res.error, "danger");
-    else toast("XP rewards published", "success");
+    await save.run(async () => {
+      const res = await saveLmsXpConfig(cfg);
+      if (res.error) {
+        toast(res.error, "danger");
+        return false;
+      }
+      toast("XP rewards published", "success");
+      return true;
+    });
   }
 
   return (
@@ -72,20 +78,25 @@ export function LmsXpSettings() {
                   max={10000}
                   className="input mt-2 w-full tabular-nums"
                   value={cfg[f.key]}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    save.markDirty();
                     setCfg((c) => ({
                       ...c,
                       [f.key]: Math.max(0, Math.min(10000, Number(e.target.value) || 0)),
-                    }))
-                  }
+                    }));
+                  }}
                 />
               </label>
             ))}
           </div>
           <div className="flex justify-end">
-            <button type="button" className={btn("primary", "sm")} disabled={saving} onClick={() => void onSave()}>
-              {saving ? "Saving…" : "Save XP rewards"}
-            </button>
+            <SaveButton
+              status={save.status}
+              dirty={save.dirty}
+              onClick={() => void onSave()}
+              label="Save XP rewards"
+              savedLabel="Saved"
+            />
           </div>
         </div>
       )}

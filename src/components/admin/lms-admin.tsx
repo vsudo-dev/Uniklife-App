@@ -62,6 +62,7 @@ import {
   adminRevokeCertificate,
   autoDetectVideoDuration,
   calculateCurriculumDuration,
+  courseAudienceLabel,
   createCourse,
   deleteCourse,
   deleteCourseResource,
@@ -87,7 +88,6 @@ import {
   type AdminCourseCertificate,
   type AdminCourseStudent,
   type AdminLmsAnalytics,
-  type CoursePlan,
   type CourseStatus,
   type LessonType,
   type LmsCourse,
@@ -96,6 +96,8 @@ import {
   type PlatformMediaItem,
   type VideoProvider,
 } from "@/lib/lms";
+import { AudiencePicker } from "@/components/admin/audience-picker";
+import type { Audience } from "@/lib/uniklife";
 import {
   formatAssessmentToMarkdown,
   generateLmsAssessment,
@@ -252,7 +254,7 @@ export function LmsAdmin() {
                           <span className="font-semibold text-ink">
                             {c.isFree ? "Free" : `₹${c.price.toLocaleString("en-IN")}`}
                           </span>
-                          <span className="ml-1 text-[11px] text-ink-3">({c.minPlan})</span>
+                          <span className="ml-1 text-[11px] text-ink-3">({courseAudienceLabel(c)})</span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <Pill tone={c.status === "published" ? "success" : "warning"}>
@@ -1291,10 +1293,20 @@ function EpisodeStudioCard({
   }
 
   async function saveTitle() {
-    if (titleDraft.trim() && titleDraft !== lesson.title) {
-      await updateLesson(lesson.id, { title: titleDraft.trim() });
-      await onReload();
+    const next = titleDraft.trim();
+    if (!next || next === lesson.title) {
+      setIsEditingTitle(false);
+      return;
     }
+    /* The result was being thrown away: a rejected write closed the input and
+       put the old title back, looking exactly like a save that had worked. */
+    const ok = await updateLesson(lesson.id, { title: next });
+    if (!ok) {
+      toast("Could not rename the episode", "danger");
+      return;
+    }
+    await onReload();
+    toast("Episode renamed", "success");
     setIsEditingTitle(false);
   }
 
@@ -3128,7 +3140,7 @@ function CourseDetailsForm({
   const [duration, setDuration] = useState(course.duration);
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
-  const [minPlan, setMinPlan] = useState<CoursePlan>(course.minPlan);
+  const [audience, setAudience] = useState<Audience>(course.audience);
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
   const [audText, setAudText] = useState(course.targetAudience.join("\n"));
@@ -3144,7 +3156,7 @@ function CourseDetailsForm({
     setDuration(course.duration);
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
-    setMinPlan(course.minPlan);
+    setAudience(course.audience);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
     setAudText(course.targetAudience.join("\n"));
@@ -3355,31 +3367,13 @@ function CourseDetailsForm({
       </div>
 
       <Field label="Who can enrol">
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: "free", label: "Everyone", hint: "Free & up" },
-              { id: "pro", label: "Pro & up", hint: "Pro and Max members" },
-              { id: "max", label: "Max only", hint: "Max members only" },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setMinPlan(t.id)}
-              title={t.hint}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-[12px] font-semibold transition",
-                minPlan === t.id ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:text-ink",
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-[11px] text-ink-3">
-          Cumulative — a Max member can take Pro and Free courses.
-        </p>
+        <AudiencePicker value={audience} onChange={setAudience} noun="course" />
+        {course.legacyMinPlan && (
+          <p className="mt-1 text-[11px] text-ink-3">
+            Was a <b className="text-ink-2 uppercase">{course.legacyMinPlan}</b> course before
+            subscriptions were removed. That gates nothing now — set the levels above.
+          </p>
+        )}
       </Field>
 
       <ThumbnailPicker
@@ -3409,7 +3403,7 @@ function CourseDetailsForm({
               duration,
               isFree,
               price: Number(price) || 0,
-              minPlan,
+              audience,
               learnPoints: learnText.split("\n"),
               requirements: reqText.split("\n"),
               targetAudience: audText.split("\n"),

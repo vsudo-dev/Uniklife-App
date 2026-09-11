@@ -198,7 +198,14 @@ export function EventComposer({
   /** Absent = creating. Present = editing, and the sittings panel appears. */
   eventId?: string;
   initial?: Partial<AdminEventInput>;
-  onSaved?: (id: string) => void;
+  /**
+   * Told what happened, not just that something did.
+   *
+   * `created` decides whether the list closes the composer: an edit is
+   * finished business and returns to the list, a new event still needs its
+   * tickets and cover.
+   */
+  onSaved?: (id: string, meta: { created: boolean }) => void;
   onClose?: () => void;
 }) {
   const editing = Boolean(eventId);
@@ -395,7 +402,7 @@ export function EventComposer({
       if (error) return toast(error, "danger");
       toast(publish ? "Event updated and live" : "Changes saved", "success");
       await reload();
-      onSaved?.(eventId);
+      onSaved?.(eventId, { created: false });
       return;
     }
 
@@ -407,7 +414,7 @@ export function EventComposer({
     setSaving(false);
     if (error) return toast(error, "danger");
     toast(publish ? "Event published" : "Saved as a draft", "success");
-    if (id) onSaved?.(id);
+    if (id) onSaved?.(id, { created: true });
   }
 
   return (

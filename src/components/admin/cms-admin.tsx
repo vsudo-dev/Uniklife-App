@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useJustSaved } from "./save-state";
 import Link from "next/link";
 import {
   Archive,
@@ -63,6 +64,8 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<CmsDocument | null>(null);
+  /* Lights the row you just saved when the editor closes. */
+  const { markSaved, classFor } = useJustSaved();
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -119,8 +122,13 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
           : "Document created",
       "success",
     );
-    setEditing(data);
     await load();
+    /* An edit is finished business: back to the list, where the row reads back
+       what was written. A NEW document stays open — its next act is to keep
+       writing it, and bouncing to a list to find and reopen it would be worse
+       than the confusion this fixes. */
+    setEditing(doc.id ? null : data);
+    markSaved(data.id ?? null);
   }
 
   async function onDelete(id: string) {
@@ -241,6 +249,7 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
                 loading={loading}
                 onOpen={setEditing}
                 onNew={() => startNew(k.id)}
+                rowClass={classFor}
               />
             ),
           })),
@@ -365,12 +374,15 @@ function KindList({
   loading,
   onOpen,
   onNew,
+  rowClass,
 }: {
   kind: CmsKind;
   docs: CmsDocument[];
   loading: boolean;
   onOpen: (d: CmsDocument) => void;
   onNew: () => void;
+  /** Lights the row that was just saved, so the eye finds it on the way back. */
+  rowClass?: (id: string) => string;
 }) {
   const meta = cmsKindMeta(kind);
   const Icon = KIND_ICON[kind];
@@ -411,7 +423,7 @@ function KindList({
               key={d.id}
               type="button"
               onClick={() => onOpen(d)}
-              className="card card-hover flex flex-col gap-2 p-4 text-left"
+              className={cn("card card-hover flex flex-col gap-2 p-4 text-left", rowClass?.(d.id))}
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-[13px] font-bold leading-snug">{d.title}</p>
