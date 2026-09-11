@@ -13,10 +13,9 @@ import {
   useWater,
   useWorkouts,
 } from "@uniklife/tracker-data";
-import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, StatusBadge, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
-import { ProgressRing, RingLabel } from "./ring";
+import { DailyMission } from "./mission";
 import { Confetti, XpPop } from "./celebrate";
 import { useTrackerCues } from "./fx";
 import {
@@ -81,7 +80,7 @@ export function HabitTrackerScreen({
 }) {
   const s = useStyles();
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       <EnrollGate>
         <HabitBody day={day} onDayChange={onDayChange} />
       </EnrollGate>
@@ -102,7 +101,8 @@ function HabitBody({
   const grid = useHabitGrid();
   const today = grid.enrollment.todayDay;
   const [innerDay, setInnerDay] = useState<number | null>(null);
-  const dayNo = day ?? innerDay ?? today;
+  const requestedDay = (onDayChange ? day : innerDay) ?? today;
+  const dayNo = Math.max(1, Math.min(grid.enrollment.program.habitDays, today, Math.floor(requestedDay)));
   const setDay = (d: number | null) => {
     onDayChange?.(d);
     setInnerDay(d);
@@ -119,10 +119,14 @@ function HabitBody({
   const [xpPts, setXpPts] = useState(10);
   const primed = useRef(false);
   const wasComplete = useRef(false);
+  const celebrationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     primed.current = false;
     wasComplete.current = false;
+    setXpShow(false);
+    setBurst(0);
+    return () => { if (celebrationTimer.current) clearTimeout(celebrationTimer.current); };
   }, [dayNo]);
 
   useEffect(() => {
@@ -138,9 +142,10 @@ function HabitBody({
       setXpPts(grid.enrollment.program.points.habitTask * Math.max(1, dayView.items.length));
       setBurst((n) => n + 1);
       setXpShow(true);
-      const tmr = setTimeout(() => setXpShow(false), 1600);
+      if (celebrationTimer.current) clearTimeout(celebrationTimer.current);
+      celebrationTimer.current = setTimeout(() => setXpShow(false), 1600);
       wasComplete.current = complete;
-      return () => clearTimeout(tmr);
+      return;
     }
     wasComplete.current = complete;
   }, [dayView.status?.complete, dayView.loading, dayView.items.length, play, grid.enrollment.program.points.habitTask]);
@@ -150,71 +155,30 @@ function HabitBody({
     setXpPts(grid.enrollment.program.points.habitTask);
     setBurst((n) => n + 1);
     setXpShow(true);
-    setTimeout(() => setXpShow(false), 1400);
+    if (celebrationTimer.current) clearTimeout(celebrationTimer.current);
+    celebrationTimer.current = setTimeout(() => setXpShow(false), 1400);
   }
 
   const ratio = dayView.status && dayView.status.applicable > 0 ? dayView.status.done / dayView.status.applicable : 0;
   let cardIndex = 0;
+  if (dayView.loading && !dayView.status) return <View style={s.empty}><Text style={s.muted}>Getting your daily mission ready…</Text></View>;
 
   return (
     <>
       <Confetti burst={burst} />
       <XpPop points={xpPts} show={xpShow} />
 
-      <LinearGradient
-        colors={[t.primary, "#12365C"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: t.radius + 4, padding: 20, gap: 16, borderCurve: "continuous" }}
-      >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <View>
-            <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" }}>
-              {start ? dateOfDay(start, dayNo) : ""}
-            </Text>
-            <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>Day {dayNo}</Text>
-            <Text style={{ color: "rgba(255,255,255,0.8)", marginTop: 2 }}>of {grid.enrollment.program.habitDays}</Text>
-          </View>
-          <ProgressRing ratio={ratio} color="#FDE68A" track="rgba(255,255,255,0.18)" size={96} stroke={9}>
-            <RingLabel
-              value={dayView.status ? `${dayView.status.done}/${dayView.status.applicable}` : "—"}
-              unit="today"
-              color="#fff"
-            />
-          </ProgressRing>
-        </View>
-        <View style={{ flexDirection: "row", gap: 18 }}>
-          <View>
-            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>STREAK</Text>
-            <Text style={{ color: "#FDE68A", fontSize: 22, fontWeight: "800" }}>🔥 {grid.streak.current}</Text>
-          </View>
-          <View>
-            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>BEST</Text>
-            <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>{grid.streak.longest}d</Text>
-          </View>
-          <View>
-            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>DAYS DONE</Text>
-            <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>
-              {grid.streak.completeDays}/{grid.enrollment.program.habitDays}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Pressable accessibilityLabel="Previous day" disabled={dayNo <= 1} onPress={() => setDay(dayNo - 1)}>
-            <Ionicons name="chevron-back" size={24} color={dayNo <= 1 ? "rgba(255,255,255,0.3)" : "#fff" } />
-          </Pressable>
-          {dayNo !== today ? (
-            <Pressable onPress={() => setDay(null)} style={{ backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
-              <Text style={{ color: "#fff", fontWeight: "700" }}>Jump to today</Text>
-            </Pressable>
-          ) : (
-            <Text style={{ color: "rgba(255,255,255,0.8)", fontWeight: "700" }}>Today</Text>
-          )}
-          <Pressable accessibilityLabel="Next day" disabled={dayNo >= today} onPress={() => setDay(dayNo + 1)}>
-            <Ionicons name="chevron-forward" size={24} color={dayNo >= today ? "rgba(255,255,255,0.3)" : "#fff"} />
-          </Pressable>
-        </View>
-      </LinearGradient>
+      <DailyMission key={dayNo}
+        day={dayNo} today={today} total={grid.enrollment.program.habitDays}
+        done={dayView.status?.done ?? 0} applicable={dayView.status?.applicable ?? 0}
+        streak={grid.streak.current} best={grid.streak.longest} completed={grid.streak.completeDays}
+        date={start ? dateOfDay(start, dayNo) : ""} onDay={setDay}
+      />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 8 }}>
+        <Text style={{ color: t.text, fontSize: 23, fontWeight: "800", letterSpacing: -0.5 }}>Your habits</Text>
+        <Text style={s.muted}>{Math.round(ratio * 100)}% complete</Text>
+      </View>
+      {dayView.error ? <Text accessibilityRole="alert" style={s.error}>Couldn’t load your habits. <Text onPress={() => dayView.refetch()}>Tap to retry</Text></Text> : null}
 
       {groupHabits(habits).map((g) => (
         <View key={g.key} style={{ gap: 10 }}>
@@ -285,9 +249,9 @@ function HabitBody({
                       done={i.done}
                       accent={accent}
                       label={i.habit.title}
-                      onToggle={() => {
+                      onToggle={async () => {
                         const was = i.done;
-                        void dayView.toggle(i.habit.key);
+                        await dayView.toggle(i.habit.key);
                         if (!was) celebrate();
                         else play("tick");
                       }}

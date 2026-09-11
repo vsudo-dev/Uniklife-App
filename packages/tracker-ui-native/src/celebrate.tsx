@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { Text, View } from "react-native";
 import Animated, {
   Easing,
+  useReducedMotion,
   FadeIn,
   FadeOut,
   useAnimatedStyle,
@@ -36,6 +37,7 @@ function Piece({ x, color, delay, burst }: { x: number; color: string; delay: nu
 }
 
 export function Confetti({ burst }: { burst: number }) {
+  const reduced = useReducedMotion();
   const pieces = useMemo(
     () =>
       Array.from({ length: 22 }, (_, i) => ({
@@ -47,7 +49,7 @@ export function Confetti({ burst }: { burst: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [burst],
   );
-  if (!burst) return null;
+  if (!burst || reduced) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 48, height: 220, alignItems: "center", zIndex: 20 }}>
       {pieces.map((p, i) => (

@@ -208,6 +208,52 @@ number.
 
 ---
 
+## 2026-09-11 — Release 1.2.77 (180) — the daily mission
+
+Reviewed and shipped work built with ChatGPT. Mobile tracker UI only — no web,
+no database, so this is an APK release. Both typechecks clean, 20 tests pass,
+and the bundle still carries one React.
+
+### Changed
+- **The habit screen leads with a daily mission**: one panel with the day's
+  ring, the streak, personal best and days complete, and the week laid out
+  underneath. It replaces a gradient hero that showed the same numbers in three
+  separate rows. Net 64 lines lighter.
+
+### Fixed
+- **A leaked celebration timer.** `setTimeout` was started from an event
+  handler with nothing to clear it, and the effect that started the other one
+  only returned a cleanup on one of its branches — so tapping through days fast
+  left timers running against unmounted state. One ref, cleared on day change
+  and unmount.
+- **The day is clamped to the programme.** It comes from the URL now, and
+  `?day=0` or `?day=999` went straight through into the grid. It is held to
+  `[1, min(today, habitDays)]`.
+- **The day survives a reload and the back button.** Picking a day writes it to
+  the URL, and the screen reads the URL back, so a link to a day opens that day.
+- **Habits that fail to load say so**, with a retry, instead of rendering an
+  empty screen that looks like a day with nothing in it.
+- Celebrating now waits for the write to land rather than firing on the tap, so
+  a failed toggle no longer throws confetti.
+
+### Added
+- **Reduce Motion is respected** — the confetti, the progress ring and the
+  companion all check it. The ring also reports itself as a `progressbar` with
+  a value, and the day buttons carry labels, selected/disabled state and 44px
+  targets.
+
+### Note — the mission panel does not use the theme
+- Its palette is hardcoded (`#173C35`, `#C5F277`): it will not follow dark mode
+  and will not pick up the brand colour set in admin Mobile-app settings, which
+  everything around it does through `useTheme()`. Defensible as a branded
+  panel, and worth a deliberate decision rather than leaving it by accident.
+
+### Key files
+- `packages/tracker-ui-native/src/mission.tsx` (new),
+  `packages/tracker-ui-native/src/habit-screen.tsx`,
+  `packages/tracker-ui-native/src/{ring,celebrate,path-screen,widgets}.tsx`,
+  `mobile/app/tracker/index.tsx`
+
 ## 2026-09-11 — Release 1.2.76 (179) — the tracker counts your steps
 
 Reviewed and shipped work built with Grok: a phone step counter, six audio

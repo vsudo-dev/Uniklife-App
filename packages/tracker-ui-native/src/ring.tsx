@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { View, Text } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 const ACircle = Animated.createAnimatedComponent(Circle);
 
@@ -24,17 +24,18 @@ export function ProgressRing({
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, ratio));
   const progress = useSharedValue(0);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
-    progress.value = withTiming(v, { duration: 700, easing: Easing.out(Easing.cubic) });
-  }, [v, progress]);
+    progress.value = withTiming(v, { duration: reduced ? 0 : 700, easing: Easing.out(Easing.cubic) });
+  }, [v, progress, reduced]);
 
   const props = useAnimatedProps(() => ({
     strokeDashoffset: c * (1 - progress.value),
   }));
 
   return (
-    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
         <ACircle

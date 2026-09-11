@@ -8,7 +8,7 @@
  * you were reading.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,12 +39,21 @@ export default function TrackerScreen() {
     return Number.isFinite(n) && n >= 1 ? n : null;
   });
 
+  useEffect(() => { setTab(tabFromParam(params.tab)); }, [params.tab]);
+  useEffect(() => {
+    const n = Number(params.day);
+    setDay(Number.isInteger(n) && n >= 1 ? n : null);
+  }, [params.day]);
+
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, paddingTop: glassHeaderHeight(insets.top, { tabs: true }) }}>
         <TrackerGate>
           {tab === "habits" ? (
-            <HabitTrackerScreen day={day} onDayChange={setDay} />
+            <HabitTrackerScreen day={day} onDayChange={(next) => {
+              setDay(next);
+              router.setParams({ day: next === null ? undefined : String(next) });
+            }} />
           ) : tab === "path" ? (
             <PathScreen
               onPickDay={(d) => {

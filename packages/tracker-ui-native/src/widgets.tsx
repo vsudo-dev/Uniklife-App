@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import Animated, {
   Easing,
+  useReducedMotion,
   FadeInDown,
   interpolateColor,
   useAnimatedStyle,
@@ -52,21 +53,23 @@ export function HabitCard({
   children?: React.ReactNode;
 }) {
   const t = useTheme();
+  const reduced = useReducedMotion();
   return (
     <Animated.View
-      entering={FadeInDown.delay(Math.min(index * 55, 360)).duration(380).springify().damping(16)}
+      entering={reduced ? undefined : FadeInDown.delay(Math.min(index * 35, 140)).duration(260)}
       style={{
         backgroundColor: t.surface,
-        borderRadius: t.radius,
+        borderRadius: 24,
         borderWidth: 1,
+        borderBottomWidth: 3,
         borderColor: done ? accent : t.border,
-        padding: 16,
-        gap: 12,
+        padding: 18,
+        gap: 16,
         borderCurve: "continuous",
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: accent + "22", alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 48, height: 48, borderRadius: 17, backgroundColor: accent + "22", alignItems: "center", justifyContent: "center" }}>
           <HabitIcon name={icon} color={accent} size={22} />
         </View>
         <View style={{ flex: 1 }}>
@@ -91,9 +94,11 @@ export function CheckOrb({
   accent: string;
   disabled?: boolean;
   label: string;
-  onToggle: () => void;
+  onToggle: () => void | Promise<void>;
 }) {
   const t = useTheme();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
   const scale = useSharedValue(1);
   const on = useSharedValue(done ? 1 : 0);
 
@@ -111,23 +116,26 @@ export function CheckOrb({
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: done }}
+      accessibilityState={{ checked: done, disabled: disabled || saving, busy: saving }}
       accessibilityLabel={label}
-      disabled={disabled}
-      onPress={() => {
+      disabled={disabled || saving}
+      onPress={async () => {
         buzz(done ? "selection" : "success");
         scale.value = withSequence(withTiming(0.9, { duration: 80 }), withSpring(1, { damping: 10 }));
-        onToggle();
+        setSaving(true);
+        setError(false);
+        try { await onToggle(); } catch { setError(true); } finally { setSaving(false); }
       }}
-      style={{ alignSelf: "flex-start" }}
+      style={{ alignSelf: "stretch" }}
     >
       <Animated.View
         style={[
-          { width: 56, height: 56, borderRadius: 18, borderWidth: 2, alignItems: "center", justifyContent: "center", borderCurve: "continuous" },
+          { minHeight: 52, paddingHorizontal: 16, gap: 10, flexDirection: "row", borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, alignItems: "center", justifyContent: "center", borderCurve: "continuous" },
           orb,
         ]}
       >
-        {done ? <Ionicons name="checkmark" size={28} color="#fff" /> : <Ionicons name="ellipse-outline" size={22} color={t.textMuted} />}
+        {done ? <Ionicons name="checkmark-circle" size={22} color="#fff" /> : <Ionicons name="add-circle-outline" size={22} color={t.textMuted} />}
+        <Text style={{ color: done ? "#fff" : t.text, fontSize: 15, fontWeight: "800" }}>{saving ? "Saving…" : error ? "Couldn’t save · tap to retry" : done ? "Completed · tap to undo" : "Mark complete"}</Text>
       </Animated.View>
     </Pressable>
   );
