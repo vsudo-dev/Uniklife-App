@@ -202,22 +202,52 @@ function DetailsForm({
   const [email, setEmail] = useState(business.email ?? "");
   const [blurb, setBlurb] = useState(business.blurb ?? "");
   const [logoUrl, setLogoUrl] = useState(business.logoUrl ?? "");
+  const [coverUrl, setCoverUrl] = useState(business.coverUrl ?? "");
   const [published, setPublished] = useState(business.published !== false);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<"logo" | "cover" | null>(null);
   const [saving, setSaving] = useState(false);
 
-  /* The logo goes to R2 through the same gateway as every other upload, and is
-     saved with the rest of the form rather than the moment it lands — so
-     picking a logo and then leaving without saving changes nothing. */
-  async function pickLogo() {
+  /**
+   * A picture is saved the moment it lands, not when the form is submitted.
+   *
+   * The logo used to ride along with the rest of the form on Save, on the
+   * reasoning that picking one and walking away should change nothing. In
+   * practice it read as data loss: the image appears, you leave — because it
+   * looks done — and it is gone on the next load. Every other image in the app
+   * writes immediately, so this was the odd one out. The text fields still wait
+   * for Save, which is what a form is for; a picture is not really a form field.
+   */
+  async function pickImage(which: "logo" | "cover") {
     if (uploading) return;
     haptic("selection");
-    setUploading(true);
-    const res = await pickCropUpload("business_logo");
-    setUploading(false);
-    if (res.canceled) return;
-    if (res.error || !res.url) return toastError("Couldn't upload", res.error);
-    setLogoUrl(res.url);
+    setUploading(which);
+    const res = await pickCropUpload(which === "logo" ? "business_logo" : "business_cover");
+    if (res.canceled) return setUploading(null);
+    if (res.error || !res.url) {
+      setUploading(null);
+      return toastError("Couldn't upload", res.error);
+    }
+    const url = res.url;
+    if (which === "logo") setLogoUrl(url);
+    else setCoverUrl(url);
+
+    const saved = await updateMyBusiness(
+      business.id,
+      which === "logo" ? { logoUrl: url } : { coverUrl: url },
+    );
+    setUploading(null);
+    if (saved.error) {
+      // Put the old value back rather than leaving the screen showing a
+      // picture the database does not have.
+      if (which === "logo") setLogoUrl(business.logoUrl ?? "");
+      else setCoverUrl(business.coverUrl ?? "");
+      return toastError("Could not save", saved.error);
+    }
+    invalidate("business");
+    invalidate("directory");
+    onSaved({ ...business, ...(which === "logo" ? { logoUrl: url } : { coverUrl: url }) });
+    haptic("success");
+    toastSuccess(which === "logo" ? "Logo saved" : "Cover saved");
   }
 
   const dirty =
@@ -228,7 +258,6 @@ function DetailsForm({
     phone !== (business.phone ?? "") ||
     email !== (business.email ?? "") ||
     blurb !== (business.blurb ?? "") ||
-    logoUrl !== (business.logoUrl ?? "") ||
     published !== (business.published !== false);
 
   async function save() {
@@ -242,7 +271,6 @@ function DetailsForm({
       phone: phone.trim(),
       email: email.trim(),
       blurb: blurb.trim(),
-      logoUrl,
       published,
     };
     const res = await updateMyBusiness(business.id, patch);
@@ -258,10 +286,35 @@ function DetailsForm({
 
   return (
     <View style={s.form}>
+      {/* Cover first, then the logo — the order they stack on the page. */}
+      <Touchable
+        onPress={() => void pickImage("cover")}
+        disabled={uploading !== null}
+        style={s.cover}
+        accessibilityRole="button"
+        accessibilityLabel="Change business cover"
+      >
+        {coverUrl ? (
+          <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <View style={s.coverEmpty}>
+            <ImageIcon size={20} color={colors.muted3} strokeWidth={1.8} />
+            <Text style={s.coverEmptyText}>Add a cover · wide banner</Text>
+          </View>
+        )}
+        <View style={s.coverBadge}>
+          {uploading === "cover" ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <Camera size={13} color="#fff" strokeWidth={2.4} />
+          )}
+        </View>
+      </Touchable>
+
       <View style={s.logoRow}>
         <Touchable
-          onPress={pickLogo}
-          disabled={uploading}
+          onPress={() => void pickImage("logo")}
+          disabled={uploading !== null}
           style={s.logo}
           accessibilityRole="button"
           accessibilityLabel="Change business logo"
@@ -272,7 +325,7 @@ function DetailsForm({
             <ImageIcon size={22} color={colors.muted3} strokeWidth={1.8} />
           )}
           <View style={s.logoBadge}>
-            {uploading ? (
+            {uploading === "logo" ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <Camera size={13} color="#fff" strokeWidth={2.4} />
@@ -283,7 +336,17 @@ function DetailsForm({
           <Text style={s.logoLabel}>Logo</Text>
           <Text style={s.logoHint}>Square works best. Tap to {logoUrl ? "replace" : "add"}.</Text>
           {logoUrl ? (
-            <Touchable onPress={() => setLogoUrl("")} hitSlop={8} style={s.removeLink}>
+            <Touchable
+              onPress={() => {
+                setLogoUrl("");
+                void updateMyBusiness(business.id, { logoUrl: "" }).then(() => {
+                  invalidate("business");
+                  onSaved({ ...business, logoUrl: "" });
+                });
+              }}
+              hitSlop={8}
+              style={s.removeLink}
+            >
               <Text style={s.removeLinkText}>Remove</Text>
             </Touchable>
           ) : null}
@@ -784,6 +847,34 @@ const useStyles = createThemedStyles((c) => ({
 
   form: { padding: 16, gap: 14 },
 
+  cover: {
+    width: "100%" as const,
+    aspectRatio: 3, // matches the business_cover preset (1500×500)
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+  },
+  coverEmpty: {
+    flex: 1,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+  },
+  coverEmptyText: { color: c.muted3, fontSize: 12, fontWeight: "600" as const },
+  coverBadge: {
+    position: "absolute" as const,
+    right: 8,
+    bottom: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
   logoRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 14 },
   logo: {
     width: 76,

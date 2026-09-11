@@ -7,6 +7,76 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — A business had no way to set a cover, and its logo only saved if you found the button
+
+### Fixed
+- **There was no business cover upload anywhere.** The `business_cover` slot
+  existed in both apps' preset tables — 3∶1, 1500×500, routed to the `covers`
+  service — and nothing rendered it. So the field could never be filled, the
+  business page always drew its fallback panel, and it looked exactly like an
+  upload that would not save. Added to the settings screen on web and in the
+  app.
+- **Pictures now save the moment they land, instead of waiting for Save.** The
+  business logo was held in form state and written only when the form was
+  submitted, on the stated reasoning that picking a logo and walking away
+  should change nothing. In practice that reads as data loss: the image
+  appears, you leave — because it looks done — and it is gone on the next load.
+  Every other image on the platform already wrote immediately (profile photo,
+  profile cover, event cover), so this was the odd one out. Text fields still
+  wait for Save; a picture is not really a form field. A failed write now puts
+  the previous image back rather than leaving the screen showing one the
+  database does not have.
+- **Removing a logo in the app never reached the database** — it cleared local
+  state only, so the logo returned on the next load.
+
+### Changed
+- **Every image upload is WebP now, on both sides.** Web slot uploads were
+  cropped to JPEG (`preset.mime`) and then re-encoded to WebP by
+  `maybeCompressImage` on the way out — so the bytes in R2 were WebP, but via a
+  JPEG generation nobody wanted: lossy over lossy, and bigger than the same
+  picture encoded once. All eleven slots now export WebP directly.
+- **The app was still uploading JPEG.** `expo-image-manipulator` was asked for
+  `SaveFormat.JPEG`, so the same logo picked on a phone arrived several times
+  the size of the one picked in a browser. Now WEBP, which is in the SDK 57
+  enum and fine on Android — the only platform this ships to as an APK. The
+  format is not assumed: if the encoder refuses it the code retries as JPEG,
+  rather than falling through to uploading the untouched original, which is the
+  full-resolution camera file and the worst of the three outcomes. The uploaded
+  content type follows what actually came back, since the gateway keys the R2
+  object on it and a mislabelled image will not render.
+- Uploaded files are named for what they are (`.webp`), because the gateway
+  builds the R2 key from the filename — a WebP called `.jpg` is served as a
+  `.jpg` forever.
+
+### Checked, not assumed
+- JPG, PNG, WebP, HEIC and HEIF are all accepted on the way in; HEIC (iPhone)
+  is converted before compression. Everything lands in Cloudflare R2 through
+  the storage gateway, which is R2-only with no silent fallback.
+- R2 is fully configured in `storage_settings` (account, bucket, keys,
+  `storage.unikbiz.com`, `route_image = r2`), and uploads already work — the
+  owner's `avatar_url` is a live R2 URL. So this was never a gateway fault,
+  which is why the fix is in the screens rather than in the pipeline.
+- The read and write column mappings were correct on both sides
+  (`logo_url`/`cover_url`), every query is `select("*")` so nothing was being
+  dropped on read, and the `businesses` UPDATE policy already admits the owner.
+  Ruled each out before changing anything.
+- Catalogue item images already persisted correctly (written to
+  `catalogue_items.images`); they simply inherit the WebP pipeline now.
+
+### Shipped — Release 1.2.73 (176) + web
+- Web deployed to Cloudflare, version `a82ea259-ca41-4ed8-b652-8c4ee1fb0d75`.
+- APK on R2 (`app/android/unikbiz-1.2.73-176.apk`, 154 MB), 1.2.72 removed,
+  manifest published. No migration — this release changes screens and the
+  encoder, not the schema.
+
+### Key files
+- `src/lib/image-presets.ts`, `src/lib/profile-media.ts`,
+  `src/components/media/image-crop-editor.tsx`,
+  `src/components/business-profiles/business-settings.tsx`
+- `mobile/lib/image-upload.ts`, `mobile/app/businesses/[slug]/settings.tsx`
+
+---
+
 ## 2026-09-11 — The business page was hiding its own cover behind the header
 
 ### Fixed

@@ -89,23 +89,48 @@ export async function pickCropUpload(slot: ImageSlot): Promise<PickUploadResult>
     }
   }
 
+  /* WebP, to match the web.
+     
+     This encoded JPEG, so the same logo picked on a phone arrived several
+     times the size of the one picked in a browser — for a 512×512 mark that is
+     the difference between tens of kilobytes and a few hundred. WEBP is in
+     expo-image-manipulator's SaveFormat and is fine on Android, which is the
+     only platform this app ships as an APK to.
+     
+     The format is not assumed, though: if the encoder refuses it we retry as
+     JPEG rather than uploading the untouched original, which would be the
+     full-resolution camera file — the worst of the three outcomes and the one
+     the old catch-all quietly produced. The uploaded content type follows
+     whatever actually came back, because the gateway keys the R2 object on it
+     and mislabelling makes an image that will not render. */
+  const actions = [...cropActions, { resize: { width: preset.outW, height: preset.outH } }];
   let outUri = asset.uri;
+  let outType = "image/jpeg";
   try {
-    const out = await ImageManipulator.manipulateAsync(
-      asset.uri,
-      [...cropActions, { resize: { width: preset.outW, height: preset.outH } }],
-      { compress: preset.quality, format: ImageManipulator.SaveFormat.JPEG },
-    );
+    const out = await ImageManipulator.manipulateAsync(asset.uri, actions, {
+      compress: preset.quality,
+      format: ImageManipulator.SaveFormat.WEBP,
+    });
     outUri = out.uri;
+    outType = "image/webp";
   } catch {
-    outUri = asset.uri; // fall back to the picked image untouched
+    try {
+      const out = await ImageManipulator.manipulateAsync(asset.uri, actions, {
+        compress: preset.quality,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      outUri = out.uri;
+      outType = "image/jpeg";
+    } catch {
+      outUri = asset.uri; // last resort: the picked image untouched
+    }
   }
 
   // R2-only via the gateway, using the NATIVE multipart uploader (a JS FormData
   // `{uri,name,type}` part throws "Unsupported FormDataPart implementation").
   const up = await uploadFileViaGateway({
     uri: outUri,
-    type: "image/jpeg",
+    type: outType,
     kind: "image",
   });
   if (up.url) return { url: up.url };

@@ -22,8 +22,14 @@ export async function uploadProfileMedia(
   slot: ImageSlot,
   userId: string | null,
 ): Promise<{ url: string | null; error: string | null }> {
-  const raw = new File([blob], `${slot}.jpg`, { type: blob.type || "image/jpeg" });
-  // Compress to WebP (downscaled) — avatars/covers/logos never need full res.
+  /* The crop already exported WebP at the slot's exact dimensions, so the
+     extension and the type both say so — the gateway keys the R2 object on the
+     filename, and a WebP called .jpg is served as a .jpg forever.
+     maybeCompressImage stays as the floor: it is a no-op on an image already
+     inside the size budget, and still catches anything that arrives oversized. */
+  const type = blob.type || "image/webp";
+  const ext = type === "image/webp" ? "webp" : type === "image/png" ? "png" : "jpg";
+  const raw = new File([blob], `${slot}.${ext}`, { type });
   const file = await maybeCompressImage(raw);
 
   if (!supabase) {

@@ -36,6 +36,7 @@ import {
 } from "@/lib/catalogue";
 import { updateBusiness, type MyBusiness } from "@/lib/business-profiles";
 import { filesToDrafts, uploadPostMediaDrafts } from "@/lib/media-upload";
+import { PhotoSlot } from "@/components/media/photo-slot";
 import { cn } from "@/lib/utils";
 
 export function BusinessSettings({ business }: { business: MyBusiness }) {
@@ -95,24 +96,33 @@ function DetailsForm({ business }: { business: MyBusiness }) {
   const [blurb, setBlurb] = useState(business.blurb ?? "");
   const [phone, setPhone] = useState(business.phone ?? "");
   const [logoUrl, setLogoUrl] = useState(business.logoUrl ?? "");
-  const [uploading, setUploading] = useState(false);
+  const [coverUrl, setCoverUrl] = useState(business.coverUrl ?? "");
   const [saving, setSaving] = useState(false);
-  const userId = useStore((st) => st.authUser?.id ?? null);
 
-  /* The logo goes to R2 through the same gateway as every other upload, and is
-     saved with the rest of the form rather than the moment it lands — so
-     picking a logo and then leaving without saving changes nothing. */
-  async function pickLogo(files: FileList | null) {
-    if (!files?.length) return;
-    const { drafts, errors } = filesToDrafts([files[0]]);
-    if (errors.length) return toast(errors[0], "danger");
-    if (!drafts.length) return;
-    setUploading(true);
-    const up = await uploadPostMediaDrafts(drafts, userId).catch(() => []);
-    setUploading(false);
-    const url = up[0]?.url;
-    if (!url) return toast("Could not upload the logo", "danger");
-    setLogoUrl(url);
+  /**
+   * A picture is saved the moment it lands, not when the form is submitted.
+   *
+   * These used to ride along with the rest of the form on Save, on the
+   * reasoning that picking a logo and walking away should change nothing. In
+   * practice it read as data loss: the image appears, you leave — because it
+   * looks done — and it is gone on the next load. Every other image on this
+   * platform writes immediately (profile photo, profile cover, event cover), so
+   * this was also the odd one out. The text fields still wait for Save, which
+   * is what a form is for; a picture is not really a form field.
+   */
+  async function saveImage(field: "logoUrl" | "coverUrl", url: string) {
+    if (field === "logoUrl") setLogoUrl(url);
+    else setCoverUrl(url);
+    const res = await updateBusiness(business.id, { [field]: url });
+    if (res?.error) {
+      toast(res.error, "danger");
+      // Put the old value back rather than leaving the screen claiming a
+      // picture the database does not have.
+      if (field === "logoUrl") setLogoUrl(business.logoUrl ?? "");
+      else setCoverUrl(business.coverUrl ?? "");
+      return;
+    }
+    toast(field === "logoUrl" ? "Logo saved" : "Cover saved", "success");
   }
 
   const dirty =
@@ -121,8 +131,7 @@ function DetailsForm({ business }: { business: MyBusiness }) {
     address !== (business.address ?? "") ||
     city !== (business.city ?? "") ||
     blurb !== (business.blurb ?? "") ||
-    phone !== (business.phone ?? "") ||
-    logoUrl !== (business.logoUrl ?? "");
+    phone !== (business.phone ?? "");
 
   async function save() {
     if (!name.trim()) return toast("A business needs a name", "danger");
@@ -134,7 +143,6 @@ function DetailsForm({ business }: { business: MyBusiness }) {
       city: city.trim(),
       blurb: blurb.trim(),
       phone: phone.trim(),
-      logoUrl,
     });
     setSaving(false);
     if (res?.error) return toast(res.error, "danger");
@@ -143,34 +151,30 @@ function DetailsForm({ business }: { business: MyBusiness }) {
 
   return (
     <div className="space-y-3 rounded-2xl border border-line bg-card p-4">
+      {/* Cover first, logo over it — the shape of the page these two build. */}
+      <div className="space-y-2">
+        <span className="block text-xs font-semibold text-ink-2">
+          Cover <span className="font-medium text-ink-3">· wide banner, 3∶1</span>
+        </span>
+        <PhotoSlot
+          slot="business_cover"
+          url={coverUrl}
+          mode="card"
+          onChange={(url) => void saveImage("coverUrl", url ?? "")}
+        />
+      </div>
+
       <div>
         <span className="mb-1.5 block text-xs font-semibold text-ink-2">
           Logo <span className="font-medium text-ink-3">· square works best</span>
         </span>
-        <div className="flex items-center gap-3">
-          <div className="size-16 overflow-hidden rounded-xl border border-line bg-card-2">
-            {logoUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={logoUrl} alt="" className="size-full object-cover" />
-            ) : (
-              <div className="grid size-full place-items-center">
-                <ImagePlus className="size-4 text-ink-3" />
-              </div>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <label className={btn("soft", "sm") + " cursor-pointer"}>
-              {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
-              {logoUrl ? "Replace" : "Add logo"}
-              <input type="file" accept="image/*" hidden onChange={(e) => void pickLogo(e.target.files)} />
-            </label>
-            {logoUrl && (
-              <button type="button" className={btn("ghost", "sm")} onClick={() => setLogoUrl("")}>
-                Remove
-              </button>
-            )}
-          </div>
-        </div>
+        <PhotoSlot
+          slot="business_logo"
+          url={logoUrl}
+          mode="card"
+          size={72}
+          onChange={(url) => void saveImage("logoUrl", url ?? "")}
+        />
       </div>
 
       <Field label="Business name" hint="How you appear in the directory">

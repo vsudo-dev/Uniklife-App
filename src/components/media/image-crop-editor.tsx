@@ -173,7 +173,7 @@ export function ImageCropEditor({ open, file, slot, onClose, onApply }: Props) {
   }
 
   const outLabel = useMemo(
-    () => `${preset.outW}×${preset.outH}px · ${preset.mime === "image/jpeg" ? "JPEG" : "WebP"}`,
+    () => `${preset.outW}×${preset.outH}px · ${preset.mime === "image/webp" ? "WebP" : "JPEG"}`,
     [preset],
   );
 

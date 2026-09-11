@@ -26,7 +26,7 @@ export type ImageSlotPreset = {
   outH: number;
   /** Preview mask in the editor */
   shape: "circle" | "rounded" | "wide";
-  mime: "image/jpeg" | "image/webp";
+  mime: "image/webp" | "image/webp";
   quality: number;
   /** Max source file size before crop (MB) */
   maxSourceMb: number;
@@ -42,7 +42,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 512,
     outH: 512,
     shape: "circle",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.9,
     maxSourceMb: 12,
   },
@@ -55,7 +55,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1500,
     outH: 500,
     shape: "wide",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.88,
     maxSourceMb: 15,
   },
@@ -68,7 +68,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 512,
     outH: 512,
     shape: "rounded",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.9,
     maxSourceMb: 12,
   },
@@ -81,7 +81,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1500,
     outH: 500,
     shape: "wide",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.88,
     maxSourceMb: 15,
   },
@@ -94,7 +94,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 512,
     outH: 512,
     shape: "rounded",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.9,
     maxSourceMb: 12,
   },
@@ -107,7 +107,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1500,
     outH: 500,
     shape: "wide",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.88,
     maxSourceMb: 15,
   },
@@ -120,7 +120,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 512,
     outH: 512,
     shape: "rounded",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.9,
     maxSourceMb: 12,
   },
@@ -133,7 +133,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1500,
     outH: 500,
     shape: "wide",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.88,
     maxSourceMb: 15,
   },
@@ -146,7 +146,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1200,
     outH: 900,
     shape: "rounded",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.88,
     maxSourceMb: 12,
   },
@@ -159,7 +159,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     outW: 1200,
     outH: 1200,
     shape: "rounded",
-    mime: "image/jpeg",
+    mime: "image/webp",
     quality: 0.9,
     maxSourceMb: 12,
   },
