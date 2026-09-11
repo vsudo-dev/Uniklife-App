@@ -142,6 +142,61 @@ None.
 
 ---
 
+## 2026-09-11 — All posts removed from the live database
+
+Requested: remove every post from every user. Done against production, verified,
+and recoverable.
+
+### Removed
+```
+posts                 52 → 0     (6 authors)
+comments               1 → 0     ┐
+reactions             24 → 0     │
+shares                 3 → 0     │ every FK to posts is ON DELETE CASCADE,
+post_media            18 → 0     │ so one delete was the whole job
+post_polls             2 → 0     │
+poll_options           7 → 0     │
+poll_votes             7 → 0     ┘
+post_communities       0 → 0
+saved_entities(post)   2 → 0     no FK — the cascade could not reach these
+```
+
+`saved_entities` has **no foreign key** to posts, so those two rows would have
+survived as bookmarks pointing at nothing. Removed separately.
+
+### Kept deliberately
+- **`reports` where `subject_type = 'post'` (1 row).** A moderation record is a
+  record that *someone reported something* — it is not a property of the post.
+  Deleting audit trail is a different decision from deleting content, so it was
+  flagged rather than assumed. It now references a post that no longer exists.
+- **`domain_events` (357 rows).** An append-only log of what happened;
+  `post.created` entries are history, not references to live rows.
+
+### Before deleting
+A full export of all 117 rows across 11 tables was written to
+`C:\tmp\posts-backup-2026-09-11T05-20-17`, with complete rows so a restore is
+an insert rather than a reconstruction, plus `r2-media-urls.txt` listing the 18
+media objects. Postgres has no undo for this.
+
+### Verified after
+Counts re-read from the database rather than trusted from the delete response —
+all nine targeted tables return 0. Then the queries the app itself runs were
+executed against the now-empty table: the plain feed, the feed with its embedded
+author, the feed with embedded media, and the leaderboard's
+`author_id, like_count` select. **All four return `200 []`**, so nothing errors
+on an empty table.
+
+No cached post counters exist on `profiles` — counts are computed live — so
+nothing is left showing a stale total.
+
+### Note — 18 orphaned media objects in R2
+The `post_media` rows are gone, but the files they pointed at are still in the
+bucket. There is no delete trigger on `posts` to enqueue them (`media_gc_queue`
+is empty and only insert-side triggers exist), so nothing will collect them.
+Their URLs are in the backup if they should be removed.
+
+---
+
 ## 2026-09-11 — Continue responds, labels clear the faces, the light moves — Release 1.2.68 (171)
 
 ### Fixed
