@@ -7,6 +7,166 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Levels replace plans
+
+Two different ideas used to decide what a member could reach: the **Uniklife
+journey** (BOSS → UBM → MSGB → SIP → VKM), a fact about who they are, and the
+**subscription tier** (free / pro / max), a fact about what they paid. The
+platform stopped selling subscriptions, which left the tier gating things
+nobody could buy — an invisible wall with no door. The journey stage is now THE
+member level, and the only thing that decides who sees a course, an event or a
+feed post.
+
+### Added
+- **Member level is mandatory.** Every member holds one of the five levels;
+  `profiles.uniklife_journey` is `NOT NULL DEFAULT 'boss'` and existing
+  level-less rows were backfilled. There is no "not enrolled" state left to
+  carry through a gate.
+- **One audience shape on three tables.** `courses`, `events` and `posts` each
+  gained `audience_all` + `audience_levels`. Two columns rather than one array,
+  because "open to everyone" and "restricted, but nobody has ticked a level
+  yet" are different facts — collapsing them means either a half-built course
+  leaks to the whole membership, or one meant for everyone reaches nobody.
+  Membership is **exact, not a minimum**: `{sip}` means SIP and only SIP, so a
+  mentor writing for SIP does not silently also get VKM in the room.
+- **`AudiencePicker`** — one control, used by the course editor and the event
+  composer, with a summary line that reads **"No one can see this"** when an
+  admin restricts something and then ticks nothing. That warning is the whole
+  reason the summary exists.
+- **Member level tab in the admin user detail**, replacing Plan & billing. A
+  level move is immediate and audit-logged, and has no duration and no revoke —
+  a member is always *at* a level, so neither control had a meaning here.
+- **Level in the user export.** The sheet carries an upper-cased `level` column
+  and honours the level filter, so "export what I am looking at" round-trips
+  back into an import with nobody editing a column.
+
+### Changed
+- **Courses gate on level, not plan.** `courses.min_plan` and its enrolment
+  trigger are gone; `tg_enrollment_level_gate` refuses an enrolment the member's
+  level does not allow, and the catalogue **hides** rather than padlocks — a SIP
+  course is not a teaser for everyone else. A course the member is already
+  enrolled in never disappears, because that access was a deliberate staff grant
+  and a course must not vanish from under someone mid-way through.
+- **Events and posts filter in RLS**, not in each client. Both are read by the
+  web app, the Expo app, the single-item pages and the public API; a filter in
+  each of those is one somebody forgets, and the forgotten one is the leak.
+  Authors, hosts and staff still see their own.
+- **The importer no longer takes a plan.** The old `plan` column is retired and
+  its aliases (`plan`, `tier`, `membership`) now map to the level, so a sheet
+  exported before levels existed maps straight through instead of importing ten
+  thousand blank members. A blank cell becomes BOSS; a **misspelled** level
+  still fails its row in the dry run, because that is a typo rather than an
+  absence. The preview counts blanks and unknown values separately, so both are
+  visible before the real run rather than after it.
+- **Admin user management speaks levels.** The plan pill, plan filter strip,
+  plan column and the "Pro & Max VIPs" segment are replaced by a level tag, a
+  `?level=` filter and a **SIP & VKM** segment. Creating a member now requires a
+  level, pre-set to BOSS because that is what the database would default to
+  anyway — showing the default is honest about what will be saved.
+- **Locked copy names the audience.** "Upgrade Plan to Access" became "For SIP".
+  There is no pricing page to send anyone to, and naming the programme turns a
+  dead end into something they can act on.
+
+### Removed
+- **Subscriptions, platform-wide.** The Billing & plan settings tab, the
+  free-access promo strip, the checkout modal, the upgrade gate and the composer
+  limit meter are gone. Admin → Monetization keeps **Gateways** and **Revenue**
+  (event tickets still sell, through the same gateways) and loses Plans, Coupons
+  and Complimentary. Admin → "Plans & features" is now **Feature flags**: the
+  kill-switch and the denials log stay, the per-plan matrix goes.
+- `user_subscriptions` rows are **not** deleted. They record what people were
+  once granted; nothing reads them to decide access any more.
+
+### Database
+- `supabase/migrations/0195_member_levels_and_audience.sql` — **not yet
+  applied.** Mandatory level, the audience columns and their check constraints,
+  `member_level()`, `audience_allows()`, the level enrolment gate, the posts and
+  events RLS policies, and the retirement of `min_plan`. The old tier is
+  snapshot to `courses.legacy_min_plan` first: levels do not mean the same thing
+  as plans, so translating "pro" into a set of levels would be a guess that
+  silently hides courses. Every course stays **open** until an admin sets its
+  audience.
+- `supabase/migrations/0196_import_user_row_without_plan.sql` — **not yet
+  applied.** A plan-free entry point for `p_import_user_row` that delegates to
+  the 0099 body with `p_plan => 'free'`, rather than retyping three hundred
+  lines of idempotency reasoning in order to delete one branch.
+
+### Fixed
+- **The event composer opened blank when editing.** It never loaded the event it
+  was editing, so opening one and pressing save wrote the empty form back over
+  its venue, dates and category. Found while adding the audience field — which
+  would have meant a SIP-only event quietly reopening to everyone the next time
+  anyone touched it. `fetchAdminEvent` now loads the row into the form.
+
+### Key files
+- `supabase/migrations/0195_member_levels_and_audience.sql`,
+  `0196_import_user_row_without_plan.sql` — both **pending**
+- `src/lib/uniklife.ts`, `mobile/lib/uniklife.ts` — the audience layer, mirrored
+- `src/lib/use-member-level.ts`, `mobile/lib/use-member-level.ts` — new
+- `src/components/admin/audience-picker.tsx` — new
+- `src/lib/lms.ts`, `mobile/lib/lms.ts`, `src/lib/lms-access.ts`,
+  `src/lib/events-admin.ts`, `src/lib/events.ts`, `src/lib/admin-user.ts`,
+  `src/lib/csv.ts`
+- `src/components/admin/users-admin.tsx`, `user-detail.tsx`, `user-import.tsx`,
+  `lms-admin.tsx`, `course-access-modal.tsx`, `event-composer.tsx`,
+  `monetization-admin.tsx`, `plan-features-admin.tsx`
+- `src/components/learning/learning-screen.tsx`, `course-detail.tsx`,
+  `src/components/events/events-screen.tsx`
+- `mobile/components/learning-hub.tsx`, `explore-panel.tsx`,
+  `mobile/app/course/[slug].tsx`
+- `supabase/functions/admin-import/index.ts` — **needs redeploy**
+- Deleted: `src/components/billing/{billing-screen,checkout-modal,free-access-banner}.tsx`,
+  `src/components/ui/upgrade-gate.tsx`
+
+### Still open
+- **The migrations are written but not applied**, and `admin-import` is not
+  redeployed. Until both happen the app reads columns that do not exist yet.
+- **The `checkout` / `verify-payment` / `payments-webhook` edge functions are
+  plan-only and still deployed.** Nothing in the UI reaches them, but deleting
+  the repo folder would not undeploy the endpoints — they need removing from
+  Supabase deliberately.
+- **A member's own post has no level picker** and defaults to everyone, which is
+  the right default for a member's own post. Admin-side level targeting for the
+  feed lives in the feed showcase rail, which already had it. A staff-only
+  picker on posts is a decision worth making on purpose rather than by drift.
+
+---
+
+## 2026-09-11 — Shipped: web, database, functions, Release 1.2.69 (172)
+
+### Deployed
+- **Web → Cloudflare.** `opennextjs-cloudflare build` + `wrangler deploy`,
+  version `13d9671b`. Verified live: `/` serves the feed shell and `/home`
+  carries no marketing content — the title there is the site-wide default from
+  the root layout, not the deleted page.
+- **Database.** `0195_member_levels_and_audience` and
+  `0196_import_user_row_without_plan` applied (they were written this session
+  by another pass and had never reached the database). Verified: the audience
+  columns exist on courses, events and posts, `uniklife_journey` is NOT NULL
+  with zero level-less members, and the 0192 grant fix has not regressed.
+- **All 15 edge functions** redeployed. `verify_jwt` comes from
+  `supabase/config.toml`, so the public endpoints (auth-otp, the webhooks,
+  storage, the gateways) keep their unauthenticated access.
+- **Android Release 1.2.69 (172)** built and published to R2. Build ordering
+  checked rather than assumed — newest source 12:51, APK 13:02 — then the
+  object was fetched back over HTTPS (206) and the `app_update` manifest read
+  as an anonymous client sees it.
+
+### Fixed
+**0195 could not be applied as written.** It ended a `comment on column` with
+three implicitly-concatenated literals whose last part carried an `E` prefix,
+and Postgres rejects an escape string as a continuation: `42601: syntax error
+at or near "E'{sip} means SIP only.'"`. The whole migration is one DO block,
+so nothing applied. Joined into a single literal — nothing in it needed
+escaping.
+
+### Not done
+The database wipe is still stopped. The backup step was blocked by the tool
+classifier, and a mass deletion is not something to route around a safety
+block — see the note in the previous entry.
+
+---
+
 ## 2026-09-11 — Three holes, one of them open to the internet
 
 Pulling the thread from yesterday’s TRUNCATE finding. Each of these was found
