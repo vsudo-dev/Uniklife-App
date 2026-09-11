@@ -39,17 +39,10 @@ export type ConvFilter = "all" | "unread" | "online";
  * among chats — and, worse, made a channel look like a conversation you could
  * reply to when you cannot.
  *
- * The switch only appears once the member is actually in a room, so someone
- * who only has DMs sees the same list they always did.
+ * Groups and channels moved out to /channels, so there is no kind switch here any
+ * more — this list is direct messages, and the filter row (All / Unread /
+ * Online) is about state rather than kind.
  */
-export type ConvScope = "all" | "direct" | "group" | "channel";
-
-const SCOPE_TABS: { id: ConvScope; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "direct", label: "Direct" },
-  { id: "group", label: "Groups" },
-  { id: "channel", label: "Channels" },
-];
 
 type Props = {
   activeId: string;
@@ -75,7 +68,6 @@ export function ConversationList({
   const metaVersion = useConvMetaVersion();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ConvFilter>("all");
-  const [scope, setScope] = useState<ConvScope>("all");
   const [newMsgOpen, setNewMsgOpen] = useState(false);
 
   /** kind per row, defaulting to direct — a local shell has no meta yet. */
@@ -87,43 +79,26 @@ export function ConversationList({
   }, [convOrder, metaVersion]);
 
   /**
-   * Threads that belong to a community are read on the community's own page,
-   * so they are not listed twice.
+   * Rooms are not listed here. This inbox is direct messages.
    *
-   * Deliberately keyed on community_id rather than on kind. A programme cohort
-   * group has no community attached and this inbox is the only place it
-   * appears; hiding every room would have stranded it — a group you were added
-   * to and can no longer open.
+   * It used to hide only the rooms attached to a community, because those were
+   * readable on the community's own page and a programme cohort group with no
+   * community would otherwise have been stranded — a group you were added to
+   * and could no longer open. Channels (/channels) is now that home, for
+   * every room regardless of where it came from, so the exclusion is by kind.
+   *
+   * The reason to separate them at all: a direct message is a person waiting
+   * for you, a channel is something to catch up on, and one channel with forty
+   * unread posts buries the single message that was actually for you.
    */
-  const inCommunity = useMemo(() => {
+  const isRoom = useMemo(() => {
     void metaVersion;
     const set = new Set<string>();
     for (const id of convOrder) {
-      if (getConvMeta(id)?.communityId) set.add(id);
+      if ((getConvMeta(id)?.kind ?? "direct") !== "direct") set.add(id);
     }
     return set;
   }, [convOrder, metaVersion]);
-
-  const roomUnread = useMemo(() => {
-    const counts: Record<ConvScope, number> = { all: 0, direct: 0, group: 0, channel: 0 };
-    for (const id of convOrder) {
-      if (inCommunity.has(id)) continue;
-      const unread = conv[id]?.unread || 0;
-      if (!unread) continue;
-      counts.all += unread;
-      counts[kindOf.get(id) ?? "direct"] += unread;
-    }
-    return counts;
-  }, [convOrder, conv, kindOf, inCommunity]);
-
-
-  const hasRooms = useMemo(
-    () =>
-      convOrder.some(
-        (id) => !inCommunity.has(id) && (kindOf.get(id) ?? "direct") !== "direct",
-      ),
-    [convOrder, kindOf, inCommunity],
-  );
 
   const shown = useMemo(() => {
     void metaVersion;
@@ -134,8 +109,7 @@ export function ConversationList({
       if (!p || !c) return false;
       const meta = getConvMeta(id);
       const kind = kindOf.get(id) ?? "direct";
-      if (inCommunity.has(id)) return false;
-      if (hasRooms && scope !== "all" && scope !== kind) return false;
+      if (isRoom.has(id)) return false;
       if (filter === "unread" && !c.unread) return false;
       /* Presence is a fact about a person. A room is never "online", so the
          filter simply does not apply to one rather than hiding it wrongly. */
@@ -157,9 +131,15 @@ export function ConversationList({
       ...matching.filter((id) => conv[id]?.pinned),
       ...matching.filter((id) => !conv[id]?.pinned),
     ];
-  }, [convOrder, conv, query, filter, scope, hasRooms, kindOf, metaVersion]);
+  }, [convOrder, conv, query, filter, kindOf, metaVersion]);
 
-  const unreadTotal = roomUnread.all;
+  /* The badge counts what this list shows. Rooms are excluded from the list, so
+     counting their unread here would put a number on a filter that can never
+     surface the thread it refers to. */
+  const unreadTotal = useMemo(
+    () => convOrder.reduce((n, id) => (isRoom.has(id) ? n : n + (conv[id]?.unread || 0)), 0),
+    [convOrder, conv, isRoom],
+  );
 
   return (
     <div className={cn("ub-msg-rail flex min-h-0 flex-col", className)}>
@@ -218,35 +198,6 @@ export function ConversationList({
           />
         </div>
 
-        {/* Direct · Groups · Channels — only once there is a room to separate. */}
-        {hasRooms && (
-          <div className={cn("mt-2.5 flex gap-1 rounded-xl border border-line bg-card p-1", compact && "mt-2")}>
-            {SCOPE_TABS.map((sc) => {
-              const on = scope === sc.id;
-              const nUnread = roomUnread[sc.id];
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => setScope(sc.id)}
-                  aria-pressed={on}
-                  className={cn(
-                    "flex-1 rounded-lg px-1.5 py-1.5 text-[11.5px] font-bold transition",
-                    on ? "bg-card-2 text-ink" : "text-ink-3 hover:bg-card-2/60 hover:text-ink",
-                  )}
-                >
-                  {sc.label}
-                  {nUnread > 0 ? (
-                    <span className={cn("ml-1 tabular-nums", on ? "text-msg" : "text-ink-3")}>
-                      {nUnread}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         <div className={cn("mt-2.5 flex gap-1 rounded-xl bg-card-2/70 p-1", compact && "mt-2")}>
           {(
             [
@@ -284,34 +235,18 @@ export function ConversationList({
         {shown.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <span className="mb-3 flex size-12 items-center justify-center rounded-[14px] border border-line bg-card text-msg">
-              {scope === "channel" ? (
-                <Megaphone className="size-6" strokeWidth={1.75} />
-              ) : scope === "group" ? (
-                <Users className="size-6" strokeWidth={1.75} />
-              ) : (
-                <MessageSquarePlus className="size-6" strokeWidth={1.75} />
-              )}
+              <MessageSquarePlus className="size-6" strokeWidth={1.75} />
             </span>
-            <p className="text-sm font-semibold tracking-tight">
-              {scope === "channel"
-                ? "No channels yet"
-                : scope === "group"
-                  ? "No groups yet"
-                  : "No conversations"}
-            </p>
+            <p className="text-sm font-semibold tracking-tight">No conversations</p>
             <p className="mt-1 max-w-[14rem] text-[12px] leading-relaxed text-ink-3">
               {query || filter !== "all"
                 ? "Try a different search or filter."
-                : scope === "channel"
-                  ? "Announcement channels from the Uniklife team will appear here."
-                  : scope === "group"
-                    ? "Start a group, or join a community to get its group chat."
-                    : "When you message a contact, it will show up here."}
+                : "When you message a contact, it will show up here. Groups and channels have their own page."}
             </p>
-            {!query && filter === "all" && scope !== "channel" ? (
+            {!query && filter === "all" ? (
               <button type="button" className={btn("primary", "sm", "mt-4")} onClick={() => setNewMsgOpen(true)}>
                 <MessageSquarePlus className="size-3.5" />
-                {scope === "group" ? "New group" : "New message"}
+                New message
               </button>
             ) : null}
           </div>
@@ -354,7 +289,7 @@ export function ConversationList({
       <NewMessageDialog
         open={newMsgOpen}
         onClose={() => setNewMsgOpen(false)}
-        initialMode={scope === "group" ? "group" : "person"}
+        initialMode="person"
       />
     </div>
   );

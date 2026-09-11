@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Admin data layer for the plan × feature matrix.
+ * Admin data layer for the level × feature matrix.
  *
  * Everything here writes to the same three tables the enforcement triggers read
  * — `platform_features` (the registry and its global kill-switch),
- * `plan_entitlements` (what each plan gets) and `system_settings.entitlements`
+ * `level_entitlements` (what each member level gets) and
+ * `system_settings.entitlements`
  * (the platform enforcement mode). There is no separate admin copy of the
  * config, which is the whole point: the old Feature Flags screen toggled a
  * hardcoded array in React state, so nothing an admin did there ever reached a
@@ -16,6 +17,7 @@
  */
 
 import { supabase } from "@/lib/supabase/client";
+import { JOURNEY_STAGES, type JourneyKey } from "@/lib/uniklife";
 
 export type LimitUnit = "month" | "count" | "bytes" | "level" | null;
 
@@ -32,9 +34,9 @@ export type PlatformFeature = {
   sort_order: number;
 };
 
-export type PlanEntitlement = {
+export type LevelEntitlement = {
   id: string;
-  plan_key: string;
+  level_key: JourneyKey;
   feature_key: string;
   enabled: boolean;
   limit_value: number | null;
@@ -45,13 +47,15 @@ export type EnforcementMode = "off" | "warn" | "hard";
 
 export type DenialSummaryRow = {
   feature_key: string;
+  /** The column is still named plan_key; since 0202 it holds a member level. */
   plan_key: string;
   denials: number;
   users: number;
   enforced: number;
 };
 
-export const PLAN_ORDER = ["free", "pro", "max"] as const;
+/** Matrix column order — journey order, not alphabetical. */
+export const LEVEL_ORDER = JOURNEY_STAGES.map((st) => st.key);
 
 /* --------------------------------- reads ---------------------------------- */
 
@@ -64,12 +68,12 @@ export async function listFeatures(): Promise<{ data: PlatformFeature[]; error: 
   return { data: (data ?? []) as PlatformFeature[], error: error?.message ?? null };
 }
 
-export async function listEntitlements(): Promise<{ data: PlanEntitlement[]; error: string | null }> {
+export async function listEntitlements(): Promise<{ data: LevelEntitlement[]; error: string | null }> {
   if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
-    .from("plan_entitlements")
-    .select("id, plan_key, feature_key, enabled, limit_value, limit_unit");
-  return { data: (data ?? []) as PlanEntitlement[], error: error?.message ?? null };
+    .from("level_entitlements")
+    .select("id, level_key, feature_key, enabled, limit_value, limit_unit");
+  return { data: (data ?? []) as LevelEntitlement[], error: error?.message ?? null };
 }
 
 export async function getEnforcementMode(): Promise<EnforcementMode> {
@@ -132,11 +136,11 @@ export async function saveFeature(
 }
 
 /**
- * Upsert one cell of the matrix. `limit_value`: null = boolean feature,
+ * Upsert one cell of the level matrix. `limit_value`: null = boolean feature,
  * -1 = unlimited, 0 = allowed but nothing left, n = the cap.
  */
 export async function saveEntitlement(input: {
-  plan_key: string;
+  level_key: JourneyKey;
   feature_key: string;
   enabled: boolean;
   limit_value: number | null;
@@ -144,10 +148,10 @@ export async function saveEntitlement(input: {
 }): Promise<{ error: string | null }> {
   if (!supabase) return { error: "Service unavailable" };
   const { data, error } = await supabase
-    .from("plan_entitlements")
+    .from("level_entitlements")
     .upsert(
       { ...input, updated_at: new Date().toISOString() },
-      { onConflict: "plan_key,feature_key" },
+      { onConflict: "level_key,feature_key" },
     )
     .select("id");
   if (error) return { error: error.message };
@@ -197,5 +201,5 @@ export const MODE_COPY: Record<EnforcementMode, { label: string; desc: string; t
     desc: "Every denial is recorded and shown to the user, but the write still succeeds. Use this to see who would be blocked before blocking them.",
     tone: "warning",
   },
-  hard: { label: "Enforced", desc: "Limits block the write. Users over the cap must upgrade or wait for the period to roll.", tone: "success" },
+  hard: { label: "Enforced", desc: "Limits block the write. Users over the cap must move up a level or wait for the period to roll.", tone: "success" },
 };

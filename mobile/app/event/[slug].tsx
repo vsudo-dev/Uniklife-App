@@ -19,6 +19,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/avatar";
+import { RichText } from "@/components/rich-text";
 import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
 import { PhotoField } from "@/components/photo-field";
@@ -542,7 +543,15 @@ export default function EventDetailScreen() {
 
           <View style={s.section}>
             <Text style={s.sectionTitle}>About</Text>
-            <Text style={s.about}>{event.about || (isHost ? "Add a description from Manage on the web so people know what to expect." : "No description yet.")}</Text>
+            {event.about ? (
+              <RichText text={event.about} />
+            ) : (
+              <Text style={s.about}>
+                {isHost
+                  ? "Add a description from Manage on the web so people know what to expect."
+                  : "No description yet."}
+              </Text>
+            )}
           </View>
 
           {event.gallery.length > 0 ? (

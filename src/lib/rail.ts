@@ -51,6 +51,12 @@ export type RailModuleId =
 /** Pages that own their full width — no rail at all. */
 export const RAIL_HIDDEN_PREFIXES = [
   "/messages",
+  /* The channel list is a rail of its own, sitting beside a conversation. A
+     second rail of unrelated cards on the right leaves the thread squeezed into
+     a column between two sidebars — and the cards it would show (communities to
+     discover, upcoming events) are exactly the kind of thing you are not doing
+     while reading a channel. */
+  "/channels",
   "/analytics",
   "/directory",
   "/settings",

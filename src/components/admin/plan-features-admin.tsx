@@ -1,16 +1,23 @@
 "use client";
 
 /**
- * Plans & feature flags — the screen that decides what every account can do.
+ * Member levels & feature flags — the screen that decides what every account
+ * can do.
  *
  * It replaces a page that toggled a hardcoded array in React state and saved
  * nothing. Every control here writes to the tables the enforcement triggers
  * read, so a change lands on the next request with no deploy:
  *
  *   Enforcement   system_settings.entitlements.mode — off | warn | hard
- *   Matrix        plan_entitlements  — what each plan gets, and how much
- *   Kill-switch   platform_features.global_enabled — off for everyone, any plan
+ *   Matrix        level_entitlements — what each of BOSS/UBM/MSGB/SIP/VKM gets
+ *   Kill-switch   platform_features.global_enabled — off for everyone, any level
  *   Denials       what warn mode caught, so `hard` is an informed decision
+ *
+ * The matrix used to be keyed on the subscription plan. Since migration 0202 it
+ * is keyed on the member level, because that is the only axis members actually
+ * sit on now — and the registry itself was pruned at the same time to the
+ * features something in the product really enforces, so every flag on this
+ * screen changes something.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -29,30 +36,40 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/lib/store";
 import {
+  LEVEL_ORDER,
   MODE_COPY,
   denialSummary,
+  formatLimit,
   getEnforcementMode,
+  listEntitlements,
   listFeatures,
+  parseLimit,
+  saveEntitlement,
   saveFeature,
   setEnforcementMode,
   type DenialSummaryRow,
   type EnforcementMode,
+  type LevelEntitlement,
   type PlatformFeature,
 } from "@/lib/plan-features";
+import { JOURNEY_STAGES, journeyStage, type JourneyKey } from "@/lib/uniklife";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 export function PlanFeaturesAdmin() {
   const [features, setFeatures] = useState<PlatformFeature[]>([]);
+  const [ents, setEnts] = useState<LevelEntitlement[]>([]);
   const [mode, setMode] = useState<EnforcementMode>("warn");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [f, m] = await Promise.all([listFeatures(), getEnforcementMode()]);
+    const [f, e, m] = await Promise.all([listFeatures(), listEntitlements(), getEnforcementMode()]);
     setLoading(false);
     if (f.error) return toast(f.error, "danger");
+    if (e.error) return toast(e.error, "danger");
     setFeatures(f.data);
+    setEnts(e.data);
     setMode(m);
   }, []);
 
@@ -85,8 +102,8 @@ export function PlanFeaturesAdmin() {
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Feature flags"
-        sub="Which features exist at all, and whether limits are enforced — live, no deploy. The per-plan matrix went with the subscription model: there are no plans left to differ from each other, and who sees what is now decided by member level."
+        title="Member levels & feature flags"
+        sub="What each Uniklife level can do, how much of it, and whether limits are enforced — live, no deploy. Every flag listed here is read by something real: a database trigger, an edge function or a screen."
       />
 
       <EnforcementBanner mode={mode} onChange={changeMode} />
@@ -100,6 +117,11 @@ export function PlanFeaturesAdmin() {
       <Tabs
         urlKey="tab"
         items={[
+          {
+            id: "levels",
+            label: "Level matrix",
+            content: <LevelsTab features={features} ents={ents} onSaved={load} />,
+          },
           {
             id: "flags",
             label: "Feature flags",
@@ -165,7 +187,222 @@ function EnforcementBanner({ mode, onChange }: { mode: EnforcementMode; onChange
   );
 }
 
-/* ------------------------------- plan matrix ------------------------------ */
+/* ------------------------------ level matrix ------------------------------ */
+
+/**
+ * One feature × five levels, read straight off `level_entitlements`.
+ *
+ * Boolean features are a switch per level. Metered ones are a switch and a
+ * number, because "can this level post at all" and "how many posts a month" are
+ * different questions and the old single-control cell could not answer both —
+ * that is exactly the monthly post cap this screen exists to set.
+ *
+ * A cell with no row is shown as not granted rather than invented as a default,
+ * because that is what `effective_entitlement` does with it.
+ */
+function LevelsTab({
+  features,
+  ents,
+  onSaved,
+}: {
+  features: PlatformFeature[];
+  ents: LevelEntitlement[];
+  onSaved: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  const byCell = useMemo(() => {
+    const m = new Map<string, LevelEntitlement>();
+    for (const e of ents) m.set(`${e.level_key}:${e.feature_key}`, e);
+    return m;
+  }, [ents]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return features;
+    return features.filter(
+      (f) => f.name.toLowerCase().includes(q) || f.feature_key.toLowerCase().includes(q) || f.category.includes(q),
+    );
+  }, [features, query]);
+
+  const groups = useMemo(() => {
+    const m = new Map<string, PlatformFeature[]>();
+    for (const f of shown) m.set(f.category, [...(m.get(f.category) ?? []), f]);
+    return [...m.entries()];
+  }, [shown]);
+
+  async function save(f: PlatformFeature, level: JourneyKey, patch: { enabled?: boolean; limit_value?: number | null }) {
+    const cell = byCell.get(`${level}:${f.feature_key}`);
+    const key = `${level}:${f.feature_key}`;
+    setBusy(key);
+    const { error } = await saveEntitlement({
+      level_key: level,
+      feature_key: f.feature_key,
+      enabled: patch.enabled ?? cell?.enabled ?? false,
+      limit_value: patch.limit_value !== undefined ? patch.limit_value : (cell?.limit_value ?? null),
+      limit_unit: f.is_metered ? f.limit_unit : null,
+    });
+    setBusy(null);
+    if (error) return toast(error, "danger");
+    onSaved();
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-card-2 px-3 py-2">
+          <Search className="size-4 shrink-0 text-ink-3" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a feature…"
+            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+          />
+        </label>
+        <p className="text-[11px] text-ink-3">
+          Limits accept <span className="font-semibold">unlimited</span>, <span className="font-semibold">none</span>,
+          or a number — and <span className="font-semibold">5 GB</span> / <span className="font-semibold">50 MB</span> for storage.
+        </p>
+      </div>
+
+      {groups.map(([category, rows]) => (
+        <Panel key={category} title={category} sub={`${rows.length} feature${rows.length === 1 ? "" : "s"}`}>
+          <div className="scroll-rail -mx-1 px-1 pt-1">
+            <table className="w-full min-w-[720px] border-separate border-spacing-y-1.5">
+              <thead>
+                <tr>
+                  <th className="w-[34%] px-2 pb-1 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                    Feature
+                  </th>
+                  {JOURNEY_STAGES.map((st) => (
+                    <th key={st.key} className="px-2 pb-1 text-center text-[11px] font-bold" style={{ color: st.color }}>
+                      {st.code}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((f) => (
+                  <tr key={f.feature_key} className="align-top">
+                    <td className="rounded-l-xl bg-card-2 px-3 py-2">
+                      <p className="text-[13px] font-bold">{f.name}</p>
+                      <p className="font-mono text-[10px] text-ink-3">{f.feature_key}</p>
+                      {!f.global_enabled ? (
+                        <Pill tone="danger">killed globally — every level below is ignored</Pill>
+                      ) : null}
+                    </td>
+                    {LEVEL_ORDER.map((level, i) => {
+                      const cell = byCell.get(`${level}:${f.feature_key}`);
+                      const on = cell?.enabled ?? false;
+                      const cellKey = `${level}:${f.feature_key}`;
+                      return (
+                        <td
+                          key={level}
+                          className={cn(
+                            "bg-card-2 px-2 py-2 text-center",
+                            i === LEVEL_ORDER.length - 1 && "rounded-r-xl",
+                            busy === cellKey && "opacity-50",
+                          )}
+                        >
+                          <button
+                            type="button"
+                            disabled={busy === cellKey}
+                            onClick={() => void save(f, level, { enabled: !on })}
+                            className={cn(
+                              "mx-auto flex size-7 items-center justify-center rounded-lg",
+                              on ? "bg-success/15 text-success" : "bg-danger/10 text-danger",
+                            )}
+                            aria-label={`${f.name} for ${level}`}
+                          >
+                            {on ? <Check className="size-4" /> : <Ban className="size-4" />}
+                          </button>
+                          {f.is_metered ? (
+                            <LimitCell
+                              value={cell?.limit_value ?? null}
+                              unit={f.limit_unit}
+                              disabled={!on || busy === cellKey}
+                              onCommit={(v) => void save(f, level, { limit_value: v })}
+                            />
+                          ) : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ))}
+
+      {groups.length === 0 ? (
+        <p className="py-10 text-center text-[13px] text-ink-3">No feature matches “{query}”.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The number half of a metered cell.
+ *
+ * Kept as local text until blur or Enter so that typing "150" does not fire a
+ * write at "1" and again at "15"; -1 is shown as the infinity glyph because
+ * "-1" in a limit column reads like a bug.
+ */
+function LimitCell({
+  value,
+  unit,
+  disabled,
+  onCommit,
+}: {
+  value: number | null;
+  unit: PlatformFeature["limit_unit"];
+  disabled: boolean;
+  onCommit: (next: number | null) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? formatLimit(value, unit);
+
+  function commit() {
+    if (text === null) return;
+    const next = parseLimit(text, unit);
+    setText(null);
+    if (next !== value) onCommit(next);
+  }
+
+  return (
+    <div className="mt-1 flex items-center justify-center gap-1">
+      {value !== null && value < 0 && text === null ? (
+        <InfinityIcon className="size-3.5 text-ink-3" />
+      ) : (
+        <input
+          value={shown}
+          disabled={disabled}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") setText(null);
+          }}
+          className="w-16 rounded-md bg-card px-1 py-0.5 text-center text-[11px] font-semibold tabular-nums outline-none disabled:opacity-40"
+        />
+      )}
+      {value !== null && value < 0 && text === null ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setText("")}
+          className="text-[10px] font-semibold text-ink-3 hover:text-ink"
+        >
+          set
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/* ------------------------------ kill-switches ----------------------------- */
 
 function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved: () => void }) {
   /**

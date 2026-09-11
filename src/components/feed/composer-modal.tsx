@@ -57,6 +57,7 @@ import {
   type Visibility,
 } from "@/lib/store";
 import { useRouter } from "next/navigation";
+import { handleRichPaste } from "@/lib/rich-paste";
 import { cn } from "@/lib/utils";
 
 const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
@@ -519,6 +520,7 @@ export function ComposerModal() {
               className="input min-h-32 resize-none border-learn/25 bg-learn/[0.03] text-[15px] focus:border-learn/40"
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
               placeholder="What do you want to ask the network?"
               autoFocus
             />
@@ -539,6 +541,7 @@ export function ComposerModal() {
                 className="input min-h-28 resize-none border-market/25 bg-market/[0.03] text-[15px]"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
                 placeholder="e.g. GOTS organic cotton fabric — 5,000 m/month with lab reports"
                 autoFocus
               />
@@ -609,6 +612,7 @@ export function ComposerModal() {
                     className="input min-h-24 resize-none border-gold/15 bg-card/80"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
                     placeholder="Share the journey, partners, or what you learned…"
                   />
                 </Field>
@@ -631,6 +635,7 @@ export function ComposerModal() {
                 className="input min-h-20 resize-none text-[15px]"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
                 placeholder="Ask a question…"
                 autoFocus
               />
@@ -821,6 +826,7 @@ export function ComposerModal() {
                 className="input min-h-24 resize-none"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
                 placeholder="Specs, materials, lead time, certifications…"
               />
             </Field>
@@ -841,6 +847,7 @@ export function ComposerModal() {
               className="input min-h-28 resize-none text-[15px]"
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
               placeholder="Share something with these communities…"
               autoFocus
             />
@@ -1383,6 +1390,7 @@ function FeedStyleFields({
           className="input min-h-32 resize-none border-0 bg-transparent text-[16px] shadow-none focus:ring-0 sm:text-[15px]"
           value={text}
           onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => handleRichPaste(e, setText)}
           placeholder={placeholder}
           autoFocus
         />

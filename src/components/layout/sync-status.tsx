@@ -48,7 +48,10 @@ export function SyncStatus() {
     <Link
       href="/settings/sync"
       className={cn(
-        "sticky top-14 z-30 flex items-center justify-center gap-2 border-b border-line px-4 py-1.5 text-[12px] font-semibold transition lg:top-[72px]",
+        /* top reads --topbar-h, rather than the 3.5rem / 72px pair it used
+           to name. Both were copies of the header's height, and both were
+           wrong the moment the header grew to carry the section tabs. */
+        "sticky top-[var(--topbar-h)] z-30 flex items-center justify-center gap-2 border-b border-line px-4 py-1.5 text-[12px] font-semibold transition",
         syncing ? "bg-analytics/10 text-analytics" : "bg-warning/10 text-warning",
       )}
     >

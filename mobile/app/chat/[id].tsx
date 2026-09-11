@@ -20,7 +20,7 @@
  * recording gets sent anyway.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from "react-native";
 import {
   AudioModule,
   RecordingPresets,
@@ -32,7 +32,7 @@ import * as Clipboard from "expo-clipboard";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInUp, LinearTransition } from "react-native-reanimated";
-import { ChatRoundDots } from "@/components/ui/app-icon";
+import { AppIcon, ChatRoundDots } from "@/components/ui/app-icon";
 import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { TypingDots } from "@/components/typing-dots";
 import { Touchable } from "@/components/ui/press";
@@ -40,6 +40,7 @@ import { AttachSheet } from "@/components/chat/attach-sheet";
 import { Bubble, sameGroup } from "@/components/chat/message-bubble";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatHeader } from "@/components/chat/chat-header";
+import { fetchPinned } from "@/lib/rooms";
 import { ConversationDetailSheet } from "@/components/chat/conversation-detail-sheet";
 import { QUICK_EMOJIS } from "@/components/chat/emoji-panel";
 import { useChatStyles } from "@/components/chat/styles";
@@ -105,6 +106,21 @@ export default function Chat() {
   const playReceiveRef = useRef(playReceive);
   playReceiveRef.current = playReceive;
   const listRef = useRef<FlatList<ChatMsg>>(null);
+
+  /* Announcements an admin pinned. The point of pinning is that it does not
+     scroll away, so this cannot live in the thread — a pinned notice forty
+     messages up is an ordinary message. Mirrors the web Channels page. */
+  const [pins, setPins] = useState<{ id: string; text: string; at: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setPins([]);
+    void fetchPinned(id).then((rows) => {
+      if (alive) setPins(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   // Live meter from the recorder itself (authoritative duration).
   const recState = useAudioRecorderState(recorder, 100);
@@ -819,6 +835,28 @@ export default function Chat() {
         onOpenIdentity={openIdentity}
       />
 
+      {pins.length > 0 ? (
+        <View
+          style={[
+            pinStyles.strip,
+            {
+              marginTop: Math.max(insets.top, 8) + 58,
+              backgroundColor: colors.softBlue,
+              borderColor: colors.hairline,
+            },
+          ]}
+        >
+          {pins.map((pin) => (
+            <View key={pin.id} style={pinStyles.row}>
+              <AppIcon name="megaphone" size={13} color={colors.blue} />
+              <Text style={[pinStyles.text, { color: colors.text }]} numberOfLines={4}>
+                {pin.text}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       {loading ? (
         <View style={s.loading}>
           <ActivityIndicator color={colors.blue} />
@@ -840,7 +878,9 @@ export default function Chat() {
           itemLayoutAnimation={LinearTransition.springify().damping(24).stiffness(280)}
           contentContainerStyle={[
             s.thread,
-            { paddingTop: Math.max(insets.top, 8) + 58 },
+            /* The strip already cleared the header, so clearing it again here
+               would open a second gap the width of the whole bar. */
+            { paddingTop: pins.length > 0 ? 10 : Math.max(insets.top, 8) + 58 },
             items.length === 0 && s.threadEmpty,
           ]}
           showsVerticalScrollIndicator={false}
@@ -1027,3 +1067,28 @@ export default function Chat() {
     </View>
   );
 }
+
+/**
+ * Announcements an admin pinned, held above the scroll.
+ *
+ * The point of pinning is that it does NOT scroll away with the chat, so this
+ * cannot live in the thread — a pinned notice sitting forty messages up is an
+ * ordinary message. It mirrors the strip on the web Channels page.
+ *
+ * A direct message never has one, and the query simply comes back empty; there
+ * is no kind check here because "has someone pinned anything" is the question
+ * that actually matters, and a pinned message in a DM would be worth showing
+ * too if the product ever allows it.
+ */
+const pinStyles = StyleSheet.create({
+  strip: {
+    marginHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  row: { flexDirection: "row", gap: 7, alignItems: "flex-start" },
+  text: { flex: 1, fontSize: 12, lineHeight: 17 },
+});

@@ -7,6 +7,545 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Two things stopped the app from starting, neither of them the code
+
+### Fixed
+- **"Invalid schema: tracker" on every tracker call.** The module's tables were
+  live and correct, but the API refuses to answer for a schema it has not been
+  told to expose, and it had only ever been told about `public` and
+  `graphql_public`. So the whole section was unreachable despite being fully
+  installed. It is normally a dashboard setting; it is now a migration instead,
+  so the fix travels with the code rather than living in one person's browser.
+  The migration appends to the exposed list rather than replacing it, so a
+  schema someone exposed earlier cannot be lost.
+
+  Exposing it then needed a second signal. The settings and the table list are
+  two different caches, and only the first had been refreshed — which showed up
+  as the API suggesting by name the very table it claimed not to find.
+
+  Exposing a schema grants nothing by itself, so the last migration checks the
+  part that actually decides access — that a signed-in member has read access
+  to all twelve tables with row-level security on, can call the functions, and
+  that anonymous callers still cannot reach the schema at all. It fails the
+  push if any of that is untrue.
+
+- **"Jest worker encountered 2 child process exceptions" in dev.** Not a code
+  fault: the machine had run out of room to start a process. The dev server had
+  been up since the previous afternoon, holding 6.6 GB, with a 27 GB
+  `.next-dev` cache behind it, and the system sat at 64.5 of its 72 GB commit
+  limit with 3 GB of memory free. Turbopack compiles in child processes, so at
+  that point it could not start one, retried, and gave up — which it reports as
+  a worker error rather than as "out of memory". A production build of the same
+  code succeeded throughout, which is what ruled the code out.
+
+  Restarting the dev server and clearing the cache returned 27 GB of disk and
+  about 10 GB of memory, and every route serves again. Worth knowing: a
+  Turbopack dev cache left running for days grows without bound, so a dev
+  server that starts behaving strangely after a long uptime is usually this
+  rather than the change you just made. `npm run dev:clean` exists for it.
+
+- **The app would not compile: "Parsing CSS source code failed / Invalid
+  dangling combinator in selector".** `src/app/globals.css` began with a
+  byte-order mark — an invisible character some Windows editors write at the
+  start of a file. Tailwind copies it through into the CSS it generates, and
+  the parser Turbopack uses reads it as the beginning of a selector, then
+  reports a dangling combinator on the line after it. The error therefore
+  pointed at `@layer properties`, a line Tailwind itself wrote, which is why
+  it read as a Tailwind bug rather than a stray character in our own file.
+  The mark had been committed for some time and only started failing the build
+  after a toolchain update; nothing in the stylesheet's own rules was wrong.
+  Removing the character is the whole fix.
+
+  Worth knowing for the next time: `docs/design/new-ui-globals.snapshot.css`
+  carries the same mark. It is only a reference snapshot, so it breaks nothing
+  today, but it would if it were ever imported.
+
+### Database
+- `supabase/migrations/0211_expose_tracker_schema.sql` — **applied.** Adds
+  `tracker` to the schemas the API answers for, by appending to whatever is
+  already exposed.
+- `supabase/migrations/0212_tracker_schema_cache_reload.sql` — **applied.**
+  Tells the API to re-read its table list. Changes nothing in the database.
+- `supabase/migrations/0213_tracker_grants_check.sql` — **applied.** Asserts
+  the install is reachable by a member and closed to anonymous callers.
+
+### Key files
+- `src/app/globals.css`
+
+---
+
+## 2026-09-11 — The VKM tracker becomes a module both apps can mount
+
+### Added
+- **The VKM tracker, as an installable module** — a 90-day habit tracker, a
+  16-week program, and daily and weekly proof submissions reviewed by staff.
+  It lives in `packages/` as eight packages rather than inside either app,
+  because the same feature has to run on the web and in the Expo app and the
+  logic underneath must not be written twice. `tracker-core` holds the day
+  maths, streaks and status machines with no dependencies at all;
+  `tracker-data` holds the hooks; two adapters bind it to Supabase and to our
+  storage gateway; and the two UI packages are the only places where web and
+  native differ. Each app mounts it with one config object and a handful of
+  route files. Members reach it at **Tracker** in the menu; staff review at
+  **Admin → Tracker**.
+- **A tracker for VKM members only.** The section is gated twice: the new
+  `surface.tracker` kill-switch decides whether it exists on the platform at
+  all, and the screen itself opens only for members who have reached VKM. A
+  member below that level sees an explanation, not a locked page.
+- **Coaching is a staff permission.** Two new permissions, `tracker.review`
+  and `tracker.manage`, decide who can approve proofs and who can edit the
+  program. There was no "coach" role on this platform and inventing a second
+  role system to get one would have been the wrong trade, so staffing the
+  tracker is done in Staff & roles like everything else.
+- **Days off.** A member who is ill or travelling asks for the days; approved
+  days are skipped by the streak rather than breaking it, with a monthly
+  allowance enforced in the database, not the browser.
+
+### Database
+- `supabase/migrations/0208_tracker_module.sql` — **applied.** The whole module
+  in its own `tracker` schema: twelve tables, each with row-level security in
+  the same statement that creates it, the guards, and the RPCs. Nothing lands in
+  `public`, which also keeps it clear of the default privileges that hand
+  `anon` and `authenticated` full access to every new public table.
+- `supabase/migrations/0209_tracker_install.sql` — **applied.** Fills in the
+  three seams the module ships empty: who counts as staff, who counts as an
+  admin, and where events go. Approved weekly proofs now write to the existing
+  `xp_ledger` and every tracker event to `domain_events`. The platform already
+  had two points systems; a third would have double-awarded, so the module
+  reports its tally and the host keeps the ledger.
+- `supabase/migrations/0210_tracker_guard_selftest.sql` — **applied.** Not a
+  schema change: it tries to cheat the tracker seven ways as an ordinary member
+  — approving its own submission, awarding itself points, writing the reviewer
+  fields, calling the review function without permission, keeping points through
+  a resubmission, and logging a day outside the program — and fails the
+  migration if any of them is allowed. All seven were refused. It deletes
+  every row it writes.
+
+### Changed
+- **The mobile menu can hide a row.** Menu entries now carry an optional
+  surface, so a section switched off in admin disappears from the phone menu
+  the way it already did from the web sidebar.
+
+### Key files
+- `packages/` — the eight tracker packages, with `packages/README.md`
+  explaining how a host installs it.
+- `src/lib/tracker/config.tsx`, `src/app/(app)/habits/`,
+  `src/app/(app)/progress/`, `src/components/admin/tracker-admin.tsx`
+- `mobile/lib/tracker.tsx`, `mobile/app/tracker/index.tsx`,
+  `mobile/metro.config.js` (new — Metro has to be told how to reach a package
+  that lives outside the Expo project)
+- `docs/VKM_TRACKER_MODULE_PLAN.md` — the plan, the review against this
+  codebase, and a record of what was actually built.
+
+### Known gap
+- **The `tracker` schema is not yet exposed on the live project**, so every
+  client call to it returns 406 and the section cannot work until someone adds
+  `tracker` under Settings → API → Exposed schemas in Supabase. The code, the
+  database and the permissions are all in place behind that one switch.
+  `supabase/config.toml` already lists it for local development.
+
+- **VKM tracker module plan, reviewed against the codebase**
+  ([`docs/VKM_TRACKER_MODULE_PLAN.md`](docs/VKM_TRACKER_MODULE_PLAN.md)).
+  The proposal to lift VKM's habit tracker, weekly tracker and daily/weekly
+  submissions into an installable module is recorded, with a review section
+  on top that corrects what the plan assumed about the host: Uniklife is a
+  member level here, not a separate app, so the tracker gates on reaching VKM
+  and staff come from platform RBAC rather than a coach role; uploads must go
+  through the existing storage gateway, not a new presign endpoint; points stay
+  in the host's ledgers with the module emitting domain events; the `tracker`
+  schema has to be exposed on the live project; and Phase 0 grows because the
+  repo has no workspaces, no query library and no test runner. The same
+  document now also records what was built and the four decisions taken while
+  building it.
+
+---
+
+## 2026-09-11 — Explore gets quieter (mobile)
+
+### Changed
+- **Explore is a structured page again, not a stack of cards.** Every
+  "Happening now" item was a three-row card — a coloured kind pill and a timing
+  line, then the avatar and title, then a gold value badge and a "View Profile →"
+  that looked like a button inside a card that was already a button. Four of
+  those stacked, each saying "GST Verified" once as its timing and again as its
+  badge. They are a grouped list now: mark, title, one meta line
+  ("GST verified · Textiles · Surat"), chevron. Only the one featured item
+  carries weight — an event shows its cover with the title set on it; a business
+  is a row with its mark, never a stretched logo.
+- **One type family.** Several labels set `fontWeight` without a `fontFamily`,
+  which on React Native means the system font, not Inter — so the pills had
+  been rendering in a different face from everything around them. Every
+  uppercase label is now one `eyebrow` style; every secondary line is one
+  `metaText`.
+- **One edge per surface.** Cards carried a 1px border *and* a shadow. Now: a
+  hairline border and no shadow everywhere, except the single featured card,
+  which is the only elevated thing on the page and gets a shadow and no border.
+- Tile press is one spring on one value. It was a scale on the tile plus a
+  squash-then-bounce sequence on the icon — three shared values per tile, eight
+  tiles — and the bounce on a 52px icon read as a stutter more often than as
+  delight.
+- Section headers are one component (title left, optional "See all" right), so
+  no section can grow a subtitle the others do not have. "Featured" has no
+  header at all: the card's own eyebrow names it, and a title above it said the
+  same thing twice.
+- The greeting lost its emoji; location is a pill; the course rail snaps to
+  cards and bleeds to the screen edge under an inset header.
+
+### Fixed
+- Course cards drew an empty bordered footer for every course without a learner
+  count — most of them. Mentor and learners are one line now, and the footer is
+  gone.
+- Business items no longer invent facts: "All India" for a missing city and
+  "Verified Business" for a missing category were placeholders dressed as data.
+  A missing field is simply absent from the meta line.
+
+### Key files
+- `mobile/components/explore-panel.tsx`
+
+---
+
+## 2026-09-11 — Channels leave the inbox and get a page of their own
+
+### Added
+- **Channels (`/channels`)**, in the sidebar directly under Messages, and
+  on the phone in the menu sheet. Every group and channel in one list — the ones
+  you are in, and under **Discover** the ones open to your member level.
+  Groups are conversations; channels are broadcasts where admins post and
+  members read. Which you can see is gated by BOSS / UBM / MSGB / SIP / VKM,
+  through the same `audience_allows()` that gates courses and events.
+- **Joining a room you found rather than were added to.** Every room on the
+  platform was `join_policy = 'closed'` — you were put in one by the
+  community-join trigger or not at all — so a directory would have been a list
+  of locked doors. Open rooms can now be joined from the list, and the checks
+  (level, policy, member limit, archived) live in `join_room` rather than in the
+  client, where they could be edited in a browser.
+- **Announcements.** Staff can post into any room from Admin → Groups &
+  channels → Announce, with the option to pin it. A pinned announcement sits
+  above the conversation on /channels instead of being buried by the next fifty
+  messages.
+- **An audience on every room**, set with the same "Who is this for?" control
+  courses and events use — including the new "This level & above".
+
+### Changed
+- **The mobile app matches the web, screen for screen.** The phone inbox still
+  had the All / Direct / Groups / Channels filter and excluded only the rooms
+  carrying a `community_id` — the rule the web had before Channels existed. It
+  now excludes every non-direct thread, the scope strip is gone, and the Unread
+  chip counts only what the list can actually show. Channels sits in the menu
+  sheet after Directory, and on Explore as its own tile with its own megaphone
+  icon and drawn scene (indigo — between Directory's blue and Unik AI's violet,
+  and clear of Community's green so the two conversational tiles do not read as
+  one section split in half). Pinned announcements show above the thread on the
+  phone too, which is the whole point of pinning one.
+- Explore's "Explore all 9 services" counted nine when there were seven. It
+  counts the tiles now, so it cannot drift again.
+- **Channels is a full page, not a widget on one.** It was rendered inside the
+  standard centred column, so it picked up a gutter on each side, a top and
+  bottom pad, and a fixed 40rem card — a conversation in a box in the middle of
+  a page. It now owns the main column the way Messages and Unik AI do: list
+  rail on the left, thread filling the rest, sized off `--topbar-h` so a change
+  to the bar cannot leave it a few pixels out. On a phone it is one column at a
+  time with a back arrow, because a 340px rail beside a thread on a 390px
+  screen gives neither enough room to use.
+- **Channels carries member-level rooms only.** 59 of the 69 rooms were district
+  community groups — Tirupati, Srikakulam, Eluru, one per district — so a member
+  looking for "UBM announcements" found it under fifty place names and the page
+  read as a second Communities. `browse_rooms()` now excludes anything attached
+  to a community; what is left is the ten level rooms (a cohort group and an
+  announcements channel for each of BOSS, UBM, MSGB, SIP, VKM) plus any channel
+  staff create by hand. Each row shows its level, in journey order rather than
+  alphabetically.
+- **No right-hand rail on Channels.** The channel list is already a rail sitting
+  beside a conversation; a second rail of unrelated cards left the thread
+  squeezed into a column between two sidebars, and "communities to discover" is
+  not what anyone is doing while reading a channel. The left sidebar is
+  unchanged. Added to `RAIL_HIDDEN_PREFIXES`, where /messages and /learning
+  already sit for the same reason.
+- **Messages is direct messages.** It already hid the rooms attached to a
+  community; it now excludes every group and channel, and the Direct / Groups /
+  Channels switch is gone with them. A direct message is a person waiting for
+  you and a channel is something to catch up on: mixed into one list, the
+  channel with forty unread posts buries the single message that was actually
+  for you. The unread badge counts only what the list can still show.
+- Staff rights over a conversation were **narrowed**, not widened.
+  `can_manage_conversation()` granted platform staff management of *any*
+  conversation, direct messages included. It is now staff plus
+  `kind in ('group','channel')` — rooms are platform furniture, a DM is private
+  correspondence and there is no admin reason to edit one. The rooms console
+  only ever listed groups and channels, so nothing it does is affected.
+
+### Database
+- `supabase/migrations/0206_channels_are_level_rooms.sql` — applied and in the
+  ledger. `browse_rooms()` returns `programme` and skips community rooms.
+- `supabase/migrations/0207_archive_district_rooms.sql` — applied and in the
+  ledger. **Archives the 59 district group chats; it does not delete them.**
+  Between them they hold 137 messages real members wrote, and there is no delete
+  RPC anywhere in this schema on purpose — a conversation holds other people's
+  words. Archiving takes them out of Channels, the inbox, the community page and
+  the console's active tabs, and stops anyone posting in one, while every
+  message, membership and read receipt survives. The rows archived are recorded
+  in `archived_district_rooms`, and one UPDATE reverses it (the statement is at
+  the foot of the migration). The district communities themselves are untouched
+  — they keep their page, members, events and posts; only the chat room closed.
+- `supabase/migrations/0204_rooms_directory_and_audience.sql` — applied and in
+  the ledger. Audience columns on `conversations`, `announcement` + `pinned_at`
+  on `messages`, and `browse_rooms()` / `join_room()`.
+- `supabase/migrations/0205_admin_rooms.sql` — applied and in the ledger.
+  `admin_list_rooms()`, `admin_join_room()`, and the narrowed
+  `can_manage_conversation()`.
+- No new messaging: a room is a `conversations` row with `kind` in
+  ('group','channel') and `post_policy` deciding who may speak, as it has been
+  since 0175. History, realtime, unread counts, images, replies and read
+  receipts come from that spine, so the new screens are a list and a thread
+  component that already existed. `community_channels` / `community_messages`
+  remain the dead stub they have been (60 channels all named "general", one
+  message ever sent) and are still untouched.
+
+### Key files
+- `src/lib/rooms.ts`, `mobile/lib/rooms.ts` — the data layer keeps the "room"
+  name the database uses (`browse_rooms`, `join_room`, `kind in (group,
+  channel)`) so a function can be followed straight through to the SQL. The page
+  is called Channels because that is what members call these.
+- `src/components/channels/channels-screen.tsx`,
+  `src/app/(app)/channels/page.tsx`, `mobile/app/channels.tsx`, `src/lib/rail.ts`
+- `src/lib/nav.ts`, `mobile/components/home-menu-sheet.tsx`
+- `src/components/messages/conversation-list.tsx`, `mobile/app/messages.tsx`
+- `mobile/components/explore-panel.tsx`, `mobile/components/ui/section-icons.tsx`,
+  `mobile/components/ui/explore-illustrations.tsx`, `mobile/app/chat/[id].tsx`
+- `src/lib/messaging-admin.ts`, `src/components/admin/messaging-admin.tsx`
+
+## 2026-09-11 — Feature flags are keyed on the member level, not a plan
+
+### Added
+- **"This level & above" when choosing a course or event audience.** The picker
+  could already restrict a course to an exact set of levels — a course for UBM
+  only has always been possible — but the most common intent is "UBM upwards",
+  and expressing it meant ticking four boxes and noticing if one was missed. A
+  course meant for UBM and up that silently skips SIP is not a visible bug until
+  a member complains. Picking a base level now fills in everything above it, and
+  the levels it carries are shown shaded so the reach is visible rather than
+  implied. Nothing changed in the database: it writes the same exact set of
+  levels, so `audience_allows()` in Postgres and `audienceAllows` in both apps
+  are untouched. Because the control is shared, events gained it at the same time.
+- `describeAudience()` now says **"UBM and above"** for a contiguous run to the
+  top instead of listing all four codes — in the admin course list, on the course
+  detail lock screen and in the mobile explore card. A single level still reads
+  "SIP only"; calling that "SIP and above" would put words in an admin's mouth.
+
+### Changed
+- **The entitlement matrix is now BOSS / UBM / MSGB / SIP / VKM.** It was keyed
+  on the free/pro/max subscription plan. Those plans no longer exist, so
+  `effective_entitlement` resolved every member to `free` and the matrix had
+  quietly collapsed to a single column — every flag applied to everybody.
+  It now resolves `member_level()` and reads a new `level_entitlements` table,
+  so "some courses to SIP, some to UBM" has a matching answer for every other
+  feature too.
+- **Post restrictions are real settings, with a monthly cap.** BOSS gets 10
+  posts a month and the two basic kinds (update, question); UBM 30 plus
+  achievements and documents; MSGB 60 plus polls and video; SIP 150; VKM
+  unlimited. The same shape applies to connections, communities, events,
+  business profiles, catalogue items, AI credits and storage. The post trigger
+  already consumed `social.posts` — there was simply no number anywhere for it
+  to count against.
+- **Admin now opens on a Level matrix.** Rows are features, columns are the five
+  levels, and a metered cell carries both a switch and a number, because
+  "can this level post" and "how many a month" are different questions the old
+  single control could not both answer. Limits accept `unlimited`, `none`,
+  a plain number, or `5 GB` / `50 MB`. The section is renamed
+  **Levels & features**, and every change is still audited.
+- Member-facing denial copy no longer mentions a plan — "Not at your level",
+  "isn't available at your member level".
+
+### Removed
+- **18 feature flags that enforced nothing.** `support.priority`,
+  `search.boost`, `verification.eligible`, `business.analytics`,
+  `business.directory`, `business.enquiries`, `business.quotations`,
+  `collaborations`, `city_clubs`, `rfq.create`, `reviews.create`,
+  `events.standard`, `events.premium`, `lms.standard`, `lms.premium`,
+  `ai_assistant.advanced` and `social.images_per_post` were listed in admin
+  but read by no trigger, no edge function and no screen — an admin toggling
+  them was changing nothing at all. What is left is 23 flags, every one of them
+  enforced by a database trigger, by the `ai-gateway` / `storage` edge
+  functions, or read as a section kill-switch. Pruned rows are copied to
+  `platform_features_retired` first, so the removal is reversible.
+- The dead `FEATURE` constants and labels for those keys, on web and mobile.
+
+### Fixed
+- **`surface.products` was pruned and then put back.** No file reads that
+  string — it is reached through the `FEATURE.surfaceProducts` constant — so the
+  first pass took it for dead. Removing it did not lose a switch, it inverted
+  one: `sectionOn()` deliberately reads an *absent* key as ON so a failed
+  resolve cannot take a section off the app, which would have left the catalogue
+  permanently visible and un-killable. Migration 0203 restores it.
+
+### Database
+- `supabase/migrations/0202_level_entitlements.sql` — applied and in the ledger.
+  Adds `level_entitlements` (staff-write RLS, audited), prunes the registry into
+  `platform_features_retired`, seeds all five levels, and rewrites
+  `effective_entitlement` to resolve by level. `plan_entitlements` is left in
+  place untouched as the rollback.
+- `supabase/migrations/0203_restore_surface_products.sql` — applied and in the
+  ledger. Restores the `surface.products` registry row and its level cells.
+- Enforcement mode is untouched: still `off`. Nothing is blocked for anyone
+  until staff move it to `warn` and read the Denials tab.
+
+### Key files
+- `supabase/migrations/0202_level_entitlements.sql`,
+  `supabase/migrations/0203_restore_surface_products.sql`
+- `src/lib/plan-features.ts`, `src/components/admin/plan-features-admin.tsx`,
+  `src/components/admin/nav.ts`
+- `src/lib/entitlements.ts`, `src/lib/surfaces.ts`, `mobile/lib/entitlements.ts`
+- `src/components/admin/audience-picker.tsx`, `src/lib/uniklife.ts`,
+  `mobile/lib/uniklife.ts`
+
+## 2026-09-11 — The sections move into the top bar, and search becomes an icon
+
+### Changed
+- **Communities, Learning, Events, Directory and Unik AI moved out of the
+  sidebar and into the top bar**, as icon-over-label tabs with the active one
+  underlined against the bar's bottom edge. These are the places a member moves
+  between all day; in the sidebar they scrolled, collapsed, and were absent
+  entirely on pages that render no rail. Navigation you have to open is not
+  navigation.
+- **Search is an icon.** It held roughly two-thirds of the bar as a permanent
+  field. Search is occasional and navigation is constant, so the constant thing
+  took the space. The icon opens the same palette the field did, at every width
+  rather than only on phones, and Ctrl/Cmd+K still works.
+- **Home left the sidebar too.** It is the first top tab, and a destination in
+  both places is the same duplication the rest of this change removed. Explore
+  stays in the sidebar because nothing in the top bar reaches it. The sidebar
+  now carries Messages, Leaderboard, Affiliate and the personal block.
+- **The bar is 5rem from md up** (3.5rem on phones, which show no tabs), with
+  22px glyphs and 11px uppercase labels, matching the reference. `--topbar-h`
+  moves with it, so every sticky offset that reads it — the learning sub-nav,
+  the messages pane, the event sidebar, the post header — stays correct at both
+  heights without a single call site knowing which is in play.
+
+### Corrected after seeing it on screen
+- **The name appeared twice.** The topbar wordmark was `lg:hidden` precisely
+  because the sidebar shows it from lg up, and moving the logo to the left of
+  the new tab row dropped that. Two "Uniklife"s a few hundred pixels apart, in
+  the same strip. Restored.
+- **Home left the top bar.** It is the sidebar's first row and the corner logo
+  already goes there; a third route to one page earns nothing and costs a tab.
+  The bar is now Communities · Learning · Events · Directory · Unik AI.
+- **The Directory icon, twice.** `Building2` is a tower block, which read as a
+  factory at 22px and is the same glyph "My Businesses" uses, so the two pages
+  looked like one thing. Replacing it with `Contact` fixed that and broke
+  something worse: a card with a person on it sits two tabs from Communities,
+  which is a pair of people — at tab size they were the same icon. It is now
+  `Store`, a shopfront: awning, body, door. The rule that settled it is that
+  the directory's neighbours are people and a graduation cap, so it needs a
+  silhouette that is neither a person nor a building. Not the magnifier,
+  tempting as it was — the bar already has one for search, and two magnifying
+  glasses in one row is a coin toss over which does what.
+
+### Fixed — four pinned bars slid under the taller header
+- Growing the bar to 5rem moved `--topbar-h` with it, and everything reading
+  that variable followed correctly. Four things were not reading it, and each
+  had its own copy of the old number:
+  - `--ub-sticky-top` (globals.css) said `calc(3.5rem + 0.25rem)`. It drives
+    the **profile section bar and the feed filter bar**, which is what the
+    report showed: the Overview / Business / Posts / Learning row pinned a rem
+    and a half too high, with the header's own labels showing through it.
+  - The **right insights rail** pinned at `calc(3.5rem + 0.75rem)` — and it
+    only renders from 1120px up, which is exactly where the tall bar lives.
+  - The **sync status strip** named the height twice, `top-14` and
+    `lg:top-[72px]`, and both were wrong.
+  - The **command palette** dropped from `sm:top-14`, overlapping the bar.
+- `PROFILE_HEADER_OFFSET` was a TypeScript constant reading `"3.5rem"` with the
+  comment "topbar is h-14". Its CSS twin moved and it did not, so the bar
+  repositioned correctly while the scroll-spy kept highlighting the wrong
+  section. It now reads the computed `--topbar-h` at runtime, with the literal
+  kept only as the SSR fallback.
+- All of them now read the variable. The one remaining literal is the phone
+  spacer in the topbar, which is `md:hidden` and therefore never meets the
+  tall bar — checked rather than swept up.
+- This is the exact failure the `--topbar-h` comment was written about: "four
+  screens invented their own offset … so sub-navs pinned at four different
+  heights". The variable existed; four places still kept a copy of its value.
+
+### Checked, not assumed
+- The icon set is already filled glyphs (reicon), the same visual family as the
+  reference, so the family needed no change — only the sizing did.
+- The `Store` path was read before trusting its name: a scalloped awning over a
+  body with a door at the base. A glyph called "store" that turned out to be
+  another tower block would have repeated the original mistake.
+- Two layout traps caught before shipping. A centred flex row that overflows
+  pushes its first item past its own start edge, where no scroll position can
+  reach it — the classic way a centred tab row loses its leftmost tab on a
+  narrow laptop; the tabs are `w-max` + `mx-auto` inside the scroller instead,
+  which centres while it fits and scrolls from the true start when it does not.
+  And the active underline sat at `-bottom-px`, outside the tab's box, which a
+  horizontal scroller's `overflow-y: hidden` would have clipped.
+- The Learning tab still respects the surface kill-switch: `visibleNav` filters
+  the row against the same gates the sidebar used.
+- Phones are untouched — the tabs are md-and-up, and the bottom bar is still
+  the navigation there.
+
+### Key files
+- `src/lib/nav.ts`, `src/components/layout/topbar.tsx`, `src/app/globals.css`
+
+---
+
+## 2026-09-11 — "more" was a one-way door, and a pasted brief arrived as one grey wall
+
+### Fixed
+- **"…more" could not be undone.** Tapping it set `expanded` and nothing ever
+  set it back, so a long post kept the feed open at full height until you
+  scrolled past it. Both apps had the same one-way door — the web had it too,
+  not just the app. There is now a **Show less** under an expanded body, on its
+  own line rather than tucked against the last word: the end of an expanded
+  post lands anywhere, and a control that moves around is one you have to hunt
+  for.
+
+### Added
+- **Paste from Word, Google Docs or a PDF and the formatting survives.** Every
+  rich source puts two things on the clipboard — `text/plain`, which is the
+  words with the structure thrown away, and `text/html`, which still knows what
+  was a heading and what was bold. A `<textarea>` takes the first, which is why
+  a pasted brief arrived as one grey wall. `src/lib/rich-paste.ts` reads the
+  HTML and writes **Markdown**, which is what this platform already renders:
+  `markdown.ts` parses it and `MarkdownView` / `AiMarkdown` draw it, from one
+  parser that emits no HTML and so cannot carry a script tag. Wired into the
+  event description and all seven post-composer fields.
+- **Event descriptions render formatted** on web and in the app — headings,
+  bold, italic, bullets, numbered lists, quotes and links.
+- `markdownToPlain` / `hasMarkdown` in both markdown libs.
+
+### Changed
+- **Post bodies render formatted once expanded.** A clamped body cannot be
+  drawn as blocks — a heading and a list do not clamp to two lines the way a
+  paragraph does — and rendering the source instead would put literal `**` and
+  `##` in the feed. So the collapsed preview shows the words with the marks
+  taken off, and expanding swaps in the real rendering. The off-screen line
+  probe measures the same flattened string the reader sees, or a body whose
+  markdown collapses to one short line would still have offered "…more".
+
+### Checked, not assumed
+- The converter was run against clipboard HTML shaped like what **Word**,
+  **Google Docs** and a **PDF viewer** actually put on the clipboard, and the
+  output was fed back through the platform's own parser to confirm it produced
+  the right blocks.
+- That caught a real bug: Google Docs wraps an entire pasted document in
+  `<b style="font-weight:normal">` — a `<b>` that explicitly is not bold. The
+  first version trusted the tag, bolded the whole paste and stranded a `**` at
+  each end. An inline style now beats the tag.
+- Storing Markdown rather than the pasted HTML is deliberate: HTML means
+  storing whatever Word emits — `<span style="mso-fareast-font-family">` and
+  forty lines of `<o:p>` — and sanitising it forever after. Markdown is a few
+  characters, readable in the database, degrades to sensible plain text
+  anywhere that does not render it, and cannot carry a script.
+
+### Key files
+- `src/lib/rich-paste.ts` (new), `src/lib/markdown.ts`, `mobile/lib/markdown.ts`
+- `mobile/components/rich-text.tsx` (new)
+- `src/components/feed/post-translate.tsx`, `mobile/components/post-translate.tsx`
+- `src/components/events/event-detail.tsx`, `mobile/app/event/[slug].tsx`
+- `src/components/admin/event-manager.tsx`, `src/components/feed/composer-modal.tsx`
+
+---
+
 ## 2026-09-11 — A business had no way to set a cover, and its logo only saved if you found the button
 
 ### Fixed
@@ -4393,7 +4932,9 @@ and mobile, and the scanner. The foundation is in; the surfaces are not.
   `room-panel.tsx` — **new.** The hook over that cache, the shared badges
   (programme colour comes from `@/lib/uniklife`, the one place the five stages
   are defined), and the group/channel details panel with its add-people dialog.
-- `src/components/messages/conversation-list.tsx`, `chat-header.tsx`,
+- `src/components/messages/conversation-list.tsx`, `mobile/app/messages.tsx`
+- `mobile/components/explore-panel.tsx`, `mobile/components/ui/section-icons.tsx`,
+  `mobile/components/ui/explore-illustrations.tsx`, `mobile/app/chat/[id].tsx`, `chat-header.tsx`,
   `chat-composer.tsx`, `chat-thread.tsx`, `message-bubble.tsx`,
   `new-message-dialog.tsx`, `messages-screen.tsx`, `chat-popout.tsx` — the IA,
   the "only admins can post" state, per-sender runs, the system note, group

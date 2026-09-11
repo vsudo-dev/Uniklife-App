@@ -49,6 +49,7 @@ import { EventMediaEditor } from "@/components/events/event-media-editor";
 import { EventGuests } from "@/components/admin/event-guests";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { OPEN_AUDIENCE, describeAudience } from "@/lib/uniklife";
+import { handleRichPaste } from "@/lib/rich-paste";
 import type { EventGalleryItem, EventOrgPartner } from "@/lib/mock";
 import { confirmDialog } from "@/lib/confirm";
 import { uploadCmsImage } from "@/lib/cms";
@@ -524,12 +525,20 @@ export function EventManager({
             <PhotoSlot slot="event_logo" url={form.logoUrl ?? ""} mode="card" size={64} onChange={(url) => set("logoUrl", url ?? "")} />
           </Field>
         </div>
-        <Field label="Description">
+        <Field
+          label="Description"
+          hint="Paste from Word, Docs or a PDF and the headings, bold and bullets are kept. **bold**, _italic_, # Heading and - lists all render on the event page."
+        >
           <textarea
-            className={cn(inputCls, "min-h-[120px] resize-y")}
+            className={cn(inputCls, "min-h-[160px] resize-y")}
             value={form.description}
             onChange={(e) => set("description", e.target.value)}
-            placeholder="What happens, who it is for, what to bring."
+            onPaste={(e) => handleRichPaste(e, (next) => set("description", next))}
+            placeholder={`What happens, who it is for, what to bring.
+
+## Agenda
+- 6:00 Doors
+- 6:30 Talks`}
           />
         </Field>
         <Field label="Category" hint="Optional — Meetup, Workshop, Webinar…">

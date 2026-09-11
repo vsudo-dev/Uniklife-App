@@ -86,7 +86,10 @@ export function RightRail() {
         /* Show the insights rail from ~1120px up — not just xl. Below xl it's a
            touch narrower so the feed column stays readable on laptops (e.g. a
            1440px panel at 125% scaling = 1152 CSS px). */
-        "sticky top-[calc(3.5rem+0.75rem)] hidden shrink-0 min-[1120px]:block",
+        /* --topbar-h, not a copy of it. This rail only shows from 1120px up,
+           which is exactly where the header is at its tall height, so a
+           hardcoded 3.5rem put it a rem and a half under the bar. */
+        "sticky top-[calc(var(--topbar-h)+0.75rem)] hidden shrink-0 min-[1120px]:block",
         chatRail
           /* A conversation needs room to be one: at 272px the bubbles wrap
              every few words. On a community the column is close to half the

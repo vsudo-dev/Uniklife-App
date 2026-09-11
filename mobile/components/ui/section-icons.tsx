@@ -1,7 +1,7 @@
 /**
  * Section icons — Reicon (Filled), drawn with react-native-svg.
  *
- * These are the seven doors out of Explore, and the job of the icon is to let
+ * These are the doors out of Explore, and the job of the icon is to let
  * someone find the one they want without reading the label. So each is a
  * concrete object rather than an abstract mark — a trophy, a graduation cap, a
  * calendar — and each sits on its own colour.
@@ -26,7 +26,8 @@ export type SectionIconId =
   | "ai"
   | "learning"
   | "leaderboard"
-  | "affiliate";
+  | "affiliate"
+  | "channels";
 
 type Props = { size?: number; color: string };
 
@@ -157,6 +158,31 @@ export function AffiliateIcon({ size = 24, color }: Props) {
   );
 }
 
+export function ChannelsIcon({ size = 24, color }: Props) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M17.5 3.34a1.25 1.25 0 0 1 2 1V19.66a1.25 1.25 0 0 1-2 1l-4.6-3.45a5 5 0 0 0-3-1H9.5v-8.4h0.4a5 5 0 0 0 3-1L17.5 3.34Z"
+        fill={color}
+      />
+      <Path
+        d="M3.5 9.3a2 2 0 0 1 2-2H8v9.4H5.5a2 2 0 0 1-2-2V9.3Z"
+        fill={color}
+        opacity="0.75"
+      />
+      <Path
+        d="M7.2 18.2h2.3l1 3a1.1 1.1 0 0 1-1 1.5H9a1.1 1.1 0 0 1-1.05-0.78L7.2 18.2Z"
+        fill={color}
+        opacity="0.75"
+      />
+      <Path
+        d="M21.4 9.6a0.75 0.75 0 0 1 0.75-0.75h0.1a0.75 0.75 0 0 1 0 1.5h-0.1a0.75 0.75 0 0 1-0.75-0.75Zm0-3.6a0.75 0.75 0 0 1 .34-1l.1-.05a.75.75 0 0 1 .67 1.34l-.1.05a.75.75 0 0 1-1-.34Zm.34 6.25a.75.75 0 0 1 .67 1.34l-.1.05a.75.75 0 1 1-.67-1.34l.1-.05Z"
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
 export const SECTION_ICONS: Record<
   SectionIconId,
   (p: Props) => React.ReactElement
@@ -168,6 +194,7 @@ export const SECTION_ICONS: Record<
   learning: LearningIcon,
   leaderboard: LeaderboardIcon,
   affiliate: AffiliateIcon,
+  channels: ChannelsIcon,
 };
 
 /**
@@ -183,6 +210,10 @@ const HUES: Record<SectionIconId, { light: string; dark: string }> = {
   learning: { light: "#C2410C", dark: "#FB923C" },
   leaderboard: { light: "#B45309", dark: "#FBBF24" },
   affiliate: { light: "#0F766E", dark: "#2DD4BF" },
+  /* Indigo: the free slot between Directory's blue and Unik AI's violet, and
+     far enough from Community's green that the two conversational tiles do not
+     read as one section split in half. */
+  channels: { light: "#4338CA", dark: "#A5B4FC" },
 };
 
 export function exploreHue(

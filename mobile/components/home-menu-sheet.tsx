@@ -37,6 +37,7 @@ import {
 } from "@/lib/business-profiles";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSurfaces, type Surfaces } from "@/lib/surfaces";
 
 type NavItem = {
   key: string;
@@ -45,6 +46,8 @@ type NavItem = {
   icon: string;
   tint: "brand" | "gold" | "green" | "events" | "purple";
   to: string;
+  /** Hidden platform-wide when this surface is switched off. Mirrors web nav gates. */
+  surface?: keyof Surfaces;
 };
 
 /**
@@ -80,6 +83,23 @@ const NAV_ITEMS: NavItem[] = [
     icon: "compass-outline",
     tint: "brand",
     to: "/directory",
+  },
+  {
+    key: "channels",
+    label: "Channels",
+    sub: "Discussions and announcements",
+    icon: "megaphone-outline",
+    tint: "brand",
+    to: "/channels",
+  },
+  {
+    key: "tracker",
+    label: "Tracker",
+    sub: "Habits and the weekly program",
+    icon: "checkmark-done-outline",
+    tint: "green",
+    to: "/tracker",
+    surface: "tracker",
   },
   {
     key: "leaderboard",
@@ -121,6 +141,7 @@ export function HomeMenuSheet({
   meAvatarUrl?: string;
 }) {
   const { colors, isDark, toggle } = useTheme();
+  const surfaces = useSurfaces();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -342,7 +363,7 @@ export function HomeMenuSheet({
 
             {/* Navigation rows */}
             <View style={s.navGroup}>
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter((item) => !item.surface || surfaces[item.surface]).map((item) => (
                 <Touchable
                   key={item.key}
                   onPress={() => go(item.to)}

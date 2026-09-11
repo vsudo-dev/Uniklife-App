@@ -51,9 +51,18 @@ import { Field, Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { JOURNEY_STAGES, journeyStage, type JourneyKey } from "@/lib/uniklife";
+import {
+  JOURNEY_STAGES,
+  OPEN_AUDIENCE,
+  describeAudience,
+  journeyStage,
+  type Audience,
+  type JourneyKey,
+} from "@/lib/uniklife";
+import { AudiencePicker } from "@/components/admin/audience-picker";
 import {
   addMembers,
+  announce,
   createConversation,
   JOIN_POLICY_LABEL,
   JOIN_SOURCE_LABEL,
@@ -161,6 +170,7 @@ export function MessagingAdmin() {
   const [creating, setCreating] = useState(false);
   const [membersOf, setMembersOf] = useState<ConversationRow | null>(null);
   const [archiveRow, setArchiveRow] = useState<ConversationRow | null>(null);
+  const [announceRow, setAnnounceRow] = useState<ConversationRow | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -216,6 +226,7 @@ export function MessagingAdmin() {
     <ConversationTable
       rows={filtered}
       onMembers={setMembersOf}
+      onAnnounce={setAnnounceRow}
       onArchive={setArchiveRow}
       onUnarchive={async (row) => {
         const res = await setConversationArchived(row.id, false);
@@ -328,6 +339,17 @@ export function MessagingAdmin() {
         ]}
       />
 
+      {announceRow && (
+        <AnnounceModal
+          conversation={announceRow}
+          onClose={() => setAnnounceRow(null)}
+          onSent={() => {
+            setAnnounceRow(null);
+            void load();
+          }}
+        />
+      )}
+
       {creating && (
         <CreateModal
           communities={data?.communities ?? []}
@@ -366,11 +388,13 @@ export function MessagingAdmin() {
 function ConversationTable({
   rows,
   onMembers,
+  onAnnounce,
   onArchive,
   onUnarchive,
 }: {
   rows: ConversationRow[];
   onMembers: (row: ConversationRow) => void;
+  onAnnounce: (row: ConversationRow) => void;
   onArchive: (row: ConversationRow) => void;
   onUnarchive: (row: ConversationRow) => void;
 }) {
@@ -418,6 +442,7 @@ function ConversationTable({
               {c.programme && <ProgrammePill programme={c.programme} />}
               {c.communityName && <Pill tone="muted">{c.communityName}</Pill>}
               {!c.programme && !c.communityName && <span className="text-[12px] text-ink-3">The platform</span>}
+              {c.audience.all === false && <Pill tone="brand">{describeAudience(c.audience)}</Pill>}
             </div>
           </td>
           <td className="px-4 py-2.5 text-[12px] text-ink-2">{JOIN_POLICY_LABEL[c.joinPolicy]}</td>
@@ -435,6 +460,9 @@ function ConversationTable({
             <div className="flex justify-end gap-1.5">
               <button type="button" className={btn("soft", "sm")} onClick={() => onMembers(c)}>
                 <Users className="size-3.5" /> Members
+              </button>
+              <button type="button" className={btn("soft", "sm")} onClick={() => onAnnounce(c)}>
+                <Megaphone className="size-3.5" /> Announce
               </button>
               {c.archivedAt ? (
                 <button type="button" className={btn("ghost", "sm")} onClick={() => onUnarchive(c)}>
@@ -464,6 +492,7 @@ type CreateDraft = {
   postPolicy: PostPolicy;
   joinPolicy: JoinPolicy;
   programme: "" | JourneyKey;
+  audience: Audience;
   communityId: string;
   memberLimit: string;
 };
@@ -477,6 +506,7 @@ const BLANK: CreateDraft = {
   postPolicy: "everyone",
   joinPolicy: "invite",
   programme: "",
+  audience: OPEN_AUDIENCE,
   communityId: "",
   memberLimit: "",
 };
@@ -698,6 +728,14 @@ function CreateModal({
           </Field>
         </div>
 
+        <Field label="Who is this room for?">
+          <AudiencePicker
+            value={form.audience}
+            onChange={(audience) => set({ audience })}
+            noun={form.kind}
+          />
+        </Field>
+
         {form.programme && (
           <Note>
             Members reach a programme group by their stage, not by hand: anyone whose profile says{" "}
@@ -724,6 +762,7 @@ function CreateModal({
                 postPolicy: form.postPolicy,
                 joinPolicy: form.joinPolicy,
                 programme: form.programme || null,
+                audience: form.audience,
                 communityId: form.communityId || null,
                 memberLimit: form.memberLimit ? Number(form.memberLimit) || null : null,
               });
@@ -1211,6 +1250,89 @@ function ArchiveModal({
             }}
           >
             <Archive className="size-3.5" /> Archive
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ============================================================ announce ==== */
+
+/**
+ * Say something to a whole room at once.
+ *
+ * This is a message, not a notice board: it lands in the thread, in the unread
+ * count and in realtime like any other post, and members answer it in the group
+ * (or read it in the channel, where only admins may reply). Pinning is the only
+ * thing that makes it different — a pinned announcement sits above the scroll
+ * on /channels instead of being buried by the next fifty messages.
+ *
+ * Posting puts the staff account in the room as an admin first. That is
+ * deliberate: an announcement carries the name of whoever sent it, and letting
+ * yourself into a room is a thing worth leaving a record of.
+ */
+function AnnounceModal({
+  conversation,
+  onClose,
+  onSent,
+}: {
+  conversation: ConversationRow;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [pin, setPin] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Modal open onClose={onClose} title={`Announce in ${conversation.title}`} size="md">
+      <div className="space-y-3">
+        <p className="text-[12px] text-ink-3">
+          Goes to {conversation.memberCount} member{conversation.memberCount === 1 ? "" : "s"}
+          {conversation.audience.all === false ? ` · ${describeAudience(conversation.audience)}` : ""}.
+          {conversation.postPolicy === "admins"
+            ? " This is a channel, so members will read it and not reply."
+            : " This is a group, so members can reply to it."}
+        </p>
+
+        <Field label="Announcement">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={5}
+            placeholder="What do they need to know?"
+            className="w-full resize-y rounded-xl border border-line bg-card px-3 py-2 text-[13px] outline-none focus:border-brand"
+          />
+        </Field>
+
+        <label className="flex items-center gap-2 text-[12.5px]">
+          <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} />
+          Pin it above the conversation
+        </label>
+
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className={btn("soft", "sm")} onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={btn("primary", "sm")}
+            disabled={busy || !text.trim()}
+            onClick={async () => {
+              setBusy(true);
+              const res = await announce(conversation.id, text, pin);
+              setBusy(false);
+              if (!res.ok) {
+                toast(res.error || "Could not post that", "danger");
+                return;
+              }
+              toast(`Announced in ${conversation.title}`, "success");
+              onSent();
+            }}
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Megaphone className="size-3.5" />}
+            Post announcement
           </button>
         </div>
       </div>

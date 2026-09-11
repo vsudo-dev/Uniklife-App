@@ -46,13 +46,10 @@ export const FREE_ACCESS: UserAccess = {
 
 export const FEATURE = {
   posts: "social.posts",
-  imagesPerPost: "social.images_per_post",
   connections: "network.connections",
   directMessages: "messages.direct",
-  quotations: "business.quotations",
   catalogue: "business.catalogue",
   businessProfiles: "business.profiles",
-  rfqCreate: "rfq.create",
   postUpdate: "post.update",
   postQuestion: "post.question",
   postAchievement: "post.achievement",
@@ -68,14 +65,15 @@ export const FEATURE = {
   storage: "storage.bytes",
   uploadMax: "upload.max_bytes",
   /**
-   * Surface flags — whole sections, not plan perks. Seeded on for every plan,
-   * so the kill-switch on Plans & feature flags is the only control that
+   * Surface flags — whole sections, not level perks. Seeded on for every level,
+   * so the kill-switch on Member levels & feature flags is the only control that
    * matters. `productCreate` ships off; nothing may offer product posting
    * until staff turn it on. Mirrors web `src/lib/entitlements.ts`.
    */
   surfaceProducts: "surface.products",
   surfaceRequirements: "surface.requirements",
   surfaceLearning: "surface.learning",
+  surfaceTracker: "surface.tracker",
   productCreate: "product.create",
 } as const;
 
@@ -128,10 +126,10 @@ export function atLimit(access: UserAccess | null, key: string): boolean {
   return v.remaining <= 0;
 }
 
-/** "7 of 10 left this month" / "Unlimited" / "Not on your plan". */
+/** "7 of 10 left this month" / "Unlimited" / "Not at your level". */
 export function describeLimit(access: UserAccess | null, key: string): string {
   const v = access?.entitlements[key];
-  if (!v || !v.enabled) return "Not on your plan";
+  if (!v || !v.enabled) return "Not at your level";
   if (isUnlimited(v)) return "Unlimited";
   if (v.limit === undefined || v.limit === null) return "Included";
   const period = v.unit === "month" ? " this month" : "";
@@ -184,7 +182,7 @@ export async function checkFeature(key: string, amount = 1): Promise<FeatureChec
       message: allowed
         ? ""
         : row.reason === "not_in_plan"
-          ? `${featureLabel(key)} isn't included on your ${row.plan ?? "current"} plan.`
+          ? `${featureLabel(key)} isn't available at your ${row.plan ?? "current"} level.`
           : `You've used all ${limit ?? "your"} ${featureLabel(key)} this month.`,
     };
   } catch {
@@ -199,7 +197,7 @@ export async function checkFeature(key: string, amount = 1): Promise<FeatureChec
 export async function blockedReason(key: string, amount = 1): Promise<string | null> {
   const res = await checkFeature(key, amount);
   if (res.allowed || res.mode !== "hard") return null;
-  return res.message || "Your plan doesn't allow this yet.";
+  return res.message || "Your member level doesn't allow this yet.";
 }
 
 /**
@@ -222,7 +220,7 @@ export function entitlementMessage(err: unknown): string | null {
   if (!err || typeof err !== "object") return null;
   const e = err as { code?: string; message?: string; details?: string; hint?: string };
   if (e.code !== "42501" && e.hint !== "upgrade_required") return null;
-  return e.message || "Your plan doesn't allow this yet.";
+  return e.message || "Your member level doesn't allow this yet.";
 }
 
 /* ---------------------------------- hook ---------------------------------- */

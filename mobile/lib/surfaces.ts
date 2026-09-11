@@ -24,6 +24,8 @@ export type Surfaces = {
   products: boolean;
   requirements: boolean;
   learning: boolean;
+  /** VKM tracker — habits, weekly progress and proof submissions. */
+  tracker: boolean;
   productCreate: boolean;
   /** False until the first resolve lands; the flags above are usable either way. */
   ready: boolean;
@@ -46,6 +48,7 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
     products,
     requirements: sectionOn(access, FEATURE.surfaceRequirements),
     learning: sectionOn(access, FEATURE.surfaceLearning),
+    tracker: sectionOn(access, FEATURE.surfaceTracker),
     /* Posting is a child of the section it fills — with Products hidden, a new
        listing lands where nobody can reach it. Mirrors web `src/lib/surfaces.ts`
        and `product_posting_enabled()` on the server. */

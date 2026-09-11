@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -56,11 +56,16 @@
    * Four screens invented their own offset (3.25rem, 3.5rem+0.5rem, top-14,
    * var(--topbar-h) with no definition anywhere) so sub-navs pinned at four
    * different heights — one of them 4px under the bar, clipping its own top
-   * border. The bar is h-14 (3.5rem) and on phones adds the notch inset
+   * border. On phones the bar adds the notch inset
    * (`max-md:pt-[env(safe-area-inset-top)]`), so the variable has to carry
    * both or every sticky element slides under the header on a notched phone.
+   *
+   * 5rem from md up, where the bar carries the section tabs (icon over label);
+   * the phone bar has no tabs and stays 3.5rem — see the max-width rule below.
+   * Everything sticky reads this, so both heights are correct everywhere
+   * without a single call site knowing which one is in play.
    */
-  --topbar-h: 3.5rem;
+  --topbar-h: 5rem;
 }
 
 /* ===========================================================================
@@ -3370,9 +3375,15 @@ html.ub-standalone .ub-bottom-nav {
 }
 @media (min-width: 768px) {
   /* TABLET AND UP: the header is sticky and always present, so a pinned bar
-     has to clear it. Matches PROFILE_HEADER_OFFSET in TypeScript. */
+     has to clear it.
+
+     Reads --topbar-h rather than repeating its value. It said 3.5rem, which
+     was right until the bar grew to 5rem to carry the section tabs — and then
+     every bar pinned here sat a rem and a half UNDER the header, with the
+     header's own labels showing through it. A second copy of a number that
+     already has a name is a bug waiting for the first time the name changes. */
   :root {
-    --ub-sticky-top: calc(3.5rem + 0.25rem);
+    --ub-sticky-top: calc(var(--topbar-h) + 0.25rem);
   }
 }
 

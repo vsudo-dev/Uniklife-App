@@ -12,6 +12,8 @@ import {
 } from "@/lib/translate";
 import { useStore } from "@/lib/store";
 import { LinkifiedText } from "@/components/ui/linkified-text";
+import { MarkdownView } from "@/components/ai/markdown-view";
+import { hasMarkdown, markdownToPlain } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
 /**
@@ -109,6 +111,10 @@ export function PostTranslate({
   }, [collapsible, expanded, display]);
 
   const clamped = collapsible && !expanded;
+  /* Whether this body carries formatting at all, and the flattened version the
+     clamped preview shows. Computed once per text rather than per render. */
+  const formatted = hasMarkdown(display);
+  const preview = formatted ? markdownToPlain(display) : display;
   const fromLabel =
     source === "unknown" ? "another language" : SOURCE_LANG_LABEL[source as DetectedLang];
   const toNative = nativeLangNative(nativeLang);
@@ -127,18 +133,30 @@ export function PostTranslate({
   return (
     <div className={cn("mt-2.5", className)}>
       <div className="relative">
-        <p
-          ref={bodyRef}
-          className={cn(
-            // 1.45 rather than leading-relaxed's 1.625 — LinkedIn sets body at
-            // 14/20 (1.43), and the looser leading was part of what made these
-            // cards feel padded out.
-            "text-[15px] leading-[1.45] whitespace-pre-wrap text-ink",
-            clamped && "line-clamp-2",
-          )}
-        >
-          <LinkifiedText text={display} />
-        </p>
+        {/* Formatted only once it is open.
+        
+            A clamped body cannot be rendered as blocks — a heading and a list
+            do not clamp to two lines the way a paragraph does — and rendering
+            the Markdown source instead would put literal ** and ## in the
+            preview. So the collapsed state shows the words with the marks
+            taken off, and expanding swaps in the real thing. Text with no
+            formatting takes the same path it always did. */}
+        {!clamped && formatted ? (
+          <MarkdownView text={display} className="text-[15px] leading-[1.45] text-ink" />
+        ) : (
+          <p
+            ref={bodyRef}
+            className={cn(
+              // 1.45 rather than leading-relaxed's 1.625 — LinkedIn sets body at
+              // 14/20 (1.43), and the looser leading was part of what made these
+              // cards feel padded out.
+              "text-[15px] leading-[1.45] whitespace-pre-wrap text-ink",
+              clamped && "line-clamp-2",
+            )}
+          >
+            <LinkifiedText text={formatted ? preview : display} />
+          </p>
+        )}
         {clamped && overflows && (
           // Sits on the end of the second line, over a short fade of the card
           // colour, so the label reads as part of the sentence — LinkedIn's
@@ -156,6 +174,21 @@ export function PostTranslate({
           </button>
         )}
       </div>
+
+      {collapsible && expanded && overflows && (
+        /* Expanding was a one-way door here too: "…more" set expanded and
+           nothing ever set it back, so a long post ate the feed until you
+           scrolled past it. On its own line rather than tucked against the
+           last word — the end of an expanded post lands anywhere, and a
+           control that moves around is one you have to hunt for. */
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          className="mt-1 text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink"
+        >
+          Show less
+        </button>
+      )}
 
       {showTranslated && translated && (
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-ai">

@@ -434,7 +434,7 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Search"
-        className="animate-drop absolute inset-x-0 top-0 mx-auto max-h-[88dvh] w-full max-w-2xl overflow-hidden border-x border-b border-line bg-card shadow-lift sm:top-14 sm:rounded-2xl sm:border"
+        className="animate-drop absolute inset-x-0 top-0 mx-auto max-h-[88dvh] w-full max-w-2xl overflow-hidden border-x border-b border-line bg-card shadow-lift sm:top-[var(--topbar-h)] sm:rounded-2xl sm:border"
       >
         <div className="flex items-center gap-2.5 border-b border-line px-3 py-3 sm:px-4 sm:py-3.5">
           {searching ? (

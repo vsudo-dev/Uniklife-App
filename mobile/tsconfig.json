@@ -5,7 +5,47 @@
     "strict": true,
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
-    "paths": { "@/*": ["./*"] }
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@uniklife/tracker-core": [
+        "../packages/tracker-core/src"
+      ],
+      "@uniklife/tracker-data": [
+        "../packages/tracker-data/src"
+      ],
+      "@uniklife/tracker-adapter-supabase": [
+        "../packages/tracker-adapter-supabase/src"
+      ],
+      "@uniklife/tracker-adapter-gateway": [
+        "../packages/tracker-adapter-gateway/src"
+      ],
+      "@uniklife/tracker-ui-native": [
+        "../packages/tracker-ui-native/src"
+      ],
+      "@supabase/supabase-js": [
+        "./node_modules/@supabase/supabase-js"
+      ],
+      "@expo/vector-icons": [
+        "./node_modules/@expo/vector-icons"
+      ],
+      "expo-image-picker": [
+        "./node_modules/expo-image-picker"
+      ]
+    }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts",
+    "../packages/tracker-core/src/**/*.ts",
+    "../packages/tracker-data/src/**/*.ts",
+    "../packages/tracker-data/src/**/*.tsx",
+    "../packages/tracker-adapter-supabase/src/**/*.ts",
+    "../packages/tracker-adapter-gateway/src/**/*.ts",
+    "../packages/tracker-ui-native/src/**/*.ts",
+    "../packages/tracker-ui-native/src/**/*.tsx"
+  ]
 }

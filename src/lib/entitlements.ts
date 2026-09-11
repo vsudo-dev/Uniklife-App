@@ -59,19 +59,10 @@ export const FREE_ACCESS: UserAccess = {
  */
 export const FEATURE = {
   posts: "social.posts",
-  imagesPerPost: "social.images_per_post",
   connections: "network.connections",
   directMessages: "messages.direct",
-  businessDirectory: "business.directory",
-  businessEnquiries: "business.enquiries",
-  quotations: "business.quotations",
   catalogue: "business.catalogue",
   businessProfiles: "business.profiles",
-  analytics: "business.analytics",
-  analyticsAdvanced: "business.analytics.advanced",
-  collaborations: "collaborations",
-  cityClubs: "city_clubs",
-  rfqCreate: "rfq.create",
   // Post kinds — each is an on/off flag checked alongside the monthly count.
   postUpdate: "post.update",
   postQuestion: "post.question",
@@ -81,32 +72,26 @@ export const FEATURE = {
   mediaVideo: "post.media.video",
   mediaDoc: "post.media.doc",
   comments: "comments.create",
-  reviews: "reviews.create",
   communitiesCreate: "communities.create",
   eventsCreate: "events.create",
   eventsRegister: "events.register",
-  eventsPremium: "events.premium",
-  lmsPremium: "lms.premium",
   ai: "ai_assistant",
-  aiAdvanced: "ai_assistant.advanced",
   storage: "storage.bytes",
   uploadMax: "upload.max_bytes",
-  verification: "verification.eligible",
-  prioritySupport: "support.priority",
-  searchBoost: "search.boost",
   /**
-   * Surface flags — whole sections, not plan perks.
+   * Surface flags — whole sections, not level perks.
    *
-   * Everything above answers "does this plan include it". These four answer
+   * Everything above answers "does this level include it". These four answer
    * "does this exist on the platform at all", which used to be a deploy. They
-   * are seeded on for every plan, so the only control that matters is the
-   * kill-switch on Plans & feature flags. `productCreate` ships off: product
+   * are seeded on for every level, so the only control that matters is the
+   * kill-switch on Member levels & feature flags. `productCreate` ships off: product
    * posting is not ready to be offered, so nothing may show it until staff
    * turn it on.
    */
   surfaceProducts: "surface.products",
   surfaceRequirements: "surface.requirements",
   surfaceLearning: "surface.learning",
+  surfaceTracker: "surface.tracker",
   productCreate: "product.create",
 } as const;
 
@@ -115,18 +100,10 @@ export type FeatureKey = (typeof FEATURE)[keyof typeof FEATURE];
 /** Customer-facing names, so a paywall never says "rfq.create". */
 export const FEATURE_LABELS: Record<string, string> = {
   "social.posts": "posts",
-  "social.images_per_post": "images per post",
   "network.connections": "connections",
   "messages.direct": "direct messaging",
-  "business.enquiries": "business enquiries",
-  "business.quotations": "quotations",
   "business.catalogue": "catalogue items",
   "business.profiles": "business profiles",
-  "business.analytics": "business analytics",
-  "business.analytics.advanced": "advanced analytics",
-  collaborations: "collaborations",
-  city_clubs: "city clubs",
-  "rfq.create": "requirements",
   "post.update": "posts",
   "post.question": "questions",
   "post.achievement": "achievement posts",
@@ -135,19 +112,12 @@ export const FEATURE_LABELS: Record<string, string> = {
   "post.media.video": "video in posts",
   "post.media.doc": "documents in posts",
   "comments.create": "comments",
-  "reviews.create": "reviews",
   "communities.create": "communities",
   "events.create": "events",
   "events.register": "event registration",
-  "events.premium": "premium events",
-  "lms.premium": "premium courses",
   ai_assistant: "AI credits",
-  "ai_assistant.advanced": "advanced AI",
   "storage.bytes": "storage",
   "upload.max_bytes": "upload size",
-  "verification.eligible": "verification",
-  "support.priority": "priority support",
-  "search.boost": "search visibility",
   "surface.products": "products",
   "surface.requirements": "requirements",
   "surface.learning": "learning",
@@ -190,7 +160,7 @@ export function atLimit(access: UserAccess | null, key: string): boolean {
 /** How a limit reads to a person: "3 of 10 left this month", "Unlimited". */
 export function describeLimit(access: UserAccess | null, key: string): string {
   const v = access?.entitlements[key];
-  if (!v || !v.enabled) return "Not on your plan";
+  if (!v || !v.enabled) return "Not at your level";
   if (isUnlimited(v)) return "Unlimited";
   if (v.limit === undefined || v.limit === null) return "Included";
   const used = v.used ?? 0;
@@ -235,7 +205,7 @@ export function entitlementDenial(err: unknown): EntitlementDenial | null {
     used: parsed.used == null ? null : Number(parsed.used),
     message:
       reason === "not_in_plan"
-        ? `${featureLabel(feature) || "This"} isn't included on your plan.`
+        ? `${featureLabel(feature) || "This"} isn't available at your member level.`
         : `You've used all ${limit ?? "your"} ${featureLabel(feature)} for this month.`,
   };
 }

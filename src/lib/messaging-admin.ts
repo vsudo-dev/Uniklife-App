@@ -33,7 +33,7 @@
  */
 
 import { supabase } from "@/lib/supabase/client";
-import { parseJourney, type JourneyKey } from "@/lib/uniklife";
+import { parseJourney, readAudience, type Audience, type JourneyKey } from "@/lib/uniklife";
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -61,6 +61,8 @@ export type ConversationRow = {
   postPolicy: PostPolicy;
   joinPolicy: JoinPolicy;
   programme: JourneyKey | null;
+  /** Which member levels may find and join this room. See 0204. */
+  audience: Audience;
   communityId: string | null;
   communityName: string | null;
   memberLimit: number | null;
@@ -206,7 +208,7 @@ export async function loadMessagingAdmin(): Promise<MessagingAdminData> {
     const convRes = await supabase
       .from("conversations")
       .select(
-        "id, kind, title, slug, description, avatar_url, post_policy, join_policy, programme, community_id, member_limit, last_message_at, created_at, archived_at",
+        "id, kind, title, slug, description, avatar_url, post_policy, join_policy, programme, audience_all, audience_levels, community_id, member_limit, last_message_at, created_at, archived_at",
       )
       .in("kind", ["group", "channel"])
       .order("last_message_at", { ascending: false })
@@ -262,6 +264,7 @@ export async function loadMessagingAdmin(): Promise<MessagingAdminData> {
         postPolicy: asPost(c.post_policy),
         joinPolicy: asJoin(c.join_policy),
         programme: parseJourney(c.programme),
+        audience: readAudience(c),
         communityId,
         communityName: communityId ? (communityName.get(communityId) ?? null) : null,
         memberLimit: c.member_limit == null ? null : num(c.member_limit),
@@ -380,6 +383,8 @@ export type CreateConversationInput = {
   kind: ConversationKind;
   title: string;
   description?: string;
+  /** Who it is for. Defaults to everyone, like every other audience on the platform. */
+  audience?: Audience;
   /** Blank is fine. When set it must be unique — the database says so. */
   slug?: string;
   postPolicy: PostPolicy;
@@ -417,9 +422,19 @@ export async function createConversation(input: CreateConversationInput): Promis
   if (!res.ok) return res;
   const id = str(res.data?.id);
 
-  if (id && input.memberLimit && supabase) {
-    const { error } = await supabase.from("conversations").update({ member_limit: input.memberLimit }).eq("id", id);
-    if (error) return { ok: true, id, error: `Created, but the member limit was not saved: ${error.message}` };
+  /* The member limit and the audience are follow-up updates because
+     `conversation_create` has no parameter for either. Neither is worth failing
+     the creation over — a room that exists without its cap is recoverable, one
+     that never got created is a form to fill in again. */
+  const after: Record<string, unknown> = {};
+  if (input.memberLimit) after.member_limit = input.memberLimit;
+  if (input.audience && input.audience.all === false) {
+    after.audience_all = false;
+    after.audience_levels = input.audience.levels;
+  }
+  if (id && Object.keys(after).length && supabase) {
+    const { error } = await supabase.from("conversations").update(after).eq("id", id);
+    if (error) return { ok: true, id, error: `Created, but its settings were not saved: ${error.message}` };
   }
 
   return { ok: true, id };
@@ -433,6 +448,7 @@ export async function updateConversation(
     description?: string | null;
     postPolicy?: PostPolicy;
     joinPolicy?: JoinPolicy;
+    audience?: Audience;
     memberLimit?: number | null;
   },
 ): Promise<Result> {
@@ -442,6 +458,10 @@ export async function updateConversation(
   if (patch.description !== undefined) row.description = patch.description?.trim() || null;
   if (patch.postPolicy !== undefined) row.post_policy = patch.postPolicy;
   if (patch.joinPolicy !== undefined) row.join_policy = patch.joinPolicy;
+  if (patch.audience !== undefined) {
+    row.audience_all = patch.audience.all !== false;
+    row.audience_levels = patch.audience.all !== false ? [] : patch.audience.levels;
+  }
   if (patch.memberLimit !== undefined) row.member_limit = patch.memberLimit;
   if (Object.keys(row).length === 0) return { ok: true };
 
@@ -550,4 +570,46 @@ export function slugSuggestion(title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
+}
+
+/**
+ * Post an announcement into a room, as staff.
+ *
+ * An announcement is an ordinary message with `announcement` set, not a table
+ * of its own: it has to appear in the thread, in the unread count, in realtime
+ * and in search exactly like every other message, and a parallel table would
+ * have meant re-earning all four. The flag is what gives it a banner;
+ * `pinned_at` is what holds it above the scroll.
+ *
+ * `admin_join_room` runs first because posting is `can_post_in_conversation()`
+ * — membership with the right role. Staff are put in as an admin rather than
+ * given a bypass, so the announcement carries a name and the participant list
+ * records who let themselves in. An announcement from nobody is worse than one
+ * with an author.
+ */
+export async function announce(
+  conversationId: string,
+  text: string,
+  pin = true,
+): Promise<Result> {
+  if (!supabase) return { ok: false, error: "Not connected" };
+  const body = text.trim();
+  if (!body) return { ok: false, error: "Write the announcement first" };
+
+  const joined = await rpc("admin_join_room", { p_conversation: conversationId });
+  if (!joined.ok) return joined;
+
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth?.user?.id;
+  if (!uid) return { ok: false, error: "Sign in first" };
+
+  const { error } = await supabase.from("messages").insert({
+    conversation_id: conversationId,
+    sender_id: uid,
+    kind: "text",
+    body: { text: body },
+    announcement: true,
+    pinned_at: pin ? new Date().toISOString() : null,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }

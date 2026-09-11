@@ -196,3 +196,37 @@ export function parseMarkdown(input: string): MdBlock[] {
   flushParagraph();
   return blocks;
 }
+
+/**
+ * The same text with its formatting removed.
+ *
+ * The feed clamps a post to two lines and measures whether it overflowed. A
+ * clamped Markdown body cannot be rendered as blocks — a heading and a list do
+ * not clamp to two lines the way a paragraph does — and rendering the raw
+ * source instead would put literal `**` and `##` in the preview. So the
+ * collapsed state shows this: the words, in order, with the marks taken off.
+ * Expanding swaps in the real rendering.
+ */
+export function markdownToPlain(input: string): string {
+  const spanText = (spans: Inline[]) => spans.map((s) => s.v).join("");
+  const out: string[] = [];
+  for (const b of parseMarkdown(input)) {
+    if (b.kind === "heading" || b.kind === "paragraph" || b.kind === "quote") {
+      out.push(spanText(b.spans));
+    } else if (b.kind === "list") {
+      for (const item of b.items) out.push(spanText(item));
+    } else if (b.kind === "table") {
+      out.push(b.head.map(spanText).join(" "));
+      for (const row of b.rows) out.push(row.map(spanText).join(" "));
+    } else if (b.kind === "code") {
+      out.push(b.text);
+    }
+    // "rule" contributes nothing readable.
+  }
+  return out.join("\n").trim();
+}
+
+/** Does this text carry any formatting worth rendering as blocks? */
+export function hasMarkdown(input: string): boolean {
+  return markdownToPlain(input) !== input.trim();
+}

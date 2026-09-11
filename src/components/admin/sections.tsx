@@ -92,6 +92,7 @@ import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 import { ReferralsAdmin } from "./referrals-admin";
 import { SECURITY_LEVELS } from "./data";
 import { LmsAdmin } from "./lms-admin";
+import { TrackerAdmin } from "./tracker-admin";
 import { EventsAdmin } from "./events-admin";
 import { StaffAdmin } from "./staff-admin";
 import { SecurityAdmin } from "./security-admin";
@@ -151,6 +152,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "communities": body = <CommunityAdmin />; break;
     case "groups": body = <MessagingAdmin />; break;
     case "learning": body = <LmsAdmin />; break;
+    case "tracker": body = <TrackerAdmin />; break;
     case "events": body = <EventsAdmin />; break;
     case "moderation": body = <ModerationAdmin />; break;
     case "crm": body = <Crm />; break;

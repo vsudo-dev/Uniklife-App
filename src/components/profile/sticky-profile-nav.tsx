@@ -31,8 +31,32 @@ import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
-/** App header height (topbar is h-14). */
+/**
+ * App header height, for the scroll-spy's root margin.
+ *
+ * Read from --topbar-h at runtime rather than written down, because it was
+ * written down as 3.5rem and then the bar grew to 5rem: the bar itself is
+ * pinned by CSS (`--ub-sticky-top`) and moved correctly, while this constant
+ * stayed behind and threw the section highlighting off by the difference.
+ *
+ * The literal is the SSR fallback only — on the server there is no computed
+ * style to read, and 3.5rem is the phone value, where the spy runs against a
+ * header that slides away anyway.
+ */
 export const PROFILE_HEADER_OFFSET = "3.5rem";
+
+function headerOffsetPx(): number {
+  if (typeof window === "undefined") return remToPx(PROFILE_HEADER_OFFSET);
+  const v = getComputedStyle(document.documentElement)
+    .getPropertyValue("--topbar-h")
+    .trim();
+  if (!v) return remToPx(PROFILE_HEADER_OFFSET);
+  // --topbar-h is a rem on desktop and a calc() with a safe-area inset on
+  // phones; the computed value resolves both to pixels for us.
+  const px = Number.parseFloat(v);
+  if (!Number.isFinite(px)) return remToPx(PROFILE_HEADER_OFFSET);
+  return v.endsWith("rem") ? remToPx(v) : px;
+}
 /** The sticky bar's own height — anchored sections must clear both. */
 export const PROFILE_BAR_HEIGHT = "3.25rem";
 
@@ -72,7 +96,7 @@ export function useHeroPassed() {
            appears exactly as the hero passes behind it. Pixels, not rem —
            rootMargin only accepts px or %, and a rem value throws rather than
            being ignored. */
-        rootMargin: `${-remToPx(PROFILE_HEADER_OFFSET)}px 0px 0px 0px`,
+        rootMargin: `${-headerOffsetPx()}px 0px 0px 0px`,
         threshold: 0,
       },
     );
@@ -104,7 +128,7 @@ export function useScrollSpy(ids: string[], enabled = true): string {
 
     const pick = () => {
       const line =
-        remToPx(PROFILE_HEADER_OFFSET) + remToPx(PROFILE_BAR_HEIGHT) + 8;
+        headerOffsetPx() + remToPx(PROFILE_BAR_HEIGHT) + 8;
       let current = els[0];
       for (const el of els) {
         // The last section whose top has crossed the bar is the one being read.
@@ -123,7 +147,7 @@ export function useScrollSpy(ids: string[], enabled = true): string {
        section, and only measures when a boundary is actually crossed. */
     const obs = new IntersectionObserver(pick, {
       // Pixels, not rem — see the note in useHeroPassed.
-      rootMargin: `${-remToPx(PROFILE_HEADER_OFFSET)}px 0px 0px 0px`,
+      rootMargin: `${-headerOffsetPx()}px 0px 0px 0px`,
       threshold: [0, 0.25, 0.5, 0.75, 1],
     });
     for (const el of els) obs.observe(el);

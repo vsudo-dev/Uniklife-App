@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@uniklife/*": [
+        "./packages/*/src"
       ]
     }
   },
@@ -40,7 +43,8 @@
     "supabase",
     "mobile",
     "scripts",
-    "dist"
+    "dist",
+    "packages/tracker-ui-native"
   ],
   "extends": "expo/tsconfig.base"
 }

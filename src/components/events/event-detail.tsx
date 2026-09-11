@@ -34,6 +34,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { ShareSheet } from "@/components/feed/share-sheet";
+import { MarkdownView } from "@/components/ai/markdown-view";
 import { EventRegisterCard } from "@/components/events/event-register-card";
 import { checkPermission } from "@/lib/platform-rbac";
 import type { EventItem, EventOrgPartner } from "@/lib/mock";
@@ -311,9 +312,17 @@ export function EventDetail({ event: eventProp, canonicalPath }: { event: EventI
 
           <section className="space-y-2 border-t border-line pt-5">
             <h2 className="text-[13px] font-bold text-ink-2">About</h2>
-            <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap text-ink-2">
-              {event.about || (canManage ? "Add a description from Manage so people know what to expect." : "No description yet.")}
-            </p>
+            {/* Markdown, so a description pasted from a brief keeps its
+                headings, bold lead-ins and bullets instead of arriving as one
+                grey wall. The parser emits no HTML, so nothing pasted here can
+                inject markup. */}
+            {event.about ? (
+              <MarkdownView text={event.about} className="text-[14.5px] leading-relaxed text-ink-2" />
+            ) : (
+              <p className="text-[14.5px] leading-relaxed text-ink-3">
+                {canManage ? "Add a description from Manage so people know what to expect." : "No description yet."}
+              </p>
+            )}
           </section>
 
           {gallery.length > 0 ? (

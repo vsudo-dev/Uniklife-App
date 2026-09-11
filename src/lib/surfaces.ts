@@ -3,10 +3,10 @@
 /**
  * Surface gates — whether a whole section of the product exists right now.
  *
- * Entitlements answer "does this member's plan include it". Surfaces answer a
+ * Entitlements answer "does this member's level include it". Surfaces answer a
  * blunter question: is the catalogue, requirement posting, the Learning
  * section, or catalogue posting switched on for the platform at all. Staff flip
- * them on Plans & feature flags → Feature flags, and the next resolve picks it
+ * them on Member levels & feature flags → Feature flags, and the next resolve picks it
  * up with no deploy.
  *
  * Two rules make this safe to put in front of navigation:
@@ -35,6 +35,8 @@ export type Surfaces = {
   requirements: boolean;
   /** Learning (LMS) — courses, lessons and the Learn nav group. */
   learning: boolean;
+  /** VKM tracker — habits, weekly progress and proof submissions. */
+  tracker: boolean;
   /** Catalogue posting — the Create tile and the home prompts. */
   productCreate: boolean;
   /** False until the first resolve lands; the flags above are usable either way. */
@@ -58,6 +60,7 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
     products,
     requirements: sectionOn(access, FEATURE.surfaceRequirements),
     learning: sectionOn(access, FEATURE.surfaceLearning),
+    tracker: sectionOn(access, FEATURE.surfaceTracker),
     /**
      * Posting is a child of the section it fills.
      *

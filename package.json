@@ -23,7 +23,8 @@
     "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
     "db:push": "supabase db push",
     "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway admin-import events-payment-webhook",
-    "apk:check": "node scripts/check-app-version.mjs"
+    "apk:check": "node scripts/check-app-version.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@iconsroom/react": "^0.1.2",
@@ -52,6 +53,7 @@
     "supabase": "^2.109.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
+    "vitest": "^5.0.0",
     "wrangler": "^4.111.0"
   }
 }

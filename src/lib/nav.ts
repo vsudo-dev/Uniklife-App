@@ -9,11 +9,13 @@ import {
   CreditCard,
   Gift,
   GraduationCap,
+  Target,
   Handshake,
   Home,
   Languages,
   LifeBuoy,
   MessageSquare,
+  Radio,
   RefreshCw,
   Rocket,
   Settings,
@@ -33,7 +35,7 @@ import {
  * not drag the entitlement fetch behind them. `visibleNav` / `visibleGroups`
  * below do the filtering, and callers pass the resolved flags in.
  */
-export type NavGate = "products" | "requirements" | "learning";
+export type NavGate = "products" | "requirements" | "learning" | "tracker";
 
 export type NavItem = {
   href: string;
@@ -67,14 +69,42 @@ const HOME: NavItem = { href: "/", label: "Home", icon: Home, accent: "text-bran
 const EXPLORE: NavItem = { href: "/explore", label: "Explore", icon: Compass, accent: "text-analytics", tint: "bg-analytics/10" };
 
 const MESSAGES: NavItem = { href: "/messages", label: "Messages", icon: MessageSquare, accent: "text-msg", tint: "bg-msg/10" };
+/* Channels sit beside Messages rather than inside it. A direct message is a person
+   waiting for you; a channel is something to catch up on, and one channel with
+   forty unread posts buries the one message that was actually for you. The
+   broadcast icon says "read this", which is what a channel is. */
+const CHANNELS: NavItem = { href: "/channels", label: "Channels", icon: Radio, accent: "text-community", tint: "bg-community/10" };
 const COMMUNITIES: NavItem = { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10" };
 const EVENTS: NavItem = { href: "/events", label: "Events", icon: CalendarDays, accent: "text-events", tint: "bg-events/10" };
 
 const BUSINESSES: NavItem = { href: "/businesses", label: "Businesses", short: "Business", icon: Building2, accent: "text-market", tint: "bg-market/10" };
-const DIRECTORY: NavItem = { href: "/directory", label: "Business Directory", short: "Directory", icon: Building2, accent: "text-brand", tint: "bg-brand/10" };
+/* Store — a shopfront — after two wrong turns, both instructive.
+
+   Building2 is a tower block: at tab size it read as a factory, and it is the
+   same glyph "My Businesses" uses, so the two pages looked like one. Contact
+   fixed the factory but broke something worse — a card with a person on it
+   sits two tabs from Communities, which is a pair of people, and at 22px two
+   people-shaped glyphs are the same icon.
+   
+   So the rule this landed on: the directory's neighbours are people
+   (Communities) and a graduation cap (Learning), so it needs a silhouette that
+   is neither a person nor a building. A shopfront is a business you can walk
+   into and ask for something, which is what this page is for — the screen's own
+   search box reads "business name, category, products, or city".
+   
+   Not the magnifier, tempting as it is: the top bar already has one for search
+   itself, and two magnifying glasses in one row is a coin toss over which does
+   what. */
+const DIRECTORY: NavItem = { href: "/directory", label: "Business Directory", short: "Directory", icon: Store, accent: "text-brand", tint: "bg-brand/10" };
 const PROFILE: NavItem = { href: "/profile", label: "Profile", icon: User, accent: "text-brand", tint: "bg-brand/10" };
 
 const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10", gate: "learning" };
+
+/* The VKM tracker. Gated twice: the surface flag hides it platform-wide, and
+   the page itself refuses anyone who has not reached VKM — a member below the
+   level sees the menu entry only if they could act on it, so the gate here
+   keeps the sidebar honest. */
+const TRACKER: NavItem = { href: "/habits", label: "Tracker", icon: Target, accent: "text-success", tint: "bg-success/10", gate: "tracker" };
 
 const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent: "text-ai", tint: "bg-ai/10" };
 
@@ -119,6 +149,27 @@ export function visibleGroups(groups: NavGroup[], gates: Record<NavGate, boolean
 /** Always on top of the sidebar, above the first group divider. */
 export const primaryNav: NavItem[] = [HOME, EXPLORE];
 
+/**
+ * The destinations in the top bar.
+ *
+ * These are the places a member moves between all day, so they sit across the
+ * chrome where they are always one click away and always in the same place —
+ * rather than in a sidebar that scrolls, collapses, and is absent entirely on
+ * the pages that render no rail. Navigation you have to open is not navigation.
+ *
+ * Deliberately short. Six is about the limit before a row of tabs stops being
+ * scannable and becomes a list laid on its side; anything rarer stays in the
+ * sidebar and the command palette, which both still reach everything.
+ *
+ * `short` is what renders here where one exists — "Directory", not "Business
+ * Directory" — because these sit under an icon in a fixed-width column.
+ *
+ * Home is deliberately absent. It is the sidebar's first row and the logo in
+ * the corner already goes there, so a third route to the same page earns
+ * nothing and costs a tab's width.
+ */
+export const topNav: NavItem[] = [COMMUNITIES, LEARNING, EVENTS, DIRECTORY, UNIK_AI];
+
 /** Guest sidebar — only public browse surfaces. */
 export const guestNav: NavItem[] = [EXPLORE, DIRECTORY];
 
@@ -131,29 +182,12 @@ export const sidebarGroups: NavGroup[] = [
     id: "connect",
     label: "Connect",
     icon: Handshake,
-    /* Notifications is not here — the topbar bell is its permanent home, so a
-       sidebar row would only duplicate it. */
-    items: [MESSAGES, COMMUNITIES, EVENTS],
-  },
-  {
-    id: "deal",
-    label: "Deal",
-    icon: Briefcase,
-    /* Businesses is not here — it sits in the personal block below as
-       "My Businesses", next to Profile. */
-    items: [DIRECTORY],
-  },
-  {
-    id: "learn",
-    label: "Learn",
-    icon: BookOpen,
-    items: [LEARNING],
-  },
-  {
-    id: "grow",
-    label: "Grow",
-    icon: Rocket,
-    items: [UNIK_AI],
+    /* Communities, Events, Learning, Directory and Unik AI moved to the top
+       bar (see `topNav`). Repeating them here would put the same destinations
+       on screen twice, and the duplicate is the one that scrolls away and
+       vanishes on pages that render no rail. Notifications is absent for the
+       same reason: the topbar bell is its permanent home. */
+    items: [MESSAGES, CHANNELS],
   },
   {
     id: "rewards",
@@ -189,7 +223,7 @@ export const workspaceGroups: NavGroup[] = [
     id: "learn",
     label: "Learn",
     icon: BookOpen,
-    items: [LEARNING],
+    items: [LEARNING, TRACKER],
   },
   {
     id: "grow",
