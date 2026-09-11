@@ -452,7 +452,9 @@ export function CommunityProfile({ community: initial }: { community: Community 
             content: (
               <OverviewTab
                 feed={feed}
-                communityName={community.name}
+                community={community}
+                membership={membership}
+                isOwner={isOwner}
                 canPost={participating}
                 memberCount={memberCount}
                 location={community.location || community.district}
@@ -502,22 +504,6 @@ export function CommunityProfile({ community: initial }: { community: Community 
                 myId={authUser?.id ?? null}
                 onAdd={() => setAddOpen(true)}
                 onChanged={() => void loadMembers()}
-              />
-            ),
-          },
-          {
-            id: "about",
-            label: "About",
-            content: (
-              <AboutTab
-                community={community}
-                membership={membership}
-                isOwner={isOwner}
-                isMember={participating}
-                memberCount={memberCount}
-                onEdit={() => setEditOpen(true)}
-                onDelete={() => setDeleteOpen(true)}
-                onLeave={() => toggleJoin(community.id)}
               />
             ),
           },
@@ -805,7 +791,9 @@ function MembersTab({
 
 function OverviewTab({
   feed,
-  communityName,
+  community,
+  membership,
+  isOwner,
   canPost,
   memberCount,
   location,
@@ -814,7 +802,9 @@ function OverviewTab({
   onJoin,
 }: {
   feed: FeedPost[];
-  communityName: string;
+  community: Community;
+  membership: string;
+  isOwner: boolean;
   canPost: boolean;
   memberCount: number;
   location?: string;
@@ -822,9 +812,10 @@ function OverviewTab({
   nextEvent: EventItem | null;
   onJoin: () => void;
 }) {
+  const communityName = community.name;
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Link
           href="?tab=chat"
           className="flex flex-col items-center gap-2 rounded-2xl bg-card-2 px-2 py-3.5 text-center transition hover:bg-card-2/80"
@@ -833,15 +824,6 @@ function OverviewTab({
             <MessageSquare className="size-4.5" />
           </span>
           <span className="text-[13px] font-semibold text-ink">Chat</span>
-        </Link>
-        <Link
-          href="?tab=discussions"
-          className="flex flex-col items-center gap-2 rounded-2xl bg-card-2 px-2 py-3.5 text-center transition hover:bg-card-2/80"
-        >
-          <span className="grid size-10 place-items-center rounded-2xl bg-success/10 text-success">
-            <MessagesSquare className="size-4.5" />
-          </span>
-          <span className="text-[13px] font-semibold text-ink">Ask</span>
         </Link>
         <Link
           href="?tab=events"
@@ -874,6 +856,50 @@ function OverviewTab({
       ) : null}
 
       <FeedTab feed={feed} communityName={communityName} canPost={canPost} onJoin={onJoin} />
+
+      {/* What the About tab used to hold. Below the conversation because that
+          is the order of interest: what is happening here first, what this
+          place IS second. */}
+      <div className="card space-y-2 p-4">
+        <h3 className="text-sm font-bold">About</h3>
+        <p className="text-sm leading-relaxed text-ink-2">
+          {community.blurb || "No description yet."}
+        </p>
+        <div className="space-y-1 pt-1 text-[13px]">
+          <Row k="Category" v={community.category || "—"} />
+          <Row k="Type" v={community.type || "—"} />
+          <Row k="Membership" v={membership} />
+          <Row k="Members" v={String(memberCount || community.members || "0")} />
+          <Row k="Location" v={community.location || "—"} />
+        </div>
+      </div>
+
+      {/* Owner-only, and the reason About could not simply be deleted: this is
+          the only place a community's avatar and cover can be set. */}
+      {isOwner ? (
+        <div className="card space-y-3 p-4">
+          <h3 className="text-sm font-bold">Community photos</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PhotoSlot
+              slot="community_avatar"
+              url={community.avatarUrl}
+              mode="card"
+              size={80}
+              onChange={(url) =>
+                updateCommunity(community.id, { avatarUrl: url ?? "" }, { silent: true })
+              }
+            />
+            <PhotoSlot
+              slot="community_cover"
+              url={community.coverUrl}
+              mode="card"
+              onChange={(url) =>
+                updateCommunity(community.id, { coverUrl: url ?? "" }, { silent: true })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1003,101 +1029,9 @@ function CommunityEventsTab({
   );
 }
 
-function AboutTab({
-  community,
-  membership,
-  isOwner,
-  isMember,
-  memberCount,
-  onEdit,
-  onDelete,
-  onLeave,
-}: {
-  community: Community;
-  membership: string;
-  isOwner: boolean;
-  isMember: boolean;
-  memberCount: number;
-  onEdit: () => void;
-  onDelete: () => void;
-  onLeave: () => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <div className="card space-y-2 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">About</h3>
-          {isOwner ? (
-            <button type="button" className={btn("soft", "sm")} onClick={onEdit}>
-              <Pencil className="size-3.5" /> Edit community
-            </button>
-          ) : null}
-        </div>
-        <p className="text-sm leading-relaxed text-ink-2">{community.blurb || "No description yet."}</p>
-      </div>
-
-      <div className="card space-y-1 p-4 text-[13px]">
-        <Row k="Name" v={community.name} />
-        <Row k="Category" v={community.category || "—"} />
-        <Row k="Type" v={community.type || "—"} />
-        <Row k="Membership" v={membership} />
-        <Row k="Members" v={String(memberCount || community.members || "0")} />
-        <Row k="Location" v={community.location || "—"} />
-        <Row k="Invite path" v={`/community/${community.slug || communityPathSlug(community)}`} />
-      </div>
-
-      {isOwner ? (
-        <div className="card space-y-3 p-4">
-          <h3 className="text-sm font-bold">Community photos</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <PhotoSlot
-              slot="community_avatar"
-              url={community.avatarUrl}
-              mode="card"
-              size={80}
-              onChange={(url) => updateCommunity(community.id, { avatarUrl: url ?? "" }, { silent: true })}
-            />
-            <PhotoSlot
-              slot="community_cover"
-              url={community.coverUrl}
-              mode="card"
-              onChange={(url) => updateCommunity(community.id, { coverUrl: url ?? "" }, { silent: true })}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      <div className="card space-y-2 p-4">
-        <h3 className="text-sm font-bold">Actions</h3>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={btn("soft", "sm")}
-            onClick={() => {
-              const url = communityInviteUrl(communityPathSlug(community));
-              void navigator.clipboard?.writeText(url);
-              toast("Invite link copied", "success");
-            }}
-          >
-            <Link2 className="size-3.5" /> Copy invite link
-          </button>
-          {isMember && !isOwner ? (
-            <button type="button" className={btn("soft", "sm")} onClick={onLeave}>
-              <LogOut className="size-3.5" /> Leave community
-            </button>
-          ) : null}
-          {isOwner ? (
-            <button type="button" className={btn("soft", "sm", "text-danger")} onClick={onDelete}>
-              <Trash2 className="size-3.5" /> Delete community
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ----------------------------- Edit community ----------------------------- */
+/* AboutTab lived here. Its description, details and photo controls are in
+   OverviewTab now; its Edit / Delete / Leave buttons were duplicates of the
+   header menu and were not carried over. */
 
 function EditCommunityModal({
   open,

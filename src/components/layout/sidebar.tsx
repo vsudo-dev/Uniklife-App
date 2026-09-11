@@ -28,6 +28,7 @@ import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useMyTier } from "@/lib/tier-tag";
 import { FastLink, useNav } from "./nav-progress";
+import { SidebarCommunityChats } from "./sidebar-community-chats";
 import { Logo, Wordmark } from "./logo";
 import { NavScrollArea } from "./nav-scroll-area";
 
@@ -363,6 +364,11 @@ export function Sidebar() {
                   unreadNotif={unreadNotif}
                 />
               ))}
+              {/* The member's community chats. Reads the conversation cache already
+                  hydrated for the unread badge, so it adds no query — and renders
+                  nothing when they are in none. */}
+              <SidebarCommunityChats collapsed={collapsed} />
+
               {/* Business switcher lives in the topbar now — one switcher,
                   visible from every page including the ones with no sidebar. */}
               <Group

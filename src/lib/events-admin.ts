@@ -12,6 +12,7 @@
  * foreign-key a ticket to a computed date. See docs/EVENTS_RESEARCH.md §2.
  */
 import { supabase } from "@/lib/supabase/client";
+import { OPEN_AUDIENCE, readAudience, writeAudience, type Audience } from "@/lib/uniklife";
 
 export type EventMode = "offline" | "online" | "hybrid";
 
@@ -33,6 +34,15 @@ export type AdminEventInput = {
   registrationClosesAt?: string | null;
   isPublished: boolean;
   category?: string | null;
+  /** Who may see and register. Defaults to everyone. */
+  audience: Audience;
+  /**
+   * The community this event belongs to, when it belongs to one.
+   *
+   * Null means a platform event — the common case for staff-made events, and
+   * the reason this is optional rather than required.
+   */
+  communityId?: string | null;
 };
 
 export type AdminOccurrence = {
@@ -205,6 +215,7 @@ export async function createEvent(
       mode: input.mode,
       cover_url: input.coverUrl || null,
       city: input.city || null,
+      community_id: input.communityId || null,
       venue: input.venue || null,
       address: input.address || null,
       location_lat: input.locationLat ?? null,
@@ -217,6 +228,7 @@ export async function createEvent(
       recurrence_rule: toRRule(recurrence),
       is_published: input.isPublished,
       category: input.category || null,
+      ...writeAudience(input.audience ?? OPEN_AUDIENCE),
       admin_status: "active",
       created_by: uid,
     })
@@ -274,13 +286,15 @@ export async function updateEvent(
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Offline" };
   const row: Record<string, unknown> = {};
-  const map: Record<keyof AdminEventInput, string> = {
+  if (patch.audience) Object.assign(row, writeAudience(patch.audience));
+  const map: Record<Exclude<keyof AdminEventInput, "audience">, string> = {
     title: "title",
     description: "description",
     hostName: "host_name",
     mode: "mode",
     coverUrl: "cover_url",
     city: "city",
+    communityId: "community_id",
     venue: "venue",
     address: "address",
     locationLat: "location_lat",
@@ -294,12 +308,59 @@ export async function updateEvent(
     category: "category",
   };
   for (const [k, v] of Object.entries(patch)) {
-    const col = map[k as keyof AdminEventInput];
+    if (k === "audience") continue; // handled above — one field, two columns
+    const col = map[k as Exclude<keyof AdminEventInput, "audience">];
     if (col) row[col] = v === "" ? null : v;
   }
   if (!Object.keys(row).length) return {};
   const { error } = await supabase.from("events").update(row).eq("id", id);
   return error ? { error: error.message } : {};
+}
+
+/* ── Read one, for the editor ─────────────────────────────────────────────── */
+
+/**
+ * The event as the composer's form shape.
+ *
+ * The composer previously started from a blank form when editing, and saving
+ * wrote that blank form back over the row — so opening an event and pressing
+ * save cleared its venue, its dates and its category. It also meant an event
+ * restricted to SIP would quietly reopen to everyone the next time anyone
+ * touched it, which is how a members-only event ends up on the public page.
+ */
+export async function fetchAdminEvent(
+  eventId: string,
+): Promise<AdminEventInput | null> {
+  if (!supabase || !eventId) return null;
+  const { data, error } = await supabase
+    .from("events")
+    .select("*")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const r = data as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+  return {
+    title: str(r.title),
+    description: str(r.description),
+    hostName: str(r.host_name),
+    mode: (str(r.mode) || "offline") as EventMode,
+    coverUrl: str(r.cover_url) || null,
+    city: str(r.city) || null,
+    venue: str(r.venue) || null,
+    address: str(r.address) || null,
+    locationLat: num(r.location_lat),
+    locationLng: num(r.location_lng),
+    onlineUrl: str(r.online_url) || null,
+    startsAt: str(r.starts_at),
+    endsAt: str(r.ends_at) || null,
+    registrationOpensAt: str(r.registration_opens_at) || null,
+    registrationClosesAt: str(r.registration_closes_at) || null,
+    isPublished: r.is_published === true,
+    category: str(r.category) || null,
+    audience: readAudience(r),
+  };
 }
 
 /* ── Sittings ─────────────────────────────────────────────────────────────── */

@@ -2,7 +2,7 @@
  * A club's pane switch — the Home capsule, widened to five.
  *
  * Home answers one question with two segments (browse or read). A club answers
- * five: Overview, Chat, Ask, Events, People. The interaction is deliberately
+ * four: Overview, Chat, Events, People. The interaction is deliberately
  * identical to Home's — the thumb tracks `progress` 1:1 while the finger is
  * down, so the control is never lagging behind the page it describes — because
  * a second, different way to change panes is a second thing to learn.
@@ -25,7 +25,7 @@
  *
  * Counts on Events and People mirror the web club page, which badges exactly
  * those two. They are the panes whose value is "is there anything in here" —
- * a count answers that without a tap. Overview, Chat and Ask are never badged:
+ * a count answers that without a tap. Overview and Chat are never badged:
  * chat unread is a different idea and would need to mean something live.
  */
 import { useState } from "react";
@@ -42,12 +42,11 @@ import { onColor } from "@/lib/color";
 import { shadow } from "@/lib/shadow";
 import { useTheme } from "@/providers/theme-provider";
 
-export type ClubTabId = "overview" | "chat" | "ask" | "events" | "people";
+export type ClubTabId = "overview" | "chat" | "events" | "people";
 
 export const CLUB_TABS: readonly { id: ClubTabId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "chat", label: "Chat" },
-  { id: "ask", label: "Ask" },
   { id: "events", label: "Events" },
   { id: "people", label: "People" },
 ] as const;

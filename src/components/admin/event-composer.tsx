@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase/client";
 import {
   Calendar,
   Check,
@@ -29,6 +30,8 @@ import {
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/store";
+import { AudiencePicker } from "@/components/admin/audience-picker";
+import { OPEN_AUDIENCE } from "@/lib/uniklife";
 import { confirmDialog } from "@/lib/confirm";
 import { uploadCmsImage } from "@/lib/cms";
 import {
@@ -41,6 +44,7 @@ import {
   deleteTicketType,
   expandRecurrence,
   cancelOrder,
+  fetchAdminEvent,
   fetchEventAttendees,
   fetchEventOverview,
   fetchOccurrences,
@@ -217,7 +221,32 @@ export function EventComposer({
     registrationClosesAt: initial?.registrationClosesAt ?? "",
     isPublished: initial?.isPublished ?? false,
     category: initial?.category ?? "",
+    audience: initial?.audience ?? OPEN_AUDIENCE,
+    communityId: initial?.communityId ?? null,
   });
+
+  /* Communities to choose from. One read when the composer opens — staff make
+     events one at a time, and this list is small. */
+  const [communities, setCommunities] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    void supabase
+      .from("communities")
+      .select("id, name")
+      .is("deleted_at", null)
+      .order("name")
+      .limit(500)
+      .then(({ data }: { data: { id?: string; name?: string }[] | null }) => {
+        if (!alive || !data) return;
+        setCommunities(
+          data.map((r) => ({ id: String(r.id ?? ""), name: String(r.name ?? "") })).filter((r) => r.id),
+        );
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const [repeats, setRepeats] = useState(false);
   const [recurrence, setRecurrence] = useState<Recurrence>({
@@ -244,12 +273,26 @@ export function EventComposer({
   /* Editing: load what already exists. */
   const reload = useCallback(async () => {
     if (!eventId) return;
-    const [occ, tt, ov, att] = await Promise.all([
+    const [row, occ, tt, ov, att] = await Promise.all([
+      fetchAdminEvent(eventId),
       fetchOccurrences(eventId),
       fetchTicketTypes(eventId),
       fetchEventOverview(eventId),
       fetchEventAttendees(eventId),
     ]);
+    /* Load the event into the form. Without this the editor opens blank and
+       saving writes the blank back — see fetchAdminEvent for the damage that
+       did. Dates are converted to the local-input format the fields expect,
+       the same way the save path converts them out again. */
+    if (row) {
+      setForm({
+        ...row,
+        startsAt: toLocalInput(row.startsAt) || "",
+        endsAt: toLocalInput(row.endsAt ?? "") || "",
+        registrationOpensAt: toLocalInput(row.registrationOpensAt ?? "") || "",
+        registrationClosesAt: toLocalInput(row.registrationClosesAt ?? "") || "",
+      });
+    }
     setOccurrences(occ);
     setOverview(ov);
     setAttendees(att);
@@ -434,6 +477,13 @@ export function EventComposer({
             value={form.description}
             onChange={(e) => set("description", e.target.value)}
             placeholder="What happens, who it is for, what to bring."
+          />
+        </Field>
+        <Field label="Who can see it">
+          <AudiencePicker
+            value={form.audience}
+            onChange={(next) => set("audience", next)}
+            noun="event"
           />
         </Field>
         <Field
@@ -691,6 +741,27 @@ export function EventComposer({
             />
           </Field>
         )}
+
+        {/* Whose event this is.
+            Optional on purpose: most staff-made events are the platform's, and
+            a required choice would have people picking a community at random
+            just to get past the field. Choosing one puts the event on that
+            community's Events tab and in its members' feed. */}
+        <Field label="Community">
+          <select
+            aria-label="Community"
+            className={inputCls}
+            value={form.communityId ?? ""}
+            onChange={(e) => set("communityId", e.target.value || null)}
+          >
+            <option value="">No community — platform event</option>
+            {communities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         {physical && (
           <>

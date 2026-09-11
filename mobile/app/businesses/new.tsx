@@ -3,6 +3,7 @@
  */
 import { useState } from "react";
 import { Buildings } from "@/components/ui/app-icon";
+import { BusinessLocationPicker } from "@/components/business/location-picker";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -34,6 +35,10 @@ export default function NewBusiness() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [city, setCity] = useState("");
+  /* Where it is, pinned. The same component the web wizard uses, and like there
+     it had been built and wired into nothing — every business created in the app
+     was unmappable. */
+  const [place, setPlace] = useState({ lat: null as number | null, lng: null as number | null, address: "", city: "" });
   const [blurb, setBlurb] = useState("");
   const [phone, setPhone] = useState("");
   const [website, setWebsite] = useState("");
@@ -61,7 +66,10 @@ export default function NewBusiness() {
       {
         name: name.trim(),
         category: category.trim() || undefined,
-        city: city.trim() || undefined,
+        city: (place.city || city).trim() || undefined,
+        address: place.address.trim() || undefined,
+        lat: place.lat,
+        lng: place.lng,
         blurb: blurb.trim() || undefined,
         phone: phone.trim() || undefined,
         website: website.trim() || undefined,
@@ -106,7 +114,14 @@ export default function NewBusiness() {
 
         <Field label="Business name *" value={name} onChangeText={setName} placeholder="e.g. Nair Packaging Co." />
         <Field label="Category" value={category} onChangeText={setCategory} placeholder="Manufacturing, Trading…" />
-        <Field label="City" value={city} onChangeText={setCity} placeholder="Mumbai" />
+        <Field label="City" value={place.city || city} onChangeText={(v) => { setCity(v); setPlace((q) => ({ ...q, city: v })); }} placeholder="Mumbai" />
+        <BusinessLocationPicker
+          value={place}
+          onChange={(next) => {
+            setPlace(next);
+            if (next.city) setCity(next.city);
+          }}
+        />
         <Field
           label="About"
           value={blurb}

@@ -79,6 +79,10 @@ export type CreateBusinessInput = {
   website?: string;
   phone?: string;
   email?: string;
+  address?: string;
+  /** Where it is, as pinned. Null when the owner skipped the map. */
+  lat?: number | null;
+  lng?: number | null;
   published?: boolean;
 };
 
@@ -349,6 +353,12 @@ export async function createBusiness(
       website: input.website?.trim() || null,
       phone: input.phone?.trim() || null,
       email: input.email?.trim() || null,
+      address: input.address?.trim() || null,
+      /* Numbers or null — never "" — because the columns are double precision
+         and an empty string arrives as 0, which is a real place in the Gulf of
+         Guinea and would show on the directory map. */
+      lat: Number.isFinite(input.lat as number) ? input.lat : null,
+      lng: Number.isFinite(input.lng as number) ? input.lng : null,
       gst: input.gst === true,
       published: input.published !== false,
       status: "active",

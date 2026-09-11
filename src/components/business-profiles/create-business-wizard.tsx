@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { BusinessLocationPicker } from "@/components/business/business-location-picker";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
@@ -35,6 +36,8 @@ export function CreateBusinessWizard() {
     businessType: "Manufacturer",
     industry: "Manufacturing",
     city: "",
+    lat: null as number | null,
+    lng: null as number | null,
     gst: false,
     gstin: "",
     msme: false,
@@ -84,6 +87,8 @@ export function CreateBusinessWizard() {
         logoUrl: form.logoUrl || undefined,
         coverUrl: form.coverUrl || undefined,
         address: form.address,
+        lat: form.lat,
+        lng: form.lng,
         published: form.publish,
       },
       authUser?.id,
@@ -157,9 +162,21 @@ export function CreateBusinessWizard() {
                 ))}
               </select>
             </Field>
-            <Field label="Location / city">
-              <input className="input" value={form.city} onChange={(e) => set("city", e.target.value)} placeholder="Surat" />
-            </Field>
+            {/* One control for where the business is, rather than a city box
+                here and an address box on the next step that can disagree. The
+                picker fills both from the pin. */}
+            <BusinessLocationPicker
+              value={{ lat: form.lat, lng: form.lng, address: form.address, city: form.city }}
+              onChange={(next) =>
+                setForm((f) => ({
+                  ...f,
+                  lat: next.lat,
+                  lng: next.lng,
+                  address: next.address ?? f.address,
+                  city: next.city ?? f.city,
+                }))
+              }
+            />
             <GstVerifyField
               gstin={form.gstin}
               businessName={form.name}
@@ -190,6 +207,9 @@ export function CreateBusinessWizard() {
             <Field label="Email">
               <input className="input" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
             </Field>
+            {/* Set by the picker on step 1; still editable, because a
+                reverse-geocoded address is a road and a suburb, and a unit
+                number is the half only the owner knows. */}
             <Field label="Address">
               <input className="input" value={form.address} onChange={(e) => set("address", e.target.value)} />
             </Field>

@@ -106,7 +106,9 @@ type TabId = ClubTabId;
  */
 function resolveTab(raw?: string): TabId {
   if (raw === "chat") return "chat";
-  if (raw === "discussions" || raw === "ask") return "ask";
+  /* Ask and Discussions are gone; both said things that belong in the chat,
+     so an old link lands there rather than nowhere. */
+  if (raw === "discussions" || raw === "ask") return "chat";
   if (raw === "events") return "events";
   if (raw === "members" || raw === "people") return "people";
   return "overview";
@@ -197,6 +199,17 @@ export default function CommunityDetail() {
     [COMMUNITY_KEY],
   );
   const [aboutOpen, setAboutOpen] = useState(false);
+  /**
+   * The community's rooms, reported up by the Chat pane.
+   *
+   * Every community has exactly one today — 0175 makes one group per community
+   * and nothing creates a second yet — so tapping "Chat" and landing on a list
+   * of one is a tap that teaches nothing. With one room the shortcut opens the
+   * conversation; with several it opens the pane, because then the choice is
+   * real. The pager itself is untouched: swiping to the pane still shows the
+   * list, since a swipe is navigation, not a decision.
+   */
+  const [rooms, setRooms] = useState<CommunityRoom[]>([]);
   const requestedTab = resolveTab(tabParam);
   const [tab, setTab] = useState<TabId>(requestedTab);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -265,6 +278,16 @@ export default function CommunityDetail() {
   useEffect(() => {
     goToTab(requestedTab);
   }, [requestedTab, goToTab]);
+
+  /* Declared after goToTab, which it calls. */
+  const openChat = useCallback(() => {
+    if (rooms.length === 1) {
+      router.push(`/chat/${rooms[0].id}` as never);
+      return;
+    }
+    goToTab("chat");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms, goToTab]);
 
   const isUuid = !!community && /^[0-9a-f-]{36}$/i.test(community.id);
   const isOwner =
@@ -389,8 +412,7 @@ export default function CommunityDetail() {
             isUuid={isUuid}
             isMember={isMember}
             myId={myId}
-            onChat={() => goToTab("chat")}
-            onAsk={() => goToTab("ask")}
+            onChat={openChat}
             onEvents={() => goToTab("events")}
             onJoin={() => void onJoinToggle()}
             onAbout={() => setAboutOpen(true)}
@@ -421,27 +443,12 @@ export default function CommunityDetail() {
             isUuid={isUuid}
             canChat={isMember}
             onNeedJoin={() => void onJoinToggle()}
+            onRooms={setRooms}
           />
         </ClubPane>
 
         <ClubPane
           index={2}
-          activeIdx={activeIdx}
-          scrollY={scrollY}
-          offset={offsetAsk}
-          paddingTop={H}
-          paddingBottom={28 + insets.bottom + kb}
-        >
-          <DiscussionsTab
-            communityId={community.id}
-            isUuid={isUuid}
-            myId={myId}
-            canPost={isMember}
-          />
-        </ClubPane>
-
-        <ClubPane
-          index={3}
           activeIdx={activeIdx}
           scrollY={scrollY}
           offset={offsetEvents}
@@ -456,7 +463,7 @@ export default function CommunityDetail() {
         </ClubPane>
 
         <ClubPane
-          index={4}
+          index={3}
           activeIdx={activeIdx}
           scrollY={scrollY}
           offset={offsetPeople}
@@ -494,8 +501,7 @@ export default function CommunityDetail() {
         joining={joining}
         translate={t}
         onJoin={() => void onJoinToggle()}
-        onChat={() => goToTab("chat")}
-        onAsk={() => goToTab("ask")}
+        onChat={openChat}
         onShare={() => void onShare()}
         onMore={() => setMenuOpen(true)}
       />
@@ -708,7 +714,6 @@ function HomeTab({
   isMember,
   myId,
   onChat,
-  onAsk,
   onEvents,
   onJoin,
   onAbout,
@@ -718,7 +723,6 @@ function HomeTab({
   isMember: boolean;
   myId: string | null;
   onChat: () => void;
-  onAsk: () => void;
   onEvents: () => void;
   onJoin: () => void;
   onAbout: () => void;
@@ -756,12 +760,6 @@ function HomeTab({
           </View>
           <Text style={s.shortcutLabel}>{isMember ? t("Chat") : t("Join")}</Text>
         </Touchable>
-        <Touchable onPress={isMember ? onAsk : onJoin} style={s.shortcut} accessibilityLabel={t("Ask")}>
-          <View style={[s.shortcutIcon, { backgroundColor: colors.softMint }]}>
-            <HelpCircle size={18} color={colors.green} strokeWidth={2.1} />
-          </View>
-          <Text style={s.shortcutLabel}>{t("Ask")}</Text>
-        </Touchable>
         <Touchable onPress={onEvents} style={s.shortcut} accessibilityLabel={t("Events")}>
           <View style={[s.shortcutIcon, { backgroundColor: colors.softGold }]}>
             <Calendar size={18} color={colors.gold} strokeWidth={2.1} />
@@ -779,47 +777,6 @@ function HomeTab({
           <ImageIcon size={18} color={colors.muted} strokeWidth={2} />
         </Touchable>
       ) : null}
-
-      <View style={s.panelHead}>
-        <View>
-          <Text style={s.panelTitle}>{t("Latest questions")}</Text>
-          {openQs > 0 ? (
-            <Text style={s.discMeta}>
-              {openQs === 1 ? t("1 open") : t("{n} open").replace("{n}", String(openQs))}
-            </Text>
-          ) : null}
-        </View>
-        <Touchable onPress={onAsk} hitSlop={8}>
-          <Text style={s.linkText}>{t("See all")}</Text>
-        </Touchable>
-      </View>
-      {latest.length === 0 ? (
-        <Touchable onPress={isMember ? onAsk : onJoin} style={s.emptyInline}>
-          <HelpCircle size={18} color={colors.muted} strokeWidth={1.8} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
-            <Text style={s.emptyPanelCopy}>{t("Ask a practical question the group can answer today.")}</Text>
-          </View>
-        </Touchable>
-      ) : (
-        latest.map((d) => (
-          <Touchable
-            key={d.id}
-            onPress={() => router.push(`/community/thread/${d.id}` as never)}
-            style={s.qRow}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={s.discTitle} numberOfLines={2}>
-                {d.title}
-              </Text>
-              <Text style={s.discMeta}>
-                {d.authorName} · {d.replyCount === 1 ? t("1 reply") : t("{n} replies").replace("{n}", String(d.replyCount))}
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
-          </Touchable>
-        ))
-      )}
 
       {nextEvent ? (
         <>
@@ -940,11 +897,14 @@ function ChatTab({
   isUuid,
   canChat,
   onNeedJoin,
+  onRooms,
 }: {
   communityId: string;
   isUuid: boolean;
   canChat: boolean;
   onNeedJoin: () => void;
+  /** Tells the screen what is here, so "Chat" can skip a list of one. */
+  onRooms?: (rooms: CommunityRoom[]) => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -969,6 +929,11 @@ function ChatTab({
       description: r.description ? String(r.description) : null,
     })) as CommunityRoom[];
   });
+
+  useEffect(() => {
+    if (rooms) onRooms?.(rooms);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rooms]);
 
   if (loading && !rooms) {
     return (

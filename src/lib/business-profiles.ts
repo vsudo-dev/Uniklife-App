@@ -175,6 +175,9 @@ export type CreateBusinessInput = {
   logoUrl?: string;
   coverUrl?: string;
   address?: string;
+  /** Where it is, as pinned. Null when the owner skipped the map. */
+  lat?: number | null;
+  lng?: number | null;
   published?: boolean;
 };
 
@@ -576,6 +579,11 @@ export async function createBusiness(
     logo_url: input.logoUrl || null,
     cover_url: input.coverUrl || null,
     address: input.address || null,
+    /* Numbers, not strings: the column is double precision and PostgREST will
+       take "" as a value rather than a null, which lands 0,0 in the Gulf of
+       Guinea on the directory map. */
+    lat: Number.isFinite(input.lat as number) ? input.lat : null,
+    lng: Number.isFinite(input.lng as number) ? input.lng : null,
     gst: !!input.gst,
     gstin: input.gstin || null,
     msme: !!input.msme,

@@ -126,7 +126,6 @@ export function CommunityHeader({
   translate,
   onJoin,
   onChat,
-  onAsk,
   onShare,
   onMore,
 }: {
@@ -151,7 +150,6 @@ export function CommunityHeader({
   translate?: (s: string) => string;
   onJoin: () => void;
   onChat: () => void;
-  onAsk: () => void;
   onShare: () => void;
   onMore: () => void;
 }) {
@@ -351,14 +349,6 @@ export function CommunityHeader({
                 </Text>
               </Touchable>
             )}
-            <Touchable
-              onPress={onAsk}
-              style={s.secondary}
-              accessibilityLabel={tr("Ask the club a question")}
-            >
-              <HelpCircle size={15} color={colors.text} strokeWidth={2} />
-              <Text style={s.secondaryText}>{tr("Ask")}</Text>
-            </Touchable>
             <Touchable
               onPress={onShare}
               style={s.iconBtn}

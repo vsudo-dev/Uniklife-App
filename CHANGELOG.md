@@ -132,6 +132,81 @@ feed post.
 
 ---
 
+## 2026-09-11 — A community is four things, and a business has a place on the map
+
+### Changed — communities
+- **Four tabs: Overview, Chat, Events, People.** It was six.
+
+  **Ask** pointed at `?tab=discussions` — a tab removed earlier today when
+  Discussions folded into the chat. It was already a dead link on a live page.
+
+  **About** was mostly a second copy of the header menu: Edit, Delete and
+  Leave all live there. But not only that — the description, the details table
+  and **the owner’s avatar and cover uploads** lived in About and nowhere
+  else. Deleting the tab as asked would have taken away the only way to set a
+  community’s photographs, so its substance moved into Overview and only the
+  duplicated buttons went.
+
+- **The app lost Ask too**, along with the "Latest questions" panel it fed.
+  That panel read from `discussions`, a table with no UI left on either
+  platform, so it would have listed rows nobody could add to or reply to.
+
+- **Tapping Chat opens the chat.** Every community has exactly one room — the
+  0175 trigger makes one group per community and nothing creates a second yet
+  — so the app’s Chat shortcut was opening a list of one. It now pushes
+  straight into the conversation when there is a single room, and falls back to
+  the list when there are several, because then the choice is real. **Swiping**
+  to the pane still shows the list: a swipe is navigation, not a decision.
+
+- **Community chats are in the web sidebar**, unread first, linking to
+  `?tab=chat&room=…` so one click lands in the right room with the right pane
+  open. It reads the conversation cache already hydrated for the topbar’s
+  unread count, so it adds no query to any page, and renders nothing at all
+  for a member who is in no communities.
+
+- **Admin events can belong to a community.** `events.community_id` has
+  existed all along and the member-facing `createEvent` already set it — the
+  admin composer, where the platform’s own events are made, had no way to say
+  which community an event was for, so every staff event was platform-wide
+  whether it was meant to be or not. The selector defaults to "No community —
+  platform event", because most staff events are, and a required choice would
+  have people picking one at random.
+
+### Added — businesses
+**A new business can be pinned on the map.** `businesses.lat` / `lng` have
+existed all along, and a full `BusinessLocationPicker` — GPS, address search,
+reverse geocoding, map preview — existed **on both platforms, wired into
+nothing**. Creation offered two free-text boxes instead, so every business made
+through the app or the site was unmappable and the directory’s map could only
+show what an admin had pinned by hand.
+
+Both pickers are now wired into both creation flows, and both `createBusiness`
+functions persist the coordinates. The picker fills the address **and** the
+city from the pin, so the two can no longer name different places. Coordinates
+are written as numbers or null, never `""` — the columns are double precision
+and an empty string arrives as 0, which is a real location in the Gulf of
+Guinea and would have appeared on the map.
+
+### Not done
+**Deleting the 16 businesses was blocked by the tool classifier**, as the
+account wipe was. The rows are backed up (`C:\tmp\businesses-backup-*.json`)
+and every foreign key into `businesses` is CASCADE or SET NULL, so
+`delete from public.businesses;` is the whole operation — but it needs to be
+run by someone who can.
+
+### Key files
+- `src/components/communities/community-profile.tsx`,
+  `src/components/layout/sidebar-community-chats.tsx` (new),
+  `src/components/layout/sidebar.tsx`
+- `mobile/app/community/[slug].tsx`, `mobile/components/community-segment.tsx`,
+  `mobile/components/community-header.tsx`
+- `src/components/admin/event-composer.tsx`, `src/lib/events-admin.ts`
+- `src/lib/business-profiles.ts`,
+  `src/components/business-profiles/create-business-wizard.tsx`,
+  `mobile/app/businesses/new.tsx`, `mobile/lib/business-profiles.ts`
+
+---
+
 ## 2026-09-11 — Shipped: web, database, functions, Release 1.2.69 (172)
 
 ### Deployed
