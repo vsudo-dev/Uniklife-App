@@ -7,6 +7,111 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Three holes, one of them open to the internet
+
+Pulling the thread from yesterday’s TRUNCATE finding. Each of these was found
+by reading the LIVE database rather than the migration that was supposed to
+have configured it — which is the only way any of them would have been found.
+
+### Security
+- **`affiliate_balances` was readable by anyone with the publishable key.**
+  Verified against the live API signed in as nobody: `GET
+  /rest/v1/affiliate_balances` returned 200 with `partner_id`, `user_id` and
+  every figure in the programme’s ledger.
+
+  Two defaults met and made a leak neither looks like alone. 0162 granted the
+  view to `authenticated` and deliberately not to `anon` — but the project’s
+  default privileges had already granted anon everything, and a narrower grant
+  does not remove a wider one. And a Postgres view runs as its OWNER unless it
+  says otherwise, so it read `affiliate_partners`, `_conversions` and
+  `_payouts` straight past their RLS. Every policy on those tables is written
+  `user_id = auth.uid()`, and none of it applied.
+
+  Fixed in `0193` (applied): `security_invoker = on` so the view reads as the
+  caller and the policies finally decide the rows, plus an explicit revoke from
+  anon. Re-tested: anon now gets **401 permission denied**, `authenticated`
+  keeps SELECT, so the Refer page still works. One partner exists today with
+  zero balances, so little actually escaped — but it is the earnings ledger,
+  and it would have grown quietly with the programme.
+
+  The two other anon-readable views were checked column by column rather than
+  trusted for being named “public”: `payment_gateways_public` exposes the
+  **publishable** Razorpay key (the one that ships in the browser) and never
+  the secret, `ai_personas_public` is persona copy for the signed-out AI
+  screen. Both are correct as they are.
+
+- **`claim_learning_xp` awarded points for asking** (`0194`, applied). It
+  checked that you were signed in and that the kind was one of six strings,
+  then inserted the event — nothing looked at whether the lesson had been
+  opened or the course finished, or even whether the id named a lesson. Any
+  member could POST `{"p_kind":"course_complete","p_subject_id":"<any course>"}`
+  and take the points; the learning leaderboard is the sum of those events.
+
+  Each kind is now checked against recorded progress — a `lesson_views` row
+  for the watch milestones, `lesson_progress` for completion, half a chapter’s
+  lessons for `chapter_50`, all of a course’s for `course_complete`. Verified
+  on live data: the sampled member has 0 of 34 lessons in the largest course,
+  so the claim that would have been granted is now refused.
+
+  **Stated plainly in the migration:** this makes a claim *consistent with
+  recorded progress*, not *provable*. `lesson_views` and `lesson_progress` are
+  themselves client-written, so a determined member can forge the evidence
+  first. What is gone is the one-request shortcut, and any forgery now has to
+  leave the same trail the analytics read. Real proof needs server-side
+  playback receipts, which do not exist.
+
+- **Structural grants stripped platform-wide** (`0192`, applied). `anon` held
+  TRUNCATE, REFERENCES and TRIGGER on 152 tables and `authenticated` on 154 —
+  Supabase’s stock `alter default privileges ... grant all on tables`, in place
+  since the project was created. **Corrected from yesterday’s note: this was
+  not an open door.** PostgREST exposes no TRUNCATE verb, and a check of
+  `pg_proc` found no SECURITY INVOKER function in `public` with dynamic SQL
+  that anon or authenticated may execute, so there was no path from an API
+  request to one. It was still worth removing: those four rights sit outside
+  RLS entirely, so the day someone adds one invoker-side RPC that interpolates
+  a table name, the blast radius is the whole database.
+
+  Now 0 across every table, view and matview, and the `postgres` default
+  privilege no longer hands them to new tables. SELECT/INSERT/UPDATE/DELETE
+  are deliberately untouched: they are what PostgREST needs, RLS governs them,
+  and this repo’s migrations rely on the default rather than granting per
+  table — revoking them would leave every future table unreachable until
+  someone remembered, failing as an empty list rather than an error.
+
+  The `supabase_admin` default still grants all eight and **cannot be changed
+  from here** — Postgres refuses to alter another role’s default privileges
+  and the Management API connects as `postgres`. It only applies to tables
+  created under that role, of which this project has none in `public`.
+
+### Fixed
+The player records the watch **before** claiming for it. 0194 only awards XP
+for progress that already exists, and the regular `lesson_views` flush runs on
+a 90-second timer — so on a short lesson the 25% claim would have arrived
+before any row did, and been refused. One upsert per milestone, four at most
+per lesson. **If XP ever silently stops being awarded, check this ordering
+first.**
+
+### Key files
+- `supabase/migrations/0192_strip_structural_grants.sql`,
+  `0193_affiliate_balances_respects_rls.sql`,
+  `0194_claim_learning_xp_checks_progress.sql` — all applied
+- `src/components/learning/course-detail.tsx`
+
+### Worth running again after any new migration
+```sql
+select count(*) from information_schema.role_table_grants
+where table_schema = 'public' and grantee in ('anon','authenticated')
+  and privilege_type in ('TRUNCATE','REFERENCES','TRIGGER');  -- expect 0
+
+select c.relname, coalesce((select option_value from pg_options_to_table(c.reloptions)
+  where option_name = 'security_invoker'), 'false') as invoker
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('v','m')
+  and has_table_privilege('anon', c.oid, 'select');  -- every row must be intended
+```
+
+---
+
 ## 2026-09-11 — A community is where its conversation happens
 
 Communities had two half-features and neither was a place anyone talked.

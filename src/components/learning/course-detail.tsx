@@ -47,12 +47,13 @@ import {
   markLessonComplete,
   recordLessonView,
   toggleCourseWishlist,
-  planMeetsCourse,
+  courseAllowsLevel,
+  courseAudienceLabel,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
 } from "@/lib/lms";
-import { useEntitlements } from "@/lib/entitlements";
+import { useMemberLevel } from "@/lib/use-member-level";
 import {
   clearWatchProgress,
   loadWatchProgress,
@@ -364,12 +365,21 @@ export function CourseDetail({
     }
   }, [loading, enrolled, lessonsFlat, done]);
 
-  const { plan } = useEntitlements();
-  /* Kept, though nothing in production currently trips it: no course is
-     plan-gated and the platform is free. If an admin ever sets `min_plan` on a
-     course again, the gate asks the member to contact support — there is no
-     pricing page to send them to, because nothing is sold. */
-  const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
+  const memberLevel = useMemberLevel();
+  /* A course an admin has narrowed to particular member levels. The member can
+     still read the page — the catalogue links to it and a shared link should
+     not 404 — but enrolment is refused here and again by the database trigger.
+     Nothing is sold, so the gate explains the level rather than offering an
+     upgrade. Enrolled members are never locked out: staff can grant access to
+     a course the member's level would not normally reach, and revoking it
+     mid-course by a rule change would be worse than letting them finish. */
+  const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
+  /* Naming the audience turns a dead end into something the member can act on —
+     they can see it is a SIP course and ask about SIP, rather than wondering
+     whether the button is broken. */
+  const lockedMessage = tree
+    ? `This course is for ${courseAudienceLabel(tree)} — email support@unikbiz.com`
+    : "This course isn't open to your account yet — email support@unikbiz.com";
 
   function pushXpBurst(next: XpBurst) {
     if (xpBurst) {
@@ -400,6 +410,20 @@ export function CourseDetail({
     const kinds = crossedLessonMilestones(watchPct.current, nextPct);
     watchPct.current = Math.max(watchPct.current, nextPct);
     if (!kinds.length) return;
+    /* Record the watch BEFORE claiming for it.
+       0194 will only award XP for progress that already exists, and the regular
+       lesson_views flush runs on a 90-second timer — so on a short lesson the
+       25% claim would arrive before any row did, and be refused. One upsert per
+       milestone (four at most per lesson) closes that race. */
+    if (authUser?.id && tree) {
+      await recordLessonView({
+        userId: authUser.id,
+        lessonId: lesson.id,
+        courseId: tree.id,
+        watchedSeconds: Math.floor(playhead),
+        completed: done.has(lesson.id),
+      });
+    }
     await claimXpKinds(kinds, lesson.id);
     if (kinds.includes("lesson_complete") && tree) {
       const mod = tree.modules.find((m) =>
@@ -422,7 +446,7 @@ export function CourseDetail({
       return;
     }
     if (locked) {
-      toast("This course isn't open to your account yet — email support@unikbiz.com", "danger");
+      toast(lockedMessage, "danger");
       return;
     }
     const ok = await enrollInCourse(authUser.id, tree.id);
@@ -1065,10 +1089,7 @@ export function CourseDetail({
                       if (enrolled) {
                         if (resumeLesson) selectLesson(resumeLesson.id);
                       } else if (locked) {
-                        toast(
-                          "This course isn't open to your account yet — email support@unikbiz.com",
-                          "danger",
-                        );
+                        toast(lockedMessage, "danger");
                       } else {
                         void onEnroll();
                       }
@@ -1084,7 +1105,7 @@ export function CourseDetail({
                             ? "Continue Learning"
                             : "Start Course Now"
                         : locked
-                          ? "Upgrade Plan to Access"
+                          ? `For ${courseAudienceLabel(tree)}`
                           : "Enroll in Course — Free"}
                   </button>
 
