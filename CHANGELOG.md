@@ -132,6 +132,63 @@ feed post.
 
 ---
 
+## 2026-09-11 — The chat is a column, and the corner is empty
+
+### Changed
+- **Community chat moved from the left sidebar to the right rail**, and takes
+  roughly half the page. I had put the member's community chats in the left
+  nav; that was the wrong reading. A list of links in the nav is a directory.
+  A conversation beside the thing it is about is a column — which is how every
+  desktop chat product lays this out, and what was actually asked for.
+
+  On `/community/<slug>` the rail stops being four discovery cards (peers,
+  your communities, its events, more to join — a lot of "somewhere else" next
+  to the place you chose to be) and becomes the room. The middle keeps posts,
+  events and people. The width is a **percentage, not a fixed strip**, so it
+  stays half the page on a 1440 laptop and a 27-inch display alike, with a min
+  that keeps bubbles readable and a max that stops a huge screen giving the
+  conversation more room than the content it is about.
+
+- **The Chat tab now exists only below 1120px**, where there is no rail and a
+  column is not an option. Above it, keeping the tab would have put the same
+  conversation on screen twice — and clicking it would have replaced the posts
+  you were reading with a copy of what sits beside them. The breakpoint is
+  named in one place (`RAIL_VISIBLE_QUERY`) so the tab and the rail cannot
+  drift into showing two chats, or none.
+
+- **The bottom-right floating dock is gone** — the "Unik AI" pill and the
+  messenger launcher. Two shortcuts to places the navigation already goes,
+  parked over the content on every page. Unik AI keeps its sidebar entry and
+  `/ai`; conversations live in Messages and, for a community, in the column
+  beside it. Checked first that nothing else opened those windows — no caller
+  outside the dock, so nothing is left reaching for a surface that is not
+  there. `messenger-dock.tsx` and `chat-popout.tsx` are now unreferenced;
+  left in place rather than deleting more than was asked.
+
+### Fixed
+**Two message boxes, one under the other.** Visible in the screenshot, and my
+fault: `ChatThread` already renders a `ChatComposer`, and already swaps it for
+the "only admins can post" strip in a channel — I mounted a second composer
+beneath it in both the rail and the community tab, plus a second lock notice
+under that. The thread owns its own footer; both extras are deleted.
+
+**The rail's legal strip** no longer renders on the chat rail, where a
+full-height room would have pushed it off the bottom or stolen the height the
+conversation needs.
+
+### Key files
+- `src/components/layout/rail-community-chat.tsx` (new),
+  `src/components/layout/right-rail.tsx`, `src/lib/rail.ts`
+- `src/lib/use-media-query.ts` (new),
+  `src/components/communities/community-profile.tsx`,
+  `src/components/communities/community-chat.tsx`
+- `src/components/layout/sidebar.tsx`,
+  `src/components/layout/sidebar-community-chats.tsx` (deleted),
+  `src/components/layout/floating-dock.tsx` (deleted),
+  `src/components/layout/overlays.tsx`
+
+---
+
 ## 2026-09-11 — "Did that save?" — the admin answers, now
 
 Reported: saving anything in the admin leaves you unsure whether it saved.

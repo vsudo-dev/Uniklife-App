@@ -29,9 +29,8 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Hash, Lock, Megaphone, MessageCircle } from "@/components/ui/icons";
+import { Hash, Megaphone, MessageCircle } from "@/components/ui/icons";
 import { ChatThread } from "@/components/messages/chat-thread";
-import { ChatComposer } from "@/components/messages/chat-composer";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -170,8 +169,6 @@ export function CommunityChat({
     );
   }
 
-  const canPost = !active || active.postPolicy !== "admins";
-
   return (
     <div className="flex min-h-[32rem] flex-col gap-2 lg:h-[36rem] lg:flex-row">
       {/* The rail earns its place only when there is a choice to make. */}
@@ -239,19 +236,11 @@ export function CommunityChat({
               </div>
             </div>
 
+            {/* The thread owns the composer, including the "only admins can
+                post" strip it shows in a channel this member may not post in —
+                see chat-composer.tsx. A second one here was the doubled message
+                field. */}
             <ChatThread convId={active.id} messages={messages} className="min-h-0 flex-1" />
-
-            {canPost ? (
-              <ChatComposer convId={active.id} />
-            ) : (
-              /* A channel with no composer and no explanation looks broken. The
-                 database is the authority here (can_post_in_conversation); this
-                 only says out loud what it already decided. */
-              <p className="flex items-center justify-center gap-1.5 border-t border-line px-3 py-3 text-[12px] text-ink-3">
-                <Lock className="size-3.5" />
-                Only admins can post in this channel
-              </p>
-            )}
           </>
         ) : null}
       </div>

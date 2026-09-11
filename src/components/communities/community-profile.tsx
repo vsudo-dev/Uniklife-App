@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Modal } from "@/components/ui/modal";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { CommunityChat } from "@/components/communities/community-chat";
+import { RAIL_VISIBLE_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { Tabs } from "@/components/ui/tabs";
 import { EventCard } from "@/components/events/event-card";
 import { PostCard } from "@/components/feed/post-card";
@@ -114,6 +115,8 @@ export function CommunityProfile({ community: initial }: { community: Community 
 
   const [share, setShare] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  /* The rail shows the chat from 1120px up, so the tab only exists below it. */
+  const railHasChat = useMediaQuery(RAIL_VISIBLE_QUERY);
   const [addOpen, setAddOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -464,21 +467,24 @@ export function CommunityProfile({ community: initial }: { community: Community 
               />
             ),
           },
-          {
-            /* One place to talk, not two. Discussions was a second composer
-               with its own threading model and its own empty state; the chat
-               below is the room the rest of the app already renders. */
-            id: "chat",
-            label: "Chat",
-            content: (
-              <CommunityChat
-                communityId={community.id}
-                communityName={community.name}
-                isMember={isMember || isOwner}
-                onJoin={() => toggleJoin(community.id)}
-              />
-            ),
-          },
+          /* Only where the rail is not. Above 1120px the conversation is the
+             right-hand column, and a tab would be the same room twice. */
+          ...(railHasChat
+            ? []
+            : [
+                {
+                  id: "chat",
+                  label: "Chat",
+                  content: (
+                    <CommunityChat
+                      communityId={community.id}
+                      communityName={community.name}
+                      isMember={isMember || isOwner}
+                      onJoin={() => toggleJoin(community.id)}
+                    />
+                  ),
+                },
+              ]),
           {
             id: "events",
             label: "Events",

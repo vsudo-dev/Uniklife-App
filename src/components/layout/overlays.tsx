@@ -26,10 +26,6 @@ const CreateSheets = dynamic(
   () => import("@/components/create/create-sheets").then((m) => m.CreateSheets),
   { ssr: false },
 );
-const FloatingDock = dynamic(
-  () => import("@/components/layout/floating-dock").then((m) => m.FloatingDock),
-  { ssr: false },
-);
 const MediaViewer = dynamic(
   () => import("@/components/media/media-viewer").then((m) => m.MediaViewer),
   { ssr: false },
@@ -62,7 +58,11 @@ export function AppOverlays() {
 
   return (
     <>
-      <FloatingDock />
+      {/* The bottom-right floating dock is gone: it carried a "Unik AI" pill and
+          a messenger launcher, two shortcuts to places the nav already goes,
+          parked over the content on every page. Unik AI keeps its sidebar entry
+          and /ai; conversations live in Messages and, for a community, in the
+          column beside it. */}
       {wantComposer ? <ComposerModal /> : null}
       {/* Create community / Host an event open here rather than inside the
           composer — each carries rules a status box has no room for. The

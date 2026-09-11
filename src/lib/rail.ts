@@ -29,6 +29,8 @@ export type RailModuleId =
   | "communities-for-you"
   | "events-upcoming"
   // communities
+  /* On a community page the rail IS the chat — see the note on the plan below. */
+  | "community-chat"
   | "communities-yours"
   | "communities-discover"
   | "community-peers"
@@ -77,8 +79,14 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
     ],
   },
   {
+    /* One module, and it is the conversation.
+       A community page previously offered four discovery cards beside content
+       you were already looking at — peers, your communities, its events, more
+       communities to join — which is a lot of "somewhere else" next to the
+       place you chose to be. The room takes the column instead, and the page's
+       own tabs keep events and people. */
     prefix: "/community",
-    modules: ["community-peers", "communities-yours", "community-events", "communities-discover"],
+    modules: ["community-chat"],
   },
   {
     prefix: "/events",
