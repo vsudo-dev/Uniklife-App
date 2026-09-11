@@ -160,6 +160,44 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Release 1.2.75 (178) — the tracker opens
+
+### Fixed
+- **"Something went wrong. Cannot read property 'useState' of null" on the
+  tracker.** The app shipped with two copies of React. `react` imported from
+  inside `packages/tracker-*` resolved to the REPO ROOT's `node_modules` —
+  19.2.7, the Next.js app's copy — while the native runtime was built against
+  mobile's 19.2.3. Both were in the bundle. A hooks call from the wrong copy
+  reads its dispatcher off a `null`, which is the error verbatim.
+
+  Metro resolves a symlink to its real path, so a `file:` dependency imports as
+  if it lived at `packages/<name>`, and walking up from there reaches the repo
+  root before it ever reaches `mobile/node_modules`.
+
+  The guard that was supposed to prevent this — `extraNodeModules` pinning
+  react, react-native and friends — could never have worked: `extraNodeModules`
+  is a **fallback**, consulted only when normal resolution *fails*. Here normal
+  resolution succeeded, at the wrong file, so the pin was never reached. The
+  override has to run before the lookup, which means `resolveRequest`.
+
+  Every bare specifier originating inside `packages/` is now resolved from the
+  app root: one rule instead of a list of singletons, which only ever covers
+  what someone remembered to add. Relative and absolute imports are untouched,
+  so a package's own files still resolve beside themselves.
+
+  Verified by grepping the built bundle: `19.2.7` is gone, and the bundle lost
+  483 modules (4,840 → 4,357) — the duplicate React and everything it dragged
+  in behind it.
+
+### Notes
+- Inside a custom Metro resolver, `context.resolveRequest` **is** the default
+  resolver — `getDefaultConfig` sets none of its own, so
+  `config.resolver.resolveRequest` is `undefined` and capturing it to chain
+  through gives `TypeError: defaultResolveRequest is not a function`.
+
+### Key files
+- `mobile/metro.config.js`, `mobile/app.json`
+
 ## 2026-09-11 — Release 1.2.74 (177)
 
 Everything below from today is now live: web on Cloudflare, all 15 edge

@@ -30,6 +30,22 @@
  *
  * `watchFolders` stays: editing a file in `packages/` should still reload the
  * app, and the symlink target is outside the project root.
+ *
+ * WHERE A PACKAGE'S OWN IMPORTS COME FROM
+ *
+ * Metro resolves a symlink to its real path, so `import "react"` inside
+ * `packages/tracker-ui-native` is resolved from
+ * `C:…Unikbizpackages	racker-ui-native` — and walking up from there
+ * reaches the REPO ROOT's `node_modules`, where the Next.js app keeps its own
+ * React. The app shipped with two: 19.2.7 from the web app and 19.2.3 from
+ * here, in one bundle. The tracker screen rendered
+ * "Cannot read property 'useState' of null", which is a hooks call landing on
+ * a React whose dispatcher belongs to the other copy.
+ *
+ * `extraNodeModules` does not prevent this and was the first attempt. It is a
+ * FALLBACK — Metro consults it only when normal resolution fails, and here
+ * normal resolution succeeds, at the wrong file. The override has to happen
+ * before the lookup, which means `resolveRequest`.
  */
 
 const path = require("node:path");
@@ -45,34 +61,42 @@ config.watchFolders = [path.join(repoRoot, "packages")];
 /* Metro follows the symlinks npm wrote for the `file:` dependencies. */
 config.resolver.unstable_enableSymlinks = true;
 
-/**
- * One copy of React, and of the other things that must be singletons.
- *
- * A symlinked package resolves its own imports from beside its REAL location,
- * so `react` from `packages/tracker-ui-native` would be looked up in
- * `packages/…/node_modules`, then at the repo root — where the web app keeps
- * its own React. Two Reacts in one bundle is a white screen and an invalid-hook
- * error, so the shared ones are pinned here.
- *
- * Only the shared ones. Cutting hierarchical lookup off wholesale
- * (`disableHierarchicalLookup`) also severed every nested dependency the Expo
- * runtime relies on — the bundle died one module in, unable to find
- * `@expo/metro-runtime` from inside `expo-router`.
- */
-const SINGLETONS = [
-  "react",
-  "react-dom",
-  "react-native",
-  "react-native-reanimated",
-  "react-native-svg",
-  "expo",
-  "expo-router",
-  "@supabase/supabase-js",
-];
-
 config.resolver.nodeModulesPaths = [path.join(projectRoot, "node_modules")];
-config.resolver.extraNodeModules = Object.fromEntries(
-  SINGLETONS.map((name) => [name, path.join(projectRoot, "node_modules", name)]),
-);
+
+const packagesRoot = path.join(repoRoot, "packages");
+
+/* Only the directory matters: it is where the node_modules walk starts. */
+const APP_ORIGIN = path.join(projectRoot, "metro-origin.js");
+
+/**
+ * A package in `packages/` imports as if it lived in this app.
+ *
+ * Every bare specifier — `react`, `react-native`, `@expo/vector-icons`,
+ * `@uniklife/tracker-core` — is resolved from the app root instead of from the
+ * package's real location on disk, so there is exactly one copy of each and it
+ * is the one the native runtime was built against.
+ *
+ * Deliberately a rule rather than a list of singletons: the list was the first
+ * attempt and it only covers what someone remembered to add. Relative and
+ * absolute imports are untouched, so a package's own files still resolve
+ * beside themselves.
+ */
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  const bare = !moduleName.startsWith(".") && !path.isAbsolute(moduleName);
+  const origin = context.originModulePath;
+  const fromPackage = typeof origin === "string" && origin.startsWith(packagesRoot);
+
+  if (bare && fromPackage) {
+    /* Inside a custom resolver, context.resolveRequest IS Metro's default
+       one -- getDefaultConfig sets no resolveRequest of its own -- so this
+       chains rather than recursing. */
+    return context.resolveRequest(
+      { ...context, originModulePath: APP_ORIGIN },
+      moduleName,
+      platform,
+    );
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
 
 module.exports = config;
