@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
-import { BlurTargetView, BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { BookOpen, Users, Video, CalendarDays, ArrowRight } from "lucide-react-native";
@@ -115,7 +114,19 @@ function FloatingLabel({ index, reduced }: { index: number; reduced: boolean }) 
     return () => cancelAnimation(offset);
   }, [index, reduced, offset]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
-  return <Animated.View style={[styles.floatingLabel, index % 2 === 0 ? { left: 0 } : { right: 0 }, index < 2 ? { top: "24%" } : { bottom: "16%" }, motion]}>
+  /* Below the faces.
+
+     These were pinned at top 24% for the upper pair. The photography is
+     portrait, so a face takes roughly the top 40% of each frame and a label at
+     24% lands on it. The lower half of a card is body and background, which is
+     where a label belongs. */
+  const place =
+    index === 0 ? { left: 0, top: "44%" as const }
+    : index === 1 ? { right: 0, top: "50%" as const }
+    : index === 2 ? { left: 0, bottom: "9%" as const }
+    : { right: 0, bottom: "3%" as const };
+
+  return <Animated.View style={[styles.floatingLabel, place, motion]}>
     <feature.Icon size={16} color={colors.launchAccent} />
     <Text allowFontScaling={false} style={styles.floatingText}>{feature.name}</Text>
   </Animated.View>;
@@ -170,13 +181,16 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const blurTarget = useRef<View>(null);
   const { playLaunchChime } = useLaunchSound();
   const cuePlayed = useRef(false);
   const safeTop = Math.max(insets.top, Platform.OS === "android" ? NativeStatusBar.currentHeight ?? 0 : 0);
   const reduced = useReducedMotion();
   const [settled, setSettled] = useState(reduced);
   const stage = useSharedValue(reduced ? 1 : 0);
+  /* The ambient light. Starts mid-travel so the first frame is not the extreme
+     of the drift, which would look like the animation beginning rather than
+     continuing. */
+  const glow = useSharedValue(0.5);
   const [stageHeight, setStageHeight] = useState(0);
   const compact = height - safeTop - insets.bottom < 650;
   const size = Math.max(0, Math.min(width - 64, 360, stageHeight / 1.34));
@@ -200,17 +214,34 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
         }),
       );
     }
+    if (!reduced) {
+      /* Sine easing, not quad: at the turn of a loop, sine has zero acceleration,
+         so the drift reverses without the faint "tick" a quad curve gives at the
+         extremes. On a loop that never stops, that tick is what the eye catches. */
+      glow.value = withRepeat(
+        withTiming(1, { duration: 9000, easing: Easing.inOut(Easing.sin) }),
+        -1,
+        true,
+      );
+    }
     // JS only enables interaction; every animation runs on the UI thread.
     const timer = setTimeout(() => setSettled(true), reduced ? 0 : INTRO_MOTION.SETTLE_MS);
     return () => {
       clearTimeout(timer);
       cancelAnimation(stage);
+      cancelAnimation(glow);
     };
-  }, [reduced, stage]);
+  }, [reduced, stage, glow]);
   /* A settle, not a camera move: 4% of scale and 14 points of travel.
      The old one started at 2.2× scale, −4° of rotation and a 26/38 offset, which
      is a lens change — it drew attention to the animation rather than to what
      had arrived. */
+  const glowStyle = useAnimatedStyle(() => ({
+    // Travels a third of the screen. Far enough to read as movement, short
+    // enough that the light never fully leaves.
+    transform: [{ translateY: -height * 0.42 + height * 0.34 * glow.value }],
+  }));
+
   const canvas = useAnimatedStyle(() => ({
     opacity: stage.value,
     transform: [
@@ -220,7 +251,31 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
   }));
   return <View style={styles.root}>
     <StatusBar style="light" />
-    <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
+    {/* The ground, and a light that moves across it.
+
+        The base gradient is static. Over it sits one oversized soft glow that
+        drifts slowly up and down — the way a music player breathes light behind
+        its artwork. It is deliberately the only thing on this screen that keeps
+        moving: everything else settles, so this reads as atmosphere rather than
+        as something that has not finished loading.
+
+        Transform-only on the UI thread. No colour is interpolated per frame,
+        which is what makes an ambient gradient expensive when it is done badly. */}
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[styles.glow, { height: height * 1.5 }, glowStyle]} pointerEvents="none">
+        <LinearGradient
+          colors={[
+            "transparent",
+            alpha(colors.launchAccent, 0.16),
+            alpha(colors.launchAccent, 0.06),
+            "transparent",
+          ]}
+          locations={[0, 0.42, 0.62, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
     <View style={[styles.content, { paddingTop: safeTop + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
       {/* The brand row had no entrance at all — it simply existed, while
           everything under it animated. After the native splash hands over, that
@@ -256,7 +311,6 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
         </Rise>
         <Rise step={4} reduced={reduced}>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
-          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
           <View style={styles.buttonInner}>
             <Text
               style={styles.buttonText}
@@ -327,6 +381,9 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "600",
     marginBottom: 0,
   },
+  /* The drifting ambient light. Oversized and absolutely placed so it can
+     travel without ever revealing an edge. */
+  glow: { position: "absolute" as const, left: 0, right: 0, top: 0 },
   floatingLabel: { position: "absolute", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.launchMid, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.35), shadowColor: colors.launch, shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
   floatingText: { fontFamily: LAUNCH_FONT, fontSize: 12, lineHeight: 17, fontWeight: "600", color: colors.white },
   titleAccent: { color: colors.launchAccent },

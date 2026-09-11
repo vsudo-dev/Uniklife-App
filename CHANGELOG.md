@@ -142,6 +142,60 @@ None.
 
 ---
 
+## 2026-09-11 — Continue responds, labels clear the faces, the light moves — Release 1.2.68 (171)
+
+### Fixed
+- **Continue flashed white and felt stuck.** Both symptoms, one cause. The button
+  contained
+  `<BlurView blurTarget tint="light" blurMethod="dimezisBlurViewSdk31Plus">`,
+  and on Android that method **captures the view behind the blur and re-captures
+  it every frame**.
+
+  `tint="light"` tints that capture toward white, so while the screen was
+  unmounting — exactly when the capture had nothing left to read — the button
+  rendered as a plain light rectangle. And a per-frame screen capture sitting
+  behind a button competes with the tap that dismisses it, which is why the move
+  to the feed felt delayed rather than immediate.
+
+  The button already had its own border and a translucent accent fill, so the
+  blur was decoration on a finished control. Removing it took the whole capture
+  pipeline with it: `BlurTargetView` wrapped the entire background solely to feed
+  this one blur, and the ref and import went too.
+
+- **Labels sat on people's faces.** The upper pair were pinned at `top: 24%`. The
+  photography is portrait, so a face occupies roughly the top 40% of each frame
+  and a label at 24% lands squarely on it. They now sit in the lower half of each
+  card — 44% and 50% for the top row, 9% and 3% from the bottom for the lower —
+  where the frame is body and background.
+
+### Added
+- **A drifting ambient light.** One oversized soft gradient travels a third of
+  the screen behind everything, on a 9-second loop, the way a music player
+  breathes light behind its artwork.
+
+  Two details that decide whether this reads as premium or as jank:
+
+  - **Transform-only.** The gradient is rendered once and translated on the UI
+    thread. Interpolating gradient *colours* per frame is what makes ambient
+    backgrounds expensive, and it is the usual reason they get removed again.
+  - **Sine easing, not quad.** At the turn of a loop, sine has zero acceleration,
+    so the drift reverses without the faint "tick" a quad curve leaves at the
+    extremes. On a loop that never stops, that tick is exactly what the eye
+    learns to catch.
+
+  It starts mid-travel rather than at an extreme, so the first frame reads as a
+  light already moving rather than an animation beginning. It is deliberately the
+  only thing on this screen that keeps moving — everything else settles — so it
+  reads as atmosphere rather than as something still loading. `useReducedMotion()`
+  disables it.
+
+### Released
+**1.2.68 (171) → R2.** Build ordering verified; published file byte-matches the
+local APK. `dimezisBlurViewSdk31Plus` still appears in the bundle as a string —
+that is `expo-blur`'s own library code, and no app source references it any more.
+
+---
+
 ## 2026-09-11 — Floating labels on the launch screen — Release 1.2.67 (170)
 
 Launch-screen rework from an outside session: the four things you can do are now
