@@ -292,13 +292,23 @@ export default function BusinessProfileScreen() {
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         /**
-         * No header offset here on purpose — the cover absorbs it below.
+         * Pad by the full header, exactly as glassHeaderHeight documents.
          *
-         * Offsetting the scroller pushed the cover down as well, leaving page
-         * background behind the translucent header and a visible band above the
-         * photo. Content passing under the header is the point of a glass header.
+         * This deliberately did NOT, on the reasoning that the cover would
+         * absorb the offset and content passing under glass is the point. That
+         * holds only while the cover is taller than the header, and it is not:
+         * the cover is 110pt while this header carries a tabs row, making it
+         * topInset + 54 + 44 — about 138 on a modern phone. So the entire
+         * cover sat behind the header, and so did the top of the card: the
+         * logo showed as a sliver under the tabs and the name was the first
+         * thing visible. The hero is an inset card (12pt side margins, rounded,
+         * bordered), so page background above it reads as the gap beside it
+         * rather than as a band. Scrolling still passes it under the glass.
          */
         contentContainerStyle={{
+          // +12 to match the card's own side margin, so the gap above it reads
+          // as the same gap that is already beside it.
+          paddingTop: H + 12,
           paddingBottom: 48 + insets.bottom,
         }}
       >

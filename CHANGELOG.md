@@ -7,6 +7,90 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — The business page was hiding its own cover behind the header
+
+### Fixed
+- **The app's business page put its header on top of the cover, logo and
+  name.** The scroller carried no top offset, on the stated reasoning that the
+  cover would absorb it and content passing under glass is the point of a glass
+  header. That holds only while the cover is taller than the header, and it was
+  not: the cover is **110pt**, while this header carries a tabs row and stands
+  at `topInset + 54 + 44` — about **138pt**. So the whole cover sat behind the
+  header and took the top of the card with it: the logo showed as a sliver
+  under the tabs and the business name was the first thing actually visible.
+  Now padded by the full `glassHeaderHeight`, which is what that helper's own
+  doc tells callers to do, plus 12 to match the card's side margin so the gap
+  above reads as the gap already beside it. Scrolling still passes the card
+  under the glass.
+- Audited every other screen whose header carries tabs — Directory, Events,
+  Affiliate — and all three already pad correctly, including Affiliate, which
+  ties `tabs: isActive` to the same condition that renders them. The business
+  page was the only one out of step.
+- Not a bug, checked anyway: the clipped "Directions" chip is a horizontal
+  scroller with trailing padding, so the cut edge is the scroll affordance
+  doing its job.
+
+### Key files
+- `mobile/app/business/[slug].tsx`
+
+### Shipped — Release 1.2.72 (175)
+- APK built and uploaded to R2 (`app/android/unikbiz-1.2.72-175.apk`, 154 MB),
+  1.2.71 removed, `system_settings.app_update` published. Devices below 175 are
+  offered it.
+- No web deploy: the fix is a mobile layout offset. The database work in the
+  entry below was applied separately.
+
+---
+
+## 2026-09-11 — The directory belonged to nobody, so it is empty now
+
+### Database
+- **Every business row deleted** (`0201_wipe_businesses.sql`, **applied**).
+  Sixteen were live and none were wanted: fourteen carried **no owner_id at
+  all** — created during setup, with no members, posts or catalogue behind them
+  — and the other two were the seeded pair, `Unikbiz HQ` and `User Created Co`.
+  Between them they were the whole directory, so the app was listing businesses
+  that belonged to nobody. The database holds **one real profile**, which is
+  what settled it.
+- Counted the blast radius before running rather than after: every foreign key
+  into `businesses` is already CASCADE or SET NULL, so a plain DELETE took 2
+  `business_members`, 1 `catalogue_item` and 4 `locker_files` with it, and
+  nulled 1 `profiles.active_business_id`. Zero posts and zero events touched.
+- **A backup was taken first** — all sixteen rows and every dependent row — to
+  `C:\tmp\unikbiz-businesses-backup-2026-09-11.json`. Restorable by inserting it back, businesses first.
+- Written as a migration for the reason `0008_wipe_content.sql` was: a
+  destructive act against the live database belongs in the tree, not in
+  somebody's shell history. Replaying it on a fresh database deletes nothing.
+
+### Checked, not assumed
+- No mock or sample business survives in either app — `mock.ts` businesses was
+  already `[]`, the store seeds are empty arrays, and nothing falls back to
+  placeholder rows the way the welcome post did. The lists are empty because
+  the data is.
+- Every business surface already has a real empty state, so none render blank:
+  the app's Businesses screen offers "Create your first business", and the
+  directory, explore panel and feed rails all handle zero.
+
+### Corrected within the hour
+- **One of the sixteen was the owner's own business page and has been
+  restored.** It appeared in the pre-delete listing as `Unikbiz HQ` — the name
+  it was approved under — and was renamed to **Uniklife Groups** while the work
+  was in progress, so the listing shown at the point of the decision was
+  already stale. It is verified, GST-flagged, published, and carries the
+  owner's phone and address. Rebuilt from the backup column for column,
+  together with its `business_members` row; `0201` now reads
+  `where name <> 'Uniklife Groups'`. The other fifteen deletions stand.
+- The lesson, recorded because it will recur: a listing taken before a
+  destructive act is a **snapshot, not a fact**. Re-read the rows immediately
+  before deleting, and match on ids rather than on names.
+
+### Still open
+- The four `locker_files` rows are gone but the objects they pointed at in R2
+  are not — nothing in the database can reach them now. Four orphaned blobs,
+  not a leak, left for a storage sweep.
+
+---
+
 ## 2026-09-11 — The app menu stops repeating the tabs, and the inbox stops being other people's clubs
 
 ### Changed
