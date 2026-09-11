@@ -142,6 +142,80 @@ None.
 
 ---
 
+## 2026-09-11 — The launch animation, rebuilt — Release 1.2.66 (169)
+
+### Fixed
+Five things, in order of how much they hurt.
+
+1. **A white strobe.** `flash` ran 0 → **0.85** → 0 across the entire screen in
+   200ms, with a 60ms attack, on a near-black app. A full-screen white flash is
+   the loudest thing an interface can do, it was the first thing anyone opening
+   the app saw, and nothing in Apple's or Google's launch guidance does it.
+   Removed outright.
+
+2. **A 2.2× camera move.** The collage began at **220% scale**, rotated −4° and
+   offset (26, 38), then slammed to 100% over 650ms on an ease-out-expo curve.
+   That is a lens change, not an interface — it drew attention to the animation
+   rather than to what had arrived. Now **1.04 → 1.00** with a 14-point rise.
+
+3. **Perpetual drift.** `withRepeat(…, -1, true)` breathed the collage ±3%
+   forever. A screen that never settles never looks finished, and it holds the
+   GPU awake behind a screen the user is about to leave.
+
+4. **The copy landed as a slab.** Eyebrow, headline, description, chips and CTA
+   shared **one** opacity and **one** 18px rise, so five separate ideas arrived
+   as a single rectangle. They now cascade **60ms** apart — under ~40ms the steps
+   blur together, over ~90ms the screen feels like it is waiting for itself.
+
+5. **The brand row had no entrance at all.** It simply existed while everything
+   beneath it animated, which after the native splash hands over reads as a jump
+   rather than a continuation. It now leads the sequence at 120ms.
+
+### The system
+One easing curve for every entrance — `cubic-bezier(0.2, 0, 0, 1)`, Material 3's
+emphasised-decelerate and the same family as iOS's default ease-out — and one
+spring for the cards, because they fan outward and a spring is what makes a fan
+feel physical. Nothing else invents its own curve, which is most of why this now
+reads as one piece of motion rather than four.
+
+```
+  brand row        120ms →  540ms
+  cards fan        120ms →  905ms   (55ms apart)
+  collage settles  120ms →  680ms
+  eyebrow          380ms →  800ms
+  headline         440ms →  860ms
+  description      500ms →  920ms
+  chips            560ms →  980ms
+  CTA              620ms → 1040ms
+```
+
+The copy starts at 380ms while the collage is still settling until 680ms — that
+overlap is what makes a sequence feel composed instead of queued — and everything
+lands together at 1040ms with no straggler. **Pressable at ~1040ms, down from
+1500ms.**
+
+`useReducedMotion()` still short-circuits all of it to the settled state.
+
+### Key files
+- `mobile/components/launch-splash.tsx` — `INTRO_MOTION` replaced with a
+  documented token set; new `Rise` component carries the cascade; the flash
+  overlay, its style, and the now-unused `withSequence` / `withRepeat` imports
+  removed.
+
+### Released
+**1.2.66 (169) → R2.** Build ordering verified; the new motion tokens confirmed
+present in the bundle and `FLASH_ATTACK_MS`, `FLASH_DURATION`, `DRIFT_MS` and
+`ZOOM_CURVE` confirmed absent; published file byte-matches the local APK.
+
+### Note — the handoff from the native splash
+The native splash centres the mark at 180dp; the JS screen draws it at 38dp in
+the header. The logo still crosses that gap instantly rather than travelling.
+A true shared-element handoff is the remaining premium step and is a separate
+piece of work — it needs the mark's final position measured at runtime so the
+transition holds across densities.
+
+---
+
 ## 2026-09-11 — Communities rebuilt, both platforms — Release 1.2.65 (168)
 
 Communities reworked on web and app from an outside session:

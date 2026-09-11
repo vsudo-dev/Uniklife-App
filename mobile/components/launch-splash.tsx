@@ -1,23 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { BlurTargetView, BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { BookOpen, Users, Video, ArrowRight } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
 import { useLaunchSound } from "@/lib/launch-sound";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
+/**
+ * One motion system, not four.
+ *
+ * Every entrance on this screen uses ENTER_CURVE — cubic-bezier(0.2, 0, 0, 1),
+ * Material 3's emphasised-decelerate and the same family as iOS's default
+ * ease-out. The cards are the one exception: they fan outward, and a spring is
+ * what makes a fan feel physical rather than mechanical.
+ *
+ * Timings are deliberately short. This screen sits on top of the native splash,
+ * so its budget is what the user will tolerate AFTER already waiting — the
+ * button is pressable at ~900ms rather than the 1500ms it used to take.
+ */
 export const INTRO_MOTION = {
-  HOLD_MS: 200, FLASH_DURATION: 200, FLASH_ATTACK_MS: 60,
-  ZOOM_MS: 650, ZOOM_CURVE: [0.16, 1, 0.3, 1] as const,
-  STAGGER_MS: 30, SETTLE_MS: 1100, CTA_MS: 400, DRIFT_MS: 4000,
-};
+  /** Beat before anything moves, so the first frame is seen, not skipped. */
+  HOLD_MS: 120,
+  /** Collage: 1.04 → 1.00 and a 14px rise. A settle, not a camera move. */
+  STAGE_MS: 560,
+  /** Between cards as they fan out. Long enough to read as a sequence. */
+  STAGGER_MS: 55,
+  /** Copy begins while the collage is still settling — overlap is what makes a
+      sequence feel composed instead of queued. */
+  COPY_START_MS: 380,
+  /** Between copy lines: eyebrow → headline → description → chips → CTA. */
+  COPY_STAGGER_MS: 60,
+  COPY_MS: 420,
+  /** When the CTA becomes pressable: last copy line in, plus its duration. */
+  SETTLE_MS: 380 + 4 * 60 + 420,
+  /** Emphasised decelerate. Fast out of the gate, long gentle landing. */
+  ENTER_CURVE: [0.2, 0, 0, 1] as const,
+  /** One spring for the fan. Slightly under-damped so it arrives with weight. */
+  CARD_SPRING: { duration: 620, dampingRatio: 0.82 },
+} as const;
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
 // Boot UI uses a native face: its metrics are available before Expo loads fonts.
@@ -46,10 +73,26 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
   const spread = useSharedValue(reduced ? 1 : 0);
   const card = CARDS[index];
   useEffect(() => {
-    spread.value = reduced ? 1 : withDelay(INTRO_MOTION.HOLD_MS + index * INTRO_MOTION.STAGGER_MS, withSpring(1, { duration: 650, dampingRatio: 0.8 }));
+    spread.value = reduced
+      ? 1
+      : withDelay(
+          INTRO_MOTION.HOLD_MS + index * INTRO_MOTION.STAGGER_MS,
+          withSpring(1, INTRO_MOTION.CARD_SPRING),
+        );
     return () => cancelAnimation(spread);
   }, [index, reduced, spread]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateX: card.x * size * spread.value }, { translateY: card.y * size * spread.value }, { rotateZ: `${card.r * spread.value}deg` }] }));
+  /* Opacity is tied to the same value as the travel, so a card cannot be seen
+     sitting at the centre before it moves — which is what made the old fan look
+     like a deck being dealt twice. */
+  const motion = useAnimatedStyle(() => ({
+    opacity: Math.min(1, spread.value * 1.6),
+    transform: [
+      { translateX: card.x * size * spread.value },
+      { translateY: card.y * size * spread.value },
+      { rotateZ: `${card.r * spread.value}deg` },
+      { scale: 0.96 + 0.04 * spread.value },
+    ],
+  }));
   const width = size * 0.44, height = size * 0.56;
   return <Animated.View style={[styles.cardShadow, { width, height, zIndex: index === 0 ? 4 : 3 - index }, motion]}>
     <View style={styles.card}>
@@ -59,6 +102,51 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
     </View>
   </Animated.View>;
 }
+/**
+ * One line of the cascade.
+ *
+ * `step` is its position in the sequence, not a duration — the timing lives in
+ * INTRO_MOTION so the whole screen can be retimed from one place. Rises 16
+ * points, which is enough to read as arriving and little enough that five of
+ * them in sequence do not look like a list scrolling past.
+ */
+function Rise({
+  step,
+  delayMs,
+  reduced,
+  children,
+  style,
+}: {
+  /** Position in the copy cascade. Ignored when delayMs is given. */
+  step?: number;
+  /** An explicit delay, for anything outside the cascade — the brand row leads
+      the whole screen and does not belong in a sequence that starts at 380ms. */
+  delayMs?: number;
+  reduced: boolean;
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const v = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) return;
+    v.value = withDelay(
+      delayMs ?? INTRO_MOTION.COPY_START_MS + (step ?? 0) * INTRO_MOTION.COPY_STAGGER_MS,
+      withTiming(1, {
+        duration: INTRO_MOTION.COPY_MS,
+        easing: Easing.bezier(...INTRO_MOTION.ENTER_CURVE),
+      }),
+    );
+    return () => cancelAnimation(v);
+  }, [reduced, step, delayMs, v]);
+
+  const motion = useAnimatedStyle(() => ({
+    opacity: v.value,
+    transform: [{ translateY: 16 * (1 - v.value) }],
+  }));
+
+  return <Animated.View style={[style, motion]}>{children}</Animated.View>;
+}
+
 export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?: string | null; onComplete: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -70,10 +158,7 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
   const safeTop = Math.max(insets.top, Platform.OS === "android" ? NativeStatusBar.currentHeight ?? 0 : 0);
   const reduced = useReducedMotion();
   const [settled, setSettled] = useState(reduced);
-  const zoom = useSharedValue(reduced ? 1 : 0);
-  const flash = useSharedValue(0);
-  const drift = useSharedValue(1);
-  const ui = useSharedValue(reduced ? 1 : 0);
+  const stage = useSharedValue(reduced ? 1 : 0);
   const size = Math.max(180, Math.min(width - 56, 360, (height - safeTop - insets.bottom) * 0.39));
   useEffect(() => {
     if (reduced) return;
@@ -86,25 +171,42 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
     return () => clearTimeout(cue);
   }, [reduced, playLaunchChime]);
   useEffect(() => {
-    const ease = Easing.bezier(...INTRO_MOTION.ZOOM_CURVE);
     if (!reduced) {
-      flash.value = withDelay(INTRO_MOTION.HOLD_MS, withSequence(withTiming(0.85, { duration: INTRO_MOTION.FLASH_ATTACK_MS }), withTiming(0, { duration: INTRO_MOTION.FLASH_DURATION - INTRO_MOTION.FLASH_ATTACK_MS })));
-      zoom.value = withDelay(INTRO_MOTION.HOLD_MS, withTiming(1, { duration: INTRO_MOTION.ZOOM_MS, easing: ease }));
-      drift.value = withDelay(INTRO_MOTION.SETTLE_MS, withRepeat(withTiming(1.03, { duration: INTRO_MOTION.DRIFT_MS, easing: Easing.inOut(Easing.quad) }), -1, true));
-      ui.value = withDelay(INTRO_MOTION.SETTLE_MS, withTiming(1, { duration: INTRO_MOTION.CTA_MS }));
+      stage.value = withDelay(
+        INTRO_MOTION.HOLD_MS,
+        withTiming(1, {
+          duration: INTRO_MOTION.STAGE_MS,
+          easing: Easing.bezier(...INTRO_MOTION.ENTER_CURVE),
+        }),
+      );
     }
-    // JS only enables interaction; every animation is scheduled on the UI thread.
-    const timer = setTimeout(() => setSettled(true), reduced ? 0 : INTRO_MOTION.SETTLE_MS + INTRO_MOTION.CTA_MS);
-    return () => { clearTimeout(timer); [zoom, flash, drift, ui].forEach(cancelAnimation); };
-  }, [reduced, zoom, flash, drift, ui]);
-  const canvas = useAnimatedStyle(() => ({ transform: [{ translateX: 26 * (1 - zoom.value) }, { translateY: 38 * (1 - zoom.value) }, { scale: (2.2 - 1.2 * zoom.value) * drift.value }, { rotateZ: `${-4 * (1 - zoom.value)}deg` }] }));
-  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
-  const uiStyle = useAnimatedStyle(() => ({ opacity: ui.value, transform: [{ translateY: 18 * (1 - ui.value) }] }));
+    // JS only enables interaction; every animation runs on the UI thread.
+    const timer = setTimeout(() => setSettled(true), reduced ? 0 : INTRO_MOTION.SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimation(stage);
+    };
+  }, [reduced, stage]);
+  /* A settle, not a camera move: 4% of scale and 14 points of travel.
+     The old one started at 2.2× scale, −4° of rotation and a 26/38 offset, which
+     is a lens change — it drew attention to the animation rather than to what
+     had arrived. */
+  const canvas = useAnimatedStyle(() => ({
+    opacity: stage.value,
+    transform: [
+      { translateY: 14 * (1 - stage.value) },
+      { scale: 1.04 - 0.04 * stage.value },
+    ],
+  }));
   return <View style={styles.root}>
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}>
+      {/* The brand row had no entrance at all — it simply existed, while
+          everything under it animated. After the native splash hands over, that
+          reads as a jump rather than a continuation. Step -1: it arrives first,
+          just ahead of the collage. */}
+      <Rise delayMs={INTRO_MOTION.HOLD_MS} reduced={reduced} style={styles.brand}>
         <View style={styles.brandLeft}>
           <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
           <Text
@@ -124,17 +226,23 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
             MEMBER SPACE
           </Text>
         </View>
-      </View>
+      </Rise>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
-      <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
-        <Text style={styles.eyebrow} allowFontScaling={false}>
-          YOUR SPACE FOR FULFILMENT
-        </Text>
-        <Text style={styles.title}>Learn. Grow.{"\n"}<Text style={styles.titleAccent}>Live fulfilled.</Text></Text>
-        <Text style={styles.description}>Practical courses, live guidance from Venu Kalyan, and a community to help you move forward.</Text>
-        <View style={styles.features}>
+      <View style={styles.copy} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
+        <Rise step={0} reduced={reduced}>
+          <Text style={styles.eyebrow} allowFontScaling={false}>
+            YOUR SPACE FOR FULFILMENT
+          </Text>
+        </Rise>
+        <Rise step={1} reduced={reduced}>
+          <Text style={styles.title}>Learn. Grow.{"\n"}<Text style={styles.titleAccent}>Live fulfilled.</Text></Text>
+        </Rise>
+        <Rise step={2} reduced={reduced}>
+          <Text style={styles.description}>Practical courses, live guidance from Venu Kalyan, and a community to help you move forward.</Text>
+        </Rise>
+        <Rise step={3} reduced={reduced} style={styles.features}>
           {FEATURES.map((f) => (
             <View key={f.name} style={styles.feature}>
               <f.Icon size={18} color={colors.launchAccent} />
@@ -147,7 +255,8 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
               </Text>
             </View>
           ))}
-        </View>
+        </Rise>
+        <Rise step={4} reduced={reduced}>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
           <View style={styles.buttonInner}>
@@ -161,9 +270,9 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
           </View>
         </Pressable>
         <Text style={styles.footnote}>A little progress. Every day.</Text>
-      </Animated.View>
+        </Rise>
+      </View>
     </ScrollView>
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: safeTop, backgroundColor: colors.launch, zIndex: 100 }} />
   </View>;
 }
@@ -332,5 +441,4 @@ const useStyles = createThemedStyles((colors) => ({
     marginTop: 14,
     fontWeight: "400",
   },
-  flash: { backgroundColor: colors.white, zIndex: 99 },
 }));
