@@ -1,481 +1,130 @@
 /**
- * Communities hub — the directory of clubs.
+ * Communities hub — the directory of district communities.
  *
- * Hairline rows on the page (not a stack of Telegram channel cards), real
- * icons instead of emoji chips, and a cover card for your district. Join is
- * a quiet pill so the name of the community is what you read first.
+ * WHAT THE DATA ACTUALLY IS
+ *
+ * Fifty-nine communities, fifty-eight of them districts, in two states, and
+ * not one of them with a cover image. The previous version dressed that up:
+ * it merged twenty-one hardcoded communities into the list ("Coimbatore
+ * Industrial & Foundry Hub · 14.8k members") with fake ids that broke Join,
+ * and offered Manufacturing / Tech / Trade / Services filters that matched
+ * only those fakes. What looked like a rich directory was a real one hidden
+ * behind a mock one.
+ *
+ * This shows the real thing and makes it handsome. The axis a district
+ * directory actually has is state → district, so that is the structure:
+ * your own district first, the ones you have joined as a quick rail, then
+ * every state as a section of district tiles. The filter rail is built from
+ * the states present in the data, not typed in.
+ *
+ * WHY THE TILES HAVE COLOUR
+ *
+ * No community has an image, and a grid of fifty-eight grey placeholders is
+ * exactly the "plain and old" look. Each tile takes a hue from a stable hash
+ * of its name — Hyderabad is always the same teal, Tirupati the same violet —
+ * with a two-letter monogram. It reads as designed, it survives a real cover
+ * being uploaded later (the image simply replaces the gradient), and it costs
+ * nothing.
+ *
+ * Optimistic join, the member's district via `resolveDistrict`, the cache key
+ * and the pull-to-refresh all carry over unchanged.
  */
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
-  Modal,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { Touchable } from "@/components/ui/press";
-import { ScreenEmpty } from "@/components/ui/layout";
-import {
-  Plus,
-  Search,
-  XCircle,
-  CheckCircle2,
-  Check,
-  MapPin,
-  ArrowRight,
-  Layers,
-  Briefcase,
-  Cpu,
-  Wrench,
-  Laptop,
-} from "@/components/ui/app-icon";
-import type { ComponentType } from "react";
-import type { ReiconProps } from "@/components/ui/tint-icon";
+import Animated, { FadeInDown, useAnimatedScrollHandler, useReducedMotion, useSharedValue } from "react-native-reanimated";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import Animated, {
-  FadeInDown,
-  useAnimatedScrollHandler,
-  useReducedMotion,
-  useSharedValue,
-} from "react-native-reanimated";
-import { Image } from "expo-image";
-import { Avatar } from "@/components/avatar";
-import { LinearGradient } from "expo-linear-gradient";
-import {
-  GlassHeader,
-  GlassHeaderAction,
-  glassHeaderHeight,
-} from "@/components/glass-header";
-import {
-  communityPathSlug,
-  createCommunity,
-  fetchCommunities,
-  toggleJoinCommunity,
-  type Community,
-} from "@/lib/communities";
+import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
+import { Check, Layers, MapPin, Plus, Search, XCircle } from "@/components/ui/app-icon";
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { communityPathSlug, fetchCommunities, toggleJoinCommunity, type Community } from "@/lib/communities";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { resolveDistrict } from "@/lib/districts";
-import { shadow } from "@/lib/shadow";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useSession } from "@/providers/session-provider";
-import { useT } from "@/providers/locale-provider";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 
-type FilterTab =
-  | "all"
-  | "districts"
-  | "manufacturing"
-  | "tech"
-  | "trade"
-  | "services"
-  | "joined";
+const PAD = 16;
+const GAP = 10;
 
-const FILTER_TABS: { id: FilterTab; label: string; Icon: ComponentType<ReiconProps> }[] = [
-  { id: "all", label: "All", Icon: Layers },
-  { id: "districts", label: "Districts", Icon: MapPin },
-  { id: "manufacturing", label: "Manufacturing", Icon: Wrench },
-  { id: "tech", label: "Tech", Icon: Cpu },
-  { id: "trade", label: "Trade", Icon: Laptop },
-  { id: "services", label: "Services", Icon: Briefcase },
-  { id: "joined", label: "Joined", Icon: Check },
-];
+/* ------------------------------------------------------------- colour */
 
-/**
- * Curated authentic Indian business & district community seed channels
- * to guarantee that every category and district has lively, structured channels.
- */
-const SEED_COMMUNITIES: Community[] = [
-  // District Communities
-  {
-    id: "dist-cbe",
-    slug: "coimbatore-industrial-hub",
-    name: "Coimbatore Industrial & Foundry Hub",
-    members: "14.8k",
-    memberCount: 14820,
-    category: "District",
-    type: "District",
-    district: "Coimbatore",
-    location: "Coimbatore, Tamil Nadu",
-    blurb: "Motors, pumps, foundry casting, auto-ancillaries, and precision engineering community.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Active discussions · 84 online",
-  },
-  {
-    id: "dist-chn",
-    slug: "chennai-auto-tech-circle",
-    name: "Chennai Auto & Tech Circle",
-    members: "22.5k",
-    memberCount: 22500,
-    category: "District",
-    type: "District",
-    district: "Chennai",
-    location: "Chennai, Tamil Nadu",
-    blurb: "Automobile OEMs, software parks, port exporters, and electronics manufacturing.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Daily RFQs & business connects",
-  },
-  {
-    id: "dist-blr",
-    slug: "bengaluru-founders-network",
-    name: "Bengaluru Tech & Founders Network",
-    members: "31.2k",
-    memberCount: 31200,
-    category: "District",
-    type: "District",
-    district: "Bengaluru",
-    location: "Bengaluru, Karnataka",
-    blurb: "SaaS founders, deep-tech engineering, hardware makers, and angel investors.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "High activity · 120+ discussions daily",
-  },
-  {
-    id: "dist-hyd",
-    slug: "hyderabad-pharma-it-channel",
-    name: "Hyderabad Pharma & IT Council",
-    members: "18.4k",
-    memberCount: 18400,
-    category: "District",
-    type: "District",
-    district: "Hyderabad",
-    location: "Hyderabad, Telangana",
-    blurb: "Genome valley life sciences, bulk drugs, IT services, and defense aerospace.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Supplier queries & market updates",
-  },
-  {
-    id: "dist-mum",
-    slug: "mumbai-merchants-finance-forum",
-    name: "Mumbai Trade & Finance Forum",
-    members: "28.0k",
-    memberCount: 28000,
-    category: "District",
-    type: "District",
-    district: "Mumbai",
-    location: "Mumbai, Maharashtra",
-    blurb: "Wholesale commodity traders, import-export agents, and corporate MSMEs.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Daily trade quotes & financial news",
-  },
-  {
-    id: "dist-pun",
-    slug: "pune-engineering-auto-cluster",
-    name: "Pune Automotive & Heavy Engg",
-    members: "12.6k",
-    memberCount: 12600,
-    category: "District",
-    type: "District",
-    district: "Pune",
-    location: "Pune, Maharashtra",
-    blurb: "Bhosari-Chakan auto cluster, fabrication units, and industrial automation.",
-    membership: "Public",
-    verified: true,
-    accent: "#8A6A1F",
-    activity: "Industrial job-work & machining RFQs",
-  },
-  {
-    id: "dist-sur",
-    slug: "surat-textile-diamond-exchange",
-    name: "Surat Textile & Diamond Exchange",
-    members: "19.7k",
-    memberCount: 19700,
-    category: "District",
-    type: "District",
-    district: "Surat",
-    location: "Surat, Gujarat",
-    blurb: "Synthetic textiles, embroidery machinery, yarn spinners, and diamond merchants.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Yarn rates & fabric catalogue exchange",
-  },
-  {
-    id: "dist-tpr",
-    slug: "tirupur-knitwear-apparel-hub",
-    name: "Tirupur Knitwear & Garment Exporters",
-    members: "9.8k",
-    memberCount: 9800,
-    category: "District",
-    type: "District",
-    district: "Tirupur",
-    location: "Tirupur, Tamil Nadu",
-    blurb: "Cotton knitwear manufacturing, dyeing, export documentation, and sustainable fashion.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Export buyers & seasonal orders",
-  },
-  {
-    id: "dist-ahm",
-    slug: "ahmedabad-chemicals-pharma-msme",
-    name: "Ahmedabad Chemical & Pharma MSME",
-    members: "15.3k",
-    memberCount: 15300,
-    category: "District",
-    type: "District",
-    district: "Ahmedabad",
-    location: "Ahmedabad, Gujarat",
-    blurb: "Dyes, intermediates, specialty chemicals, pharmaceutical machinery, and packaging.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Bulk pricing & regulatory updates",
-  },
-  {
-    id: "dist-del",
-    slug: "delhi-ncr-business-council",
-    name: "Delhi-NCR Enterprise & Retail Council",
-    members: "25.1k",
-    memberCount: 25100,
-    category: "District",
-    type: "District",
-    district: "Delhi",
-    location: "Delhi-NCR",
-    blurb: "Okhla, Gurugram, and Noida manufacturers, distributors, and logistics players.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Government tenders & business networking",
-  },
+/** A stable hue for a name, so the same district is always the same colour. */
+function hueOf(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
 
-  // Manufacturing Category
-  {
-    id: "mfg-1",
-    slug: "india-cnc-machining-tooling",
-    name: "India Precision Tooling & CNC Machining",
-    members: "16.4k",
-    memberCount: 16400,
-    category: "Manufacturing",
-    type: "Industry",
-    blurb: "VMC, CNC turning, carbide cutting tools, jigs & fixtures job work discussion.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "CAD/CAM queries & drawing RFQs",
-  },
-  {
-    id: "mfg-2",
-    slug: "sheet-metal-laser-cutting-fabrication",
-    name: "Sheet Metal & Fiber Laser Fabrication",
-    members: "11.2k",
-    memberCount: 11200,
-    category: "Manufacturing",
-    type: "Industry",
-    blurb: "Laser cutting, CNC bending, TIG/MIG welding, and stainless steel enclosures.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Raw material prices & cutting capacity",
-  },
-  {
-    id: "mfg-3",
-    slug: "plastic-injection-moulding-dies",
-    name: "Plastic Injection Moulding & Blow Dies",
-    members: "8.7k",
-    memberCount: 8700,
-    category: "Manufacturing",
-    type: "Industry",
-    blurb: "Polymer granules (PP, HDPE, ABS), mould design, and custom packaging products.",
-    membership: "Public",
-    verified: false,
-    accent: "#14406E",
-    activity: "Polymer market daily rates",
-  },
-  {
-    id: "mfg-4",
-    slug: "electrical-switchgear-panel-builders",
-    name: "Electrical Control Panel & Switchgear Builders",
-    members: "7.9k",
-    memberCount: 7900,
-    category: "Manufacturing",
-    type: "Industry",
-    blurb: "LT/HT panels, APFC capacitor banks, PLC automation, and VFD drive integrators.",
-    membership: "Public",
-    verified: false,
-    accent: "#14406E",
-    activity: "Wiring diagrams & busbar sizing help",
-  },
+function tileColors(name: string, isDark: boolean): [string, string] {
+  const h = hueOf(name);
+  return isDark
+    ? [`hsl(${h}, 42%, 34%)`, `hsl(${(h + 28) % 360}, 48%, 22%)`]
+    : [`hsl(${h}, 58%, 52%)`, `hsl(${(h + 28) % 360}, 62%, 38%)`];
+}
 
-  // Tech & IT Category
-  {
-    id: "tech-1",
-    slug: "b2b-saas-cloud-founders-india",
-    name: "B2B SaaS & Cloud Software Guild",
-    members: "21.0k",
-    memberCount: 21000,
-    category: "Tech & IT",
-    type: "Industry",
-    blurb: "SaaS metrics, international payment gateways, product-led growth, and tech hiring.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Product launches & investor Q&A",
-  },
-  {
-    id: "tech-2",
-    slug: "ai-automation-for-business",
-    name: "Enterprise AI & Workflow Automations",
-    members: "14.2k",
-    memberCount: 14200,
-    category: "Tech & IT",
-    type: "Industry",
-    blurb: "Practical AI integration, CRM automation, WhatsApp bot pipelines, and ERP workflows.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Active coding & case studies",
-  },
-  {
-    id: "tech-3",
-    slug: "industrial-iot-smart-factory",
-    name: "Industrial IoT & Smart Factory Tech",
-    members: "9.3k",
-    memberCount: 9300,
-    category: "Tech & IT",
-    type: "Industry",
-    blurb: "Sensor telemetry, machine monitoring, energy management, and SCADA systems.",
-    membership: "Public",
-    verified: false,
-    accent: "#14406E",
-    activity: "Sensor hardware & MQTT setups",
-  },
+function monogram(name: string): string {
+  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "•";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
 
-  // Trade & Retail Category
-  {
-    id: "trade-1",
-    slug: "india-wholesale-distributors-network",
-    name: "All-India Wholesale & Distributors Network",
-    members: "19.5k",
-    memberCount: 19500,
-    category: "Trade & Retail",
-    type: "Industry",
-    blurb: "C&F agents, stockists, dealership opportunities, and bulk FMCG distribution.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "New distributorship openings",
-  },
-  {
-    id: "trade-2",
-    slug: "d2c-brands-ecommerce-growth",
-    name: "D2C Brands & E-Commerce Scale Hub",
-    members: "17.1k",
-    memberCount: 17100,
-    category: "Trade & Retail",
-    type: "Industry",
-    blurb: "Amazon/Flipkart seller strategies, Quick Commerce onboarding, and packaging solutions.",
-    membership: "Public",
-    verified: true,
-    accent: "#8A6A1F",
-    activity: "Ads optimization & logistics tips",
-  },
+/* ------------------------------------------------------------- grouping */
 
-  // Services & Logistics Category
-  {
-    id: "serv-1",
-    slug: "freight-forwarding-cold-chain",
-    name: "Freight Forwarders & Container Logistics",
-    members: "13.4k",
-    memberCount: 13400,
-    category: "Services",
-    type: "Industry",
-    blurb: "Sea freight container booking, customs clearance, port logistics, and trucking.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Freight spot rates & vessel updates",
-  },
-  {
-    id: "serv-2",
-    slug: "corporate-tax-gst-compliance",
-    name: "CA, GST & Corporate Legal Advisors",
-    members: "10.8k",
-    memberCount: 10800,
-    category: "Services",
-    type: "Industry",
-    blurb: "GST filing, e-way bills, audit guidelines, input tax credit, and business licensing.",
-    membership: "Public",
-    verified: true,
-    accent: "#14406E",
-    activity: "Compliance alerts & GST notifications",
-  },
-];
+type StateGroup = { state: string; items: Community[] };
 
-export function CommunitiesHub({
-  title = "Communities",
-  inTab = false,
-}: {
-  title?: string;
-  inTab?: boolean;
-}) {
+function stateOf(c: Community): string {
+  if (c.state) return c.state;
+  const loc = c.location ?? "";
+  const after = loc.split(",")[1]?.trim();
+  return after || "Other";
+}
+
+function isDistrict(c: Community): boolean {
+  return c.category === "District" || (c.type ?? "").toLowerCase() === "district" || !!c.district;
+}
+
+/* ------------------------------------------------------------- the hub */
+
+export function CommunitiesHub({ title = "Communities", inTab = false }: { title?: string; inTab?: boolean }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const t = useT();
   const reduceMotion = useReducedMotion();
   const { me } = useSession();
-
   const insets = useSafeAreaInsets();
-  const kb = useKeyboardInset();
+  const { width } = useWindowDimensions();
   const COMMUNITIES_KEY = key("communities");
 
-  const {
-    data: fetchedRows = [],
-    loading,
-    refresh: load,
-  } = useCached(COMMUNITIES_KEY, fetchCommunities, { ttl: 60_000, persist: true });
+  const { data: rows = [], loading, refresh: load } = useCached(COMMUNITIES_KEY, fetchCommunities, { ttl: 60_000, persist: true });
 
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [filter, setFilter] = useState<string>("all");
 
   const scrollRef = useRef<ScrollView>(null);
   const H = glassHeaderHeight(insets.top);
   const scrollY = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      scrollY.value = e.contentOffset.y;
-    },
-  });
+  const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { scrollY.value = e.contentOffset.y; } });
 
-  // Merge database communities with seed catalog to ensure comprehensive directory
-  const allCommunities = useMemo(() => {
-    const map = new Map<string, Community>();
-    // Start with seed communities
-    for (const seed of SEED_COMMUNITIES) {
-      map.set(seed.id, { ...seed });
-    }
-    // Layer real remote communities on top
-    for (const remote of fetchedRows) {
-      map.set(remote.id, {
-        ...remote,
-        // Ensure category defaults to District if marked as district
-        category:
-          remote.category ||
-          ((remote.type || "").toLowerCase() === "district" || !!remote.district
-            ? "District"
-            : "Community"),
-      });
-    }
-    return Array.from(map.values());
-  }, [fetchedRows]);
+  const tileW = Math.floor((width - PAD * 2 - GAP) / 2);
 
   async function refresh() {
     setRefreshing(true);
@@ -486,464 +135,185 @@ export function CommunitiesHub({
   async function onToggleJoin(c: Community) {
     haptic(c.joined ? "selection" : "success");
     const nextJoined = !c.joined;
-    const delta = nextJoined ? 1 : -1;
-    const newCount = Math.max(0, (c.memberCount || 0) + delta);
-
-    // Optimistic UI Update
+    const newCount = Math.max(0, (c.memberCount || 0) + (nextJoined ? 1 : -1));
     update<Community[]>(COMMUNITIES_KEY, (prev) =>
       prev.map((item) =>
         item.id === c.id
-          ? {
-              ...item,
-              joined: nextJoined,
-              memberCount: newCount,
-              members: newCount >= 1000 ? `${(newCount / 1000).toFixed(1)}k` : String(newCount),
-            }
+          ? { ...item, joined: nextJoined, memberCount: newCount, members: newCount >= 1000 ? `${(newCount / 1000).toFixed(1)}k` : String(newCount) }
           : item,
       ),
     );
-
-    // Sync with backend
     const res = await toggleJoinCommunity(c.id, !!c.joined);
     if (res.error) {
       toastError("Could not update", res.error);
       await load();
-    } else {
-      if (nextJoined) {
-        toastSuccess("Joined community", `You are now a member of ${c.name}`);
-      }
+    } else if (nextJoined) {
+      toastSuccess("Joined", `You are now a member of ${c.name}`);
     }
   }
 
-  // Resolve member's official district
-  const myCity = me?.city;
+  /* The member's own district, if their city resolves to one. */
   const myOfficial = useMemo(() => {
-    const ref = resolveDistrict(myCity);
+    const ref = resolveDistrict(me?.city);
     if (!ref) return null;
     const want = ref.name.toLowerCase();
-    const pool = allCommunities.filter(
-      (c) =>
-        c.category === "District" ||
-        (c.type || "").toLowerCase() === "district" ||
-        !!c.district,
-    );
-    return (
-      pool.find((c) => (c.district || "").toLowerCase() === want) ??
-      pool.find((c) => c.name.toLowerCase().includes(want)) ??
-      null
-    );
-  }, [allCommunities, myCity]);
+    const pool = rows.filter(isDistrict);
+    return pool.find((c) => (c.district || "").toLowerCase() === want) ?? pool.find((c) => c.name.toLowerCase().includes(want)) ?? null;
+  }, [rows, me?.city]);
 
-  // Filtered communities based on active tab and search query
-  const filteredList = useMemo(() => {
+  const joined = useMemo(() => rows.filter((c) => c.joined), [rows]);
+
+  /* The filter rail is whatever states the data holds, in order of size. */
+  const states = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of rows) counts.set(stateOf(c), (counts.get(stateOf(c)) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([state]) => state);
+  }, [rows]);
+
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allCommunities
+    return rows
       .filter((c) => {
-        // Search filter
         if (q) {
-          const match =
-            c.name.toLowerCase().includes(q) ||
-            (c.category && c.category.toLowerCase().includes(q)) ||
-            (c.district && c.district.toLowerCase().includes(q)) ||
-            (c.location && c.location.toLowerCase().includes(q)) ||
-            (c.blurb && c.blurb.toLowerCase().includes(q));
-          if (!match) return false;
+          const hay = `${c.name} ${c.district ?? ""} ${c.location ?? ""} ${stateOf(c)} ${c.blurb ?? ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
         }
-
-        // Tab filter
-        if (activeTab === "joined") return !!c.joined;
-        if (activeTab === "districts") {
-          return (
-            c.category === "District" ||
-            (c.type || "").toLowerCase() === "district" ||
-            !!c.district
-          );
-        }
-        if (activeTab === "manufacturing") {
-          return (
-            (c.category || "").toLowerCase().includes("manufactur") ||
-            (c.category || "").toLowerCase().includes("industrial") ||
-            (c.category || "").toLowerCase().includes("tooling")
-          );
-        }
-        if (activeTab === "tech") {
-          return (
-            (c.category || "").toLowerCase().includes("tech") ||
-            (c.category || "").toLowerCase().includes("software") ||
-            (c.category || "").toLowerCase().includes("saas") ||
-            (c.category || "").toLowerCase().includes("ai")
-          );
-        }
-        if (activeTab === "trade") {
-          return (
-            (c.category || "").toLowerCase().includes("trade") ||
-            (c.category || "").toLowerCase().includes("retail") ||
-            (c.category || "").toLowerCase().includes("wholesale") ||
-            (c.category || "").toLowerCase().includes("d2c")
-          );
-        }
-        if (activeTab === "services") {
-          return (
-            (c.category || "").toLowerCase().includes("service") ||
-            (c.category || "").toLowerCase().includes("logistic") ||
-            (c.category || "").toLowerCase().includes("legal") ||
-            (c.category || "").toLowerCase().includes("tax")
-          );
-        }
+        if (filter === "joined") return !!c.joined;
+        if (filter !== "all") return stateOf(c) === filter;
         return true;
       })
       .sort((a, b) => {
         if (!!a.joined !== !!b.joined) return a.joined ? -1 : 1;
-        if (!!a.verified !== !!b.verified) return a.verified ? -1 : 1;
-        return (b.memberCount || 0) - (a.memberCount || 0);
+        if ((b.memberCount || 0) !== (a.memberCount || 0)) return (b.memberCount || 0) - (a.memberCount || 0);
+        return a.name.localeCompare(b.name);
       });
-  }, [allCommunities, activeTab, query]);
+  }, [rows, filter, query]);
 
-  // Sectional groups for the "All" default view
-  const myJoinedChannels = useMemo(
-    () => allCommunities.filter((c) => c.joined),
-    [allCommunities],
-  );
+  const groups = useMemo<StateGroup[]>(() => {
+    const m = new Map<string, Community[]>();
+    for (const c of rows) {
+      const st = stateOf(c);
+      m.set(st, [...(m.get(st) ?? []), c]);
+    }
+    return states.map((state) => ({
+      state,
+      items: (m.get(state) ?? []).sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0) || a.name.localeCompare(b.name)),
+    }));
+  }, [rows, states]);
 
-  const districtChannels = useMemo(
-    () =>
-      allCommunities
-        .filter(
-          (c) =>
-            c.category === "District" ||
-            (c.type || "").toLowerCase() === "district" ||
-            !!c.district,
-        )
-        .slice(0, 8),
-    [allCommunities],
-  );
-
-  const mfgChannels = useMemo(
-    () =>
-      allCommunities
-        .filter(
-          (c) =>
-            (c.category || "").toLowerCase().includes("manufactur") ||
-            (c.name || "").toLowerCase().includes("machin") ||
-            (c.name || "").toLowerCase().includes("fabrication"),
-        )
-        .slice(0, 5),
-    [allCommunities],
-  );
-
-  const techChannels = useMemo(
-    () =>
-      allCommunities
-        .filter(
-          (c) =>
-            (c.category || "").toLowerCase().includes("tech") ||
-            (c.name || "").toLowerCase().includes("saas") ||
-            (c.name || "").toLowerCase().includes("ai"),
-        )
-        .slice(0, 4),
-    [allCommunities],
-  );
-
-  const tradeChannels = useMemo(
-    () =>
-      allCommunities
-        .filter(
-          (c) =>
-            (c.category || "").toLowerCase().includes("trade") ||
-            (c.category || "").toLowerCase().includes("retail"),
-        )
-        .slice(0, 4),
-    [allCommunities],
-  );
+  const browsing = !query.trim() && filter === "all";
 
   return (
     <View style={s.page}>
-      {loading ? (
-        <View style={s.centerLoading}>
-          <ActivityIndicator color={colors.blue} size="large" />
-        </View>
+      {loading && rows.length === 0 ? (
+        <View style={s.centerLoading}><ActivityIndicator color={colors.blue} size="large" /></View>
       ) : (
         <Animated.ScrollView
           ref={scrollRef}
           contentInsetAdjustmentBehavior="never"
           onScroll={onScroll}
           scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void refresh()}
-              tintColor={colors.blue}
-              colors={[colors.blue]}
-              progressBackgroundColor={colors.surface}
-              progressViewOffset={H}
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.blue} colors={[colors.blue]} progressBackgroundColor={colors.surface} progressViewOffset={H} />
           }
-          contentContainerStyle={{
-            paddingTop: H + 8,
-            paddingBottom: (inTab ? 96 : 40) + insets.bottom,
-          }}
+          contentContainerStyle={{ paddingTop: H + 8, paddingBottom: (inTab ? 96 : 40) + insets.bottom, gap: 22 }}
           showsVerticalScrollIndicator={false}
         >
-          {/* Telegram Channel Search Bar */}
-          <View style={s.searchContainer}>
+          <View style={{ paddingHorizontal: PAD, gap: 10 }}>
             <View style={s.searchBar}>
-              <Search size={18} color={colors.muted} strokeWidth={2.2} />
+              <Search size={17} color={colors.muted3} strokeWidth={2.2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search communities, industries, districts…"
-                placeholderTextColor={colors.muted}
+                placeholder="Search districts and states"
+                placeholderTextColor={colors.muted3}
                 style={s.searchInput}
                 returnKeyType="search"
                 autoCapitalize="none"
               />
               {query ? (
-                <Touchable
-                  onPress={() => setQuery("")}
-                  hitSlop={8}
-                  accessibilityLabel="Clear search"
-                >
-                  <XCircle size={18} color={colors.muted} strokeWidth={2} />
+                <Touchable onPress={() => setQuery("")} hitSlop={8} accessibilityLabel="Clear search">
+                  <XCircle size={17} color={colors.muted3} strokeWidth={2} />
                 </Touchable>
               ) : null}
             </View>
-          </View>
 
-          {/* Telegram Style Horizontal Category & District Filter Rail */}
-          <View style={s.filterRailContainer}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.filterRailContent}
-            >
-              {FILTER_TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                const Icon = tab.Icon;
-                return (
-                  <Touchable
-                    key={tab.id}
-                    onPress={() => {
-                      haptic("selection");
-                      setActiveTab(tab.id);
-                    }}
-                    style={[s.filterPill, active && s.filterPillActive]}
-                    accessibilityRole="button"
-                    accessibilityLabel={tab.label}
-                  >
-                    <Icon
-                      size={14}
-                      color={active ? colors.white : colors.muted}
-                      strokeWidth={2.2}
-                    />
-                    <Text style={[s.filterPillText, active && s.filterPillTextActive]}>
-                      {tab.label}
-                    </Text>
-                    {tab.id === "joined" && myJoinedChannels.length > 0 ? (
-                      <View style={[s.pillBadge, active && s.pillBadgeActive]}>
-                        <Text style={[s.pillBadgeText, active && s.pillBadgeTextActive]}>
-                          {myJoinedChannels.length}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </Touchable>
-                );
-              })}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              <Chip label="All" Icon={Layers} on={filter === "all"} onPress={() => setFilter("all")} />
+              {states.map((st) => (
+                <Chip key={st} label={st} Icon={MapPin} on={filter === st} onPress={() => setFilter(st)} />
+              ))}
+              <Chip label="Joined" Icon={Check} on={filter === "joined"} count={joined.length} onPress={() => setFilter("joined")} />
             </ScrollView>
           </View>
 
-          {/* Content Rendering: Search / Specific Filter View */}
-          {query.trim() || activeTab !== "all" ? (
-            <View style={s.listWrapper}>
-              <View style={s.sectionHeaderRow}>
-                <Text style={s.sectionTitle}>
-                  {query.trim()
-                    ? `Results for "${query.trim()}"`
-                    : activeTab === "districts"
-                    ? "District Communities"
-                    : activeTab === "manufacturing"
-                    ? "Manufacturing Communities"
-                    : activeTab === "tech"
-                    ? "Tech & IT Communities"
-                    : activeTab === "trade"
-                    ? "Trade & Retail Communities"
-                    : activeTab === "services"
-                    ? "Services & Logistics"
-                    : "Joined Communities"}
-                </Text>
-                <Text style={s.sectionSubCount}>
-                  {filteredList.length} {filteredList.length === 1 ? "community" : "communities"}
-                </Text>
-              </View>
+          {browsing ? (
+            <>
+              {myOfficial ? (
+                <View style={{ paddingHorizontal: PAD }}>
+                  <DistrictHero community={myOfficial} onOpen={() => openCommunity(myOfficial)} onToggleJoin={() => void onToggleJoin(myOfficial)} />
+                </View>
+              ) : null}
 
-              {filteredList.length === 0 ? (
-                <Empty
+              {joined.length > 0 ? (
+                <View style={{ gap: 10 }}>
+                  <SectionHead title="Yours" count={`${joined.length}`} pad />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAD, gap: GAP }}>
+                    {joined.map((c) => (
+                      <MiniTile key={c.id} community={c} onOpen={() => openCommunity(c)} />
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {groups.map((g) => (
+                <View key={g.state} style={{ gap: 10 }}>
+                  <SectionHead
+                    title={g.state}
+                    count={`${g.items.length} district${g.items.length === 1 ? "" : "s"}`}
+                    onMore={g.items.length > 6 ? () => setFilter(g.state) : undefined}
+                    pad
+                  />
+                  <View style={s.grid}>
+                    {g.items.slice(0, 6).map((c, i) => (
+                      <Animated.View key={c.id} entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 6) * 28).duration(220)}>
+                        <DistrictTile community={c} width={tileW} onOpen={() => openCommunity(c)} onToggleJoin={() => void onToggleJoin(c)} />
+                      </Animated.View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : (
+            <View style={{ gap: 10 }}>
+              <SectionHead
+                title={query.trim() ? `Results for “${query.trim()}”` : filter === "joined" ? "Joined" : filter}
+                count={`${filtered.length} ${filtered.length === 1 ? "community" : "communities"}`}
+                pad
+              />
+              {filtered.length === 0 ? (
+                <ScreenEmpty
                   title="No communities found"
-                  copy="Try another keyword or filter to find official district and industry communities."
-                  actionLabel="View all"
-                  onAction={() => {
-                    setActiveTab("all");
-                    setQuery("");
-                  }}
+                  body="Try another district or state, or clear the filter."
+                  cta="Show all"
+                  onCta={() => { setFilter("all"); setQuery(""); }}
                 />
               ) : (
-                filteredList.map((c, i) => (
-                  <Animated.View
-                    key={c.id}
-                    entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 8) * 25).duration(180)}
-                  >
-                    <CommunityRow
-                      community={c}
-                      onOpen={() => openCommunity(c)}
-                      onToggleJoin={() => void onToggleJoin(c)}
-                    />
-                  </Animated.View>
-                ))
-              )}
-            </View>
-          ) : (
-            /* Default "All" Channels View: Structured by District and Category */
-            <View style={s.listWrapper}>
-              {/* 1. Member's Own District Channel (if detected) */}
-              {myOfficial ? (
-                <DistrictFeature
-                  community={myOfficial}
-                  onOpen={() => openCommunity(myOfficial)}
-                  onToggleJoin={() => void onToggleJoin(myOfficial)}
-                />
-              ) : null}
-
-              {/* 2. My Joined Channels (Quick Access) */}
-              {myJoinedChannels.length > 0 ? (
-                <View style={s.sectionGroup}>
-                  <View style={s.sectionHeaderRow}>
-                    <Text style={s.sectionTitle}>Yours</Text>
-                    <Text style={s.sectionSubCount}>{myJoinedChannels.length} joined</Text>
-                  </View>
-                  {myJoinedChannels.map((c) => (
-                    <CommunityRow
-                      key={c.id}
-                      community={c}
-                      onOpen={() => openCommunity(c)}
-                      onToggleJoin={() => void onToggleJoin(c)}
-                    />
+                <View style={s.grid}>
+                  {filtered.map((c, i) => (
+                    <Animated.View key={c.id} entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 8) * 24).duration(200)}>
+                      <DistrictTile community={c} width={tileW} onOpen={() => openCommunity(c)} onToggleJoin={() => void onToggleJoin(c)} />
+                    </Animated.View>
                   ))}
                 </View>
-              ) : null}
-
-              {/* 3. District-Wise Channels */}
-              <View style={s.sectionGroup}>
-                <View style={s.sectionHeaderRow}>
-                  <View>
-                    <Text style={s.sectionTitle}>Near you</Text>
-                    <Text style={s.sectionSubtitle}>District communities</Text>
-                  </View>
-                  <Touchable
-                    onPress={() => setActiveTab("districts")}
-                    style={s.seeAllBtn}
-                    accessibilityLabel="See all districts"
-                  >
-                    <Text style={s.seeAllText}>See all</Text>
-                    <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                  </Touchable>
-                </View>
-                {districtChannels.map((c) => (
-                  <CommunityRow
-                    key={c.id}
-                    community={c}
-                    onOpen={() => openCommunity(c)}
-                    onToggleJoin={() => void onToggleJoin(c)}
-                  />
-                ))}
-              </View>
-
-              {/* 4. Manufacturing Channels */}
-              <View style={s.sectionGroup}>
-                <View style={s.sectionHeaderRow}>
-                  <View>
-                    <Text style={s.sectionTitle}>Manufacturing</Text>
-                    <Text style={s.sectionSubtitle}>Machining, fabrication, tooling</Text>
-                  </View>
-                  <Touchable
-                    onPress={() => setActiveTab("manufacturing")}
-                    style={s.seeAllBtn}
-                    accessibilityLabel="See all manufacturing"
-                  >
-                    <Text style={s.seeAllText}>See all</Text>
-                    <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                  </Touchable>
-                </View>
-                {mfgChannels.map((c) => (
-                  <CommunityRow
-                    key={c.id}
-                    community={c}
-                    onOpen={() => openCommunity(c)}
-                    onToggleJoin={() => void onToggleJoin(c)}
-                  />
-                ))}
-              </View>
-
-              {/* 5. Tech & IT Channels */}
-              <View style={s.sectionGroup}>
-                <View style={s.sectionHeaderRow}>
-                  <View>
-                    <Text style={s.sectionTitle}>Tech</Text>
-                    <Text style={s.sectionSubtitle}>SaaS, AI, factory software</Text>
-                  </View>
-                  <Touchable
-                    onPress={() => setActiveTab("tech")}
-                    style={s.seeAllBtn}
-                    accessibilityLabel="See all tech"
-                  >
-                    <Text style={s.seeAllText}>See all</Text>
-                    <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                  </Touchable>
-                </View>
-                {techChannels.map((c) => (
-                  <CommunityRow
-                    key={c.id}
-                    community={c}
-                    onOpen={() => openCommunity(c)}
-                    onToggleJoin={() => void onToggleJoin(c)}
-                  />
-                ))}
-              </View>
-
-              {/* 6. Trade & Retail Channels */}
-              <View style={s.sectionGroup}>
-                <View style={s.sectionHeaderRow}>
-                  <View>
-                    <Text style={s.sectionTitle}>Trade</Text>
-                    <Text style={s.sectionSubtitle}>Wholesale, D2C, distribution</Text>
-                  </View>
-                  <Touchable
-                    onPress={() => setActiveTab("trade")}
-                    style={s.seeAllBtn}
-                    accessibilityLabel="See all trade"
-                  >
-                    <Text style={s.seeAllText}>See all</Text>
-                    <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                  </Touchable>
-                </View>
-                {tradeChannels.map((c) => (
-                  <CommunityRow
-                    key={c.id}
-                    community={c}
-                    onOpen={() => openCommunity(c)}
-                    onToggleJoin={() => void onToggleJoin(c)}
-                  />
-                ))}
-              </View>
+              )}
             </View>
           )}
         </Animated.ScrollView>
       )}
 
-      {/* Modern Glass Header */}
-      <GlassHeader
-        title={title}
-        back={!inTab}
-        scrollY={scrollY}
-      />
+      <GlassHeader title={title} back={!inTab} scrollY={scrollY} />
     </View>
   );
 }
@@ -952,519 +322,149 @@ function openCommunity(c: Community) {
   router.push(`/community/${communityPathSlug(c)}` as never);
 }
 
-function CommunityRow({
-  community: c,
-  onOpen,
-  onToggleJoin,
-}: {
-  community: Community;
-  featured?: boolean;
-  onOpen: () => void;
-  onToggleJoin: () => void;
-}) {
+/* ------------------------------------------------------------- pieces */
+
+function Chip({ label, Icon, on, count, onPress }: { label: string; Icon: ComponentType<ReiconProps>; on: boolean; count?: number; onPress: () => void }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const place =
-    c.district ||
-    c.location ||
-    c.category ||
-    ((c.type || "").toLowerCase() === "district" ? "District" : "Community");
-
   return (
-    <Touchable
-      onPress={onOpen}
-      style={s.row}
-      accessibilityLabel={`Open ${c.name}`}
-    >
-      <View style={s.thumb}>
-        {c.coverUrl || c.avatarUrl ? (
-          <Image
-            source={{ uri: c.coverUrl || c.avatarUrl }}
-            style={s.thumbImg}
-            contentFit="cover"
-            transition={120}
-          />
-        ) : (
-          <Avatar name={c.name} uri={c.avatarUrl} size={52} />
-        )}
-      </View>
-
-      <View style={s.rowBody}>
-        <View style={s.rowTitle}>
-          <Text style={s.rowName} numberOfLines={1}>
-            {c.name}
-          </Text>
-          {c.verified ? (
-            <CheckCircle2 size={14} color={colors.blue} strokeWidth={2.4} />
-          ) : null}
-        </View>
-        <Text style={s.rowMeta} numberOfLines={1}>
-          {place} · {c.members} members
-        </Text>
-      </View>
-
-      <Touchable
-        onPress={onToggleJoin}
-        style={[s.joinBtn, c.joined ? s.joinBtnJoined : s.joinBtnPrimary]}
-        scaleTo={0.92}
-        hitSlop={6}
-        accessibilityLabel={c.joined ? "Leave community" : "Join community"}
-      >
-        {c.joined ? (
-          <Check size={13} color={colors.muted} strokeWidth={2.6} />
-        ) : (
-          <Plus size={13} color={colors.white} strokeWidth={2.6} />
-        )}
-        <Text style={[s.joinBtnText, { color: c.joined ? colors.muted : colors.white }]}>
-          {c.joined ? "Joined" : "Join"}
-        </Text>
-      </Touchable>
+    <Touchable onPress={() => { haptic("selection"); onPress(); }} style={[s.chip, on && { backgroundColor: colors.blue }]} accessibilityRole="button" accessibilityLabel={label} selected={on}>
+      <Icon size={13} color={on ? colors.white : colors.muted} strokeWidth={2.2} />
+      <Text style={[s.chipText, on && { color: colors.white }]}>{label}</Text>
+      {count ? <Text style={[s.chipCount, on && { color: colors.white, opacity: 0.85 }]}>{count}</Text> : null}
     </Touchable>
   );
 }
 
-function DistrictFeature({
-  community: c,
-  onOpen,
-  onToggleJoin,
-}: {
-  community: Community;
-  onOpen: () => void;
-  onToggleJoin: () => void;
-}) {
+function SectionHead({ title, count, onMore, pad }: { title: string; count?: string; onMore?: () => void; pad?: boolean }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Touchable onPress={onOpen} style={s.feature} accessibilityLabel={`Open ${c.name}`}>
-      {c.coverUrl ? (
-        <Image source={{ uri: c.coverUrl }} style={s.featureCover} contentFit="cover" />
-      ) : (
-        <LinearGradient
-          colors={[colors.blue, colors.launchMid]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={s.featureCover}
-        />
-      )}
-      <LinearGradient
-        colors={["transparent", "rgba(0,0,0,0.72)"]}
-        style={s.featureFade}
-        pointerEvents="none"
-      />
-      <View style={s.featureBody}>
-        <View style={s.featureKicker}>
-          <MapPin size={11} color="#fff" strokeWidth={2.4} />
-          <Text style={s.featureKickerText}>Your district</Text>
-        </View>
-        <Text style={s.featureName} numberOfLines={2}>
-          {c.name}
-        </Text>
-        <Text style={s.featureMeta} numberOfLines={1}>
-          {c.members} members
-          {c.location ? ` · ${c.location}` : ""}
-        </Text>
-      </View>
-      <Touchable
-        onPress={onToggleJoin}
-        style={[s.featureJoin, c.joined && s.featureJoinOn]}
-        scaleTo={0.94}
-        accessibilityLabel={c.joined ? "Joined" : "Join"}
-      >
-        <Text style={[s.featureJoinText, c.joined && { color: "#fff" }]}>
-          {c.joined ? "Joined" : "Join"}
-        </Text>
-      </Touchable>
-    </Touchable>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  multiline = false,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder: string;
-  multiline?: boolean;
-}) {
-  const s = useStyles();
-  const { colors } = useTheme();
-  return (
-    <View style={{ marginBottom: 12 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        style={[s.fieldInput, multiline && { height: 74, textAlignVertical: "top" }]}
-        multiline={multiline}
-      />
+    <View style={[s.sectionHead, pad && { paddingHorizontal: PAD + 2 }]}>
+      <Text style={s.sectionTitle}>{title}</Text>
+      {onMore ? (
+        <Touchable onPress={onMore} hitSlop={8} accessibilityLabel={`See all ${title}`}>
+          <Text style={{ color: colors.blue, fontSize: 12.5, fontWeight: "700" }}>See all</Text>
+        </Touchable>
+      ) : count ? (
+        <Text style={s.sectionCount}>{count}</Text>
+      ) : null}
     </View>
   );
 }
 
-function Empty({
-  title,
-  copy,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  copy: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}) {
+/** The coloured face of a community: its image if it ever gets one, else a gradient monogram. */
+function Face({ community: c, height, radius = 18, size = 26 }: { community: Community; height: number; radius?: number; size?: number }) {
+  const { isDark } = useTheme();
+  const [a, b] = tileColors(c.name, isDark);
+  if (c.coverUrl || c.avatarUrl) {
+    return <Image source={{ uri: c.coverUrl || c.avatarUrl }} style={{ height, borderRadius: radius }} contentFit="cover" transition={140} />;
+  }
   return (
-    <ScreenEmpty title={title} body={copy} cta={actionLabel} onCta={onAction} />
+    <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height, borderRadius: radius, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ position: "absolute", top: -height * 0.35, right: -height * 0.2, width: height * 0.9, height: height * 0.9, borderRadius: height, backgroundColor: "rgba(255,255,255,0.10)" }} />
+      <Text style={{ color: "#fff", fontSize: size, fontWeight: "800", letterSpacing: 1 }}>{monogram(c.name)}</Text>
+    </LinearGradient>
   );
 }
 
-const useStyles = createThemedStyles((colors) => ({
-  page: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  centerLoading: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+function JoinPill({ joined, onPress, light }: { joined?: boolean; onPress: () => void; light?: boolean }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const bg = joined ? (light ? "rgba(255,255,255,0.22)" : colors.card2) : light ? "#fff" : colors.blue;
+  const fg = joined ? (light ? "#fff" : colors.muted) : light ? colors.blue : "#fff";
+  return (
+    <Touchable onPress={onPress} scaleTo={0.92} hitSlop={6} style={[s.join, { backgroundColor: bg }]} accessibilityLabel={joined ? "Leave community" : "Join community"}>
+      {joined ? <Check size={12} color={fg} strokeWidth={2.6} /> : <Plus size={12} color={fg} strokeWidth={2.6} />}
+      <Text style={[s.joinText, { color: fg }]}>{joined ? "Joined" : "Join"}</Text>
+    </Touchable>
+  );
+}
 
-  searchContainer: {
-    paddingHorizontal: 16,
-    marginBottom: 10,
-  },
-  searchBar: {
-    minHeight: 42,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: colors.inputBg,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 10,
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "500",
-  },
+function DistrictTile({ community: c, width, onOpen, onToggleJoin }: { community: Community; width: number; onOpen: () => void; onToggleJoin: () => void }) {
+  const s = useStyles();
+  const place = c.district ? stateOf(c) : c.location || c.category || "Community";
+  return (
+    <Touchable onPress={onOpen} style={[s.tile, { width }]} accessibilityLabel={`Open ${c.name}`}>
+      <Face community={c} height={92} />
+      <View style={{ gap: 3, paddingTop: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text style={s.tileName} numberOfLines={1}>{c.name}</Text>
+          {c.verified ? <VerifiedBadge size={13} /> : null}
+        </View>
+        <Text style={s.tileMeta} numberOfLines={1}>{place} · {c.members} member{c.memberCount === 1 ? "" : "s"}</Text>
+      </View>
+      <View style={{ paddingTop: 10 }}>
+        <JoinPill joined={c.joined} onPress={onToggleJoin} />
+      </View>
+    </Touchable>
+  );
+}
 
-  filterRailContainer: {
-    marginBottom: 8,
-  },
-  filterRailContent: {
-    paddingHorizontal: 16,
-    gap: 8,
-    alignItems: "center",
-  },
-  filterPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.card2,
-  },
-  filterPillActive: {
-    backgroundColor: colors.blue,
-  },
-  filterPillText: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  filterPillTextActive: {
-    color: colors.white,
-    fontWeight: "700",
-  },
-  pillBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
-  },
-  pillBadgeActive: {
-    backgroundColor: "rgba(255,255,255,0.22)",
-  },
-  pillBadgeText: {
-    color: colors.text,
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  pillBadgeTextActive: {
-    color: colors.white,
-  },
+function MiniTile({ community: c, onOpen }: { community: Community; onOpen: () => void }) {
+  const s = useStyles();
+  return (
+    <Touchable onPress={onOpen} style={{ width: 96, gap: 6 }} accessibilityLabel={`Open ${c.name}`}>
+      <Face community={c} height={72} radius={16} size={20} />
+      <Text style={[s.tileName, { fontSize: 12.5 }]} numberOfLines={1}>{c.name}</Text>
+    </Touchable>
+  );
+}
 
-  listWrapper: {
-    paddingHorizontal: 16,
-    gap: 22,
-  },
-  sectionGroup: {
-    gap: 6,
-  },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-    paddingHorizontal: 4,
-  },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  sectionSubtitle: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "500",
-    marginTop: 2,
-  },
-  sectionSubCount: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  seeAllBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-  },
-  seeAllText: {
-    color: colors.blue,
-    fontSize: 12.5,
-    fontWeight: "700",
-  },
+function DistrictHero({ community: c, onOpen, onToggleJoin }: { community: Community; onOpen: () => void; onToggleJoin: () => void }) {
+  const { isDark } = useTheme();
+  const s = useStyles();
+  const [a, b] = tileColors(c.name, isDark);
+  return (
+    <Touchable onPress={onOpen} style={s.hero} accessibilityLabel={`Open ${c.name}, your district`}>
+      {c.coverUrl ? (
+        <Image source={{ uri: c.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : (
+        <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      )}
+      <LinearGradient colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.55)"]} locations={[0.3, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <View style={{ position: "absolute", top: -60, right: -40, width: 200, height: 200, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.10)" }} />
+      <View style={s.heroBody}>
+        <View style={s.heroKicker}>
+          <MapPin size={11} color="#fff" strokeWidth={2.4} />
+          <Text style={s.heroKickerText}>Your district</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={s.heroName} numberOfLines={1}>{c.name}</Text>
+          {c.verified ? <VerifiedBadge size={16} color="#fff" /> : null}
+        </View>
+        <Text style={s.heroMeta} numberOfLines={1}>{stateOf(c)} · {c.members} member{c.memberCount === 1 ? "" : "s"}</Text>
+      </View>
+      <View style={{ position: "absolute", top: 14, right: 14 }}>
+        <JoinPill joined={c.joined} onPress={onToggleJoin} light />
+      </View>
+    </Touchable>
+  );
+}
 
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  thumb: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    overflow: "hidden",
-    backgroundColor: colors.card2,
-  },
-  thumbImg: { width: 52, height: 52 },
-  rowBody: { flex: 1, minWidth: 0, gap: 3 },
-  rowTitle: { flexDirection: "row", alignItems: "center", gap: 5 },
-  rowName: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: -0.2,
-    flexShrink: 1,
-  },
-  rowMeta: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  joinBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-  },
-  joinBtnPrimary: {
-    backgroundColor: colors.blue,
-  },
-  joinBtnJoined: {
-    backgroundColor: colors.card2,
-  },
-  joinBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
+/* ------------------------------------------------------------- styles */
 
-  feature: {
-    height: 168,
-    borderRadius: 20,
-    overflow: "hidden",
-    backgroundColor: colors.card2,
-    justifyContent: "flex-end",
-  },
-  featureCover: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  featureFade: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  featureBody: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    paddingRight: 108,
-    gap: 4,
-  },
-  featureKicker: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  featureKickerText: {
-    color: "rgba(255,255,255,0.82)",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-  },
-  featureName: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "700",
-    letterSpacing: -0.3,
-  },
-  featureMeta: {
-    color: "rgba(255,255,255,0.78)",
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  featureJoin: {
-    position: "absolute",
-    right: 14,
-    bottom: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "#fff",
-  },
-  featureJoinOn: {
-    backgroundColor: "rgba(255,255,255,0.22)",
-  },
-  featureJoinText: {
-    color: colors.blue,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-
-  /* Create Sheet Modal */
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15,23,42,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-  },
-  modalHandle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: "center",
-    marginBottom: 14,
-  },
-  modalTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  modalSub: {
-    color: colors.muted,
-    fontSize: 13,
-    marginTop: 3,
-    marginBottom: 16,
-    lineHeight: 17,
-  },
-  fieldLabel: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-    marginBottom: 5,
-  },
-  fieldInput: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: colors.text,
-    backgroundColor: colors.bg,
-    fontSize: 14,
-  },
-  catSelectPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 6,
-  },
-  catSelectPillActive: {
-    backgroundColor: colors.blue,
-    borderColor: colors.blue,
-  },
-  catSelectPillText: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  catSelectPillTextActive: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 8,
-  },
-  modalCancel: {
-    flex: 1,
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalCancelText: {
-    color: colors.muted,
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  modalSave: {
-    flex: 1,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: colors.blue,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalSaveText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontSize: 14,
-  },
+const useStyles = createThemedStyles((c) => ({
+  page: { flex: 1, backgroundColor: c.bg },
+  centerLoading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  searchBar: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.inputBg },
+  searchInput: { flex: 1, paddingVertical: 10, color: c.text, fontSize: 14.5, fontWeight: "500" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: c.card2 },
+  chipText: { color: c.muted, fontSize: 13, fontWeight: "700" },
+  chipCount: { color: c.muted3, fontSize: 12, fontWeight: "700" },
+  sectionHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 },
+  sectionTitle: { color: c.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
+  sectionCount: { color: c.muted3, fontSize: 12.5, fontWeight: "600" },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingHorizontal: PAD },
+  tile: { backgroundColor: c.card, borderRadius: 20, padding: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: c.hairline },
+  tileName: { color: c.text, fontSize: 14.5, fontWeight: "700", letterSpacing: -0.2, flexShrink: 1 },
+  tileMeta: { color: c.muted3, fontSize: 12, fontWeight: "500" },
+  join: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
+  joinText: { fontSize: 12.5, fontWeight: "700" },
+  hero: { height: 176, borderRadius: 24, overflow: "hidden", backgroundColor: c.card2, justifyContent: "flex-end" },
+  heroBody: { padding: 16, gap: 4 },
+  heroKicker: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, marginBottom: 4 },
+  heroKickerText: { color: "#fff", fontSize: 11, fontWeight: "800", letterSpacing: 0.6, textTransform: "uppercase" },
+  heroName: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: -0.4, flexShrink: 1 },
+  heroMeta: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "600" },
 }));

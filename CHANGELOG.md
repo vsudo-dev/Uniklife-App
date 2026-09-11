@@ -260,6 +260,45 @@ number.
 
 ---
 
+## 2026-09-12 — Release 1.2.80 (183) — Communities and Channels redesigned (mobile)
+
+Mobile only. Typecheck clean, one React in the bundle.
+
+### Changed
+- **Communities is a directory of what actually exists.** Fifty-nine
+  communities, fifty-eight of them districts across two states, none with a
+  cover image. The old hub merged **twenty-one hardcoded fake communities**
+  into the list — "Coimbatore Industrial & Foundry Hub · 14.8k members" and
+  the like, with fake ids that broke Join — and offered Manufacturing / Tech /
+  Trade / Services filters that matched only those fakes. That is gone. The
+  page is now structured on the axis a district directory really has: your
+  own district as a hero card, the ones you have joined as a quick rail, then
+  each state as a section of district tiles in a two-column grid. The filter
+  rail is built from the states present in the data rather than typed in.
+- **Every tile has a colour, none has a placeholder.** No community has an
+  image, and a grid of grey boxes was the "plain and old" look. Each tile
+  takes a hue from a stable hash of its name — the same district is always
+  the same colour — with a two-letter monogram on a gradient. It reads as
+  designed, and a real cover uploaded later simply replaces it.
+- **Channels is laid out by level.** Ten rooms — a cohort group and an
+  announcements channel per level — were a flat list of near-identical rows.
+  Now one block per level in journey order, BOSS through VKM, each carrying
+  the level's own colour, with its two rooms inside and "YOUR LEVEL" marked
+  on the block you belong to. Channels say "read only", groups say "everyone
+  can post", and a room you cannot join says "Locked" instead of hiding the
+  button.
+
+### Fixed
+- `mapCommunity` never copied the `state` column, so the new grouping would
+  have put all fifty-eight districts under "Other". Mapped, and added to the
+  `Community` type.
+- Dead code removed with the seeds: a create-community modal whose imports
+  and styles were present but which was never rendered.
+
+### Key files
+- `mobile/components/communities-hub.tsx`, `mobile/app/channels.tsx`,
+  `mobile/lib/communities.ts`
+
 ## 2026-09-12 — Release 1.2.79 (182) — the tracker stops spinning, and becomes a game
 
 Mobile only. Two defects that made the tracker "always loading" and a

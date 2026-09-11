@@ -47,6 +47,8 @@ export type Community = {
   verified?: boolean;
   /** The district an official district community covers. */
   district?: string;
+  /** The state that district sits in — what the directory groups by. */
+  state?: string;
 };
 
 export type CommunityMember = {
@@ -102,6 +104,7 @@ function mapCommunity(r: Record<string, unknown>, i = 0, joinedIds?: Set<string>
     joined: joinedIds?.has(id) ?? false,
     verified: r.verified === true,
     district: s(r.district) || undefined,
+    state: s(r.state) || undefined,
   };
 }
 
