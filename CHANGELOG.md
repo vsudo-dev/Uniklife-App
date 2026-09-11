@@ -142,6 +142,48 @@ None.
 
 ---
 
+## 2026-09-11 — Leaderboard and events cleared
+
+### Removed
+```
+learning_xp_events     8 → 0
+lesson_views          18 → 0
+lesson_progress        5 → 0
+learning_scores        7 → 0
+events                 2 → 0
+event_registrations    2 → 0
+event_occurrences      2 → 0
+event_tickets / orders / ticket_types / staff / payment_events   already empty
+```
+
+Backed up first — 46 leaderboard rows and 6 event rows — to
+`C:\tmp\leaderboard-backup-…` and `C:\tmp\events-backup-…`.
+
+### A delete order that undid itself
+The first pass reported every table at 0 and it was true at the moment it was
+read — but `learning_scores` had rows again minutes later.
+
+There are `AFTER DELETE` triggers on **both** `learning_xp_events` (0189) and
+`lesson_views` (0064), and each calls `recompute_learning_score`, which upserts
+a row into `learning_scores`. The first pass cleared scores **before** clearing
+those sources, so the later deletes fired the triggers and wrote the scores
+straight back. Three rows had reappeared.
+
+Sources must go first and the derived table last. Re-cleared in that order, then
+re-read after a pause so the verification outstands the triggers rather than
+racing them — which is the only reason this surfaced at all.
+
+### Kept deliberately
+- **`enrollments` (8).** An enrolment is course *access*, not a score: deleting
+  it takes courses away from members rather than resetting a ranking.
+- `profiles` (34) and everything users own — untouched. See the note below.
+
+### Verified
+`events`, `event_occurrences`, `my_event_tickets` and the learning tables all
+return `200 []` to the queries the app itself makes.
+
+---
+
 ## 2026-09-11 — All posts removed from the live database
 
 Requested: remove every post from every user. Done against production, verified,
