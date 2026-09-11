@@ -236,7 +236,7 @@ export function SignupCard({
       try {
         const q = target.split("?")[1];
         if (q && typeof window !== "undefined") {
-          window.history.replaceState(null, "", `/home?${q}`);
+          window.history.replaceState(null, "", `/?${q}`);
         }
       } catch {
         /* ignore */
@@ -414,7 +414,7 @@ export function SignupCard({
       if (uid) void markPersonalizationSkippedCloud(uid);
     });
     toast("Progress saved — continue where you left off anytime", "success");
-    exitToApp(afterPayment ? "/home?welcome_paid=1" : "/home?skip_personalize=1");
+    exitToApp(afterPayment ? "/?welcome_paid=1" : "/?skip_personalize=1");
   }
 
   function nextAccount() {
@@ -575,7 +575,7 @@ export function SignupCard({
     clearOnboardingSkippedLocal();
     clearPersonalizeCursorLocal();
     toast(`Welcome to Uniklife, ${draft.name.split(" ")[0] || "there"} 🎉`, "success");
-    exitToApp("/home?onboarded=1");
+    exitToApp("/?onboarded=1");
   }
 
   const key = STEPS[step];

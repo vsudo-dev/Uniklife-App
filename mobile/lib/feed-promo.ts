@@ -38,12 +38,58 @@ export type FeedFlipCard = {
   overlay: boolean;
 };
 
+/** Same numbers as `src/lib/feed-promo.ts` — 280×168 cards, 160px banner. */
+export const SHOWCASE_CARD = {
+  w: 280,
+  h: 168,
+  gap: 16,
+  artW: 1400,
+  artH: 840,
+} as const;
+
+export const SHOWCASE_BANNER = {
+  h: 160,
+  artW: 1500,
+  artH: 500,
+} as const;
+
+export type PromoBannerMode = "design" | "image";
+
+export type FeedFixedBanner = {
+  enabled: boolean;
+  mode: PromoBannerMode;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  href: string;
+  imageUrl: string;
+  gradientFrom: string;
+  gradientTo: string;
+  placements: { home: boolean; events: boolean };
+};
+
+export function defaultFixedBanner(): FeedFixedBanner {
+  return {
+    enabled: true,
+    mode: "design",
+    title: "Meet buyers at Uniklife events",
+    subtitle: "Expos, summits and factory visits — RSVP in one tap.",
+    ctaLabel: "See events",
+    href: "/events",
+    imageUrl: "",
+    gradientFrom: "#14406E",
+    gradientTo: "#06101C",
+    placements: { home: true, events: true },
+  };
+}
+
 export type FeedPromoConfig = {
   enabled: boolean;
   autoplayMs: number;
   autoFlip: boolean;
   surfaces: FeedSurfaceVisibility;
   cards: FeedFlipCard[];
+  banner: FeedFixedBanner;
 };
 
 const FEED_PROMO_KEY = "feed_promo";
@@ -55,6 +101,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
     autoFlip: true,
     surfaces: { desktop: true, mobileApp: true, mobileWeb: true },
     cards: [],
+    banner: defaultFixedBanner(),
   };
 }
 
@@ -102,6 +149,9 @@ export function coerceFeedPromo(value: unknown): FeedPromoConfig {
   const cards = Array.isArray(o.cards)
     ? o.cards.map(coerceCard).filter((c): c is FeedFlipCard => c !== null)
     : base.cards;
+  const rawBanner = (o.banner ?? {}) as Partial<FeedFixedBanner>;
+  const rawPlace = (rawBanner.placements ?? {}) as Partial<FeedFixedBanner["placements"]>;
+  const defB = defaultFixedBanner();
   return {
     enabled: asBool(o.enabled, base.enabled),
     autoplayMs: typeof o.autoplayMs === "number" ? o.autoplayMs : base.autoplayMs,
@@ -112,23 +162,56 @@ export function coerceFeedPromo(value: unknown): FeedPromoConfig {
       mobileWeb: asBool(surfaces.mobileWeb, base.surfaces.mobileWeb),
     },
     cards,
+    banner: {
+      ...defB,
+      ...rawBanner,
+      enabled: asBool(rawBanner.enabled, defB.enabled),
+      mode: rawBanner.mode === "image" ? "image" : "design",
+      placements: {
+        home: asBool(rawPlace.home, defB.placements.home),
+        events: asBool(rawPlace.events, defB.placements.events),
+      },
+    },
   };
 }
 
+export function bannerOn(
+  cfg: FeedPromoConfig,
+  placement: "home" | "events",
+): FeedFixedBanner | null {
+  const b = cfg.banner;
+  if (!b?.enabled) return null;
+  if (!b.placements?.[placement]) return null;
+  if (b.mode === "image" && !(b.imageUrl || "").trim() && !(b.title || "").trim()) return null;
+  return b;
+}
+
+let promoCache: FeedPromoConfig | null = null;
+let promoInflight: Promise<FeedPromoConfig> | null = null;
+
 /** Read the published showcase config from Supabase (public read via RLS). */
 export async function fetchFeedPromo(): Promise<FeedPromoConfig> {
-  if (!supabase) return defaultFeedPromo();
-  try {
-    const { data, error } = await supabase
-      .from("system_settings")
-      .select("value")
-      .eq("key", FEED_PROMO_KEY)
-      .maybeSingle();
-    if (error || !data) return defaultFeedPromo();
-    return coerceFeedPromo((data as { value: unknown }).value);
-  } catch {
-    return defaultFeedPromo();
-  }
+  if (promoCache) return promoCache;
+  if (promoInflight) return promoInflight;
+  promoInflight = (async () => {
+    if (!supabase) return defaultFeedPromo();
+    try {
+      const { data, error } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("key", FEED_PROMO_KEY)
+        .maybeSingle();
+      if (error || !data) return defaultFeedPromo();
+      const cfg = coerceFeedPromo((data as { value: unknown }).value);
+      promoCache = cfg;
+      return cfg;
+    } catch {
+      return defaultFeedPromo();
+    } finally {
+      promoInflight = null;
+    }
+  })();
+  return promoInflight;
 }
 
 export function isExternalHref(href: string): boolean {
@@ -157,6 +240,10 @@ const WEB_TO_MOBILE: Record<string, string> = {
      pointing at Explore landed on whichever pane Home was already showing —
      usually the feed, i.e. not Explore at all. One definition, in app/explore.tsx. */
   "/home": "/(tabs)/home",
+  /* The web feed moved to the root when the marketing homepage was removed, so
+     a card authored as "/" means the feed — not the app's launch route, which
+     would re-run the splash gate on the way there. */
+  "/": "/(tabs)/home",
 };
 
 export function toMobilePath(href: string): string {

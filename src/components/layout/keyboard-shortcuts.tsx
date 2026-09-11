@@ -42,7 +42,7 @@ export function KeyboardShortcuts() {
           break;
         case "h":
           e.preventDefault();
-          go("/home");
+          go("/");
           break;
         case "p":
           e.preventDefault();

@@ -282,7 +282,7 @@ function PublicProfileView({
           {error || "This member may have changed their name, or the link is outdated."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Link href="/home" className={btn("outline", "md")}>
+          <Link href="/" className={btn("outline", "md")}>
             <ArrowLeft className="size-4" /> Feed
           </Link>
           <Link href="/directory" className={btn("primary", "md")}>
@@ -296,7 +296,7 @@ function PublicProfileView({
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <Link
-        href="/home"
+        href="/"
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2 transition hover:text-ink"
       >
         <ArrowLeft className="size-4" /> Feed

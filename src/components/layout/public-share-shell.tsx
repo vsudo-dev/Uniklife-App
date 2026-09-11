@@ -24,7 +24,7 @@ export function PublicShareShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-line/80 surface-glass">
         <div className="mx-auto flex h-14 w-full max-w-2xl items-center justify-between gap-3 px-3 sm:px-4">
           <Link
-            href={signedIn ? "/home" : "/explore"}
+            href={signedIn ? "/" : "/explore"}
             className="shrink-0 rounded-lg transition hover:opacity-90"
             aria-label="Uniklife"
           >
@@ -35,7 +35,7 @@ export function PublicShareShell({ children }: { children: React.ReactNode }) {
             {signedIn ? (
               <>
                 <Link
-                  href="/home"
+                  href="/"
                   className={cn(btn("soft", "sm"), "hidden h-9 touch-manipulation sm:inline-flex")}
                 >
                   Open feed

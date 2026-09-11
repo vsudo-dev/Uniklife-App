@@ -14,7 +14,7 @@ import { FastLink, useNav } from "./nav-progress";
 type Tab = { href: string; label: string; icon: LucideIcon };
 
 const LEFT: Tab[] = [
-  { href: "/home", label: "Feed", icon: Home },
+  { href: "/", label: "Feed", icon: Home },
   { href: "/explore", label: "Discover", icon: Compass },
 ];
 const RIGHT: Tab[] = [

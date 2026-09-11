@@ -7,6 +7,84 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — The marketing homepage is gone and the feed takes the root
+
+The platform is served from a subdomain now, so the apex domain answers "what
+is this" on its own. A marketing page here would have been a second, divergent
+copy of that answer with nobody maintaining it.
+
+### Removed
+- **The entire landing page and its CMS — 5,900 lines across 21 files.** The
+  public homepage, every section component it rendered (hero, cinematic
+  sections, product frames, district marquee, quote desk, store badges, the
+  reveal driver), the layout schema and its store, and the three-file admin
+  builder behind **Admin → CMS → Landing page**.
+
+  The subgraph turned out to be completely self-contained: outside
+  `src/components/marketing/` the only importers were `src/app/page.tsx` and
+  the admin builder, so nothing else lost a component. `npm run landing:check`
+  and the R2 marketing-photo publisher went with it — both existed only to
+  serve that page.
+
+- **`/` removed from the sitemap.** Not tidying. The root is now a signed-in
+  surface behind AuthGate, which sends a visitor with no session to `/login`,
+  and robots.txt Disallows `/login`. Leaving it listed at priority 1 would hand
+  Search Console a blocked destination for the most important URL on the host —
+  the same contradiction the file already avoids for `/login` and `/signup`.
+
+### Changed
+- **The feed is `/`, not `/home`.** The page moved into the `(app)` group as
+  `src/app/(app)/page.tsx`, so it inherits AuthGate and AppShell like every
+  other screen rather than needing its own copy of each. Every internal
+  destination that said `/home` — nav, sidebar, topbar, command palette,
+  keyboard shortcut, post-login and post-payment returns, notification link
+  resolution, affiliate returns — now says `/`.
+
+- **`/home` still resolves, and carries its query across.** It is a redirect,
+  because `/home` is written into places that are not ours to edit:
+  notification emails already sent, the mobile deep-link handler, bookmarks.
+  The redirect rebuilds the search string deliberately — `redirect("/")` drops
+  it, and these flags are not decoration: `?welcome_paid=1` shows the
+  post-payment welcome and `?personalize=1` resumes an interrupted onboarding,
+  so a payment link still pointing at `/home` would have landed on a silent
+  feed.
+
+- **The feed’s AI rail rebound to `"/"`.** Checked rather than assumed: rail
+  plans, `isActive` and the guest-path test all match exact-or-child
+  (`path === prefix` or `prefix + "/"`), so a one-character prefix matches only
+  the root — `"//"` matches nothing — and longest-prefix-wins keeps `/explore`
+  ahead of it. `"/"` is also absent from the guest-allowed list, which is what
+  makes the root private.
+
+- **Mobile:** a promo card authored as `"/"` maps to the feed tab instead of
+  the app’s launch route, which would have re-run the splash gate on the way.
+
+### Database
+Two `system_settings` rows are now unread: `landing_page` and
+`landing_page_draft`. Nothing writes or reads them, so they are inert rather
+than harmful. Not dropped in this change — database access is unavailable to
+this session.
+
+### Key files
+- `src/app/(app)/page.tsx` (new), `src/app/(app)/home/page.tsx`,
+  `src/app/page.tsx` (deleted), `src/components/marketing/*` (deleted),
+  `src/lib/landing.ts`, `src/lib/landing-store.ts`,
+  `src/components/admin/landing-{builder,canvas,fields}.tsx` (deleted),
+  `scripts/landing-check.mts`, `scripts/publish-marketing-images.mjs` (deleted)
+- `src/lib/rail.ts`, `src/lib/nav.ts`, `src/lib/business-mode.ts`,
+  `src/lib/sitemap-sections.ts`, `src/lib/notice-links.ts`,
+  `src/lib/affiliates.ts`, `src/lib/auth-security.ts`
+- `src/components/layout/` — sidebar, topbar, bottom-nav, auth-gate,
+  account-menu, command-palette, keyboard-shortcuts, public-share-shell
+- `src/components/admin/cms-admin.tsx`, `mobile/lib/feed-promo.ts`,
+  `package.json`
+
+### Verified
+`tsc --noEmit` clean on both web and mobile; the production build compiles with
+`/` prerendered and `/home` as a dynamic redirect.
+
+---
+
 ## 2026-09-11 — Universal feed showcase and a fixed promo banner
 
 The Discover slider used three different card sizes, so a cover that looked right on the website was cropped on the app. There was also no fixed promo strip on the app, and nothing on Events to push a summit or expo.

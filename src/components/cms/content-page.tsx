@@ -41,7 +41,7 @@ export function CmsContentPage({ kind, slug }: { kind: string; slug: string }) {
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
         <p className="text-[15px] font-bold">Not found</p>
         <p className="mt-1 text-[13px] text-ink-3">{error ?? "Missing content"}</p>
-        <Link href="/home" className="mt-4 inline-flex items-center gap-1 text-[13px] font-semibold text-brand">
+        <Link href="/" className="mt-4 inline-flex items-center gap-1 text-[13px] font-semibold text-brand">
           <ArrowLeft className="size-4" /> Back home
         </Link>
       </div>
@@ -50,7 +50,7 @@ export function CmsContentPage({ kind, slug }: { kind: string; slug: string }) {
 
   return (
     <article className="mx-auto max-w-2xl px-4 py-8 sm:py-10">
-      <Link href="/home" className="mb-6 inline-flex items-center gap-1 text-[12px] font-semibold text-ink-2 hover:text-ink">
+      <Link href="/" className="mb-6 inline-flex items-center gap-1 text-[12px] font-semibold text-ink-2 hover:text-ink">
         <ArrowLeft className="size-3.5" /> Home
       </Link>
       <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">{kind}</p>

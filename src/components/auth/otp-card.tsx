@@ -34,7 +34,7 @@ export function OtpCard() {
 
   function verify() {
     setDone(true);
-    window.setTimeout(() => router.push("/home"), 900);
+    window.setTimeout(() => router.push("/"), 900);
   }
 
   if (done) {

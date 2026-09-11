@@ -45,7 +45,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         {/* Sidebar */}
         <aside className="scroll-panel scroll-panel-nav sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col gap-5 border-r border-line px-4 py-5 lg:flex">
           <div className="flex items-center gap-2 px-1">
-            <Link href="/home" className="rounded-lg transition hover:opacity-90">
+            <Link href="/" className="rounded-lg transition hover:opacity-90">
               <Wordmark />
             </Link>
             <span className="rounded-md bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-danger uppercase">
@@ -101,7 +101,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </p>
               </div>
             </div>
-            <Link href="/home" className="nav-item">
+            <Link href="/" className="nav-item">
               <ArrowLeft className="size-4 text-ink-3" /> Back to app
             </Link>
           </div>

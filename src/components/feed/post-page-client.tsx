@@ -109,7 +109,7 @@ export function PostPageClient({ postId }: { postId: string }) {
           <button type="button" onClick={() => router.back()} className={btn("outline", "md")}>
             <ArrowLeft className="size-4" /> Go back
           </button>
-          <Link href={signedIn ? "/home" : "/explore"} className={btn("primary", "md")}>
+          <Link href={signedIn ? "/" : "/explore"} className={btn("primary", "md")}>
             {signedIn ? "Open feed" : "Explore Uniklife"}
           </Link>
         </div>
@@ -128,7 +128,7 @@ export function PostPageClient({ postId }: { postId: string }) {
             type="button"
             onClick={() => {
               if (typeof window !== "undefined" && window.history.length > 1) router.back();
-              else router.push(signedIn ? "/home" : "/explore");
+              else router.push(signedIn ? "/" : "/explore");
             }}
             className={btn("ghost", "sm", "shrink-0 -ml-1")}
           >

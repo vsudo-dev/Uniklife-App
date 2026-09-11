@@ -141,7 +141,12 @@ export const SECTIONS: SitemapSection[] = [
 
 /** Static pages, in the index as their own file so they are never lost behind a toggle. */
 export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["changeFrequency"]; priority: number }[] = [
-  { path: "/", changeFrequency: "daily", priority: 1 },
+  /* "/" is NOT listed. The platform runs on a subdomain now, so the root IS
+     the feed — a signed-in surface behind AuthGate, which sends anyone
+     without a session to /login, and robots.txt Disallows /login. Submitting
+     it would point Search Console at a blocked destination for the most
+     important URL on the host: the same contradiction avoided for /login and
+     /signup below. */
   { path: "/directory", changeFrequency: "daily", priority: 0.95 },
   { path: "/communities", changeFrequency: "daily", priority: 0.85 },
   { path: "/events", changeFrequency: "daily", priority: 0.85 },

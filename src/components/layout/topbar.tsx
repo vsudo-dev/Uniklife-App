@@ -110,7 +110,7 @@ export function TopBar() {
         */}
         <div className="relative flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
           <FastLink
-            href={signedIn ? "/home" : "/explore"}
+            href={signedIn ? "/" : "/explore"}
             className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
             aria-label="Uniklife home"
           >

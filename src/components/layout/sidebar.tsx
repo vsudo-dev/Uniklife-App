@@ -231,7 +231,7 @@ export function Sidebar() {
   if (isBusinessWorkspacePath(pathname)) return null;
 
   const signedIn = !!authUser?.id;
-  const homeHref = signedIn ? "/home" : "/explore";
+  const homeHref = signedIn ? "/" : "/explore";
   const displayName =
     profile.name?.trim() || authUser?.name?.trim() || authUser?.email?.split("@")[0] || "Member";
   const handle = profile.handle?.trim();
@@ -330,7 +330,7 @@ export function Sidebar() {
               <p className="text-[12px] font-semibold leading-snug text-ink">
                 Sign in to open your feed, messages and workspace
               </p>
-              <FastLink href="/login?next=/home" className={cn(btn("primary", "sm"), "w-full justify-center")}>
+              <FastLink href="/login?next=/" className={cn(btn("primary", "sm"), "w-full justify-center")}>
                 Sign in
               </FastLink>
               <FastLink href="/signup" className={cn(btn("soft", "sm"), "w-full justify-center")}>

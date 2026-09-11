@@ -108,7 +108,7 @@ export function pathAfterLogout(pathname: string | null | undefined): string {
 }
 
 /** Safe `next` param for login/signup return URLs. */
-export function safeNextPath(pathname: string | null | undefined, fallback = "/home"): string {
+export function safeNextPath(pathname: string | null | undefined, fallback = "/"): string {
   if (!pathname) return fallback;
   const p = pathname.trim();
   if (!p.startsWith("/") || p.startsWith("//")) return fallback;

@@ -43,15 +43,15 @@ import { OtpRow } from "./otp-input";
 const REMEMBER_KEY = "ub-login-email";
 
 function safeNext(raw: string | null): string {
-  if (!raw) return "/home";
+  if (!raw) return "/";
   let path = raw;
   try {
     path = decodeURIComponent(raw);
   } catch {
     /* keep raw */
   }
-  if (!path.startsWith("/") || path.startsWith("//")) return "/home";
-  if (path.startsWith("/login") || path.startsWith("/signup")) return "/home";
+  if (!path.startsWith("/") || path.startsWith("//")) return "/";
+  if (path.startsWith("/login") || path.startsWith("/signup")) return "/";
   return path;
 }
 

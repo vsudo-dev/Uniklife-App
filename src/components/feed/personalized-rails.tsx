@@ -85,7 +85,7 @@ export function PersonalizedRails({ forceShow }: { forceShow?: boolean }) {
   }[] = [
     {
       title: "Your feed",
-      href: "/home",
+      href: "/",
       icon: Sparkles,
       items: (hints.feedTopics || []).slice(0, 5),
       tone: "text-brand bg-brand/10",

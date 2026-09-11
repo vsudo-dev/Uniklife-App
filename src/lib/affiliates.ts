@@ -611,7 +611,7 @@ export function offerLink(offer: AffiliateOffer, code: string): string {
         // Plans are not sold, so a plan offer has nowhere of its own to point.
         // Home is the honest destination: it is a real page, and the offer's own
         // copy still explains what it is.
-        return "/home";
+        return "/";
       case "course":
         return "/learning";
       case "event":

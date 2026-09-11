@@ -63,7 +63,7 @@ export type NavGroup = {
    Declared once and composed into groups below. One definition per route
    keeps a label or tint from drifting between the two menus. */
 
-const HOME: NavItem = { href: "/home", label: "Home", icon: Home, accent: "text-brand", tint: "bg-brand/10" };
+const HOME: NavItem = { href: "/", label: "Home", icon: Home, accent: "text-brand", tint: "bg-brand/10" };
 const EXPLORE: NavItem = { href: "/explore", label: "Explore", icon: Compass, accent: "text-analytics", tint: "bg-analytics/10" };
 
 const MESSAGES: NavItem = { href: "/messages", label: "Messages", icon: MessageSquare, accent: "text-msg", tint: "bg-msg/10" };

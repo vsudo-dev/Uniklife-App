@@ -17,7 +17,7 @@ export function OnboardingResume() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const afterPayment = searchParams.get("after_payment") === "1";
-  const target = afterPayment ? "/home?welcome_paid=1" : "/home?personalize=1";
+  const target = afterPayment ? "/?welcome_paid=1" : "/?personalize=1";
 
   useEffect(() => {
     let active = true;

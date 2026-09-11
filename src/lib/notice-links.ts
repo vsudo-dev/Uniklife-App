@@ -84,7 +84,7 @@ export function noticeHref(
       case "ai":
         return "/ai";
       case "system":
-        return "/home";
+        return "/";
       default:
         return "/notifications";
     }

@@ -168,7 +168,7 @@ export function CommandPalette() {
       { key: "c-poll", label: "New poll", sub: "Take the market's pulse", group: "Create", icon: Vote, cls: "bg-analytics/10 text-analytics", run: create("poll") },
       { key: "c-community", label: "New community", sub: "Start a trusted group", group: "Create", icon: Users, cls: "bg-community/10 text-community", run: create("community") },
 
-      { key: "n-home", label: "Home", group: "Go to", icon: Home, cls: "bg-brand/10 text-brand", run: go("/home") },
+      { key: "n-home", label: "Home", group: "Go to", icon: Home, cls: "bg-brand/10 text-brand", run: go("/") },
       { key: "n-explore", label: "Explore", group: "Go to", icon: Compass, cls: "bg-analytics/10 text-analytics", run: go("/explore") },
       { key: "n-messages", label: "Messages", group: "Go to", icon: MessageSquare, cls: "bg-msg/10 text-msg", run: go("/messages") },
       { key: "n-notif", label: "Notifications", group: "Go to", icon: Bell, cls: "bg-events/10 text-events", run: go("/notifications") },

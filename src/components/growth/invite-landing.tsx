@@ -55,7 +55,7 @@ export function InviteLanding({ code }: { code: string }) {
   }
 
   const s = settings!;
-  const signupHref = `/signup?ref=${encodeURIComponent(resolvedCode)}&next=${encodeURIComponent("/home")}`;
+  const signupHref = `/signup?ref=${encodeURIComponent(resolvedCode)}&next=${encodeURIComponent("/")}`;
 
   return (
     <div className="mx-auto max-w-lg space-y-5 px-1 sm:px-0">
@@ -81,7 +81,7 @@ export function InviteLanding({ code }: { code: string }) {
           <p className="text-[12px] text-ink-3">
             Already on Uniklife?{" "}
             <Link
-              href={`/login?ref=${encodeURIComponent(resolvedCode)}&next=/home`}
+              href={`/login?ref=${encodeURIComponent(resolvedCode)}&next=/`}
               className="font-semibold text-brand hover:underline"
             >
               Sign in

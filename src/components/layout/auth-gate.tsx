@@ -6,7 +6,7 @@ import { isGuestAllowedPath, safeNextPath } from "@/lib/business-mode";
 import { supabase } from "@/lib/supabase/client";
 
 function loginWithReturn(path: string, search: string) {
-  const next = safeNextPath(`${path}${search || ""}`, "/home");
+  const next = safeNextPath(`${path}${search || ""}`, "/");
   return `/login?next=${encodeURIComponent(next)}`;
 }
 
@@ -22,7 +22,7 @@ function loginWithReturn(path: string, search: string) {
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname() || "/home";
+  const pathname = usePathname() || "/";
   const searchParams = useSearchParams();
   // Stable string — not the searchParams object (new ref every render in some Next versions)
   const searchKey = searchParams?.toString() ?? "";

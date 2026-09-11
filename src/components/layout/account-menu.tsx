@@ -58,7 +58,7 @@ export function AccountMenu() {
       : userProfile.role || userProfile.company || "Member";
 
   const loginHref = (() => {
-    const next = safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/home", "/home");
+    const next = safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/", "/");
     return `/login?next=${encodeURIComponent(next)}`;
   })();
 
@@ -118,7 +118,7 @@ export function AccountMenu() {
           Sign in
         </FastLink>
         <FastLink
-          href={`/signup?next=${encodeURIComponent(safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/home", "/home"))}`}
+          href={`/signup?next=${encodeURIComponent(safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/", "/"))}`}
           className={cn(btn("primary", "sm"), "h-9 touch-manipulation")}
         >
           <UserPlus className="size-3.5" />

@@ -297,7 +297,7 @@ export function CheckoutModal({
       if (need) {
         window.setTimeout(() => {
           try {
-            window.location.assign("/home?welcome_paid=1");
+            window.location.assign("/?welcome_paid=1");
           } catch {
             /* ignore */
           }
@@ -324,7 +324,7 @@ export function CheckoutModal({
               close();
               void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
                 const need = await needsPersonalization(authUser?.id);
-                if (need) window.location.assign("/home?welcome_paid=1");
+                if (need) window.location.assign("/?welcome_paid=1");
               });
             }}
             className={btn("primary", "md", "mt-1")}
