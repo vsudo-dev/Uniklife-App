@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTabUrl } from "@/components/ui/tabs";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -81,6 +82,8 @@ type StageMode = "video" | "listen" | "reader";
 /* "curriculum" is deliberately absent: the chapter list is the rail beside the
    stage (and inline under the player on phones), not a tab competing with it. */
 type DetailTab = "overview" | "resources" | "notes";
+/** Declared once so the URL reader and the strip cannot disagree. */
+const DETAIL_TAB_IDS = ["overview", "resources", "notes"] as const;
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2] as const;
 const SLEEP_TIMER_OPTIONS = [
@@ -118,6 +121,8 @@ export function CourseDetail({
   const [enrolled, setEnrolled] = useState(false);
   const [openMods, setOpenMods] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<DetailTab>("overview");
+  /* A course link can now point at its curriculum or resources. */
+  const writeTabUrl = useTabUrl("tab", DETAIL_TAB_IDS, "overview", (id) => setTab(id as DetailTab));
   const [stageMode, setStageMode] = useState<StageMode>("video");
   const [theaterMode, setTheaterMode] = useState(false);
   const [watching, setWatching] = useState(false);
@@ -1502,7 +1507,7 @@ export function CourseDetail({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
+                  onClick={() => { setTab(t.id); writeTabUrl(t.id); }}
                   className={cn(
                     "flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-bold transition",
                     tab === t.id

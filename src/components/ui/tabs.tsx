@@ -42,7 +42,20 @@ function tablistKeys(
  *
  * Returns the writer to call when a tab is picked; reading is handled here.
  */
-function useTabUrl(
+/**
+ * Keep any tab strip and the address bar in step — including strips that do not
+ * use the components below.
+ *
+ * Exported because several screens predate `Tabs` and own their markup:
+ * profile, course detail, the learning hub, communities, business profile and
+ * business settings. They keep their own rendering and call this for behaviour,
+ * rather than each growing a slightly different copy of it.
+ *
+ * Pass the ids in the order they appear, the default (which is deliberately kept
+ * OUT of the URL), and a setter. The returned function writes the URL; reading,
+ * back/forward and hydration safety are handled here.
+ */
+export function useTabUrl(
   urlKey: string | undefined,
   ids: readonly string[],
   defaultId: string | undefined,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTabUrl } from "@/components/ui/tabs";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -266,10 +267,22 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     { id: "contact", label: "Contact" },
   ];
 
+  /* A business link can point at the catalogue or at contact details rather
+     than always opening on the overview — which is the half of "share this
+     supplier" that was missing. Ids come from the rendered tabs so the two
+     cannot drift apart. */
+  const writeTabUrl = useTabUrl(
+    "tab",
+    BUSINESS_TABS.map((t) => t.id),
+    "overview",
+    setTab,
+  );
+
   /* Switching panels from halfway down a long one would leave the reader
      stranded in the middle of the new one. Snap back to the bar. */
   function selectTab(id: string) {
     setTab(id);
+    writeTabUrl(id);
     const el = tabsTopRef.current;
     if (!el || el.getBoundingClientRect().top >= 0) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

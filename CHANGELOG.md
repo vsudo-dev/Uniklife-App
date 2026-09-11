@@ -7,6 +7,23 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Universal feed showcase and a fixed promo banner
+
+The Discover slider used three different card sizes, so a cover that looked right on the website was cropped on the app. There was also no fixed promo strip on the app, and nothing on Events to push a summit or expo.
+
+### Changed
+- **One card size everywhere.** Slider cards are **280 × 168** (5:3) on desktop web, mobile web and the Expo app. Upload **1400 × 840**.
+- **Fixed banner.** A 160px-tall, 3:1 strip sits above the slider on the feed. Admin can set **gradient + text** or **paste/upload an image** (**1500 × 500**). Same banner can show on **Events** for event promotion. Toggle home and Events independently.
+- **Admin → Feed showcase is two steps**, in the order members see them: (1) wide banner, (2) sliding cards. Publish is labelled “Publish to website & app”. Slider speed and device toggles sit under Extra settings.
+
+### Key files
+- `src/lib/feed-promo.ts`, `src/components/feed/promo-banner.tsx`, `src/components/feed/feed-flip-rail.tsx`, `src/components/admin/feed-promo-admin.tsx`
+- `src/components/feed/home-screen.tsx`, `src/components/events/events-screen.tsx`
+- `mobile/lib/feed-promo.ts`, `mobile/components/promo-banner.tsx`, `mobile/components/feed-flip-rail.tsx`
+- `mobile/app/(tabs)/home.tsx`, `mobile/app/events/index.tsx`
+
+---
+
 ## 2026-09-11 — Feed dividers and a clear current tab
 
 ### Changed
@@ -139,6 +156,53 @@ None.
 - `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/home-segment.tsx`, `mobile/components/glass-tab-bar.tsx`
 - `mobile/components/learning-hub.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/journey-rail.tsx`
 - `mobile/android/app/src/main/res/values-night/colors.xml` (splash hand-off now `#000000`; not pushed as a store build)
+
+---
+
+## 2026-09-11 — Every tab is in the URL
+
+### Changed
+- **`?tab=` on every tab strip**, so a tab can be linked to and counted.
+
+  22 of the 23 strips built on the shared `Tabs` / `SegmentTabs` components
+  already passed `urlKey`. The gap was the screens that never used those
+  components and kept the active tab in local state: send someone a link to a
+  profile and they landed on Overview whatever you were reading.
+
+  `learning-screen` was the sharp version. It had a hand-rolled deep link that
+  **read `?tab=` on mount and never wrote it** — so you could arrive at
+  Certificates by URL, but standing on Certificates and copying the address gave
+  a link to the catalogue. One-way is the worst of both: it looks like the
+  feature works until someone tries to share.
+
+  `useTabUrl` already did all of this correctly — reads on mount rather than in
+  a state initialiser (the server-rendered hydration trap), listens for
+  `popstate` so browser back moves between tabs, and keeps the default tab out
+  of the URL so merely opening a screen does not rewrite its address. It was
+  simply private to `tabs.tsx`. Exporting it was most of the change; each
+  bespoke strip keeps its own markup and gains the behaviour.
+
+  Adopted in: **profile**, **business profile**, **course detail**, **the
+  learning hub** and **business settings**.
+
+- **A nested admin strip that was invisible to the URL.** `lms-admin` has two
+  strips; the outer carried `urlKey="tab"` and the inner carried none, so the
+  section was shareable and the panel inside it was not. It gets `urlKey="studio"`
+  rather than sharing `"tab"` — two strips writing the same parameter overwrite
+  each other on every switch, which would appear to work until someone used both.
+
+### Two details worth keeping
+- **Ids are derived, not duplicated.** Profile and business profile pass
+  `TABS.map(t => t.id)` instead of a second hardcoded list. Profile's Learning
+  tab appears only when that surface is switched on, so a URL naming a tab the
+  page is not rendering is ignored rather than selecting a hidden panel.
+- **Tracking comes free.** Now that the tab is a query parameter, anything that
+  records a URL records the tab — no events to instrument, and it works for
+  whatever analytics is pointed at the site.
+
+### Verified
+Every strip in `src/components` now has a `urlKey`, no file writes the same key
+twice, `tsc --noEmit` is clean and the production build compiles.
 
 ---
 

@@ -738,7 +738,12 @@ function CourseEditor({
         </div>
       </div>
 
+      {/* Its own key, not "tab".
+          The outer strip above already owns "tab"; two strips writing the same
+          parameter would overwrite each other on every switch, so the inner one
+          would appear to work until you used both. */}
       <Tabs
+        urlKey="studio"
         activeId={activeTab}
         onChange={setActiveTab}
         items={[

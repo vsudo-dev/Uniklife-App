@@ -17,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { useTabUrl } from "@/components/ui/tabs";
 import { ImagePlus, Loader2, Plus, Save, Trash2, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { toast, useStore } from "@/lib/store";
@@ -39,6 +40,9 @@ import { cn } from "@/lib/utils";
 
 export function BusinessSettings({ business }: { business: MyBusiness }) {
   const [tab, setTab] = useState<"details" | "catalogue">("details");
+  const writeTabUrl = useTabUrl("tab", ["details", "catalogue"], "details", (id) =>
+    setTab(id as "details" | "catalogue"),
+  );
 
   return (
     <div className="space-y-4">
@@ -56,7 +60,7 @@ export function BusinessSettings({ business }: { business: MyBusiness }) {
             role="tab"
             type="button"
             aria-selected={tab === t}
-            onClick={() => setTab(t)}
+            onClick={() => { setTab(t); writeTabUrl(t); }}
             className={cn("seg-tab", tab === t ? "seg-tab-active" : "seg-tab-idle")}
           >
             {t === "details" ? "Business details" : "Catalogue"}

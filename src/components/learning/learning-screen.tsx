@@ -1,7 +1,8 @@
 "use client";
 
 import { Skeleton, SkeletonGrid } from "@/components/ui/skeleton";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTabUrl } from "@/components/ui/tabs";
 import Link from "next/link";
 import {
   Award,
@@ -59,6 +60,8 @@ import { cn } from "@/lib/utils";
 
 type CourseShell = Omit<LmsCourse, "modules" | "resources">;
 type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
+/** Declared once so the URL reader and the strip cannot disagree. */
+const HUB_TAB_IDS = ["catalog", "mine", "wishlist", "certificates", "board"] as const;
 type LevelFilter = "All" | "Beginner" | "Intermediate" | "Advanced";
 type MyLearningFilter = "all" | "in_progress" | "completed";
 
@@ -87,13 +90,25 @@ export function LearningScreen() {
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [certificates, setCertificates] = useState<LmsCertificate[]>([]);
 
-  // Deep-link: /learning?tab=certificates
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "certificates" || t === "wishlist" || t === "mine" || t === "catalog" || t === "board") {
-      setTab(t as HubTab);
-    }
-  }, []);
+  /* Two-way, not one.
+
+     This used to read ?tab= on mount and never write it, so you could ARRIVE at
+     Certificates by URL but copying the address while standing there gave a link
+     to the catalogue. useTabUrl also handles browser back between tabs, which
+     the hand-rolled version did not. */
+  const writeTabUrl = useTabUrl(
+    "tab",
+    HUB_TAB_IDS,
+    "catalog",
+    (id) => setTab(id as HubTab),
+  );
+  const selectTab = useCallback(
+    (id: HubTab) => {
+      setTab(id);
+      writeTabUrl(id);
+    },
+    [writeTabUrl],
+  );
 
   const shown = {
     streak: serverScore?.streak ?? stats.streak,
@@ -381,7 +396,7 @@ export function LearningScreen() {
                   key={t.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => selectTab(t.id)}
                   className={cn(
                     "flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-bold transition",
                     active

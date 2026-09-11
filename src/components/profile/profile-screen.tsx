@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTabUrl } from "@/components/ui/tabs";
 import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
@@ -754,6 +755,7 @@ export function ProfileScreen() {
      reader stranded in the middle of the new panel. Snap back to the bar. */
   function selectTab(id: string) {
     setTab(id);
+    writeTabUrl(id);
     const el = tabsTopRef.current;
     if (!el) return;
     if (el.getBoundingClientRect().top < 0) {
@@ -775,6 +777,20 @@ export function ProfileScreen() {
     { id: "posts", label: "Posts", badge: allMine.length || undefined },
     ...(surfaces.learning ? [{ id: "learning", label: "Learning" }] : []),
   ];
+
+  /* The tab goes in the URL, so a profile link can point at Posts rather than
+     always opening on Overview — and any analytics that records a URL records
+     which tab was read, with no event to fire.
+
+     Ids come from PROFILE_TABS rather than a second hardcoded list: Learning
+     appears only when that surface is switched on, and a URL naming a tab this
+     profile is not showing should be ignored rather than select a hidden panel. */
+  const writeTabUrl = useTabUrl(
+    "tab",
+    PROFILE_TABS.map((t) => t.id),
+    "overview",
+    setTab,
+  );
 
   const STATS = [
     { label: "Connections", value: String(connections), icon: Users },
