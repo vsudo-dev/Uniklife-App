@@ -18,6 +18,8 @@ import {
   Handshake,
   Plus,
   Share2,
+  Hash,
+  Megaphone,
   Store,
   Trophy,
   Users,
@@ -26,8 +28,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ConnectButton } from "@/components/actions/buttons";
 import { EventCard } from "@/components/events/event-card";
-import { PersonCard } from "@/components/people/person-card";
 import { OfficialBadge } from "@/components/communities/official-badge";
+import { useConvMetaVersion } from "@/components/messages/use-conv-meta";
+import { getConvMeta } from "@/lib/chat";
 import { btn } from "@/components/ui/button";
 import { fetchCommunityPeers, type CommunityPeer } from "@/lib/community-people";
 import { profilePath } from "@/lib/profiles";
@@ -262,29 +265,151 @@ export function EventsUpcomingModule() {
   );
 }
 
-export function PeopleModule() {
-  const authUser = useStore((s) => s.authUser);
-  const meName = useStore((s) => s.userProfile.name);
-  const suggestions = useStore((s) =>
-    s.suggestions.filter((p) => {
-      if (authUser?.id && p.id === authUser.id) return false;
-      const n = (p.name || "").trim().toLowerCase();
-      if (meName && n === meName.trim().toLowerCase()) return false;
-      if (authUser?.name && n === authUser.name.trim().toLowerCase()) return false;
-      return true;
-    }),
+/**
+ * One room — a channel or a group the member is already in.
+ *
+ * The kind is shown rather than inferred from the member count, because that is
+ * the only thing that separates the two: in a group anyone may post, in a
+ * channel only admins do (0172 put it in `post_policy` and enforces it in the
+ * database). A member who cannot tell them apart wonders why the composer is
+ * missing.
+ */
+function RoomLine({
+  id,
+  title,
+  kind,
+  avatarUrl,
+  unread,
+}: {
+  id: string;
+  title: string;
+  kind: "group" | "channel";
+  avatarUrl?: string | null;
+  unread: number;
+}) {
+  const Icon = kind === "channel" ? Megaphone : Hash;
+  return (
+    <FastLink
+      href={`/messages?c=${id}`}
+      className="group -mx-1.5 flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-card-2/70"
+    >
+      <Avatar name={title} src={avatarUrl || undefined} size={30} shape="squircle" seed={`${title}-${id}`} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] font-semibold text-ink group-hover:text-brand">
+          {title}
+        </span>
+        <span className="flex items-center gap-1 text-[11px] text-ink-3">
+          <Icon className="size-3 shrink-0" />
+          {kind === "channel" ? "Channel" : "Group"}
+        </span>
+      </span>
+      {unread > 0 && (
+        <span className="shrink-0 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </FastLink>
   );
+}
+
+/**
+ * Communities that relate to this member, and the rooms they already have.
+ *
+ * Replaces "People to know", which offered strangers with no reason attached.
+ * Relatedness here is the two things the platform actually knows: the district
+ * the member is in, and what their business does. A community matching neither
+ * is not a suggestion, it is a directory entry.
+ *
+ * Order follows the rail's rule — the member's own rooms first, because those
+ * have unread messages waiting in them, then communities to join.
+ */
+export function CommunitiesForYouModule() {
+  const communities = useStore((s) => s.communities);
+  const joinedMap = useStore((s) => s.joined);
+  const myCity = useStore((s) => s.userProfile.city);
+  const myCategory = useStore((s) => s.userBusiness.category);
+  const convOrder = useStore((s) => s.convOrder);
+  const conv = useStore((s) => s.conv);
+
+  /* Room shape lives in the chat meta cache, not the store: it changes when an
+     admin says so, where the store re-renders on every keystroke of presence. */
+  useConvMetaVersion();
+  const rooms = useMemo(
+    () =>
+      convOrder
+        .map((id) => ({ id, meta: getConvMeta(id) }))
+        .filter(
+          (r): r is { id: string; meta: NonNullable<ReturnType<typeof getConvMeta>> } =>
+            r.meta?.kind === "group" || r.meta?.kind === "channel",
+        )
+        /* Unread first — a room with something waiting is the reason to look at
+           this card at all. */
+        .sort((a, b) => (conv[b.id]?.unread ?? 0) - (conv[a.id]?.unread ?? 0))
+        .slice(0, 3),
+    [convOrder, conv],
+  );
+
+  /* Not joined yet, ranked by the two signals worth ranking on: same state as
+     the member's district, then the same trade as their business. */
+  const picks = useMemo(() => {
+    const home = resolveDistrict(myCity);
+    const trade = (myCategory || "").trim().toLowerCase();
+    const open = communities.filter((c) => !(joinedMap[c.id] || c.joined));
+    const score = (c: (typeof open)[number]) => {
+      let n = 0;
+      if (home && districtStateCode(c.district || c.name) === home.state) n += 2;
+      if (home && (c.district || "").toLowerCase() === home.name.toLowerCase()) n += 2;
+      if (trade && (c.category || "").trim().toLowerCase() === trade) n += 1;
+      return n;
+    };
+    return [...open].sort((a, b) => score(b) - score(a)).slice(0, rooms.length ? 3 : 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [communities, joinedMap, myCity, myCategory, rooms.length]);
+
+  const nothing = !rooms.length && !picks.length;
+
   return (
     <RailCard>
-      <RailHeader title="People to know" href="/explore" />
-      {suggestions.length > 0 ? (
-        <div className="mt-1 space-y-3">
-          {suggestions.slice(0, 3).map((p) => (
-            <PersonCard key={p.name} person={p} variant="row" />
+      <RailHeader title="Communities for you" href="/communities" />
+      {rooms.length > 0 && (
+        <div className="mt-0.5">
+          <p className="px-0.5 pt-1 text-[10.5px] font-bold uppercase tracking-wide text-ink-3">
+            Channels &amp; groups
+          </p>
+          {rooms.map((r) => (
+            <RoomLine
+              key={r.id}
+              id={r.id}
+              title={r.meta.title}
+              kind={r.meta.kind === "channel" ? "channel" : "group"}
+              avatarUrl={r.meta.avatarUrl}
+              unread={conv[r.id]?.unread ?? 0}
+            />
           ))}
         </div>
-      ) : (
-        <EmptyLine text="Suggested connections appear as you grow." />
+      )}
+      {picks.length > 0 && (
+        <div className={cn("mt-0.5", rooms.length > 0 && "border-t border-line pt-1")}>
+          {rooms.length > 0 && (
+            <p className="px-0.5 pt-1 text-[10.5px] font-bold uppercase tracking-wide text-ink-3">
+              Near you
+            </p>
+          )}
+          {picks.map((c) => (
+            <CommunityLine
+              key={c.id}
+              id={c.id}
+              name={c.name}
+              slug={c.slug}
+              members={c.members}
+              verified={c.verified}
+              meta={c.state}
+            />
+          ))}
+        </div>
+      )}
+      {nothing && (
+        <EmptyLine text="Join your district community and the conversation starts local." />
       )}
     </RailCard>
   );

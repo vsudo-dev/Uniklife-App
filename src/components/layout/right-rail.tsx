@@ -15,7 +15,7 @@ import {
   EventsUpcomingModule,
   EventsYoursModule,
   LeaderboardTopModule,
-  PeopleModule,
+  CommunitiesForYouModule,
   PointsGuideModule,
   StandingModule,
 } from "@/components/layout/rail-modules";
@@ -30,7 +30,7 @@ export { RAIL_HIDDEN_PREFIXES } from "@/lib/rail";
 /** Module id → component. The plan in @/lib/rail decides which ones run. */
 const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
   "ai-brief": AiBriefModule,
-  people: PeopleModule,
+  "communities-for-you": CommunitiesForYouModule,
   "events-upcoming": EventsUpcomingModule,
   "communities-yours": CommunitiesYoursModule,
   "communities-discover": CommunitiesDiscoverModule,

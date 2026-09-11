@@ -7,6 +7,57 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — The rail stops suggesting strangers
+
+### Changed
+- **“People to know” in the right rail is now “Communities for you”.** The old
+  module offered three people with no reason attached. The rail’s own rule is
+  to lead with the member’s own state and only then offer discovery, and a
+  generic list of strangers was neither.
+
+  The new module shows two things:
+
+  1. **Channels and groups the member is already in**, unread first — those are
+     the rows with something waiting in them.
+  2. **Communities near them**, ranked on the two signals the platform actually
+     knows: the state and district of their city, then the trade their business
+     is in. A community matching neither is a directory entry, not a suggestion.
+
+  The kind of room is labelled rather than left to be inferred from the member
+  count, because that is the only thing separating the two: in a group anyone
+  may post, in a channel only admins do (0172 put it in `post_policy` and the
+  database enforces it). A member who cannot tell them apart just wonders why
+  the composer is missing.
+
+  **No new query.** Rooms are conversations, and the conversation list is
+  already hydrated app-wide at sign-in for the unread badge, so the module
+  reads that cache. The rail renders beside every page — a fetch here would
+  have been a fetch everywhere.
+
+  It replaces `people` in every rail plan that used it (feed, explore, events,
+  leaderboard, and the default). On **/explore** it also replaces
+  `communities-discover`, which would otherwise have been a second, near
+  identical communities card on the same page.
+
+### Fixed
+- **`/messages?c=<id>` opens the thread it names.** The URL was already being
+  written — “Message this business” pushes exactly that — and had never been
+  read by anything, so the thread only opened if it happened to be the last one
+  you had open. Messaging a business from its profile dropped you into an
+  unrelated conversation.
+
+  Selecting a thread now writes the parameter too, so a chat survives a refresh
+  instead of returning to the empty pane, and the rail’s channel and group rows
+  have somewhere real to point. Only the id travels; message content never goes
+  in an address bar.
+
+### Key files
+- `src/components/layout/rail-modules.tsx`, `src/components/layout/right-rail.tsx`,
+  `src/lib/rail.ts`
+- `src/components/messages/messages-screen.tsx`
+
+---
+
 ## 2026-09-11 — What you are looking at is in the address bar
 
 Reported on a lesson page: switching to **Listen** did not change the URL, so a

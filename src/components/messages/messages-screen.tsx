@@ -17,6 +17,7 @@ import {
   useStore,
 } from "@/lib/store";
 import { isAgentConv } from "@/lib/agent-chat";
+import { useUrlParam } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,6 +57,21 @@ export function MessagesScreen() {
   // Conversations we've already kicked off a history load for, so the hydration
   // effect below never double-fetches a chat the user opened via a click.
   const hydratedRef = useRef<Set<string>>(new Set());
+
+  /* The thread is in the URL, both ways.
+
+     ?c= was already being written by "Message this business" and read by
+     nothing, so that button navigated here and opened whatever was last open.
+     Selecting a thread now writes it too, which is what makes a chat survive a
+     refresh and lets a link point at one.
+
+     Only the id travels. Message content never goes in an address bar. */
+  const writeConvUrl = useUrlParam("c", (value) => {
+    if (value) selectConversation(value);
+  });
+  useEffect(() => {
+    writeConvUrl(activeId || null);
+  }, [activeId, writeConvUrl]);
 
   // Hydrate the active conversation's messages whenever it is set WITHOUT a
   // click — a persisted activeConvId on reload, a deep-link, or openChat. Those

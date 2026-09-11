@@ -23,7 +23,10 @@
 export type RailModuleId =
   // shared
   | "ai-brief"
-  | "people"
+  /* Was "people" — a list of strangers with no reason attached. Communities the
+     member relates to, plus the channels and groups they are already in, is
+     both something of theirs and something to act on. */
+  | "communities-for-you"
   | "events-upcoming"
   // communities
   | "communities-yours"
@@ -79,11 +82,11 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   },
   {
     prefix: "/events",
-    modules: ["events-yours", "events-upcoming", "event-host", "people"],
+    modules: ["events-yours", "events-upcoming", "event-host", "communities-for-you"],
   },
   {
     prefix: "/leaderboard",
-    modules: ["standing", "points-guide", "people"],
+    modules: ["standing", "points-guide", "communities-for-you"],
   },
   {
     prefix: "/refer",
@@ -94,7 +97,9 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   },
   {
     prefix: "/explore",
-    modules: ["communities-discover", "people", "events-upcoming"],
+    /* One communities card, not two: "communities-for-you" already leads with
+       discovery when the member has no rooms of their own. */
+    modules: ["communities-for-you", "events-upcoming"],
   },
   {
     /* The feed, and only the feed.
@@ -109,12 +114,12 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
        DEFAULT_PLAN is also the fallback for every page without one — /profile,
        /notifications, /growth — and those keep the AI brief. */
     prefix: "/",
-    modules: ["leaderboard-top", "events-upcoming", "people"],
+    modules: ["leaderboard-top", "events-upcoming", "communities-for-you"],
   },
 ];
 
 /** The feed's rail — also the fallback for any page without its own plan. */
-const DEFAULT_PLAN: RailModuleId[] = ["ai-brief", "events-upcoming", "people"];
+const DEFAULT_PLAN: RailModuleId[] = ["ai-brief", "events-upcoming", "communities-for-you"];
 
 export function railPlanFor(pathname: string): RailModuleId[] {
   const path = pathname || "/";
