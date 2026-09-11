@@ -86,20 +86,43 @@ export function ConversationList({
     return map;
   }, [convOrder, metaVersion]);
 
+  /**
+   * Threads that belong to a community are read on the community's own page,
+   * so they are not listed twice.
+   *
+   * Deliberately keyed on community_id rather than on kind. A programme cohort
+   * group has no community attached and this inbox is the only place it
+   * appears; hiding every room would have stranded it — a group you were added
+   * to and can no longer open.
+   */
+  const inCommunity = useMemo(() => {
+    void metaVersion;
+    const set = new Set<string>();
+    for (const id of convOrder) {
+      if (getConvMeta(id)?.communityId) set.add(id);
+    }
+    return set;
+  }, [convOrder, metaVersion]);
+
   const roomUnread = useMemo(() => {
     const counts: Record<ConvScope, number> = { all: 0, direct: 0, group: 0, channel: 0 };
     for (const id of convOrder) {
+      if (inCommunity.has(id)) continue;
       const unread = conv[id]?.unread || 0;
       if (!unread) continue;
       counts.all += unread;
       counts[kindOf.get(id) ?? "direct"] += unread;
     }
     return counts;
-  }, [convOrder, conv, kindOf]);
+  }, [convOrder, conv, kindOf, inCommunity]);
+
 
   const hasRooms = useMemo(
-    () => convOrder.some((id) => (kindOf.get(id) ?? "direct") !== "direct"),
-    [convOrder, kindOf],
+    () =>
+      convOrder.some(
+        (id) => !inCommunity.has(id) && (kindOf.get(id) ?? "direct") !== "direct",
+      ),
+    [convOrder, kindOf, inCommunity],
   );
 
   const shown = useMemo(() => {
@@ -111,6 +134,7 @@ export function ConversationList({
       if (!p || !c) return false;
       const meta = getConvMeta(id);
       const kind = kindOf.get(id) ?? "direct";
+      if (inCommunity.has(id)) return false;
       if (hasRooms && scope !== "all" && scope !== kind) return false;
       if (filter === "unread" && !c.unread) return false;
       /* Presence is a fact about a person. A room is never "online", so the

@@ -17,7 +17,7 @@
  * unknown column, which would empty the whole inbox rather than degrade.
  */
 
-import type { ChatMessage, Person } from "@/lib/mock";
+import type { ChatMessage, MessageReaction, Person } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
 import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 
@@ -1418,6 +1418,127 @@ function hardRemoveChannel(ch: RealtimeChannel | null) {
 }
 
 /** Subscribe to new messages (optionally scoped to one conversation). */
+/* ------------------------------------------------------------- reactions ---
+   A room needs a way to answer without speaking. Fifty "👍" messages is not a
+   conversation, it is a conversation buried.
+
+   Reading and REACTING are different rights from POSTING, which is the whole
+   point of a channel: 0191's policies ask can_access_conversation, not
+   can_post_in_conversation, so a member who may only read an announcement can
+   still applaud it. */
+
+/** Every reaction on a page of messages, grouped per message. */
+export async function loadMessageReactions(
+  messageIds: string[],
+  myUserId?: string | null,
+): Promise<Map<string, MessageReaction[]>> {
+  const out = new Map<string, MessageReaction[]>();
+  if (!supabase || !messageIds.length) return out;
+
+  const { data, error } = await supabase
+    .from("message_reactions")
+    .select("message_id, user_id, emoji")
+    .in("message_id", messageIds.slice(0, 500));
+  if (error || !data) return out;
+
+  /* Grouped here rather than in the database: the rows are small, the page is
+     bounded by what is on screen, and a view would have to be maintained. */
+  const byMessage = new Map<string, Map<string, { count: number; mine: boolean }>>();
+  for (const row of data) {
+    const mid = s(row.message_id);
+    const emoji = s(row.emoji);
+    if (!mid || !emoji) continue;
+    let group = byMessage.get(mid);
+    if (!group) byMessage.set(mid, (group = new Map()));
+    const cur = group.get(emoji) ?? { count: 0, mine: false };
+    cur.count += 1;
+    if (myUserId && s(row.user_id) === myUserId) cur.mine = true;
+    group.set(emoji, cur);
+  }
+  for (const [mid, group] of byMessage) {
+    out.set(
+      mid,
+      [...group.entries()]
+        .map(([emoji, v]) => ({ emoji, count: v.count, mine: v.mine }))
+        /* Most-used first, then alphabetical, so the row does not reshuffle
+           under a thumb every time somebody reacts. */
+        .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji)),
+    );
+  }
+  return out;
+}
+
+/**
+ * Add or remove my reaction. Returns what the row should now look like, so the
+ * caller can paint it before the round trip.
+ */
+export async function toggleMessageReaction(
+  messageId: string,
+  emoji: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { ok: false, error: "Sign in to react" };
+
+  const { data: existing } = await supabase
+    .from("message_reactions")
+    .select("message_id")
+    .eq("message_id", messageId)
+    .eq("user_id", uid)
+    .eq("emoji", emoji)
+    .maybeSingle();
+
+  if (existing) {
+    const { error } = await supabase
+      .from("message_reactions")
+      .delete()
+      .eq("message_id", messageId)
+      .eq("user_id", uid)
+      .eq("emoji", emoji);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  }
+
+  const { error } = await supabase
+    .from("message_reactions")
+    .insert({ message_id: messageId, user_id: uid, emoji });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * Watch reactions while a thread is open.
+ *
+ * Unfiltered on purpose: `message_reactions` has no conversation column to
+ * filter on, and adding one would be a second copy of a fact that already
+ * exists on the message. RLS decides what arrives — only threads this member is
+ * in — and the caller ignores ids it is not showing. The alternative, a column
+ * duplicated on every reaction row for the sake of one subscription filter, is
+ * a worse trade at this size.
+ */
+export function subscribeToMessageReactions(onChange: (messageId: string) => void): () => void {
+  if (!supabase) return () => {};
+  const channel = supabase.channel(nextChannelName("msg-reactions"));
+  for (const event of ["INSERT", "DELETE"] as const) {
+    channel.on(
+      "postgres_changes",
+      { event, schema: "public", table: "message_reactions" },
+      (payload) => {
+        const row = (event === "INSERT" ? payload.new : payload.old) as Row;
+        const mid = s(row?.message_id);
+        if (mid) onChange(mid);
+      },
+    );
+  }
+  channel.subscribe();
+  return () => {
+    try {
+      void supabase?.removeChannel(channel);
+    } catch {
+      /* already gone */
+    }
+  };
+}
+
 export function subscribeToMessages(
   onInsert: (row: MessageInsertPayload) => void,
   conversationId?: string,

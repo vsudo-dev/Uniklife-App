@@ -105,15 +105,9 @@ export async function createOfficialCommunity(
   if (error) return { error: error.message };
   const id = String((data as { id: string }).id);
 
-  // Owner membership and a default channel, matching what a user-created community
-  // gets — without these the community opens to an empty screen with no way to post.
+  // Owner membership, matching what a user-created community gets.
   await supabase.from("community_members").insert({ community_id: id, user_id: uid, role: "owner" });
-  await supabase.from("community_channels").insert({
-    community_id: id,
-    name: "general",
-    kind: "text",
-    position: 0,
-  });
+  /* The chat comes from 0175's trigger, not from here. */
 
   return { id };
 }

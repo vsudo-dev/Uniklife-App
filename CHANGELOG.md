@@ -7,6 +7,97 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — A community is where its conversation happens
+
+Communities had two half-features and neither was a place anyone talked.
+**Group chat** ran on `community_channels` + `community_messages`: text only,
+no unread state, no images, no realtime, no membership of its own — 60
+channels all called “general”, and two messages ever sent. Beside it sat
+**Discussions**, a second composer with its own threading model and its own
+empty state. Meanwhile the real chat — attachments, voice notes, read
+receipts, realtime — sat in Messages, where community rooms were mixed in
+among personal ones.
+
+### Changed
+- **The community chat is the conversation the app already renders.** Migration
+  0175 had already done the hard part: a community’s chat IS a conversation,
+  with `community_id` on it and membership mirrored from `community_members` by
+  trigger in both directions. The community page now points at those rooms, so
+  images, voice notes, replies, unread counts, read receipts and realtime come
+  with it — they are properties of that spine, not of a screen.
+
+  **Groups and channels are one thing with one column changed.** `post_policy`
+  decides who may post and the database enforces it, so a channel is a room
+  where only admins speak. The rail labels which is which, and where the
+  composer is absent the screen says why — a missing composer with no
+  explanation reads as something broken.
+
+- **Community rooms left the personal inbox.** The filter is “belongs to a
+  community”, **not** “is not a DM”, and the difference matters: programme
+  cohort groups have no community attached and the inbox is the only place they
+  appear. A blanket direct-only filter would have stranded them — a group
+  somebody was added to that they can no longer open.
+
+- **The app points at the same rooms.** This was the half that mattered most:
+  while `mobile/app/community/[slug].tsx` still wrote to `community_messages`,
+  a reply typed on a phone went somewhere the website never looked. The app
+  already had a conversation screen that knows all three kinds, so the Chat tab
+  lists the community’s rooms and opens it. **315 lines of second chat
+  implementation removed**, plus 534 on web.
+
+### Added
+- **Reactions on messages** (`supabase/migrations/0191_message_reactions.sql`,
+  **applied**). One row per (message, user, emoji) — unlike post reactions,
+  several people may pick the same emoji and one person may add more than one,
+  so the key is the triple and the emoji is text rather than an enum: adding 🎉
+  must not be a migration.
+
+  Visibility follows the **thread**, not the message, and deliberately asks
+  `can_access_conversation` rather than `can_post_in_conversation`: in a
+  channel only admins may post, but a member who may read it may still
+  applaud it. That is the difference between a broadcast nobody can answer and
+  one you can react to.
+
+  Six quick reactions, not an emoji keyboard — the value of a reaction is that
+  it costs one tap and reads at a glance. Painted optimistically, because a
+  tap that waits for a round trip reads as a broken button; a failure puts it
+  back and says so. Other people’s arrive live over an unfiltered subscription
+  (the table has no conversation column to filter on, and RLS already decides
+  what reaches you).
+
+### Security
+**`authenticated` had TRUNCATE on the new table, and TRUNCATE ignores RLS.**
+This project has default privileges that hand `authenticated` ALL on new tables
+in `public`, so the migration’s `grant select, insert, delete` added nothing —
+the role already had seven verbs. Six are harmless under RLS, which denies
+anything no policy allows. TRUNCATE is table-level and RLS never sees it: any
+signed-in member could have emptied every reaction on the platform. Found by
+reading the live grants after applying, not by reading the file. The migration
+now revokes before it grants, and the live table was corrected to
+`DELETE, INSERT, SELECT`.
+
+### Removed
+The Discussions tab, the old `GroupChatTab`, and the two places that inserted a
+`community_channels` stub row on community creation — 0175’s trigger makes the
+real conversation, so those rows were written and never read.
+
+### Key files
+- `supabase/migrations/0191_message_reactions.sql` (new, applied)
+- `src/components/communities/community-chat.tsx` (new),
+  `src/components/communities/community-profile.tsx`
+- `src/lib/chat.ts`, `src/lib/store.ts`, `src/lib/mock.ts`,
+  `src/components/messages/message-bubble.tsx`,
+  `src/components/messages/chat-thread.tsx`,
+  `src/components/messages/conversation-list.tsx`
+- `mobile/app/community/[slug].tsx`, `src/lib/community-official.ts`
+
+### Note
+`community_channels` and `community_messages` are no longer read or written by
+either client. The tables are left in place with their rows — 0175 already
+copied the two messages across, and dropping tables is a separate decision.
+
+---
+
 ## 2026-09-11 — Signup is three steps again
 
 The platform is an LMS and a community now. Signup was still asking a

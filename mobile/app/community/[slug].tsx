@@ -413,14 +413,13 @@ export default function CommunityDetail() {
           */
           paddingBottom={28 + insets.bottom + kb}
         >
+          {/* No composer on this pane any more — it lists the rooms and the
+              conversation screen owns the typing, so there is no keyboard here
+              to track. */}
           <ChatTab
-            onInputFocus={() => setComposerFocused(true)}
-            onInputBlur={() => setComposerFocused(false)}
             communityId={community.id}
             isUuid={isUuid}
             canChat={isMember}
-            myId={myId}
-            myName={myName}
             onNeedJoin={() => void onJoinToggle()}
           />
         </ClubPane>
@@ -924,321 +923,114 @@ function ChatRow({
   );
 }
 
+/**
+ * The community's rooms, opening the conversation screen the app already has.
+ *
+ * WHAT THIS REPLACED
+ *
+ * A second chat implementation over `community_messages`: text only, no unread
+ * state, no attachments, its own realtime subscription and its own bubbles.
+ * Migration 0175 made a community's chat an ordinary conversation, so the app
+ * can use the screen it already has — and, more to the point, the app and the
+ * website are now in the same room. While this file wrote to the old table, a
+ * reply typed on a phone went somewhere the website never looked.
+ */
 function ChatTab({
   communityId,
   isUuid,
   canChat,
-  myId,
-  myName,
   onNeedJoin,
-  onInputFocus,
-  onInputBlur,
 }: {
   communityId: string;
   isUuid: boolean;
   canChat: boolean;
-  myId: string | null;
-  myName: string;
   onNeedJoin: () => void;
-  onInputFocus?: () => void;
-  onInputBlur?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   const t = useT();
 
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
+  const ROOMS_KEY = isUuid ? key("community-rooms", communityId) : null;
+  const { data: rooms, loading } = useCached(ROOMS_KEY, async () => {
+    if (!supabase || !isUuid) return [] as CommunityRoom[];
+    /* RLS answers the membership question: joining the community adds you to
+       its rooms (0175 trigger), so a non-member simply sees none. */
+    const { data } = await supabase
+      .from("conversations")
+      .select("id, kind, title, description, avatar_url, post_policy, last_message_at")
+      .eq("community_id", communityId)
+      .in("kind", ["group", "channel"])
+      .is("archived_at", null)
+      .order("last_message_at", { ascending: false, nullsFirst: false });
+    return (data ?? []).map((r) => ({
+      id: String(r.id ?? ""),
+      kind: String(r.kind ?? "group") === "channel" ? "channel" : "group",
+      title: String(r.title ?? ""),
+      description: r.description ? String(r.description) : null,
+    })) as CommunityRoom[];
+  });
 
-  // Cached per community so switching away from the Chat tab and back does not
-  // re-resolve the channel and re-list every message.
-  const CHAT_KEY = isUuid ? key("community-chat", communityId, myId) : null;
-  const {
-    data: chat,
-    loading,
-    refresh: load,
-  } = useCached(
-    CHAT_KEY,
-    async () => {
-      const ch = await ensureGeneralChannel(communityId);
-      const msgs = ch ? await listChannelMessages(ch.id, myId) : [];
-      return { channelId: ch?.id ?? null, messages: msgs };
-    },
-    { ttl: 15_000 },
-  );
-  const messages = chat?.messages ?? [];
-  const channelId = chat?.channelId ?? null;
-  const chatRef = useRef<FlatList<ChatRowItem>>(null);
-
-  /**
-   * Optimistic send/rollback against the cached message list.
-   *
-   * No-ops before the first load lands, which is fine: send() is unreachable
-   * until channelId resolves from that same payload.
-   */
-  const setMessages = useCallback(
-    (fn: (prev: CommunityChatMessage[]) => CommunityChatMessage[]) => {
-      if (!CHAT_KEY) return;
-      update<{ channelId: string | null; messages: CommunityChatMessage[] }>(
-        CHAT_KEY,
-        (cur) => ({ ...cur, messages: fn(cur.messages) }),
-      );
-    },
-    [CHAT_KEY],
-  );
-
-  /**
-   * Messages, grouped the way a chat app groups them.
-   *
-   * Consecutive messages from the same person within five minutes lose their repeated
-   * name and timestamp, and each day gets a divider. Without this a conversation of
-   * ten short replies renders as ten identical name-stamped blocks, which is why the
-   * old chat read as a log rather than a conversation.
-   */
-  const rows = useMemo(() => {
-    const out: ChatRowItem[] = [];
-    let lastDay = "";
-    for (let i = 0; i < messages.length; i++) {
-      const m = messages[i];
-      const when = new Date(m.createdAt);
-      const day = Number.isFinite(when.getTime()) ? when.toDateString() : "";
-      if (day && day !== lastDay) {
-        lastDay = day;
-        out.push({ kind: "day", key: `day_${day}`, label: dayLabel(when) });
-      }
-      const prev = messages[i - 1];
-      const prevWhen = prev ? new Date(prev.createdAt).getTime() : 0;
-      const grouped =
-        !!prev &&
-        prev.authorId === m.authorId &&
-        Number.isFinite(prevWhen) &&
-        when.getTime() - prevWhen < 5 * 60_000 &&
-        new Date(prev.createdAt).toDateString() === day;
-      out.push({ kind: "msg", key: m.id, message: m, grouped });
-    }
-    return out;
-  }, [messages]);
-
-  /** Long-press a message you wrote to remove it. */
-  const removeMessage = useCallback(
-    async (m: CommunityChatMessage) => {
-      if (!m.mine) return;
-      const ok = await confirm({
-        title: t("Delete this message?"),
-        confirmLabel: t("Delete"),
-        tone: "danger",
-      });
-      if (!ok) return;
-      // Removed locally first; a refused delete puts it straight back, so a failure
-      // cannot leave the sender believing something is gone when it is not.
-      const snapshot = m;
-      setMessages((list) => list.filter((x) => x.id !== m.id));
-      const res = await deleteChannelMessage(m.id);
-      if (res.error) {
-        setMessages((list) =>
-          [...list, snapshot].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-        );
-        toastError(t("Could not delete"), res.error);
-      }
-    },
-    [setMessages],
-  );
-
-  /**
-   * Live updates.
-   *
-   * Without this, two people in the same chat only see each other's messages by
-   * leaving the tab and coming back — which is most of what made the chat feel dead.
-   * Own messages are skipped because the optimistic insert already placed them.
-   */
-  useEffect(() => {
-    if (!supabase || !channelId) return;
-    const ch = supabase
-      .channel(`community-chat-${channelId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "community_messages",
-          filter: `channel_id=eq.${channelId}`,
-        },
-        (payload) => {
-          const r = payload.new as Record<string, unknown>;
-          const authorId = String(r.author_id ?? "");
-          if (!r.id || authorId === myId) return;
-          void hydrateIncoming(String(r.id), authorId, String(r.text ?? ""), String(r.created_at ?? ""));
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "community_messages",
-          filter: `channel_id=eq.${channelId}`,
-        },
-        (payload) => {
-          const gone = String((payload.old as { id?: string } | null)?.id ?? "");
-          if (gone) setMessages((list) => list.filter((x) => x.id !== gone));
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase?.removeChannel(ch);
-    };
-    // hydrateIncoming is stable for the life of the channel.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelId, myId, setMessages]);
-
-  /** Resolves the sender's name for a message that arrived over realtime. */
-  const hydrateIncoming = useCallback(
-    async (id: string, authorId: string, body: string, createdAt: string) => {
-      let name = "Member";
-      let avatar: string | undefined;
-      if (supabase) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("name, avatar_url")
-          .eq("id", authorId)
-          .maybeSingle();
-        const prof = data as { name?: string; avatar_url?: string } | null;
-        if (prof?.name) name = prof.name;
-        if (prof?.avatar_url) avatar = prof.avatar_url;
-      }
-      setMessages((list) =>
-        list.some((x) => x.id === id)
-          ? list
-          : [
-              ...list,
-              {
-                id,
-                channelId: channelId ?? "",
-                authorId,
-                authorName: name,
-                authorAvatar: avatar,
-                text: body,
-                createdAt,
-                mine: false,
-              },
-            ],
-      );
-    },
-    [channelId, setMessages],
-  );
-
-  async function send() {
-    if (!channelId || !myId || !text.trim()) return;
-    if (!canChat) return onNeedJoin();
-    setSending(true);
-    const body = text.trim();
-    setText("");
-    const optimistic: CommunityChatMessage = {
-      id: `tmp_${Date.now()}`,
-      channelId,
-      authorId: myId,
-      authorName: myName,
-      text: body,
-      createdAt: new Date().toISOString(),
-      mine: true,
-    };
-    setMessages((m) => [...m, optimistic]);
-    const res = await sendChannelMessage(channelId, myId, body);
-    setSending(false);
-    if (res.error) {
-      setMessages((m) => m.filter((x) => x.id !== optimistic.id));
-      toastError(t("Could not send"), res.error);
-      return;
-    }
-    if (res.id) {
-      setMessages((m) => m.map((x) => (x.id === optimistic.id ? { ...x, id: res.id! } : x)));
-    }
-  }
-
-  if (!canChat) {
+  if (loading && !rooms) {
     return (
-      <View style={s.emptyPanel}>
-        <MessageSquare size={28} color={colors.muted} strokeWidth={1.8} />
-        <Text style={s.emptyPanelTitle}>{t("Members only")}</Text>
-        <Text style={s.emptyPanelCopy}>{t("Join this club to use group chat.")}</Text>
-        <Touchable onPress={onNeedJoin} style={s.primaryBtn} scaleTo={0.95} haptics="medium" accessibilityLabel={t("Join club")}>
-          <Text style={s.primaryBtnText}>{t("Join club")}</Text>
-        </Touchable>
+      <View style={s.tabPad}>
+        <ActivityIndicator color={colors.blue} />
       </View>
     );
   }
 
-  if (loading) return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
-
-  /* Lifted by the measured IME height. KeyboardAvoidingView was inert here: its
-     behavior was `undefined` on Android, and under edge-to-edge the window is
-     never resized either, so the keys covered the composer. */
-  return (
-    <View style={{ minHeight: 420 }}>
-      <View style={s.chatBox}>
-        <FlatList
-          ref={chatRef}
-          contentInsetAdjustmentBehavior="automatic"
-          data={rows}
-          keyExtractor={(r) => r.key}
-          style={{ maxHeight: 420 }}
-          contentContainerStyle={{ padding: 12, paddingBottom: 4 }}
-          ListEmptyComponent={
-            <Text style={s.chatEmpty}>{t("No messages yet — say hello to the group.")}</Text>
-          }
-          renderItem={({ item }) =>
-            item.kind === "day" ? (
-              <View style={s.daySep}>
-                <View style={s.dayLine} />
-                <Text style={s.dayText}>{item.label}</Text>
-                <View style={s.dayLine} />
-              </View>
-            ) : (
-              <ChatRow row={item} onDelete={removeMessage} />
-            )
-          }
-          // Chat rows are light and the list is capped at 80, so a small window keeps
-          // memory flat while scrolling stays smooth.
-          initialNumToRender={16}
-          maxToRenderPerBatch={12}
-          windowSize={9}
-          removeClippedSubviews
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => chatRef.current?.scrollToEnd({ animated: false })}
-        />
-        <View style={s.chatComposer}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            onFocus={onInputFocus}
-            onBlur={onInputBlur}
-            placeholder={t("Message the group…")}
-            placeholderTextColor={colors.muted}
-            style={s.chatInput}
-            onSubmitEditing={() => void send()}
-          />
-          <Touchable
-            onPress={() => void send()}
-            disabled={sending || !text.trim()}
-            haptics="success"
-            style={s.sendBtn}
-            accessibilityLabel={t("Send message")}
-          >
-            <Send size={18} color="#fff" strokeWidth={2} />
+  if (!rooms?.length) {
+    return (
+      <View style={[s.tabPad, { alignItems: "center", gap: 10 }]}>
+        <Text style={s.emptyTitle}>
+          {canChat ? t("No rooms yet") : t("Join to see the conversation")}
+        </Text>
+        <Text style={s.emptyText}>
+          {canChat
+            ? t("An admin can add channels for announcements and topics.")
+            : t("Members talk here — chat, photos and announcements.")}
+        </Text>
+        {!canChat ? (
+          <Touchable onPress={onNeedJoin} style={s.joinBtn}>
+            <Text style={s.joinBtnText}>{t("Join club")}</Text>
           </Touchable>
-        </View>
+        ) : null}
       </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 8, padding: 12 }}>
+      {rooms.map((room) => (
+        <Touchable
+          key={room.id}
+          onPress={() => router.push(`/chat/${room.id}` as never)}
+          style={s.roomRow}
+          accessibilityLabel={room.title}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.roomTitle} numberOfLines={1}>
+              {room.title}
+            </Text>
+            <Text style={s.roomMeta} numberOfLines={1}>
+              {room.kind === "channel" ? t("Channel") : t("Group")}
+              {room.description ? ` · ${room.description}` : ""}
+            </Text>
+          </View>
+        </Touchable>
+      ))}
     </View>
   );
 }
 
-/**
- * Events belonging to this community.
- *
- * Reuses the events lib rather than re-querying, so date handling, the live/upcoming
- * countdown and the route to the detail screen stay identical to the events tab —
- * a second implementation would drift from it within a release.
- */
+/** One room on a community — the shape this screen needs, nothing more. */
+type CommunityRoom = {
+  id: string;
+  kind: "group" | "channel";
+  title: string;
+  description: string | null;
+};
+
+
 function CommunityEventsTab({
   communityId,
   isUuid,
@@ -2059,6 +1851,31 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     overflow: "hidden",
   },
+  tabPad: { padding: 16, gap: 8 },
+  emptyTitle: { color: colors.text, fontSize: 15, fontWeight: "800", textAlign: "center" },
+  emptyText: { color: colors.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },
+  joinBtn: {
+    backgroundColor: colors.blue,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderCurve: "continuous",
+  },
+  joinBtnText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  roomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  roomTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  roomMeta: { color: colors.muted, fontSize: 11.5, marginTop: 2 },
   chatEmpty: { color: colors.muted, textAlign: "center", padding: 20, fontSize: 14 },
   bubble: { maxWidth: "82%", borderRadius: 14, padding: 10 },
   bubbleMine: { alignSelf: "flex-end", backgroundColor: colors.blue },

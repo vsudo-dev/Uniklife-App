@@ -231,6 +231,22 @@ type ChatMeta = {
    * those characters, not to embolden a word.
    */
   markdown?: boolean;
+  /**
+   * Emoji reactions, already grouped.
+   *
+   * The client never holds one row per person — a room of 200 would be 200
+   * objects to say "👍 12". The query groups on the way out, and `mine` is what
+   * the picker needs to know whether a tap adds or removes.
+   */
+  reactions?: MessageReaction[];
+};
+
+/** One emoji on one message, summed across everyone who chose it. */
+export type MessageReaction = {
+  emoji: string;
+  count: number;
+  /** True when the signed-in member is one of the count. */
+  mine: boolean;
 };
 
 export type ChatMessage =

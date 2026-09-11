@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   Ban,
@@ -10,6 +11,7 @@ import {
   Clock,
   FileText,
   MapPin,
+  Smile,
   Sparkles,
   Trash2,
 } from "@/components/ui/icons";
@@ -19,12 +21,14 @@ import { MarkdownView } from "@/components/ai/markdown-view";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import { VoiceNotePlayer } from "@/components/messages/voice-note";
 import { confirmDialog } from "@/lib/confirm";
-import type { ChatMessage } from "@/lib/mock";
+import type { MessageReaction, ChatMessage } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
-import { openViewer,
+import {
+  openViewer,
   deleteChatMessage,
   retryMessage,
   toast,
+  toggleReaction,
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -52,6 +56,99 @@ function BizCard({ mine, children }: { mine: boolean; children: React.ReactNode 
  */
 /** Where this bubble sits in a run from the same sender. */
 export type BubbleGroup = "single" | "first" | "mid" | "last";
+
+/**
+ * The six a room actually uses.
+ *
+ * Deliberately not a full emoji keyboard: the value of a reaction is that it
+ * costs one tap and reads at a glance. A picker with a search field is a second
+ * composer, and a wall of one-off emoji says less than six repeated ones.
+ * Anything else can be typed as a message.
+ */
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🙏", "👀"] as const;
+
+/**
+ * Reactions under a message: what people chose, and a way to join them.
+ *
+ * Painted optimistically. A reaction is a one-tap gesture, and a tap that waits
+ * for a round trip before showing anything feels broken — so the count moves
+ * immediately and the write follows. If the write fails the next load corrects
+ * it, which is the right trade for something this small: the alternative is
+ * blocking the interface on the network to protect a 👍.
+ */
+function ReactionRow({
+  messageId,
+  reactions,
+  mine,
+  onToggle,
+}: {
+  messageId: string;
+  reactions: MessageReaction[];
+  mine: boolean;
+  onToggle: (emoji: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+
+  return (
+    <div className={cn("mt-1 flex flex-wrap items-center gap-1", mine && "justify-end")}>
+      {reactions.map((r) => (
+        <button
+          key={r.emoji}
+          type="button"
+          onClick={() => onToggle(r.emoji)}
+          aria-pressed={r.mine}
+          aria-label={`${r.emoji} ${r.count}${r.mine ? " — including you" : ""}`}
+          className={cn(
+            "flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none transition",
+            r.mine
+              ? "border-brand/40 bg-brand/10 text-brand"
+              : "border-line bg-card text-ink-2 hover:bg-card-2",
+          )}
+        >
+          <span className="text-[12px]">{r.emoji}</span>
+          <span className="font-bold tabular-nums">{r.count}</span>
+        </button>
+      ))}
+
+      {picking ? (
+        <span className="flex items-center gap-0.5 rounded-full border border-line bg-card px-1 py-0.5 shadow-soft">
+          {QUICK_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => {
+                onToggle(emoji);
+                setPicking(false);
+              }}
+              aria-label={`React ${emoji}`}
+              className="rounded-full px-1 py-0.5 text-[14px] leading-none transition hover:bg-card-2"
+            >
+              {emoji}
+            </button>
+          ))}
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          aria-label="Add a reaction"
+          title="Add a reaction"
+          className={cn(
+            "flex size-6 items-center justify-center rounded-full border border-line bg-card text-ink-3 transition",
+            "hover:text-ink",
+            /* Out of the way until wanted — on a phone every bubble would
+               otherwise carry a permanent button nobody asked for. The row of
+               existing reactions stays visible always. */
+            reactions.length ? "" : "opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100",
+          )}
+        >
+          <Smile className="size-3.5" />
+        </button>
+      )}
+      <span className="sr-only">{messageId}</span>
+    </div>
+  );
+}
 
 export function MessageBubble({
   m,
@@ -125,6 +222,16 @@ export function MessageBubble({
           <p className="mb-0.5 truncate text-[11px] font-bold text-ink-2">{sender.name}</p>
         ) : null}
         <MessageBubbleBody m={m} convId={convId} group={group} />
+        {/* A tombstone and a system note return earlier, so anything reaching
+            here is something a person said and can be answered. */}
+        {conversationId ? (
+          <ReactionRow
+            messageId={m.id}
+            reactions={m.reactions ?? []}
+            mine={mine}
+            onToggle={(emoji) => void toggleReaction(conversationId, m.id, emoji)}
+          />
+        ) : null}
       </div>
       {canDelete ? (
         <button

@@ -7,7 +7,7 @@ import { TypingBubble } from "@/components/messages/typing-dots";
 import { useConvMeta } from "@/components/messages/use-conv-meta";
 import { loadConversationMembers, type ConvMember } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/mock";
-import { useStore } from "@/lib/store";
+import { useStore, refreshMessageReactions } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -40,6 +40,21 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
       active = false;
     };
   }, [convId, isRoom]);
+
+  /* Somebody else's reaction, while you are looking at the thread.
+     The subscription is unfiltered because message_reactions has no
+     conversation column to filter on — RLS decides what arrives, and anything
+     for a message this thread is not showing is dropped here. */
+  useEffect(() => {
+    if (!convId) return;
+    let stop: (() => void) | undefined;
+    void import("@/lib/chat").then(({ subscribeToMessageReactions }) => {
+      stop = subscribeToMessageReactions((messageId) => {
+        void refreshMessageReactions(convId, messageId);
+      });
+    });
+    return () => stop?.();
+  }, [convId]);
 
   const senderById = useMemo(() => {
     const map = new Map<string, { name: string; avatarUrl?: string }>();

@@ -4,6 +4,7 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   type Business,
   type ChatMessage,
+  type MessageReaction,
   type Community,
   type Course,
   type EventItem,
@@ -2156,13 +2157,9 @@ async function persistCommunityToSupabase(
       .single();
     if (error || !row?.id) return;
     await sb.from("community_members").insert({ community_id: row.id, user_id: userId, role: "owner" });
-    // Default group-chat channel
-    await sb.from("community_channels").insert({
-      community_id: row.id,
-      name: "general",
-      kind: "text",
-      position: 0,
-    });
+    /* No default channel row here any more: 0175's trg_community_chat_create
+       makes the community's conversation the moment the community exists, and
+       a community_channels row is a stub nothing reads. */
     // Promote local seed id → real uuid so join/membership keys match Supabase.
     if (opts?.localId) {
       set((s) => {
@@ -4003,6 +4000,88 @@ export function removeConversationLocal(id: string) {
     };
   });
 }
+/**
+ * Add or remove my reaction to a message.
+ *
+ * Optimistic, and that is a decision rather than a shortcut: a reaction is a
+ * one-tap gesture, and a tap that shows nothing until the server answers reads
+ * as a broken button. The count moves now and the write follows; a failure puts
+ * it back and says so.
+ */
+export async function toggleReaction(convId: string, messageId: string, emoji: string) {
+  const uid = state.authUser?.id;
+  if (!uid) {
+    toast("Sign in to react", "info");
+    return;
+  }
+
+  const apply = (list: MessageReaction[] | undefined, add: boolean): MessageReaction[] => {
+    const next = (list ?? []).map((r) => ({ ...r }));
+    const hit = next.find((r) => r.emoji === emoji);
+    if (add) {
+      if (hit) {
+        hit.count += 1;
+        hit.mine = true;
+      } else {
+        next.push({ emoji, count: 1, mine: true });
+      }
+    } else if (hit) {
+      hit.count -= 1;
+      hit.mine = false;
+    }
+    return next
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.count - a.count || a.emoji.localeCompare(b.emoji));
+  };
+
+  let added = false;
+  const patch = (add: boolean) =>
+    set((s) => {
+      const thread = s.threads[convId];
+      if (!thread) return s;
+      return {
+        ...s,
+        threads: {
+          ...s.threads,
+          [convId]: thread.map((m) =>
+            m.id === messageId ? { ...m, reactions: apply(m.reactions, add) } : m,
+          ),
+        },
+      };
+    });
+
+  const current = (state.threads[convId] ?? []).find((m) => m.id === messageId);
+  added = !current?.reactions?.some((r) => r.emoji === emoji && r.mine);
+  patch(added);
+
+  const { toggleMessageReaction } = await import("./chat");
+  const res = await toggleMessageReaction(messageId, emoji);
+  if (!res.ok) {
+    patch(!added);
+    toast(res.error || "Could not save that reaction", "danger");
+  }
+}
+
+/** Re-read one message's reactions — used when someone else's arrives live. */
+export async function refreshMessageReactions(convId: string, messageId: string) {
+  const uid = state.authUser?.id;
+  if (!uid) return;
+  const { loadMessageReactions } = await import("./chat");
+  const map = await loadMessageReactions([messageId], uid);
+  const reactions = map.get(messageId) ?? [];
+  set((s) => {
+    const thread = s.threads[convId];
+    if (!thread || !thread.some((m) => m.id === messageId)) return s;
+    return {
+      ...s,
+      threads: {
+        ...s.threads,
+        [convId]: thread.map((m) => (m.id === messageId ? { ...m, reactions } : m)),
+      },
+    };
+  });
+}
+
 export function selectConversation(id: string) {
   if (!id) return;
   set((s) => ({
@@ -4024,6 +4103,7 @@ export function selectConversation(id: string) {
     markConversationRead,
     getPeerLastReadAt,
     subscribePeerReadReceipts,
+    loadMessageReactions,
   }) => {
     const uid = state.authUser?.id;
     if (!uid || !isUuid(id)) return;
@@ -4035,8 +4115,16 @@ export function selectConversation(id: string) {
       toast(error, "danger");
       return;
     }
+    /* After the history, because it needs the ids — but before the state write,
+       so the thread paints once with its reactions on it rather than twice. */
+    const reactionsByMessage = await loadMessageReactions(
+      messages.map((m) => m.id),
+      uid,
+    );
     const readMs = peerRead ? new Date(peerRead).getTime() : 0;
-    const withReceipts = messages.map((m) => {
+    const withReceipts = messages.map((raw) => {
+      const reactions = reactionsByMessage.get(raw.id);
+      const m = reactions?.length ? { ...raw, reactions } : raw;
       if (m.from !== "me" || !m.createdAt || !readMs) return m;
       const t = new Date(m.createdAt).getTime();
       if (t <= readMs) return { ...m, status: "read" as const };
