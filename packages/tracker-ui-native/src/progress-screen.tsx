@@ -3,13 +3,23 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { phaseOfWeek, stageForPoints } from "@uniklife/tracker-core";
 import { useTrackerConfig, useWeeklyProgress } from "@uniklife/tracker-data";
-import { Button, Card, StatusBadge, useStyles, useTheme } from "./primitives";
+import { Button, Card, HeroCard, ProgressBar, ScreenHeader, SectionLabel, StatusBadge, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
 import { ProgressRing, RingLabel } from "./ring";
 import { useTrackerCues } from "./fx";
 
-const SLOT = [1, 2, 1, 0, 1];
+function nodeColor(state: string, t: ReturnType<typeof useTheme>) {
+  if (state === "approved") return t.success;
+  if (state === "pending") return t.warning;
+  if (state === "rejected") return t.danger;
+  if (state === "locked") return t.surfaceAlt;
+  return t.primary;
+}
 
+/**
+ * The program as a timeline, not a winding path: one hero, phase sections,
+ * week rows with status nodes, and the selected week's detail directly below.
+ */
 export function ProgressScreen({ initialWeek }: { initialWeek?: number }) {
   const s = useStyles();
   const t = useTheme();
@@ -30,94 +40,136 @@ export function ProgressScreen({ initialWeek }: { initialWeek?: number }) {
     );
   }
 
+  const itemPhase = item ? phaseOfWeek(wp.enrollment.program, item.week) : null;
+
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 64 }} contentInsetAdjustmentBehavior="automatic">
-      <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: "center", gap: 8 }}>
-        <ProgressRing ratio={wp.summary.ratio} color={t.primary} track={t.surfaceAlt} size={120} stroke={11}>
-          <RingLabel value={`${wp.summary.approved}`} unit={`of ${wp.enrollment.program.scoringWeeks}`} color={t.text} />
-        </ProgressRing>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "800" }}>Week {wp.enrollment.week}</Text>
-        <Text style={{ color: t.textMuted, textAlign: "center" }}>
-          {wp.summary.approved} approved · {wp.summary.pending} in review · {wp.summary.rejected} to redo
-        </Text>
-        {features.points && (
-          <Text style={{ color: t.textMuted }}>
-            {wp.summary.points} pts · {stage.current?.title}
-            {stage.next ? ` · ${stage.next.minPoints - wp.summary.points} to ${stage.next.title}` : ""}
-          </Text>
-        )}
+    <ScrollView style={s.screen} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="automatic">
+      <ScreenHeader
+        eyebrow="Coached program"
+        title={item?.def?.title ? `Week ${week} · ${item.def.title}` : `Week ${week}`}
+        sub={`${itemPhase?.title ?? ""}${itemPhase ? " · " : ""}${item?.def?.mode === "reflect" ? "Reflection week" : "Build week"}`}
+      />
+
+      <Animated.View entering={FadeIn.duration(250)}>
+        <HeroCard
+          visual={
+            <ProgressRing ratio={wp.summary.ratio} color={t.primary} track={t.surfaceAlt} size={96} stroke={10}>
+              <RingLabel value={`${wp.summary.approved}`} unit={`of ${wp.enrollment.program.scoringWeeks}`} color={t.text} />
+            </ProgressRing>
+          }
+          title={`Week ${wp.enrollment.week}`}
+          sub={`${wp.summary.approved} approved · ${wp.summary.pending} in review · ${wp.summary.rejected} to redo`}
+          meta={
+            features.points ? (
+              <View style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderColor: t.border }}>
+                <ProgressBar ratio={wp.summary.ratio} />
+                <Text style={s.muted}>
+                  {wp.summary.points} pts · {stage.current?.title}
+                  {stage.next ? ` · ${stage.next.minPoints - wp.summary.points} to ${stage.next.title}` : ""}
+                </Text>
+              </View>
+            ) : undefined
+          }
+        />
       </Animated.View>
 
       {wp.enrollment.program.phases.map((p) => {
         const phaseWeeks = wp.weeks.filter((w) => w.week >= p.fromWeek && w.week <= p.toWeek);
+        if (phaseWeeks.length === 0) return null;
+        const approved = phaseWeeks.filter((w) => w.state === "approved").length;
         return (
-          <View key={p.key} style={{ gap: 10 }}>
-            <Text style={{ color: p.color ?? t.primary, fontWeight: "800", letterSpacing: 0.6, textTransform: "uppercase", fontSize: 12, textAlign: "center" }}>
-              {p.title} · weeks {p.fromWeek}–{p.toWeek}
-            </Text>
-            {phaseWeeks.map((w, i) => {
-              const slot = SLOT[i % SLOT.length];
-              const align = slot === 0 ? "flex-start" : slot === 2 ? "flex-end" : "center";
-              const current = w.week === week;
-              const locked = w.state === "locked";
-              const bg =
-                w.state === "approved" ? t.success : w.state === "rejected" ? t.danger : w.state === "pending" ? t.warning : locked ? t.surfaceAlt : t.primary;
-              return (
-                <Animated.View key={w.week} entering={FadeInDown.delay(Math.min(i * 40, 240)).duration(300)} style={{ alignItems: align, paddingHorizontal: 24 }}>
-                  <Pressable
-                    disabled={locked}
-                    onPress={() => {
-                      setSelected(w.week);
-                      play("tick");
-                    }}
-                    style={{
-                      width: current ? 86 : 68,
-                      height: current ? 86 : 68,
-                      borderRadius: 999,
-                      backgroundColor: bg,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      opacity: locked ? 0.45 : 1,
-                      borderWidth: current ? 4 : 0,
-                      borderColor: "#FDE68A",
-                    }}
-                  >
-                    <Text style={{ color: locked ? t.textMuted : "#fff", fontWeight: "800", fontSize: current ? 16 : 14 }}>W{w.week}</Text>
-                    {current && !locked && <Text style={{ color: "#FDE68A", fontSize: 9, fontWeight: "800" }}>OPEN</Text>}
-                  </Pressable>
-                  <Text style={{ color: t.textMuted, fontSize: 12, marginTop: 4, fontWeight: "600", maxWidth: 140, textAlign: "center" }}>
-                    {w.def?.title ?? ""}
-                  </Text>
-                </Animated.View>
-              );
-            })}
+          <View key={p.key}>
+            <SectionLabel title={p.title} count={`${approved}/${phaseWeeks.length} · weeks ${p.fromWeek}–${p.toWeek}`} />
+            <View style={{ gap: 8, paddingTop: 12 }}>
+              {phaseWeeks.map((w, i) => {
+                const current = w.week === week;
+                const locked = w.state === "locked";
+                const color = nodeColor(w.state, t);
+                return (
+                  <Animated.View key={w.week} entering={FadeInDown.delay(Math.min(i * 30, 150)).duration(240)}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Week ${w.week}, ${w.def?.title ?? ""}, ${w.state}`}
+                      accessibilityState={{ selected: current, disabled: locked }}
+                      disabled={locked}
+                      onPress={() => {
+                        setSelected(w.week);
+                        play("tick");
+                      }}
+                      style={({ pressed }) => [
+                        s.card,
+                        {
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                          borderColor: current ? t.primary : t.border,
+                          opacity: locked ? 0.55 : pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 18,
+                          backgroundColor: locked ? t.surfaceAlt : color,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={{ color: locked ? t.textMuted : "#fff", fontWeight: "700", fontSize: 13, fontVariant: ["tabular-nums"] }}>
+                          {w.week}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ color: t.text, fontSize: 14, fontWeight: "500", lineHeight: 20 }} numberOfLines={1}>
+                          {w.def?.title ?? `Week ${w.week}`}
+                        </Text>
+                        <Text style={s.muted} numberOfLines={1}>
+                          {w.def?.mode === "reflect" ? "Reflection" : "Build"}
+                          {features.points && w.points > 0 ? ` · ${w.row?.points ? `+${w.row.points}` : `${w.points} pts`}` : ""}
+                        </Text>
+                      </View>
+                      <StatusBadge status={w.state} />
+                    </Pressable>
+                  </Animated.View>
+                );
+              })}
+            </View>
           </View>
         );
       })}
 
       {item && (
         <Card>
-          <Text style={s.muted}>
-            {phaseOfWeek(wp.enrollment.program, item.week)?.title} · {item.def?.mode === "reflect" ? "Reflection week" : "Build week"}
-          </Text>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <Text style={s.h2}>
               Week {item.week}: {item.def?.title}
             </Text>
             <StatusBadge status={item.state} />
           </View>
+          <Text style={s.muted}>
+            {itemPhase?.title} · {item.def?.mode === "reflect" ? "Reflection week" : "Build week"}
+          </Text>
           {item.def?.summary ? <Text style={s.text}>{item.def.summary}</Text> : null}
           {(item.def?.tasks ?? []).map((task) => (
-            <View key={task.key} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
-              <Text style={{ color: t.primary, fontWeight: "800" }}>•</Text>
-              <Text style={[s.text, { flex: 1 }]}>
-                {task.title}
-                {task.description ? ` — ${task.description}` : ""}
-                {task.proof ? " (proof)" : ""}
-              </Text>
+            <View key={task.key} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: t.surfaceAlt, alignItems: "center", justifyContent: "center", marginTop: 0 }}>
+                <Text style={{ color: t.primary, fontWeight: "700", fontSize: 12 }}>✓</Text>
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.text, { fontWeight: "500" }]}>{task.title}</Text>
+                {task.description ? <Text style={s.muted}>{task.description}</Text> : null}
+              </View>
+              {task.proof ? <Text style={s.muted}>proof</Text> : null}
             </View>
           ))}
-          {item.row?.review_note ? <Text style={s.muted}>Coach note: {item.row.review_note}</Text> : null}
+          {item.row?.review_note ? (
+            <View style={{ backgroundColor: t.surfaceAlt, borderRadius: 12, padding: 12, gap: 2 }}>
+              <Text style={s.label}>Coach note</Text>
+              <Text style={s.text}>{item.row.review_note}</Text>
+            </View>
+          ) : null}
           {features.weeklyProof && item.state !== "locked" && (
             <Button
               title={item.state === "open" ? "Submit this week's proof" : item.state === "rejected" ? "Resubmit" : "Submit again"}

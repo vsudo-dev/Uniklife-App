@@ -14,8 +14,7 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import type { WorkoutLogRow } from "@uniklife/tracker-core";
 import type { PedometerStatus } from "@uniklife/tracker-data";
-import { HabitIcon, useTheme } from "./primitives";
-import { ProgressRing, RingLabel } from "./ring";
+import { HabitIcon, ProgressBar, useTheme } from "./primitives";
 import { buzz, type Cue } from "./fx";
 
 export const HABIT_ACCENT: Record<string, string> = {
@@ -35,6 +34,7 @@ export function accentFor(key: string, fallback: string) {
   return HABIT_ACCENT[key] ?? fallback;
 }
 
+/** Structured habit row: 44px tile, 14px title, muted sub, status trailing. */
 export function HabitCard({
   index,
   accent,
@@ -42,6 +42,7 @@ export function HabitCard({
   subtitle,
   done,
   icon,
+  trailing,
   children,
 }: {
   index: number;
@@ -50,39 +51,43 @@ export function HabitCard({
   subtitle?: string;
   done: boolean;
   icon: string;
+  trailing?: string;
   children?: React.ReactNode;
 }) {
   const t = useTheme();
   const reduced = useReducedMotion();
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeInDown.delay(Math.min(index * 35, 140)).duration(260)}
+      entering={reduced ? undefined : FadeInDown.delay(Math.min(index * 30, 120)).duration(240)}
       style={{
         backgroundColor: t.surface,
-        borderRadius: 24,
+        borderRadius: 18,
         borderWidth: 1,
-        borderBottomWidth: 3,
         borderColor: done ? accent : t.border,
-        padding: 18,
-        gap: 16,
-        borderCurve: "continuous",
+        padding: 16,
+        gap: 12,
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 48, height: 48, borderRadius: 17, backgroundColor: accent + "22", alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: accent + "24", alignItems: "center", justifyContent: "center" }}>
           <HabitIcon name={icon} color={accent} size={22} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: t.text, fontSize: 17, fontWeight: "800" }}>{title}</Text>
-          {subtitle ? <Text style={{ color: t.textMuted, fontSize: 13, marginTop: 2 }}>{subtitle}</Text> : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: t.text, fontSize: 14, fontWeight: "500", lineHeight: 20 }}>{title}</Text>
+          {subtitle ? <Text style={{ color: t.textMuted, fontSize: 13, lineHeight: 18 }} numberOfLines={2}>{subtitle}</Text> : null}
         </View>
-        {done ? <Ionicons name="checkmark-circle" size={26} color={accent} /> : null}
+        {done ? (
+          <Ionicons name="checkmark-circle" size={22} color={accent} />
+        ) : trailing ? (
+          <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{trailing}</Text>
+        ) : null}
       </View>
       {children}
     </Animated.View>
   );
 }
 
+/** Full-width pill CTA: 16/10 padding, label carries its own 4px. */
 export function CheckOrb({
   done,
   accent,
@@ -104,12 +109,12 @@ export function CheckOrb({
 
   useEffect(() => {
     on.value = withTiming(done ? 1 : 0, { duration: 220 });
-    if (done) scale.value = withSequence(withSpring(1.16, { damping: 8 }), withSpring(1, { damping: 12 }));
+    if (done) scale.value = withSequence(withSpring(1.1, { damping: 8 }), withSpring(1, { damping: 12 }));
   }, [done, on, scale]);
 
   const orb = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    backgroundColor: interpolateColor(on.value, [0, 1], [t.surfaceAlt, accent]),
+    backgroundColor: interpolateColor(on.value, [0, 1], [t.surface, accent]),
     borderColor: interpolateColor(on.value, [0, 1], [t.border, accent]),
   }));
 
@@ -121,7 +126,7 @@ export function CheckOrb({
       disabled={disabled || saving}
       onPress={async () => {
         buzz(done ? "selection" : "success");
-        scale.value = withSequence(withTiming(0.9, { duration: 80 }), withSpring(1, { damping: 10 }));
+        scale.value = withSequence(withTiming(0.96, { duration: 80 }), withSpring(1, { damping: 10 }));
         setSaving(true);
         setError(false);
         try { await onToggle(); } catch { setError(true); } finally { setSaving(false); }
@@ -130,17 +135,22 @@ export function CheckOrb({
     >
       <Animated.View
         style={[
-          { minHeight: 52, paddingHorizontal: 16, gap: 10, flexDirection: "row", borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, alignItems: "center", justifyContent: "center", borderCurve: "continuous" },
+          { minHeight: 46, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
           orb,
         ]}
       >
-        {done ? <Ionicons name="checkmark-circle" size={22} color="#fff" /> : <Ionicons name="add-circle-outline" size={22} color={t.textMuted} />}
-        <Text style={{ color: done ? "#fff" : t.text, fontSize: 15, fontWeight: "800" }}>{saving ? "Saving…" : error ? "Couldn’t save · tap to retry" : done ? "Completed · tap to undo" : "Mark complete"}</Text>
+        {done
+          ? <Ionicons name="checkmark" size={18} color="#fff" />
+          : <Ionicons name="add" size={18} color={t.textMuted} />}
+        <Text style={{ color: done ? "#fff" : t.text, fontSize: 14, fontWeight: "600", paddingHorizontal: 4 }}>
+          {saving ? "Saving…" : error ? "Couldn't save · tap to retry" : done ? "Completed · tap to undo" : "Mark done"}
+        </Text>
       </Animated.View>
     </Pressable>
   );
 }
 
+/** Compact water row: count + 8 dots. The hero ring owns the big visual. */
 export function WaterBoard({
   glasses,
   goal,
@@ -153,61 +163,48 @@ export function WaterBoard({
   play: (c: Cue) => void;
 }) {
   const t = useTheme();
-  const total = Math.max(goal, glasses, 8);
+  const total = Math.max(goal, glasses, 1);
   return (
     <View style={{ gap: 10 }}>
-      <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "600" }}>
+      <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
         {glasses} of {goal} glasses
       </Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {Array.from({ length: total }, (_, i) => (
-          <WaterGlass
-            key={i}
-            filled={i < glasses}
-            onPress={() => {
-              const target = i + 1 === glasses ? i : i + 1;
-              const delta = target - glasses;
-              if (delta === 0) return;
-              play("drop");
-              buzz(delta > 0 ? "light" : "selection");
-              onLog(delta);
-            }}
-          />
-        ))}
+        {Array.from({ length: total }, (_, i) => {
+          const filled = i < glasses;
+          return (
+            <Pressable
+              key={i}
+              accessibilityLabel={filled ? `Remove glass ${i + 1}` : `Drink glass ${i + 1}`}
+              onPress={() => {
+                const target = i + 1 === glasses ? i : i + 1;
+                const delta = target - glasses;
+                if (delta === 0) return;
+                play("drop");
+                buzz(delta > 0 ? "light" : "selection");
+                onLog(delta);
+              }}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: filled ? "#38BDF8" : t.border,
+                backgroundColor: filled ? "#38BDF8" : t.bg,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Ionicons name="water" size={14} color={filled ? "#fff" : t.textMuted} />
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
 }
 
-function WaterGlass({ filled, onPress }: { filled: boolean; onPress: () => void }) {
-  const t = useTheme();
-  const fill = useSharedValue(filled ? 1 : 0);
-  useEffect(() => {
-    fill.value = withTiming(filled ? 1 : 0, { duration: 320, easing: Easing.out(Easing.cubic) });
-  }, [filled, fill]);
-  const inner = useAnimatedStyle(() => ({ height: fill.value * 42 }));
-  return (
-    <Pressable onPress={onPress} accessibilityLabel={filled ? "Remove a glass" : "Drink a glass"}>
-      <View
-        style={{
-          width: 32,
-          height: 46,
-          borderRadius: 8,
-          borderBottomLeftRadius: 12,
-          borderBottomRightRadius: 12,
-          borderWidth: 2,
-          borderColor: filled ? "#38BDF8" : t.border,
-          overflow: "hidden",
-          justifyContent: "flex-end",
-          backgroundColor: t.bg,
-        }}
-      >
-        <Animated.View style={[{ backgroundColor: "#38BDF8", width: "100%" }, inner]} />
-      </View>
-    </Pressable>
-  );
-}
-
+/** Compact steps: figure + bar + actions. No second ring — the hero has it. */
 export function StepsBoard({
   count,
   goal,
@@ -228,32 +225,34 @@ export function StepsBoard({
   const live = status === "live";
 
   return (
-    <View style={{ alignItems: "center", gap: 12 }}>
-      <ProgressRing ratio={ratio} color="#10B981" track={t.surfaceAlt} size={128} stroke={12}>
-        <RingLabel value={count.toLocaleString()} unit={count >= goal ? "done" : "steps"} color={t.text} />
-      </ProgressRing>
-      <Text style={{ color: t.textMuted, fontSize: 13 }}>
-        Goal {goal.toLocaleString()}
-        {live ? " · counting from this phone" : ""}
-      </Text>
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+        <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+          {count.toLocaleString()}
+        </Text>
+        <Text style={{ color: t.textMuted, fontSize: 13 }}>
+          of {goal.toLocaleString()}{live ? " · auto" : ""}
+        </Text>
+      </View>
+      <ProgressBar ratio={ratio} color="#10B981" />
       {status === "ask" && (
         <Pressable
           onPress={onRequest}
-          style={{ backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 }}
+          style={{ backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, alignItems: "center" }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700" }}>Turn on auto step count</Text>
+          <Text style={{ color: "#fff", fontWeight: "600", fontSize: 14 }}>Turn on auto step count</Text>
         </Pressable>
       )}
       {status === "denied" && (
-        <Text style={{ color: t.textMuted, fontSize: 12, textAlign: "center" }}>
-          Step access is off. You can still type the number, or enable motion permission in Settings.
+        <Text style={{ color: t.textMuted, fontSize: 12 }}>
+          Step access is off. Type the number, or enable motion permission in Settings.
         </Text>
       )}
       {status === "unavailable" && (
-        <Text style={{ color: t.textMuted, fontSize: 12, textAlign: "center" }}>This device has no step sensor. Type today's count instead.</Text>
+        <Text style={{ color: t.textMuted, fontSize: 12 }}>This device has no step sensor. Type today's count instead.</Text>
       )}
       {edit ? (
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center", width: "100%" }}>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -267,6 +266,7 @@ export function StepsBoard({
               paddingVertical: 10,
               color: t.text,
               backgroundColor: t.bg,
+              fontSize: 14,
             }}
           />
           <Pressable
@@ -276,14 +276,14 @@ export function StepsBoard({
               setEdit(false);
               buzz("success");
             }}
-            style={{ backgroundColor: t.primary, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 }}
+            style={{ backgroundColor: t.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 }}
           >
-            <Text style={{ color: t.primaryText, fontWeight: "700" }}>Save</Text>
+            <Text style={{ color: t.primaryText, fontWeight: "600", fontSize: 14 }}>Save</Text>
           </Pressable>
         </View>
       ) : (
-        <Pressable onPress={() => { setDraft(String(count)); setEdit(true); }}>
-          <Text style={{ color: t.primary, fontWeight: "700", fontSize: 13 }}>{live ? "Adjust" : "Enter steps"}</Text>
+        <Pressable onPress={() => { setDraft(String(count)); setEdit(true); }} style={{ alignSelf: "flex-start" }}>
+          <Text style={{ color: t.primary, fontWeight: "600", fontSize: 13 }}>{live ? "Adjust" : "Enter steps"}</Text>
         </Pressable>
       )}
     </View>
@@ -312,10 +312,12 @@ export function WorkoutBoard({
   const [mins, setMins] = useState(30);
   const total = workouts.reduce((s, w) => s + (w.minutes ?? 0), 0);
   return (
-    <View style={{ gap: 12 }}>
-      <ProgressRing ratio={Math.min(1, total / 30)} color="#F97316" track={t.surfaceAlt} size={96} stroke={9}>
-        <RingLabel value={`${total}`} unit="min" color={t.text} />
-      </ProgressRing>
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+        <Text style={{ color: t.text, fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{total}<Text style={{ fontSize: 13, fontWeight: "500", color: t.textMuted }}> min</Text></Text>
+        <Text style={{ color: t.textMuted, fontSize: 13 }}>goal 30 min</Text>
+      </View>
+      <ProgressBar ratio={Math.min(1, total / 30)} color="#F97316" />
       <View style={{ flexDirection: "row", gap: 8 }}>
         {[15, 30, 45, 60].map((m) => (
           <Pressable
@@ -325,10 +327,12 @@ export function WorkoutBoard({
               paddingHorizontal: 12,
               paddingVertical: 7,
               borderRadius: 999,
-              backgroundColor: mins === m ? "#F97316" : t.surfaceAlt,
+              borderWidth: 1,
+              borderColor: mins === m ? "#F97316" : t.border,
+              backgroundColor: mins === m ? "#F97316" : t.surface,
             }}
           >
-            <Text style={{ color: mins === m ? "#fff" : t.text, fontWeight: "700", fontSize: 13 }}>{m}m</Text>
+            <Text style={{ color: mins === m ? "#fff" : t.text, fontWeight: "600", fontSize: 13 }}>{m}m</Text>
           </Pressable>
         ))}
       </View>
@@ -352,7 +356,7 @@ export function WorkoutBoard({
             }}
           >
             <Ionicons name={w.icon} size={16} color="#F97316" />
-            <Text style={{ color: t.text, fontWeight: "700" }}>+ {w.label}</Text>
+            <Text style={{ color: t.text, fontWeight: "600", fontSize: 14 }}>+ {w.label}</Text>
           </Pressable>
         ))}
       </View>
@@ -376,6 +380,7 @@ export function WorkoutBoard({
   );
 }
 
+/** Compact reading progress: count + segmented bar + steppers. */
 export function ReadPages({
   count,
   target,
@@ -390,39 +395,41 @@ export function ReadPages({
   const t = useTheme();
   return (
     <View style={{ gap: 10 }}>
-      <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "600" }}>
+      <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "500", fontVariant: ["tabular-nums"] }}>
         {count} of {target} pages
       </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={{ flexDirection: "row", gap: 4 }}>
         {Array.from({ length: target }, (_, i) => {
           const n = i + 1;
           const on = n <= count;
           return (
             <Pressable
               key={n}
+              accessibilityLabel={`Page ${n}`}
               onPress={() => {
                 const next = n === count ? n - 1 : n;
                 play("page");
                 buzz(next >= target ? "success" : "light");
                 onSet(next);
               }}
-              style={{
-                width: 44,
-                height: 58,
-                borderRadius: 6,
-                borderWidth: 2,
-                borderColor: on ? "#8B5CF6" : t.border,
-                backgroundColor: on ? "#8B5CF6" : t.bg,
-                alignItems: "center",
-                justifyContent: "center",
-                transform: [{ rotate: on ? "-4deg" : "0deg" }],
-              }}
-            >
-              <Ionicons name="book-outline" size={16} color={on ? "#fff" : t.textMuted} />
-              <Text style={{ color: on ? "#fff" : t.textMuted, fontSize: 11, fontWeight: "800", marginTop: 4 }}>{n}</Text>
-            </Pressable>
+              style={{ flex: 1, height: 28, borderRadius: 6, backgroundColor: on ? "#8B5CF6" : t.surfaceAlt }}
+            />
           );
         })}
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Pressable
+          onPress={() => { const n = Math.max(0, count - 1); play("page"); onSet(n); }}
+          style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: t.border }}
+        >
+          <Text style={{ color: t.text, fontWeight: "600", fontSize: 13 }}>−1</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => { const n = Math.min(target, count + 1); play("page"); buzz(n >= target ? "success" : "light"); onSet(n); }}
+          style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: "#8B5CF6" }}
+        >
+          <Text style={{ color: "#fff", fontWeight: "600", fontSize: 13 }}>+1 page</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -450,16 +457,16 @@ export function JournalPad({
         placeholder="Ten lines. What moved today?"
         placeholderTextColor={t.textMuted}
         style={{
-          minHeight: 110,
+          minHeight: 96,
           borderWidth: 1,
           borderColor: t.border,
-          borderRadius: 14,
+          borderRadius: 12,
           padding: 12,
           color: t.text,
           backgroundColor: t.bg,
           textAlignVertical: "top",
-          fontSize: 15,
-          lineHeight: 22,
+          fontSize: 14,
+          lineHeight: 20,
         }}
       />
       <Pressable
@@ -474,11 +481,11 @@ export function JournalPad({
           backgroundColor: draft.trim() ? "#14B8A6" : t.surfaceAlt,
           paddingHorizontal: 16,
           paddingVertical: 10,
-          borderRadius: 12,
+          borderRadius: 999,
           opacity: !dirty && !draft.trim() ? 0.6 : 1,
         }}
       >
-        <Text style={{ color: draft.trim() ? "#fff" : t.textMuted, fontWeight: "700" }}>{draft.trim() ? "Save journal" : "Mark empty"}</Text>
+        <Text style={{ color: draft.trim() ? "#fff" : t.textMuted, fontWeight: "600", fontSize: 14 }}>{draft.trim() ? "Save journal" : "Mark empty"}</Text>
       </Pressable>
     </View>
   );

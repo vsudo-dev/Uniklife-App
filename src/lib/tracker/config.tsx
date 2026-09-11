@@ -113,7 +113,7 @@ function buildConfig(client: SupabaseClient): TrackerConfig {
       // Points live in the host's xp_ledger (migration 0209). The module's own
       // tally is shown, but nothing else here awards or displays points twice.
       points: true,
-      leaderboard: false,
+      leaderboard: true,
     },
     theme: {
       bg: "var(--color-bg)",

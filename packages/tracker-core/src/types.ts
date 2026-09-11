@@ -249,7 +249,20 @@ export type TrackerRpc =
   | "review_daily"
   | "review_exemption"
   | "log_water"
-  | "my_summary";
+  | "my_summary"
+  | "leaderboard";
+
+/** One row of the tracker leaderboard: aggregates only, never proof text. */
+export type LeaderboardRow = {
+  user_id: string;
+  /** Reviewed weekly points. */
+  points: number;
+  weeks_approved: number;
+  /** Done habit logs, including today. */
+  habit_done: number;
+  /** points + habit_done × the program's points_habit. */
+  score: number;
+};
 
 export type QueryFilter =
   | { op: "eq"; col: string; value: unknown }

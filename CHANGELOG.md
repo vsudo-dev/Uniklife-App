@@ -7,6 +7,58 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Tracker UX rebuilt around one structure, plus its own leaderboard
+
+The tracker worked but the three sections felt like three different apps —
+shouting 800-weight type, toy-like thick-based cards, and a private dark-green
+visual language living outside the theme. All sections now share one skeleton
+(eyebrow + title + sub, one hero card, labelled sections) on the 14/16/18 type
+scale, and the module finally has the cohort board members kept asking for.
+
+### Added
+- **Ranks: a tracker-scoped leaderboard, mobile and web.** The global board
+  ranks business reputation, not the program, and tracker rows are private by
+  design — so the board reads a new aggregates-only RPC
+  (`tracker.leaderboard()`: weekly points, approved weeks, done habits, score;
+  same-program cohort, top 100, no proof text ever). Mobile gets a fourth
+  "Ranks" tab with your standing hero and ranked rows; web gets a `/board`
+  route plus a Today / Program / Ranks tab row on all three tracker pages.
+- **Up Next on Today.** The first incomplete habit is promoted above the
+  groups with a quick Mark-done pill, so the screen answers "what now?" in
+  one glance instead of making the member hunt through ten cards.
+
+### Changed
+- **Today (mobile + web):** hero is now the shared HeroCard (ring, headline,
+  streak/best/complete, progress bar) instead of the dark mascot panel;
+  habits are grouped Body / Mind / Business with done-counts and compact
+  trailing stats; steps/water/workout/read boards are compact rows (the hero
+  owns the big visual); streak freeze collapses into one ghost row.
+- **90 days (mobile + web):** weeks grouped under program phases with
+  per-phase counts, calm 48px day cells (hairline, no thick bases), one-line
+  legend; the web grid was a 90-cell wall and is now week rows.
+- **Program (mobile + web):** the zigzag week-node path is a scannable
+  vertical timeline grouped by phase (36px status nodes, inline points),
+  with the selected week's tasks as check rows and the coach note as a
+  callout directly below.
+- **Status language unified:** "Rejected" now reads "To redo" everywhere in
+  the module.
+
+### Database
+- `supabase/migrations/0214_tracker_leaderboard.sql` — new
+  `tracker.leaderboard()` RPC (security definer, authenticated only).
+  **Not pushed — run `npm run db:push`.** The board shows an error state
+  until it is.
+
+### Key files
+- `docs/tracker-ux-redesign.md` (Figma-style plan), `packages/tracker-core`
+  (`LeaderboardRow`, `"leaderboard"` RPC), `packages/tracker-data`
+  (`useLeaderboard`), `packages/tracker-ui-native` (primitives, mission,
+  widgets, habit/path/progress/leaderboard screens),
+  `packages/tracker-ui-web` (theme CSS, habit/progress/leaderboard screens,
+  habit grid), `mobile/app/tracker/index.tsx`, `mobile/lib/tracker.tsx`,
+  `src/lib/tracker/config.tsx`, `src/components/tracker/tracker-tabs.tsx`,
+  `src/app/(app)/board/page.tsx`, `src/app/(app)/habits/page.tsx`
+
 ## 2026-09-11 — Tracker that plays like a game: auto steps, 90-day path, programme editor
 
 The module was installed and correct. What was missing was the thing a member
@@ -207,6 +259,49 @@ number.
   building it.
 
 ---
+
+## 2026-09-11 — Release 1.2.78 (181) — the tracker board
+
+Reviewed and shipped work built with Meta Muse: a tracker leaderboard and a
+redesign of the habit, path and progress screens on both web and mobile.
+Migration 0214 applied and in the ledger, 15 edge functions redeployed, web on
+Cloudflare, APK on R2. Both typechecks clean, 20 tests pass, one React in the
+bundle.
+
+### Added
+- **A tracker board** at `/board` on the web and as a tab in the app, ranking
+  the caller's own programme group by score (reviewed weekly points plus done
+  habit ticks × the programme's per-habit points). Ties share a rank.
+
+### Database
+- `supabase/migrations/0214_tracker_leaderboard.sql` — applied and in the
+  ledger. `tracker.leaderboard()`, the module's only cross-member read.
+  Well-built: `security definer` with `set search_path = ''` and every name
+  qualified, aggregates only (member id and counts — no notes, proof text,
+  exemption reasons or review notes), revoked from `public` and `anon` and
+  granted to `authenticated`. Verified after applying: the grant list is
+  `authenticated` and `postgres` only, and it returns nothing to a caller with
+  no session. Names are resolved client-side through the host's profile port,
+  so `profiles` RLS still decides what a member is called.
+
+### Fixed
+- **A comment that would have cost somebody a day.** The migration said ranking
+  is scoped to the caller's programme "so a second program is a data change,
+  not a code one". The membership is scoped; the scores are not, and cannot be
+  — neither `weekly_progress` nor `habit_logs` carries a programme key, both
+  are keyed on the member alone. A member who finished one programme and joined
+  a second would arrive on the second board carrying the first one's entire
+  score. Harmless with one programme, which is why the comment now says that
+  adding a second is a *schema* change rather than another row in
+  `program_settings`.
+
+### Key files
+- `supabase/migrations/0214_tracker_leaderboard.sql`,
+  `packages/tracker-data/src/leaderboard.ts`,
+  `packages/tracker-ui-web/src/leaderboard.tsx`,
+  `packages/tracker-ui-native/src/leaderboard-screen.tsx`,
+  `src/app/(app)/board/page.tsx`, `src/components/tracker/tracker-tabs.tsx`,
+  `docs/tracker-ux-redesign.md`
 
 ## 2026-09-11 — Release 1.2.77 (180) — the daily mission
 

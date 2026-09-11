@@ -93,7 +93,7 @@ function buildConfig(client: SupabaseClient, colors: Record<string, string>): Tr
       weeklyProof: true,
       dailyProof: true,
       points: true,
-      leaderboard: false,
+      leaderboard: true,
     },
     theme: {
       bg: colors.bg,

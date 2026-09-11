@@ -1,10 +1,16 @@
 import { useMemo } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { phaseOfWeek } from "@uniklife/tracker-core";
 import { useEnrollment, useHabitGrid } from "@uniklife/tracker-data";
-import { useStyles, useTheme } from "./primitives";
+import { HeroCard, ProgressBar, ScreenHeader, SectionLabel, useStyles, useTheme } from "./primitives";
 import { ProgressRing, RingLabel } from "./ring";
 
+/**
+ * The 90-day road: hero with the streak, then week cards grouped by program
+ * phase. Same skeleton as Today and Program — one header, one hero, labelled
+ * sections — instead of its own visual language.
+ */
 export function PathScreen({ onPickDay }: { onPickDay?: (day: number) => void }) {
   const s = useStyles();
   const t = useTheme();
@@ -12,53 +18,137 @@ export function PathScreen({ onPickDay }: { onPickDay?: (day: number) => void })
   const grid = useHabitGrid();
   const today = grid.enrollment.todayDay;
   const total = grid.enrollment.program.habitDays;
-  const weeks = useMemo(() => Array.from({ length: Math.ceil(total / 7) }, (_, i) => ({
-    week: i + 1, from: i * 7 + 1, to: Math.min(total, i * 7 + 7),
-    days: grid.statuses.filter(st => st.day >= i * 7 + 1 && st.day <= i * 7 + 7),
-  })), [total, grid.statuses]);
+  const program = grid.enrollment.program;
+
+  const chunks = useMemo(() => {
+    const n = Math.ceil(total / 7);
+    return Array.from({ length: n }, (_, i) => {
+      const from = i * 7 + 1;
+      const to = Math.min(total, i * 7 + 7);
+      const days = grid.statuses.filter((st) => st.day >= from && st.day <= to);
+      // Map the 90-day chunks onto the program's week plan so phases apply.
+      const programWeek = Math.max(1, Math.min(program.weeks, Math.round(((i + 1) * program.weeks) / n)));
+      return { week: i + 1, programWeek, from, to, days, phase: phaseOfWeek(program, programWeek) };
+    });
+  }, [total, grid.statuses, program]);
+
+  const phases = useMemo(() => {
+    const out: Array<{ key: string; title: string; color?: string; chunks: typeof chunks }> = [];
+    for (const c of chunks) {
+      const key = c.phase?.key ?? "all";
+      const last = out[out.length - 1];
+      if (last && last.key === key) last.chunks.push(c);
+      else out.push({ key, title: c.phase?.title ?? "Journey", color: c.phase?.color, chunks: [c] });
+    }
+    return out;
+  }, [chunks]);
 
   if (en.loading || (grid.loading && grid.statuses.length === 0)) return <View style={s.empty}><Text style={s.muted}>Loading your journey…</Text></View>;
   if (!en.enrolled) return <View style={[s.screen, s.empty]}><Text style={s.muted}>Start the programme from Today first.</Text></View>;
-  if (grid.error) return <View style={s.empty}><Text style={s.error}>Your journey couldn’t load. Please reopen this tab to retry.</Text></View>;
+  if (grid.error) return <View style={s.empty}><Text style={s.error}>Your journey couldn't load. Please reopen this tab to retry.</Text></View>;
 
-  return <FlatList
-    style={s.screen}
-    contentContainerStyle={{ padding: 16, paddingBottom: 64, gap: 14 }}
-    data={weeks}
-    keyExtractor={item => String(item.week)}
-    initialNumToRender={3}
-    maxToRenderPerBatch={3}
-    windowSize={5}
-    ListHeaderComponent={<View style={{ gap: 18, paddingBottom: 10 }}>
-      <View style={{ gap: 6 }}><Text style={{ color: t.textMuted, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 }}>THE LONG GAME</Text><Text style={{ color: t.text, fontSize: 32, fontWeight: "800", letterSpacing: -1 }}>Your {total}-day journey</Text><Text style={{ color: t.textMuted, fontSize: 14, lineHeight: 21 }}>Build a rhythm. Collect small wins. See how far you go.</Text></View>
-      <View style={{ backgroundColor: "#173C35", borderRadius: 28, padding: 22, flexDirection: "row", alignItems: "center", gap: 20 }}>
-        <ProgressRing ratio={total ? grid.streak.completeDays / total : 0} color="#C5F277" track="#35564E" size={100} stroke={9}><RingLabel value={String(grid.streak.completeDays)} unit="days complete" color="#fff" /></ProgressRing>
-        <View style={{ flex: 1, gap: 8 }}><Text style={{ color: "#C5F277", fontSize: 12, fontWeight: "800", letterSpacing: 1 }}>ONE DAY AT A TIME</Text><Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>{grid.streak.current}-day streak</Text><Text style={{ color: "#C6DBD4", fontSize: 13 }}>Your best: {grid.streak.longest} days</Text></View>
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>{[{ label: "Complete", icon: "checkmark-circle", color: t.success }, { label: "Revisit", icon: "ellipse-outline", color: t.textMuted }, { label: "Protected", icon: "snow", color: t.warning }].map(item => <View key={item.label} style={{ flexDirection: "row", gap: 5, alignItems: "center" }}><Ionicons name={item.icon as "snow"} size={16} color={item.color} /><Text style={s.muted}>{item.label}</Text></View>)}</View>
-    </View>}
-    renderItem={({ item }) => {
-      const active = today >= item.from && today <= item.to;
-      const complete = item.days.filter(d => d.complete).length;
-      const future = item.from > today;
-      return <View style={{ backgroundColor: t.surface, borderRadius: 24, borderWidth: active ? 2 : 1, borderColor: active ? t.primary : t.border, padding: 16, gap: 18 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: t.surfaceAlt, alignItems: "center", justifyContent: "center" }}><Ionicons name={complete === item.to - item.from + 1 ? "trophy" : future ? "lock-closed" : "flag"} size={22} color={active ? t.primary : t.textMuted} /></View>
-          <View style={{ flex: 1, gap: 3 }}><Text style={{ color: t.text, fontSize: 17, fontWeight: "800" }}>Week {item.week}</Text><Text style={s.muted}>{active ? "You are here" : future ? "Coming up" : `${complete} days complete`} · Days {item.from}–{item.to}</Text></View>
-          {active && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.primary }} />}
-        </View>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          {item.days.map(st => {
-            const locked = st.day > today;
-            const current = st.day === today;
-            const color = st.complete ? t.success : st.exempt ? t.warning : current ? t.primary : t.textMuted;
-            return <Pressable key={st.day} disabled={locked} accessibilityRole="button" accessibilityLabel={`Day ${st.day}, ${locked ? 'locked' : st.exempt ? 'protected' : st.complete ? 'complete' : `${st.done} of ${st.applicable} habits`}`} accessibilityState={{ disabled: locked, selected: current }} onPress={() => onPickDay?.(st.day)} style={({ pressed }) => ({ flex: 1, minHeight: 65, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderBottomWidth: pressed ? 1 : 4, borderColor: current ? t.primary : t.border, backgroundColor: current ? t.primary : t.surfaceAlt, alignItems: "center", justifyContent: "center", gap: 6, opacity: locked ? 0.45 : 1, transform: [{ translateY: pressed ? 3 : 0 }] })}>
-              <Ionicons name={locked ? "lock-closed" : st.complete ? "checkmark-circle" : st.exempt ? "snow" : current ? "play" : "ellipse-outline"} size={18} color={current ? t.primaryText : color} />
-              <Text style={{ color: current ? t.primaryText : t.text, fontSize: 12, fontWeight: "800" }}>{st.day}</Text>
-            </Pressable>;
-          })}
-        </View>
-      </View>;
-    }}
-  />;
+  const currentWeek = Math.min(chunks.length, Math.max(1, Math.ceil(today / 7)));
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="automatic">
+      <ScreenHeader
+        eyebrow="The long game"
+        title={`${total}-day journey`}
+        sub={`Day ${today} · Week ${currentWeek} of ${chunks.length} · ${grid.streak.completeDays} complete`}
+      />
+
+      <HeroCard
+        visual={
+          <ProgressRing ratio={total ? grid.streak.completeDays / total : 0} color={t.primary} track={t.surfaceAlt} size={96} stroke={10}>
+            <RingLabel value={String(grid.streak.completeDays)} unit="days complete" color={t.text} />
+          </ProgressRing>
+        }
+        title={`${grid.streak.current}-day streak`}
+        sub={`Best ${grid.streak.longest} days · one day at a time`}
+        meta={<ProgressBar ratio={total ? grid.streak.completeDays / total : 0} />}
+      />
+
+      {phases.map((p) => {
+        const doneWeeks = p.chunks.filter((c) => c.days.length > 0 && c.days.every((d) => d.complete)).length;
+        return (
+          <View key={p.key}>
+            <SectionLabel title={p.title} count={`${doneWeeks}/${p.chunks.length} weeks`} />
+            <View style={{ gap: 10, paddingTop: 12 }}>
+              {p.chunks.map((item) => {
+                const active = today >= item.from && today <= item.to;
+                const complete = item.days.filter((d) => d.complete).length;
+                const span = item.to - item.from + 1;
+                const finished = complete === span;
+                const future = item.from > today;
+                return (
+                  <View key={item.week} style={[s.card, active && { borderColor: t.primary, borderWidth: 1 }]}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: t.surfaceAlt, alignItems: "center", justifyContent: "center" }}>
+                        <Ionicons
+                          name={finished ? "trophy" : future ? "lock-closed" : active ? "flag" : "flag-outline"}
+                          size={22}
+                          color={active ? t.primary : finished ? t.success : t.textMuted}
+                        />
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ color: t.text, fontSize: 14, fontWeight: "500", lineHeight: 20 }}>
+                          Week {item.week}{item.phase ? ` · ${item.phase.title}` : ""}
+                        </Text>
+                        <Text style={s.muted}>
+                          {active ? "You are here · " : future ? "Coming up · " : `${complete} of ${span} days · `}Days {item.from}–{item.to}
+                        </Text>
+                      </View>
+                      {active && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.primary }} />}
+                    </View>
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      {item.days.map((st) => {
+                        const locked = st.day > today;
+                        const current = st.day === today;
+                        return (
+                          <Pressable
+                            key={st.day}
+                            disabled={locked}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Day ${st.day}, ${locked ? "locked" : st.exempt ? "protected" : st.complete ? "complete" : `${st.done} of ${st.applicable} habits`}`}
+                            accessibilityState={{ disabled: locked, selected: current }}
+                            onPress={() => onPickDay?.(st.day)}
+                            style={({ pressed }) => ({
+                              flex: 1,
+                              minHeight: 48,
+                              paddingVertical: 6,
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              borderColor: current ? t.primary : st.complete ? t.success : t.border,
+                              backgroundColor: current ? t.primary : st.complete ? t.success + "1A" : st.exempt ? t.warning + "14" : t.surfaceAlt,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 2,
+                              opacity: locked ? 0.45 : pressed ? 0.8 : 1,
+                            })}
+                          >
+                            <Ionicons
+                              name={locked ? "lock-closed" : st.complete ? "checkmark" : st.exempt ? "snow" : current ? "play" : "ellipse-outline"}
+                              size={15}
+                              color={current ? t.primaryText : st.complete ? t.success : st.exempt ? t.warning : t.textMuted}
+                            />
+                            <Text style={{ color: current ? t.primaryText : t.text, fontSize: 12, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+                              {st.day}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+
+      <Text style={[s.muted, { paddingHorizontal: 4, paddingTop: 4 }]}>
+        Complete · today · protected · locked upcoming. Tap a day to open it in Today.
+      </Text>
+    </ScrollView>
+  );
 }

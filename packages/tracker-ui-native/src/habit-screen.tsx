@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { countFromNote, dateOfDay, groupHabits } from "@uniklife/tracker-core";
 import {
@@ -13,7 +12,7 @@ import {
   useWater,
   useWorkouts,
 } from "@uniklife/tracker-data";
-import { Button, Card, StatusBadge, useStyles, useTheme } from "./primitives";
+import { Button, Card, PillButton, ScreenHeader, SectionLabel, StatusBadge, Eyebrow, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
 import { DailyMission } from "./mission";
 import { Confetti, XpPop } from "./celebrate";
@@ -32,26 +31,21 @@ import {
 function EnrollGate({ children }: { children: React.ReactNode }) {
   const en = useEnrollment();
   const s = useStyles();
-  const t = useTheme();
   const { play } = useTrackerCues();
   const [busy, setBusy] = useState(false);
   if (en.loading) return <View style={s.empty}><Text style={s.muted}>Loading…</Text></View>;
   if (en.enrolled) return <>{children}</>;
   return (
-    <Animated.View entering={FadeIn.duration(400)} style={{ padding: 8 }}>
-      <LinearGradient
-        colors={[t.primary, "#0B2A4A"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ borderRadius: t.radius + 8, padding: 28, gap: 14, borderCurve: "continuous" }}
-      >
-        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" }}>90-day programme</Text>
-        <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>{en.program.title}</Text>
-        <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 15, lineHeight: 22 }}>
+    <Animated.View entering={FadeIn.duration(300)} style={{ paddingTop: 8 }}>
+      <Card>
+        <Eyebrow>90-day programme</Eyebrow>
+        <Text style={s.title}>{en.program.title}</Text>
+        <Text style={s.muted}>
           {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach. Day 1 starts when you tap below.
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <PillButton
+          title={busy ? "Starting…" : "Start the programme"}
+          variant="primary"
           disabled={busy}
           onPress={async () => {
             setBusy(true);
@@ -62,11 +56,8 @@ function EnrollGate({ children }: { children: React.ReactNode }) {
               setBusy(false);
             }
           }}
-          style={{ backgroundColor: "#fff", paddingVertical: 14, borderRadius: 14, alignItems: "center", opacity: busy ? 0.7 : 1 }}
-        >
-          <Text style={{ color: t.primary, fontWeight: "800", fontSize: 16 }}>{busy ? "Starting…" : "Start the programme"}</Text>
-        </Pressable>
-      </LinearGradient>
+        />
+      </Card>
     </Animated.View>
   );
 }
@@ -159,115 +150,166 @@ function HabitBody({
     celebrationTimer.current = setTimeout(() => setXpShow(false), 1400);
   }
 
-  const ratio = dayView.status && dayView.status.applicable > 0 ? dayView.status.done / dayView.status.applicable : 0;
+  const done = dayView.status?.done ?? 0;
+  const applicable = dayView.status?.applicable ?? 0;
+  const left = Math.max(0, applicable - done);
+  const date = start ? dateOfDay(start, dayNo) : "";
   let cardIndex = 0;
   if (dayView.loading && !dayView.status) return <View style={s.empty}><Text style={s.muted}>Getting your daily mission ready…</Text></View>;
+
+  const next = dayView.items.find((i) => !i.done) ?? null;
 
   return (
     <>
       <Confetti burst={burst} />
       <XpPop points={xpPts} show={xpShow} />
 
+      <ScreenHeader
+        eyebrow={`Today · Day ${dayNo} of ${grid.enrollment.program.habitDays}`}
+        title="What moves today?"
+        sub={`${date}${date ? " · " : ""}${left === 0 && applicable > 0 ? "all done" : `${left} of ${applicable} left`} · streak ${grid.streak.current}`}
+      />
+
       <DailyMission key={dayNo}
         day={dayNo} today={today} total={grid.enrollment.program.habitDays}
-        done={dayView.status?.done ?? 0} applicable={dayView.status?.applicable ?? 0}
+        done={done} applicable={applicable}
         streak={grid.streak.current} best={grid.streak.longest} completed={grid.streak.completeDays}
-        date={start ? dateOfDay(start, dayNo) : ""} onDay={setDay}
+        date={date} onDay={setDay}
       />
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 8 }}>
-        <Text style={{ color: t.text, fontSize: 23, fontWeight: "800", letterSpacing: -0.5 }}>Your habits</Text>
-        <Text style={s.muted}>{Math.round(ratio * 100)}% complete</Text>
-      </View>
-      {dayView.error ? <Text accessibilityRole="alert" style={s.error}>Couldn’t load your habits. <Text onPress={() => dayView.refetch()}>Tap to retry</Text></Text> : null}
 
-      {groupHabits(habits).map((g) => (
-        <View key={g.key} style={{ gap: 10 }}>
-          <Text style={[s.label, { paddingHorizontal: 4 }]}>{g.title}</Text>
-          {dayView.items
-            .filter((i) => i.habit.category === g.key)
-            .map((i) => {
-              const accent = accentFor(i.habit.key, t.primary);
-              const idx = cardIndex++;
-              const target = i.habit.countTarget ?? 0;
-              const pages = target ? countFromNote(i.note) : 0;
-              return (
-                <HabitCard
-                  key={i.habit.key}
-                  index={idx}
-                  accent={accent}
-                  title={i.habit.title}
-                  subtitle={i.habit.description}
-                  done={i.done}
-                  icon={i.habit.icon}
-                >
-                  {i.habit.completion === "steps" && (
-                    <StepsBoard
-                      count={steps.count}
-                      goal={steps.goal}
-                      status={steps.status}
-                      onRequest={() => void steps.request()}
-                      onAdjust={(n) => void steps.set(n)}
-                    />
-                  )}
-                  {i.habit.completion === "water" && features.water && (
-                    <WaterBoard glasses={water.glasses} goal={water.goal} onLog={(d) => void water.log(d)} play={play} />
-                  )}
-                  {i.habit.completion === "workout" && (
-                    <WorkoutBoard
-                      workouts={workouts.workouts}
-                      onLog={(input) => void workouts.log(input)}
-                      onRemove={(id) => void workouts.remove(id)}
-                      play={play}
-                    />
-                  )}
-                  {i.habit.completion === "check" && target > 0 && (
-                    <ReadPages
-                      count={pages}
-                      target={target}
-                      play={play}
-                      onSet={(n) => {
-                        const was = i.done;
-                        void dayView.logCheck(i.habit.key, { done: n >= target, note: String(n) });
-                        if (!was && n >= target) celebrate();
-                      }}
-                    />
-                  )}
-                  {i.habit.key === "journal" && (
-                    <JournalPad
-                      text={i.note ?? ""}
-                      play={play}
-                      onSave={(value) => {
-                        const was = i.done;
-                        const done = value.trim().length > 0;
-                        void dayView.logCheck(i.habit.key, { done, note: value.trim() || null });
-                        if (!was && done) celebrate();
-                      }}
-                    />
-                  )}
-                  {i.habit.completion === "check" && !target && i.habit.key !== "journal" && (
-                    <CheckOrb
-                      done={i.done}
-                      accent={accent}
-                      label={i.habit.title}
-                      onToggle={async () => {
-                        const was = i.done;
-                        await dayView.toggle(i.habit.key);
-                        if (!was) celebrate();
-                        else play("tick");
-                      }}
-                    />
-                  )}
-                  {features.dailyProof && i.habit.optionalProof && (
-                    <Button title="Attach proof" compact onPress={() => setProofFor({ habitKey: i.habit.key })} />
-                  )}
-                </HabitCard>
-              );
-            })}
-        </View>
-      ))}
+      {dayView.error ? <Text accessibilityRole="alert" style={s.error}>Couldn't load your habits. <Text onPress={() => dayView.refetch()}>Tap to retry</Text></Text> : null}
+
+      {next ? (
+        <>
+          <SectionLabel title="Up next" count="1" />
+          <Card style={{ borderColor: t.primary }}>
+            <View style={s.between}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Eyebrow>{next.habit.category}</Eyebrow>
+                <Text style={s.h2}>{next.habit.title}</Text>
+                {next.habit.description ? <Text style={s.muted} numberOfLines={2}>{next.habit.description}</Text> : null}
+              </View>
+            </View>
+            {next.habit.completion === "check" && !(next.habit.countTarget ?? 0) && next.habit.key !== "journal" ? (
+              <CheckOrb
+                done={next.done}
+                accent={accentFor(next.habit.key, t.primary)}
+                label={next.habit.title}
+                onToggle={async () => {
+                  const was = next.done;
+                  await dayView.toggle(next.habit.key);
+                  if (!was) celebrate();
+                  else play("tick");
+                }}
+              />
+            ) : (
+              <Text style={s.muted}>Continue below — your progress saves as you go.</Text>
+            )}
+          </Card>
+        </>
+      ) : null}
+
+      {groupHabits(habits).map((g) => {
+        const rows = dayView.items.filter((i) => i.habit.category === g.key);
+        if (rows.length === 0) return null;
+        const doneCount = rows.filter((i) => i.done).length;
+        return (
+          <View key={g.key}>
+            <SectionLabel title={g.title} count={`${doneCount}/${rows.length}`} />
+            <View style={{ gap: 10, paddingTop: 12 }}>
+              {rows.map((i) => {
+                const accent = accentFor(i.habit.key, t.primary);
+                const idx = cardIndex++;
+                const target = i.habit.countTarget ?? 0;
+                const pages = target ? countFromNote(i.note) : 0;
+                const trailing =
+                  i.habit.completion === "steps" ? `${steps.count.toLocaleString()}` :
+                  i.habit.completion === "water" ? `${water.glasses}/${water.goal}` :
+                  i.habit.completion === "workout" ? `${workouts.workouts.reduce((n, w) => n + (w.minutes ?? 0), 0)}m` :
+                  target ? `${pages}/${target}` : undefined;
+                return (
+                  <HabitCard
+                    key={i.habit.key}
+                    index={idx}
+                    accent={accent}
+                    title={i.habit.title}
+                    subtitle={i.habit.description}
+                    done={i.done}
+                    icon={i.habit.icon}
+                    trailing={trailing}
+                  >
+                    {i.habit.completion === "steps" && (
+                      <StepsBoard
+                        count={steps.count}
+                        goal={steps.goal}
+                        status={steps.status}
+                        onRequest={() => void steps.request()}
+                        onAdjust={(n) => void steps.set(n)}
+                      />
+                    )}
+                    {i.habit.completion === "water" && features.water && (
+                      <WaterBoard glasses={water.glasses} goal={water.goal} onLog={(d) => void water.log(d)} play={play} />
+                    )}
+                    {i.habit.completion === "workout" && (
+                      <WorkoutBoard
+                        workouts={workouts.workouts}
+                        onLog={(input) => void workouts.log(input)}
+                        onRemove={(id) => void workouts.remove(id)}
+                        play={play}
+                      />
+                    )}
+                    {i.habit.completion === "check" && target > 0 && (
+                      <ReadPages
+                        count={pages}
+                        target={target}
+                        play={play}
+                        onSet={(n) => {
+                          const was = i.done;
+                          void dayView.logCheck(i.habit.key, { done: n >= target, note: String(n) });
+                          if (!was && n >= target) celebrate();
+                        }}
+                      />
+                    )}
+                    {i.habit.key === "journal" && (
+                      <JournalPad
+                        text={i.note ?? ""}
+                        play={play}
+                        onSave={(value) => {
+                          const was = i.done;
+                          const doneNow = value.trim().length > 0;
+                          void dayView.logCheck(i.habit.key, { done: doneNow, note: value.trim() || null });
+                          if (!was && doneNow) celebrate();
+                        }}
+                      />
+                    )}
+                    {i.habit.completion === "check" && !target && i.habit.key !== "journal" && (
+                      <CheckOrb
+                        done={i.done}
+                        accent={accent}
+                        label={i.habit.title}
+                        onToggle={async () => {
+                          const was = i.done;
+                          await dayView.toggle(i.habit.key);
+                          if (!was) celebrate();
+                          else play("tick");
+                        }}
+                      />
+                    )}
+                    {features.dailyProof && i.habit.optionalProof && (
+                      <Button title="Attach proof" compact onPress={() => setProofFor({ habitKey: i.habit.key })} />
+                    )}
+                  </HabitCard>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
 
       {features.dailyProof && (
-        <Button title={`Send day ${dayNo} proof`} variant="primary" onPress={() => setProofFor({ habitKey: null })} />
+        <View style={{ paddingTop: 14 }}>
+          <Button title={`Send day ${dayNo} proof`} variant="primary" onPress={() => setProofFor({ habitKey: null })} />
+        </View>
       )}
 
       {features.exemptions && <ExemptionsCard />}
@@ -302,15 +344,15 @@ function ExemptionsCard() {
 
   return (
     <Card>
-      <View style={s.between}>
-        <View style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} style={s.between}>
+        <View style={{ flex: 1, gap: 2 }}>
           <Text style={s.h2}>Streak freeze</Text>
-          <Text style={s.muted}>Sick or travelling? Approved days skip the streak instead of breaking it.</Text>
+          <Text style={s.muted}>Sick or travelling? Approved days skip the streak.</Text>
         </View>
-        <Button title={open ? "Cancel" : "Request"} compact onPress={() => setOpen((o) => !o)} />
-      </View>
+        <Text style={{ color: t.primary, fontWeight: "600", fontSize: 13 }}>{open ? "Close" : rows.length ? `View (${rows.length})` : "Request"}</Text>
+      </Pressable>
       {open && (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 8, paddingTop: 4 }}>
           <View style={s.row}>
             <TextInput style={[s.input, { flex: 1 }]} value={from} onChangeText={setFrom} keyboardType="number-pad" placeholder="From day" placeholderTextColor={t.textMuted} />
             <TextInput style={[s.input, { flex: 1 }]} value={to} onChangeText={setTo} keyboardType="number-pad" placeholder="To day" placeholderTextColor={t.textMuted} />
@@ -334,7 +376,7 @@ function ExemptionsCard() {
           />
         </View>
       )}
-      {rows.map((r) => (
+      {open && rows.map((r) => (
         <View key={r.id} style={[s.between, { paddingTop: 8 }]}>
           <View style={{ flex: 1 }}>
             <Text style={s.text}>

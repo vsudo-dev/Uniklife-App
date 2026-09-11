@@ -6,4 +6,5 @@ export { HabitGrid } from "./habit-grid";
 export { WaterTracker } from "./water-tracker";
 export { ExemptionCard } from "./exemption-card";
 export { EnrollGate } from "./enroll-gate";
-export { Button, Badge, StatusBadge, Ring, Bar, Sheet, Empty, Avatar, HabitIcon, Check, X, ChevronLeft, ChevronRight } from "./primitives";
+export { Button, Badge, StatusBadge, ScreenHeader, Section, Ring, Bar, Sheet, Empty, Avatar, HabitIcon, Check, X, ChevronLeft, ChevronRight } from "./primitives";
+export { LeaderboardBoard } from "./leaderboard";

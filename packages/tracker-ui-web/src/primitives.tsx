@@ -62,10 +62,31 @@ export function Badge({ tone = "muted", children }: { tone?: "muted" | "success"
 
 export function StatusBadge({ status }: { status: "pending" | "approved" | "rejected" | "open" | "locked" | null | undefined }) {
   if (status === "approved") return <Badge tone="success">Approved</Badge>;
-  if (status === "rejected") return <Badge tone="danger">Rejected</Badge>;
+  if (status === "rejected") return <Badge tone="danger">To redo</Badge>;
   if (status === "pending") return <Badge tone="warning">In review</Badge>;
   if (status === "locked") return <Badge>Locked</Badge>;
   return <Badge tone="primary">Open</Badge>;
+}
+
+/** Eyebrow + title + sub header shared by every tracker screen. */
+export function ScreenHeader({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+  return (
+    <div className="tk-head">
+      <p className="tk-eyebrow">{eyebrow}</p>
+      <h1 className="tk-h1">{title}</h1>
+      {sub ? <div className="tk-muted">{sub}</div> : null}
+    </div>
+  );
+}
+
+/** Section divider: uppercase label left, muted count right. */
+export function Section({ title, count }: { title: string; count?: string }) {
+  return (
+    <div className="tk-section">
+      <span>{title}</span>
+      {count ? <span>{count}</span> : null}
+    </div>
+  );
 }
 
 export function Ring({ ratio, label }: { ratio: number; label: string }) {

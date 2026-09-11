@@ -8,3 +8,4 @@ export { useWeeklyProgress, useSubmissionFiles, useSubmit, useDailySubmissions, 
 export { useReviewQueue, useParticipants, type QueueScope } from "./admin";
 export { useProgramAdmin, type ProgramSettingsPatch } from "./program-admin";
 export { useProfiles, useProfile } from "./profiles";
+export { useLeaderboard, type LeaderboardEntry } from "./leaderboard";

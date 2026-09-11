@@ -5,6 +5,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { TrackerGate } from "@/lib/tracker/config";
+import { TrackerTabs } from "@/components/tracker/tracker-tabs";
 import { ProgressScreen } from "@uniklife/tracker-ui-web";
 
 export function ProgressPageBody() {
@@ -13,6 +14,7 @@ export function ProgressPageBody() {
   const week = Number.isFinite(raw) && raw >= 1 ? raw : undefined;
   return (
     <TrackerGate>
+      <TrackerTabs />
       <ProgressScreen initialWeek={week} />
     </TrackerGate>
   );
