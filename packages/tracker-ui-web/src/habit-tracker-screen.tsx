@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { dateOfDay, groupHabits } from "@uniklife/tracker-core";
+import { countFromNote, dateOfDay, groupHabits } from "@uniklife/tracker-core";
 import { useHabitDay, useHabitGrid, useSteps, useTrackerConfig, useWorkouts } from "@uniklife/tracker-data";
 import { TrackerTheme } from "./theme";
 import { Button, Check, ChevronLeft, ChevronRight, HabitIcon, Bar } from "./primitives";
@@ -87,10 +87,10 @@ function HabitTrackerBody() {
                   type="button"
                   className="tk-check"
                   data-on={i.done}
-                  data-auto={i.auto}
+                  data-auto={i.auto || !!i.habit.countTarget || i.habit.key === "journal"}
                   aria-pressed={i.done}
                   aria-label={i.habit.title}
-                  disabled={i.auto}
+                  disabled={i.auto || !!i.habit.countTarget || i.habit.key === "journal"}
                   onClick={() => dayView.toggle(i.habit.key)}
                 >
                   {i.done && <Check size={16} />}
@@ -138,6 +138,41 @@ function HabitTrackerBody() {
                         </Button>
                       ))}
                     </div>
+                  )}
+                  {i.habit.completion === "check" && (i.habit.countTarget ?? 0) > 0 && (
+                    <div className="tk-pages" style={{ marginTop: 8 }}>
+                      {Array.from({ length: i.habit.countTarget ?? 10 }, (_, n) => {
+                        const page = n + 1;
+                        const on = page <= countFromNote(i.note);
+                        return (
+                          <button
+                            key={page}
+                            type="button"
+                            className="tk-page"
+                            data-on={on}
+                            aria-label={`Page ${page}`}
+                            onClick={() => {
+                              const next = page === countFromNote(i.note) ? page - 1 : page;
+                              void dayView.logCheck(i.habit.key, { done: next >= (i.habit.countTarget ?? 10), note: String(next) });
+                            }}
+                          >
+                            {page}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {i.habit.key === "journal" && (
+                    <textarea
+                      className="tk-textarea"
+                      style={{ marginTop: 8 }}
+                      defaultValue={i.note ?? ""}
+                      placeholder="What moved today?"
+                      onBlur={(e) => {
+                        const value = e.target.value;
+                        void dayView.logCheck(i.habit.key, { done: value.trim().length > 0, note: value.trim() || null });
+                      }}
+                    />
                   )}
                 </div>
                 {features.dailyProof && i.habit.optionalProof && (

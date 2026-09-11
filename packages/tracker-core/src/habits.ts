@@ -10,7 +10,7 @@ export const VKM_HABITS: HabitDef[] = [
   { key: "steps", title: "Walk 8,000 steps", category: "body", icon: "footprints", completion: "steps" },
   { key: "water", title: "Drink 8 glasses", category: "body", icon: "droplet", completion: "water" },
   { key: "workout", title: "Move for 30 minutes", category: "body", icon: "dumbbell", completion: "workout", optionalProof: true },
-  { key: "read", title: "Read 10 pages", category: "mind", icon: "book-open", completion: "check" },
+  { key: "read", title: "Read 10 pages", category: "mind", icon: "book-open", completion: "check", countTarget: 10 },
   { key: "journal", title: "Journal", category: "mind", icon: "pen-line", completion: "check", optionalProof: true },
   { key: "no_phone", title: "No phone first hour", category: "mind", icon: "smartphone-off", completion: "check" },
   { key: "outreach", title: "Reach three prospects", category: "business", icon: "megaphone", completion: "check", optionalProof: true },
@@ -33,4 +33,14 @@ export function groupHabits(habits: HabitDef[]): Array<{ key: HabitCategory; tit
 /** Whether a habit applies on a given calendar weekday (0 = Sunday). */
 export function habitAppliesOn(habit: HabitDef, weekday: number): boolean {
   return !habit.days || habit.days.includes(weekday);
+}
+
+/**
+ * Counter habits (read 10 pages) store the running count in `habit_logs.note`
+ * as a whole number. Anything else is treated as zero.
+ */
+export function countFromNote(note: string | null | undefined): number {
+  if (!note) return 0;
+  const n = Number.parseInt(note.trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }

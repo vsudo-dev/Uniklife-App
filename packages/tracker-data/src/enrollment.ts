@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import {
+  applyProgramSettings,
   currentWeek,
   isoDate,
   todayDayNo,
@@ -38,25 +39,7 @@ type Bundle = {
 };
 
 function mergeProgram(base: ProgramConfig, s: ProgramSettingsRow | null): ProgramConfig {
-  if (!s) return base;
-  const row = s as ProgramSettingsRow & { weeks?: number; scoring_weeks?: number; habit_days?: number; points_weekly?: number; points_habit?: number; title?: string };
-  return {
-    ...base,
-    title: row.title ?? base.title,
-    weeks: row.weeks ?? base.weeks,
-    scoringWeeks: row.scoring_weeks ?? base.scoringWeeks,
-    habitDays: row.habit_days ?? base.habitDays,
-    points: {
-      weeklyProof: row.points_weekly ?? base.points.weeklyProof,
-      habitTask: row.points_habit ?? base.points.habitTask,
-    },
-    exemptionsPerMonth: s.exemptions_per_month ?? base.exemptionsPerMonth,
-    targets: {
-      steps: s.steps_target ?? base.targets.steps,
-      waterGlasses: s.water_target ?? base.targets.waterGlasses,
-    },
-    dayZero: s.start_date ? "fixed_date" : base.dayZero,
-  };
+  return applyProgramSettings(base, s);
 }
 
 export function useEnrollment(userId?: string): Enrollment {

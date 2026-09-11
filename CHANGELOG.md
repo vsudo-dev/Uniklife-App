@@ -7,6 +7,54 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Tracker that plays like a game: auto steps, 90-day path, programme editor
+
+The module was installed and correct. What was missing was the thing a member
+actually *does* — a daily loop that feels worth opening, and a staff screen
+that can change the programme without a deploy.
+
+### Added
+- **Auto step count on iOS and Android.** The walk habit now reads the phone.
+  iOS uses the motion coprocessor, so steps taken while the app is closed still
+  count. Android has no historical API in the Expo pedometer, so the app
+  accumulates while it is open and remembers the total; the member can still
+  type a correction if a stretch of the day was missed. Turning it on is a
+  permission prompt on the habit card, not a settings hunt.
+- **A Duolingo-shaped daily loop on the phone.** Today is a set of large habit
+  cards with their own motion and sound: glasses that fill when you drink,
+  a live steps ring, a workout clock toward 30 minutes, ten pages you flip
+  for reading, and a journal pad that saves the day's lines. Completing a
+  habit pops XP and confetti; finishing the day plays the goal cue. The
+  90-day programme is its own tab — a winding path of days — and the 16-week
+  plan is a path of week nodes, not a list of cards.
+- **Programme design for staff.** Admin → Tracker now has a Programme tab.
+  Anyone with `tracker.manage` can change the title, length, points, daily
+  targets, days-off allowance, a cohort start date, and every week's title,
+  mode, summary and tasks. The live plan is what members see; there is no
+  second publish queue. Proofs, days off and the participant viewer stay
+  where they were.
+
+### Changed
+- **Read 10 pages is a counter, not a tick.** Tapping page 7 logs seven pages
+  and marks the habit done at ten. The count lives in the existing note
+  column, so no migration.
+- **Web tracker** got the same page-flip, journal pad, filling glasses and a
+  week-node path, so the two apps do not drift on what a day or a week is.
+
+### Key files
+- `packages/tracker-core`, `packages/tracker-data`, `packages/tracker-ui-native`,
+  `packages/tracker-ui-web`, `packages/tracker-admin-web`
+- `mobile/lib/pedometer.ts`, `mobile/lib/tracker.tsx`, `mobile/app/tracker/index.tsx`,
+  `mobile/app.json` (motion permission + `ACTIVITY_RECOGNITION`),
+  `mobile/android/app/src/main/AndroidManifest.xml`
+- `src/components/admin/tracker-admin.tsx`
+
+A **native rebuild** is required before auto steps work on a device: the
+permission is new in the binary. Until then the member can still type the
+number.
+
+---
+
 ## 2026-09-11 — Two things stopped the app from starting, neither of them the code
 
 ### Fixed

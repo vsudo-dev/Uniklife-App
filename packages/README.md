@@ -20,6 +20,13 @@ tracker-admin-web (staff review, web only)
 tracker-db       (SQL: schema, RLS, guards, RPCs)
 ```
 
+On native the member sees three tabs: **Today** (the daily loop, with
+sound and motion for water, steps, workout, reading and the journal),
+**90 days** (a winding path of habit days) and **Program** (the 16-week
+path). Staff edit that week plan and the programme settings from
+Admin → Tracker → Programme (`tracker.manage`). The phone counts steps
+when the host wires `ports.pedometer` and turns `features.pedometer` on.
+
 Rules that keep it a module rather than a folder:
 
 1. `tracker-core` has zero dependencies and is unit-tested (`npm test`).
@@ -40,7 +47,7 @@ from the route files.
 const config: TrackerConfig = {
   program: VKM_PRESET,      // or your own ProgramConfig
   habits: VKM_HABITS,
-  ports: { auth, db, storage, nav, profiles, notify },
+  ports: { auth, db, storage, nav, profiles, notify, pedometer },
   features: { exemptions, pedometer, water, weeklyProof, dailyProof, points, leaderboard },
   theme: tokens,            // colours as values, never class names
 };

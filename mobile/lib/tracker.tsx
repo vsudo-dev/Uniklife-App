@@ -13,6 +13,7 @@ import { Text, View } from "react-native";
 import { Link, router } from "expo-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { VKM_HABITS, VKM_PRESET, type NavPort, type TrackerConfig, type TrackerRole, type TrackerRoute } from "@uniklife/tracker-core";
+import { expoPedometerPort } from "@/lib/pedometer";
 import { TrackerProvider } from "@uniklife/tracker-data";
 import { supabaseAuthPort, supabaseDbPort, supabaseProfilePort } from "@uniklife/tracker-adapter-supabase";
 import { gatewayStoragePort } from "@uniklife/tracker-adapter-gateway";
@@ -34,6 +35,7 @@ const ROUTES: Record<TrackerRoute, string> = {
   "admin.reviews": "/tracker",
   "admin.exemptions": "/tracker",
   "admin.participant": "/tracker",
+  "admin.program": "/tracker",
 };
 
 function href(route: TrackerRoute, params?: Record<string, string>): string {
@@ -49,8 +51,14 @@ const expoNavPort: NavPort = {
 };
 
 async function resolveRoles(client: SupabaseClient, uid: string): Promise<TrackerRole[]> {
-  const { data } = await client.rpc("has_platform_permission", { perm: "tracker.review", uid });
-  return data === true ? ["member", "staff"] : ["member"];
+  const [review, manage] = await Promise.all([
+    client.rpc("has_platform_permission", { perm: "tracker.review", uid }),
+    client.rpc("has_platform_permission", { perm: "tracker.manage", uid }),
+  ]);
+  const roles: TrackerRole[] = ["member"];
+  if (review.data === true) roles.push("staff");
+  if (manage.data === true) roles.push("admin");
+  return roles;
 }
 
 function buildConfig(client: SupabaseClient, colors: Record<string, string>): TrackerConfig {
@@ -76,12 +84,11 @@ function buildConfig(client: SupabaseClient, colors: Record<string, string>): Tr
       nav: expoNavPort,
       profiles: supabaseProfilePort(client, { columns: { name: "name", avatar: "avatar_url", handle: "handle" } }),
       notify: { toast: (message, kind) => toast(message, kind === "error" ? "danger" : kind === "success" ? "success" : "neutral") },
+      pedometer: expoPedometerPort(),
     },
     features: {
       exemptions: true,
-      // Steps come from the phone only once expo-sensors is installed and the
-      // dev client rebuilt; until then the member types the number.
-      pedometer: false,
+      pedometer: true,
       water: true,
       weeklyProof: true,
       dailyProof: true,

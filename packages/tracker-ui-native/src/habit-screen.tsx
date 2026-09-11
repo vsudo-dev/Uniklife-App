@@ -1,213 +1,310 @@
-import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View, StyleSheet } from "react-native";
-import { dateOfDay, groupHabits } from "@uniklife/tracker-core";
-import { useEnrollment, useExemptions, useHabitDay, useHabitGrid, useSteps, useTrackerConfig, useWater, useWorkouts } from "@uniklife/tracker-data";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { countFromNote, dateOfDay, groupHabits } from "@uniklife/tracker-core";
+import {
+  useEnrollment,
+  useExemptions,
+  useHabitDay,
+  useHabitGrid,
+  usePedometerSync,
+  useTrackerConfig,
+  useWater,
+  useWorkouts,
+} from "@uniklife/tracker-data";
 import { Ionicons } from "@expo/vector-icons";
-import { Badge, Bar, Button, Card, HabitIcon, StatusBadge, useStyles, useTheme } from "./primitives";
+import { Button, Card, StatusBadge, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
+import { ProgressRing, RingLabel } from "./ring";
+import { Confetti, XpPop } from "./celebrate";
+import { useTrackerCues } from "./fx";
+import {
+  CheckOrb,
+  HabitCard,
+  JournalPad,
+  ReadPages,
+  StepsBoard,
+  WaterBoard,
+  WorkoutBoard,
+  accentFor,
+} from "./widgets";
 
-/** Start card, shown until the member enrols. */
 function EnrollGate({ children }: { children: React.ReactNode }) {
   const en = useEnrollment();
   const s = useStyles();
+  const t = useTheme();
+  const { play } = useTrackerCues();
   const [busy, setBusy] = useState(false);
   if (en.loading) return <View style={s.empty}><Text style={s.muted}>Loading…</Text></View>;
   if (en.enrolled) return <>{children}</>;
   return (
-    <Card>
-      <Text style={s.title}>{en.program.title}</Text>
-      <Text style={s.muted}>
-        {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach.
-      </Text>
-      <Button
-        title={busy ? "Starting…" : "Start the program"}
-        variant="primary"
-        busy={busy}
-        onPress={async () => {
-          setBusy(true);
-          try {
-            await en.enroll();
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
-    </Card>
+    <Animated.View entering={FadeIn.duration(400)} style={{ padding: 8 }}>
+      <LinearGradient
+        colors={[t.primary, "#0B2A4A"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ borderRadius: t.radius + 8, padding: 28, gap: 14, borderCurve: "continuous" }}
+      >
+        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" }}>90-day programme</Text>
+        <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>{en.program.title}</Text>
+        <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 15, lineHeight: 22 }}>
+          {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach. Day 1 starts when you tap below.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await en.enroll();
+              play("goal");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          style={{ backgroundColor: "#fff", paddingVertical: 14, borderRadius: 14, alignItems: "center", opacity: busy ? 0.7 : 1 }}
+        >
+          <Text style={{ color: t.primary, fontWeight: "800", fontSize: 16 }}>{busy ? "Starting…" : "Start the programme"}</Text>
+        </Pressable>
+      </LinearGradient>
+    </Animated.View>
   );
 }
 
-export function HabitTrackerScreen() {
+export function HabitTrackerScreen({
+  day,
+  onDayChange,
+}: {
+  day?: number | null;
+  onDayChange?: (day: number | null) => void;
+}) {
   const s = useStyles();
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView style={s.screen} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="automatic">
       <EnrollGate>
-        <HabitBody />
+        <HabitBody day={day} onDayChange={onDayChange} />
       </EnrollGate>
     </ScrollView>
   );
 }
 
-function HabitBody() {
+function HabitBody({
+  day,
+  onDayChange,
+}: {
+  day?: number | null;
+  onDayChange?: (day: number | null) => void;
+}) {
   const s = useStyles();
   const t = useTheme();
   const { features, habits } = useTrackerConfig();
   const grid = useHabitGrid();
-  const [day, setDay] = useState<number | null>(null);
   const today = grid.enrollment.todayDay;
-  const dayNo = day ?? today;
+  const [innerDay, setInnerDay] = useState<number | null>(null);
+  const dayNo = day ?? innerDay ?? today;
+  const setDay = (d: number | null) => {
+    onDayChange?.(d);
+    setInnerDay(d);
+  };
   const dayView = useHabitDay(dayNo);
-  const steps = useSteps(dayNo);
+  const steps = usePedometerSync(dayNo);
   const water = useWater(dayNo);
   const workouts = useWorkouts(dayNo);
   const [proofFor, setProofFor] = useState<{ habitKey: string | null } | null>(null);
   const start = grid.enrollment.startDate;
+  const { play } = useTrackerCues();
+  const [burst, setBurst] = useState(0);
+  const [xpShow, setXpShow] = useState(false);
+  const [xpPts, setXpPts] = useState(10);
+  const primed = useRef(false);
+  const wasComplete = useRef(false);
+
+  useEffect(() => {
+    primed.current = false;
+    wasComplete.current = false;
+  }, [dayNo]);
+
+  useEffect(() => {
+    if (dayView.loading) return;
+    const complete = !!dayView.status?.complete;
+    if (!primed.current) {
+      primed.current = true;
+      wasComplete.current = complete;
+      return;
+    }
+    if (complete && !wasComplete.current) {
+      play("goal");
+      setXpPts(grid.enrollment.program.points.habitTask * Math.max(1, dayView.items.length));
+      setBurst((n) => n + 1);
+      setXpShow(true);
+      const tmr = setTimeout(() => setXpShow(false), 1600);
+      wasComplete.current = complete;
+      return () => clearTimeout(tmr);
+    }
+    wasComplete.current = complete;
+  }, [dayView.status?.complete, dayView.loading, dayView.items.length, play, grid.enrollment.program.points.habitTask]);
+
+  function celebrate(kind: "habit" | "goal" = "habit") {
+    play(kind === "goal" ? "goal" : "complete");
+    setXpPts(grid.enrollment.program.points.habitTask);
+    setBurst((n) => n + 1);
+    setXpShow(true);
+    setTimeout(() => setXpShow(false), 1400);
+  }
+
+  const ratio = dayView.status && dayView.status.applicable > 0 ? dayView.status.done / dayView.status.applicable : 0;
+  let cardIndex = 0;
 
   return (
     <>
-      <Card>
-        <View style={s.between}>
+      <Confetti burst={burst} />
+      <XpPop points={xpPts} show={xpShow} />
+
+      <LinearGradient
+        colors={[t.primary, "#12365C"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ borderRadius: t.radius + 4, padding: 20, gap: 16, borderCurve: "continuous" }}
+      >
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <View>
-            <Text style={s.title}>Day {dayNo}</Text>
-            <Text style={s.muted}>{start ? dateOfDay(start, dayNo) : ""}</Text>
+            <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" }}>
+              {start ? dateOfDay(start, dayNo) : ""}
+            </Text>
+            <Text style={{ color: "#fff", fontSize: 28, fontWeight: "800" }}>Day {dayNo}</Text>
+            <Text style={{ color: "rgba(255,255,255,0.8)", marginTop: 2 }}>of {grid.enrollment.program.habitDays}</Text>
           </View>
-          <View style={s.row}>
-            <Pressable accessibilityLabel="Previous day" disabled={dayNo <= 1} onPress={() => setDay(dayNo - 1)}>
-              <Ionicons name="chevron-back" size={22} color={dayNo <= 1 ? t.border : t.text} />
-            </Pressable>
-            <Pressable accessibilityLabel="Next day" disabled={dayNo >= today} onPress={() => setDay(dayNo + 1)}>
-              <Ionicons name="chevron-forward" size={22} color={dayNo >= today ? t.border : t.text} />
-            </Pressable>
-            {dayNo !== today && <Button title="Today" compact onPress={() => setDay(null)} />}
-          </View>
+          <ProgressRing ratio={ratio} color="#FDE68A" track="rgba(255,255,255,0.18)" size={96} stroke={9}>
+            <RingLabel
+              value={dayView.status ? `${dayView.status.done}/${dayView.status.applicable}` : "—"}
+              unit="today"
+              color="#fff"
+            />
+          </ProgressRing>
         </View>
-        <View style={[s.row, { gap: 24 }]}>
+        <View style={{ flexDirection: "row", gap: 18 }}>
           <View>
-            <Text style={s.label}>Streak</Text>
-            <Text style={s.stat}>{grid.streak.current}d</Text>
+            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>STREAK</Text>
+            <Text style={{ color: "#FDE68A", fontSize: 22, fontWeight: "800" }}>🔥 {grid.streak.current}</Text>
           </View>
           <View>
-            <Text style={s.label}>Longest</Text>
-            <Text style={s.stat}>{grid.streak.longest}d</Text>
+            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>BEST</Text>
+            <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>{grid.streak.longest}d</Text>
           </View>
           <View>
-            <Text style={s.label}>Done</Text>
-            <Text style={s.stat}>
+            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "700" }}>DAYS DONE</Text>
+            <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>
               {grid.streak.completeDays}/{grid.enrollment.program.habitDays}
             </Text>
           </View>
         </View>
-      </Card>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Pressable accessibilityLabel="Previous day" disabled={dayNo <= 1} onPress={() => setDay(dayNo - 1)}>
+            <Ionicons name="chevron-back" size={24} color={dayNo <= 1 ? "rgba(255,255,255,0.3)" : "#fff" } />
+          </Pressable>
+          {dayNo !== today ? (
+            <Pressable onPress={() => setDay(null)} style={{ backgroundColor: "rgba(255,255,255,0.16)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
+              <Text style={{ color: "#fff", fontWeight: "700" }}>Jump to today</Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: "rgba(255,255,255,0.8)", fontWeight: "700" }}>Today</Text>
+          )}
+          <Pressable accessibilityLabel="Next day" disabled={dayNo >= today} onPress={() => setDay(dayNo + 1)}>
+            <Ionicons name="chevron-forward" size={24} color={dayNo >= today ? "rgba(255,255,255,0.3)" : "#fff"} />
+          </Pressable>
+        </View>
+      </LinearGradient>
 
       {groupHabits(habits).map((g) => (
-        <Card key={g.key}>
-          <Text style={s.label}>{g.title}</Text>
+        <View key={g.key} style={{ gap: 10 }}>
+          <Text style={[s.label, { paddingHorizontal: 4 }]}>{g.title}</Text>
           {dayView.items
             .filter((i) => i.habit.category === g.key)
-            .map((i, idx) => (
-              <View key={i.habit.key} style={[s.habitRow, idx === 0 && { borderTopWidth: 0 }]}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: i.done }}
-                  accessibilityLabel={i.habit.title}
-                  disabled={i.auto}
-                  onPress={() => dayView.toggle(i.habit.key)}
-                  style={[s.check, i.done && s.checkOn]}
+            .map((i) => {
+              const accent = accentFor(i.habit.key, t.primary);
+              const idx = cardIndex++;
+              const target = i.habit.countTarget ?? 0;
+              const pages = target ? countFromNote(i.note) : 0;
+              return (
+                <HabitCard
+                  key={i.habit.key}
+                  index={idx}
+                  accent={accent}
+                  title={i.habit.title}
+                  subtitle={i.habit.description}
+                  done={i.done}
+                  icon={i.habit.icon}
                 >
-                  {i.done && <Ionicons name="checkmark" size={18} color="#fff" />}
-                </Pressable>
-                <HabitIcon name={i.habit.icon} color={t.textMuted} />
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={s.text}>{i.habit.title}</Text>
                   {i.habit.completion === "steps" && (
-                    <View style={{ gap: 4 }}>
-                      <Text style={s.muted}>
-                        {steps.count.toLocaleString()} / {steps.goal.toLocaleString()} steps
-                      </Text>
-                      <Bar ratio={steps.count / steps.goal} />
-                      {!features.pedometer && (
-                        <TextInput
-                          style={s.input}
-                          keyboardType="number-pad"
-                          placeholder="Steps today"
-                          placeholderTextColor={t.textMuted}
-                          onSubmitEditing={(e) => e.nativeEvent.text && steps.set(Number(e.nativeEvent.text))}
-                        />
-                      )}
-                    </View>
+                    <StepsBoard
+                      count={steps.count}
+                      goal={steps.goal}
+                      status={steps.status}
+                      onRequest={() => void steps.request()}
+                      onAdjust={(n) => void steps.set(n)}
+                    />
                   )}
                   {i.habit.completion === "water" && features.water && (
-                    <View style={{ gap: 6 }}>
-                      <Text style={s.muted}>
-                        {water.glasses} of {water.goal} glasses
-                      </Text>
-                      <View style={s.row}>
-                        <Button title="−1" compact disabled={water.glasses === 0} onPress={() => water.log(-1)} />
-                        <Button title="+1" compact variant="primary" onPress={() => water.log(1)} />
-                      </View>
-                    </View>
+                    <WaterBoard glasses={water.glasses} goal={water.goal} onLog={(d) => void water.log(d)} play={play} />
                   )}
                   {i.habit.completion === "workout" && (
-                    <View style={[s.row, { flexWrap: "wrap" }]}>
-                      {workouts.workouts.map((w) => (
-                        <Pressable key={w.id} onPress={() => workouts.remove(w.id)}>
-                          <Badge label={`${w.kind}${w.minutes ? ` · ${w.minutes}m` : ""} ×`} />
-                        </Pressable>
-                      ))}
-                      {["walk", "run", "gym"].map((k) => (
-                        <Button key={k} title={`+ ${k}`} compact onPress={() => workouts.log({ kind: k, minutes: 30 })} />
-                      ))}
-                    </View>
+                    <WorkoutBoard
+                      workouts={workouts.workouts}
+                      onLog={(input) => void workouts.log(input)}
+                      onRemove={(id) => void workouts.remove(id)}
+                      play={play}
+                    />
                   )}
-                </View>
-                {features.dailyProof && i.habit.optionalProof && (
-                  <Button title="Proof" compact onPress={() => setProofFor({ habitKey: i.habit.key })} />
-                )}
-              </View>
-            ))}
-        </Card>
+                  {i.habit.completion === "check" && target > 0 && (
+                    <ReadPages
+                      count={pages}
+                      target={target}
+                      play={play}
+                      onSet={(n) => {
+                        const was = i.done;
+                        void dayView.logCheck(i.habit.key, { done: n >= target, note: String(n) });
+                        if (!was && n >= target) celebrate();
+                      }}
+                    />
+                  )}
+                  {i.habit.key === "journal" && (
+                    <JournalPad
+                      text={i.note ?? ""}
+                      play={play}
+                      onSave={(value) => {
+                        const was = i.done;
+                        const done = value.trim().length > 0;
+                        void dayView.logCheck(i.habit.key, { done, note: value.trim() || null });
+                        if (!was && done) celebrate();
+                      }}
+                    />
+                  )}
+                  {i.habit.completion === "check" && !target && i.habit.key !== "journal" && (
+                    <CheckOrb
+                      done={i.done}
+                      accent={accent}
+                      label={i.habit.title}
+                      onToggle={() => {
+                        const was = i.done;
+                        void dayView.toggle(i.habit.key);
+                        if (!was) celebrate();
+                        else play("tick");
+                      }}
+                    />
+                  )}
+                  {features.dailyProof && i.habit.optionalProof && (
+                    <Button title="Attach proof" compact onPress={() => setProofFor({ habitKey: i.habit.key })} />
+                  )}
+                </HabitCard>
+              );
+            })}
+        </View>
       ))}
 
-      <Card>
-        <View style={s.between}>
-          <Text style={s.h2}>{grid.enrollment.program.habitDays} days</Text>
-          {features.dailyProof && <Button title="Send proof" compact onPress={() => setProofFor({ habitKey: null })} />}
-        </View>
-        <View style={s.grid}>
-          {grid.statuses.map((st) => {
-            const future = st.day > today;
-            const bg = future
-              ? t.surfaceAlt
-              : st.exempt
-                ? t.warning
-                : st.complete
-                  ? t.success
-                  : st.day < today
-                    ? t.danger
-                    : t.surfaceAlt;
-            return (
-              <Pressable
-                key={st.day}
-                disabled={future}
-                onPress={() => setDay(st.day === today ? null : st.day)}
-                accessibilityLabel={`Day ${st.day}, ${st.done} of ${st.applicable}`}
-                style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 6,
-                  backgroundColor: bg,
-                  opacity: future ? 0.4 : st.complete || st.exempt || st.day < today ? 1 : 0.9,
-                  borderWidth: st.day === dayNo ? 2 : StyleSheet.hairlineWidth,
-                  borderColor: st.day === dayNo ? t.primary : t.border,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={{ fontSize: 9, color: st.complete || st.exempt ? "#fff" : t.textMuted }}>{st.day}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Card>
+      {features.dailyProof && (
+        <Button title={`Send day ${dayNo} proof`} variant="primary" onPress={() => setProofFor({ habitKey: null })} />
+      )}
 
       {features.exemptions && <ExemptionsCard />}
 
@@ -218,6 +315,10 @@ function HabitBody() {
           scope="daily"
           day={dayNo}
           habitKey={proofFor?.habitKey ?? null}
+          onDone={() => {
+            play("complete");
+            celebrate();
+          }}
         />
       )}
     </>
@@ -239,8 +340,8 @@ function ExemptionsCard() {
     <Card>
       <View style={s.between}>
         <View style={{ flex: 1 }}>
-          <Text style={s.h2}>Days off</Text>
-          <Text style={s.muted}>Sick or travelling? Your streak skips approved days.</Text>
+          <Text style={s.h2}>Streak freeze</Text>
+          <Text style={s.muted}>Sick or travelling? Approved days skip the streak instead of breaking it.</Text>
         </View>
         <Button title={open ? "Cancel" : "Request"} compact onPress={() => setOpen((o) => !o)} />
       </View>

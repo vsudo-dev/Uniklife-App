@@ -8,7 +8,29 @@
  * program with the same shape. Nothing in the module reads a literal `90`.
  */
 
-import type { ProgramConfig, WeekDef } from "./types";
+import type { ProgramConfig, ProgramSettingsRow, WeekDef } from "./types";
+
+/** Fold a `program_settings` row over the preset. DB wins where a column is set. */
+export function applyProgramSettings(base: ProgramConfig, s: ProgramSettingsRow | null | undefined): ProgramConfig {
+  if (!s) return base;
+  return {
+    ...base,
+    title: s.title || base.title,
+    weeks: s.weeks ?? base.weeks,
+    scoringWeeks: s.scoring_weeks ?? base.scoringWeeks,
+    habitDays: s.habit_days ?? base.habitDays,
+    points: {
+      weeklyProof: s.points_weekly ?? base.points.weeklyProof,
+      habitTask: s.points_habit ?? base.points.habitTask,
+    },
+    exemptionsPerMonth: s.exemptions_per_month ?? base.exemptionsPerMonth,
+    targets: {
+      steps: s.steps_target ?? base.targets.steps,
+      waterGlasses: s.water_target ?? base.targets.waterGlasses,
+    },
+    dayZero: s.start_date ? "fixed_date" : base.dayZero,
+  };
+}
 
 function buildWeeks(): WeekDef[] {
   const titles: Array<[string, "build" | "reflect", string]> = [

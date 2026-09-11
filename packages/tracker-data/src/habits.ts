@@ -44,7 +44,7 @@ export function useHabitInputs(userId?: string) {
     {
       subscribe: (refetch) => {
         if (!uid) return () => {};
-        const offs = (["habit_logs", "daily_steps", "daily_water", "habit_exemptions"] as const).map((t) =>
+        const offs = (["habit_logs", "daily_steps", "daily_water", "workout_logs", "habit_exemptions"] as const).map((t) =>
           db.subscribe(t, { col: "user_id", value: uid }, refetch),
         );
         return () => offs.forEach((off) => off());
@@ -123,6 +123,24 @@ export function useHabitDay(day?: number, userId?: string) {
     [uid, items, db, dayNo],
   );
 
+  /** One write for a check habit: tick, note, or a running count. */
+  const logCheck = useCallback(
+    async (habitKey: string, patch: { done?: boolean; note?: string | null }) => {
+      if (!uid) return;
+      const current = items.find((i) => i.habit.key === habitKey);
+      const done = patch.done ?? current?.done ?? false;
+      const note = patch.note === undefined ? current?.note ?? null : patch.note;
+      await db.upsert<HabitLogRow>(
+        "habit_logs",
+        [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done, note }],
+        "user_id,day_no,habit_key",
+      );
+      config.ports.analytics?.track("tracker.habit_logged", { habit: habitKey, day: dayNo, done });
+      invalidate(`habits:${uid}`);
+    },
+    [uid, items, db, dayNo, config.ports.analytics],
+  );
+
   return {
     loading: en.loading || inputs.loading,
     error: en.error ?? inputs.error,
@@ -132,6 +150,7 @@ export function useHabitDay(day?: number, userId?: string) {
     status,
     toggle,
     setNote,
+    logCheck,
     refetch: inputs.refetch,
   };
 }

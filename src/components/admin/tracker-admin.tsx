@@ -8,15 +8,16 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { TrackerHost } from "@/lib/tracker/config";
-import { ReviewQueue, ParticipantsList, ParticipantViewer } from "@uniklife/tracker-admin-web";
+import { ReviewQueue, ParticipantsList, ParticipantViewer, ProgramEditor } from "@uniklife/tracker-admin-web";
 
-type Tab = "weekly" | "daily" | "exemptions" | "participants";
+type Tab = "weekly" | "daily" | "exemptions" | "participants" | "program";
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: "weekly", label: "Weekly proofs" },
   { key: "daily", label: "Daily proofs" },
   { key: "exemptions", label: "Days off" },
   { key: "participants", label: "Participants" },
+  { key: "program", label: "Programme" },
 ];
 
 export function TrackerAdmin() {
@@ -53,7 +54,13 @@ export function TrackerAdmin() {
       </div>
 
       <TrackerHost>
-        {tab === "participants" ? user ? <ParticipantViewer userId={user} /> : <ParticipantsList /> : <ReviewQueue initialScope={tab} />}
+        {tab === "program" ? (
+          <ProgramEditor />
+        ) : tab === "participants" ? (
+          user ? <ParticipantViewer userId={user} /> : <ParticipantsList />
+        ) : (
+          <ReviewQueue initialScope={tab} />
+        )}
       </TrackerHost>
     </div>
   );

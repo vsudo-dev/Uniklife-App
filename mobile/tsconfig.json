@@ -32,6 +32,24 @@
       ],
       "expo-image-picker": [
         "./node_modules/expo-image-picker"
+      ],
+      "expo-haptics": [
+        "./node_modules/expo-haptics"
+      ],
+      "expo-audio": [
+        "./node_modules/expo-audio"
+      ],
+      "expo-linear-gradient": [
+        "./node_modules/expo-linear-gradient"
+      ],
+      "expo-sensors": [
+        "./node_modules/expo-sensors"
+      ],
+      "react-native-reanimated": [
+        "./node_modules/react-native-reanimated"
+      ],
+      "react-native-svg": [
+        "./node_modules/react-native-svg"
       ]
     }
   },

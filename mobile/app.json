@@ -25,7 +25,8 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSMotionUsageDescription": "Uniklife counts your steps for the daily walk habit on the 90-day programme."
       }
     },
     "android": {
@@ -37,7 +38,8 @@
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES"
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.ACTIVITY_RECOGNITION"
       ],
       "intentFilters": [
         {
@@ -123,6 +125,12 @@
           "backgroundColor": "#040814",
           "image": "./assets/launch-learning-mark.png",
           "imageWidth": 180
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Uniklife counts your steps for the daily walk habit on the 90-day programme."
         }
       ]
     ],

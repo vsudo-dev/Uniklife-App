@@ -62,6 +62,24 @@ function ProgressBody({ initialWeek }: { initialWeek?: number }) {
           <h3 className="tk-h3" style={{ color: p.color }}>
             {p.title} · weeks {p.fromWeek}–{p.toWeek}
           </h3>
+          <div className="tk-path">
+            {wp.weeks
+              .filter((w) => w.week >= p.fromWeek && w.week <= p.toWeek)
+              .map((w) => (
+                <button
+                  key={w.week}
+                  type="button"
+                  className="tk-node"
+                  data-state={w.state}
+                  data-active={w.week === week}
+                  disabled={w.state === "locked"}
+                  title={w.def?.title ?? `Week ${w.week}`}
+                  onClick={() => setSelected(w.week)}
+                >
+                  <span>W{w.week}</span>
+                </button>
+              ))}
+          </div>
           <div className="tk-weeks">
             {wp.weeks
               .filter((w) => w.week >= p.fromWeek && w.week <= p.toWeek)

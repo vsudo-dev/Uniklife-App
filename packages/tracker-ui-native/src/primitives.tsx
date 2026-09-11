@@ -30,7 +30,7 @@ export function useStyles() {
   const t = useTheme();
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: t.bg },
-    content: { padding: 16, gap: 12, paddingBottom: 48 },
+    content: { padding: 16, gap: 14, paddingBottom: 56 },
     card: { backgroundColor: t.surface, borderRadius: t.radius, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, padding: 16, gap: 10 },
     row: { flexDirection: "row", alignItems: "center", gap: 10 },
     between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },

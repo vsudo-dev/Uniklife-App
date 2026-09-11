@@ -100,6 +100,12 @@ export type HabitDef = {
    *  - workout: complete when a workout_logs row exists for the day
    */
   completion: "check" | "steps" | "water" | "workout";
+  /**
+   * For check habits that are really a counter (read 10 pages). The count
+   * lives in `habit_logs.note` as a decimal string; the habit is done once
+   * the number reaches this target. Absent = a plain tick.
+   */
+  countTarget?: number;
   /** A photo or note may be attached but is not required. */
   optionalProof?: boolean;
   /** Days of the week (0 = Sunday) the habit applies to. Absent = every day. */
@@ -206,10 +212,16 @@ export type ProgramWeekRow = {
 
 export type ProgramSettingsRow = {
   program_key: string;
+  title: string;
+  weeks: number;
+  scoring_weeks: number;
+  habit_days: number;
+  points_weekly: number;
+  points_habit: number;
   start_date: string | null;
-  exemptions_per_month: number | null;
-  steps_target: number | null;
-  water_target: number | null;
+  exemptions_per_month: number;
+  steps_target: number;
+  water_target: number;
   updated_at: string;
 };
 
@@ -291,7 +303,8 @@ export type TrackerRoute =
   | "submit"
   | "admin.reviews"
   | "admin.exemptions"
-  | "admin.participant";
+  | "admin.participant"
+  | "admin.program";
 
 export type NavPort = {
   href(route: TrackerRoute, params?: Record<string, string>): string;
@@ -312,6 +325,21 @@ export type ResourcesPort = { forWeek(week: number): Promise<WeekResource[]> };
 
 export type NotifyPort = { toast(message: string, kind?: "info" | "success" | "error"): void };
 export type AnalyticsPort = { track(event: string, props?: Record<string, unknown>): void };
+
+export type PedometerPermission = { granted: boolean; canAsk: boolean };
+
+/**
+ * Optional. The host wires this on native so the walk habit can read the
+ * phone's step counter. Web leaves it unset and the member types the number.
+ * The number reported by `watch` is today's running total, not a session delta.
+ */
+export type PedometerPort = {
+  isAvailable(): Promise<boolean>;
+  getPermission(): Promise<PedometerPermission>;
+  requestPermission(): Promise<PedometerPermission>;
+  getTodaySteps(): Promise<number | null>;
+  watch(cb: (steps: number) => void): () => void;
+};
 
 /* ------------------------------------------------------------------ theme */
 
@@ -355,6 +383,7 @@ export type TrackerConfig = {
     resources?: ResourcesPort;
     notify?: NotifyPort;
     analytics?: AnalyticsPort;
+    pedometer?: PedometerPort;
   };
   features: TrackerFeatures;
   theme: ThemeTokens;

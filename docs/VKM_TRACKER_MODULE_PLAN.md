@@ -65,8 +65,11 @@ live project.
   user. PostgREST reads its own settings from the database, so the change was
   made there instead, appending to the exposed list rather than replacing it.
   Note that the settings cache and the table-list cache reload separately.
-- **Pedometer is off.** `expo-sensors` is not installed and enabling it needs a
-  dev-client rebuild, so members type their step count. The port is in place.
+- ~~**Pedometer is off.**~~ **Done.** `expo-sensors` is installed. The phone
+  counts steps on iOS (historical CMPedometer, including time the app was
+  closed) and on Android (live sessions, persisted). Members can still type a
+  correction. A native rebuild is required for the permission to land in the
+  binary.
 - **VKM has not migrated onto the module** (plan decision 7.2). Its source was
   not on this machine, so the extraction was written from the plan's audit
   rather than lifted file by file.

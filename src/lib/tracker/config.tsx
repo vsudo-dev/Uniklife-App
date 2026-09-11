@@ -35,6 +35,7 @@ const ROUTES: Record<TrackerRoute, string> = {
   "admin.reviews": "/admin/tracker",
   "admin.exemptions": "/admin/tracker?tab=exemptions",
   "admin.participant": "/admin/tracker?tab=participants",
+  "admin.program": "/admin/tracker?tab=program",
 };
 
 function href(route: TrackerRoute, params?: Record<string, string>): string {

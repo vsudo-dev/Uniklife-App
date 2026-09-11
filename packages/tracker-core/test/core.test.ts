@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   VKM_PRESET,
   VKM_HABITS,
+  applyProgramSettings,
+  countFromNote,
   dayNo,
   dateOfDay,
   todayDayNo,
@@ -195,5 +197,45 @@ describe("exemption validation", () => {
     expect(validateExemption(VKM_PRESET, START, { fromDay: 20, toDay: 20, reason: "sick day" }, existing).ok).toBe(true);
     // October is untouched.
     expect(validateExemption(VKM_PRESET, START, { fromDay: 31, toDay: 33, reason: "travel" }, existing).ok).toBe(true);
+  });
+});
+
+describe("program settings overlay", () => {
+  it("folds a settings row over the preset", () => {
+    const next = applyProgramSettings(VKM_PRESET, {
+      program_key: "vkm",
+      title: "VKM autumn",
+      weeks: 12,
+      scoring_weeks: 10,
+      habit_days: 60,
+      points_weekly: 200,
+      points_habit: 5,
+      start_date: "2026-10-01",
+      exemptions_per_month: 2,
+      steps_target: 6000,
+      water_target: 6,
+      updated_at: "",
+    });
+    expect(next.title).toBe("VKM autumn");
+    expect(next.weeks).toBe(12);
+    expect(next.habitDays).toBe(60);
+    expect(next.targets.steps).toBe(6000);
+    expect(next.dayZero).toBe("fixed_date");
+  });
+  it("keeps the preset when settings are missing", () => {
+    expect(applyProgramSettings(VKM_PRESET, null)).toEqual(VKM_PRESET);
+  });
+});
+
+describe("counter habits", () => {
+  it("reads a page count from the log note", () => {
+    expect(countFromNote("7")).toBe(7);
+    expect(countFromNote("10 pages")).toBe(10);
+    expect(countFromNote("journal text")).toBe(0);
+    expect(countFromNote(null)).toBe(0);
+  });
+  it("ships read as a 10-page counter", () => {
+    const read = VKM_HABITS.find((h) => h.key === "read");
+    expect(read?.countTarget).toBe(10);
   });
 });
