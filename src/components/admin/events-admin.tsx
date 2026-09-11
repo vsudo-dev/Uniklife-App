@@ -1,25 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useJustSaved } from "./save-state";
+/**
+ * Admin → Events: the list, and the door into managing one.
+ *
+ * It used to be an analytics dashboard — eight KPI tiles, a bar chart, a
+ * category breakdown, a top-ten and a recent-registrations feed — with the
+ * events themselves in a table at the very bottom. Nobody opens Admin → Events
+ * to look at a chart; they open it to find an event and do something to it.
+ * So the list is the page. Three numbers sit above it because they are the
+ * three anyone ever asked about.
+ *
+ * `?event=<id>` opens Manage for that event (the public page's Manage button
+ * links here); `?new=1` opens a blank one.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useJustSaved } from "./save-state";
 import {
-  Activity,
   BadgeCheck,
   CalendarDays,
   ExternalLink,
-  Globe,
   Loader2,
   MapPin,
+  MoreHorizontal,
+  Plus,
   Radio,
   RefreshCw,
+  Search,
   ShieldAlert,
   Trash2,
   Users,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
-import { EventComposer } from "./event-composer";
+import { EventManager } from "./event-manager";
 import { confirmDialog } from "@/lib/confirm";
+import { useUrlParam } from "@/lib/url-state";
+import { groupEventsByDay, isPastEvent } from "@/lib/event-timeline";
 import {
   eventPath,
   fetchAdminEventsAnalytics,
@@ -27,8 +44,10 @@ import {
   subscribeAdminEvents,
   type AdminEventsSnapshot,
 } from "@/lib/events";
+import type { EventItem } from "@/lib/mock";
 import { applyEventUpdate, deleteEvent } from "@/lib/store";
-import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
+import { Kpi, Pill, SectionHead, type Tone } from "./widgets";
+import { cn } from "@/lib/utils";
 
 const STATUS_TONE: Record<string, Tone> = {
   active: "success",
@@ -37,29 +56,7 @@ const STATUS_TONE: Record<string, Tone> = {
   rejected: "muted",
 };
 
-function SparkBars({ data }: { data: { label: string; count: number }[] }) {
-  const max = Math.max(1, ...data.map((d) => d.count));
-  return (
-    <div className="flex h-32 items-end gap-1.5 sm:h-40">
-      {data.map((d) => {
-        const h = Math.max(d.count > 0 ? 10 : 3, Math.round((d.count / max) * 100));
-        return (
-          <div key={d.label} className="group flex min-w-0 flex-1 flex-col items-center justify-end">
-            <span className="mb-1 text-[10px] font-bold tabular-nums text-ink-3 opacity-0 transition group-hover:opacity-100">
-              {d.count}
-            </span>
-            <div
-              className="w-full max-w-[22px] rounded-t-md bg-gradient-to-t from-events/80 to-brand/60"
-              style={{ height: `${h}%` }}
-              title={`${d.label}: ${d.count}`}
-            />
-            <span className="mt-1 truncate text-[9px] text-ink-3">{d.label.split(" ")[0]}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+type Tab = "upcoming" | "past" | "drafts";
 
 export function EventsAdmin() {
   const [data, setData] = useState<AdminEventsSnapshot | null>(null);
@@ -67,11 +64,27 @@ export function EventsAdmin() {
   const [live, setLive] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /* null = closed, "" = creating a new one, otherwise the id being edited. */
-  const [editing, setEditing] = useState<string | null>(null);
-  /* Lights the row you just saved when the composer closes — a receipt made
-     of the data itself, which a toast is not. */
+  const [tab, setTab] = useState<Tab>("upcoming");
+  const [q, setQ] = useState("");
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const { markSaved, classFor } = useJustSaved();
+
+  /* null = list, "" = new, otherwise the id being managed. Driven by the URL so
+     the public page can link straight in. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const writeEventUrl = useUrlParam("event", (value) => setEditing(value ? value : null));
+  const writeNewUrl = useUrlParam("new", (value) => {
+    if (value === "1") setEditing("");
+  });
+
+  const open = useCallback(
+    (id: string | null) => {
+      setEditing(id);
+      writeEventUrl(id ? id : null);
+      writeNewUrl(id === "" ? "1" : null);
+    },
+    [writeEventUrl, writeNewUrl],
+  );
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -102,41 +115,33 @@ export function EventsAdmin() {
     };
   }, [load]);
 
-  async function onDelete(id: string, title: string) {
+  async function onDelete(e: EventItem) {
     const ok = await confirmDialog({
       title: "Delete this event?",
-      description:
-        "Registrations for this event will be removed. Hosts and the public list will stop showing it.",
-      detail: title,
+      description: "Registrations and tickets stop applying. Members will no longer see it.",
+      detail: e.title,
       confirmLabel: "Delete event",
       tone: "danger",
+      icon: "trash",
     });
     if (!ok) return;
-    setBusyId(id);
-    const success = await deleteEvent(id);
+    setBusyId(e.id);
+    const success = await deleteEvent(e.id);
     setBusyId(null);
     if (success) await load(true);
   }
 
-  async function onModerate(id: string, title: string, status: "active" | "suspended" | "rejected") {
-    const labels = {
-      active: "Verify & mark active?",
-      suspended: "Suspend for review?",
-      rejected: "Reject as fraudulent?",
-    };
+  async function onModerate(e: EventItem, status: "active" | "suspended") {
     const ok = await confirmDialog({
-      title: labels[status],
-      description:
-        status === "active"
-          ? "Visible to everyone as a trusted listing."
-          : "Hidden from most visitors. Host can still open it.",
-      detail: title,
-      confirmLabel: status === "active" ? "Verify" : status === "suspended" ? "Suspend" : "Reject",
+      title: status === "active" ? "Mark as verified?" : "Suspend this event?",
+      description: status === "active" ? "Listed to members as a trusted event." : "Hidden from members. Staff can still open it.",
+      detail: e.title,
+      confirmLabel: status === "active" ? "Verify" : "Suspend",
       tone: status === "active" ? "primary" : "danger",
     });
     if (!ok) return;
-    setBusyId(id);
-    const res = await setEventAdminStatus(id, status);
+    setBusyId(e.id);
+    const res = await setEventAdminStatus(e.id, status);
     setBusyId(null);
     if (res.error || !res.event) {
       setError(res.error || "Moderation failed");
@@ -146,327 +151,222 @@ export function EventsAdmin() {
     await load(true);
   }
 
-  const totalRegs = data?.totalRegistrations ?? 0;
-  const totalEvents = data?.totalEvents ?? 0;
+  const events = data?.events ?? [];
+  const now = Date.now();
+  const counts = useMemo(
+    () => ({
+      upcoming: events.filter((e) => e.isPublished !== false && !isPastEvent(e, now)).length,
+      past: events.filter((e) => e.isPublished !== false && isPastEvent(e, now)).length,
+      drafts: events.filter((e) => e.isPublished === false).length,
+    }),
+    [events, now],
+  );
 
-  /* The composer takes the whole panel rather than opening in a modal: an
-     event has a dozen fields, several of them long, and a scrolling dialog over
-     a scrolling list is how people lose their place. */
+  const shown = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    return events.filter((e) => {
+      if (tab === "drafts") {
+        if (e.isPublished !== false) return false;
+      } else {
+        if (e.isPublished === false) return false;
+        if (isPastEvent(e, now) !== (tab === "past")) return false;
+      }
+      if (!query) return true;
+      return [e.title, e.host, e.city, e.venue, e.category].some((v) => (v || "").toLowerCase().includes(query));
+    });
+  }, [events, tab, q, now]);
+
+  const groups = useMemo(() => groupEventsByDay(shown, { direction: tab === "past" ? "desc" : "asc" }), [shown, tab]);
+
   if (editing !== null) {
+    const summary = editing ? events.find((e) => e.id === editing) : undefined;
     return (
-      <EventComposer
+      <EventManager
         eventId={editing || undefined}
+        slug={summary?.slug}
         onClose={() => {
-          setEditing(null);
+          open(null);
           void load(true);
         }}
         onSaved={(id, { created }) => {
           void load(true);
           markSaved(id);
-          /* An edit is done — back to the list, where the row is the receipt.
-             A new event stays open on itself: it still needs tickets and a
-             cover, and hunting for the row you just made would be worse than
-             the confusion this fixes. */
-          if (!created) setEditing(null);
-          else setEditing(id);
+          /* A new event stays open on itself — it still needs publishing, and
+             maybe tickets. An edit returns to the tab it was on. */
+          if (created) open(id);
         }}
       />
     );
   }
 
+  const TABS: { id: Tab; label: string; count: number }[] = [
+    { id: "upcoming", label: "Upcoming", count: counts.upcoming },
+    { id: "past", label: "Past", count: counts.past },
+    { id: "drafts", label: "Drafts", count: counts.drafts },
+  ];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onClick={() => menuFor && setMenuFor(null)}>
       <SectionHead
         title="Events"
-        sub="Realtime list · verify / suspend fraud · delete from admin"
+        sub="Everything members can register for."
         actions={
           <div className="flex items-center gap-2">
-            {live && (
+            {live ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
                 <Radio className="size-2.5" /> Live
               </span>
-            )}
-            <button
-              type="button"
-              className={btn("ghost", "sm")}
-              onClick={() => void load()}
-              disabled={loading}
-            >
+            ) : null}
+            <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
               {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-              Refresh
             </button>
-            <button
-              type="button"
-              className={btn("primary", "sm")}
-              onClick={() => setEditing("")}
-            >
-              New event
+            <button type="button" className={btn("primary", "sm")} onClick={() => open("")}>
+              <Plus className="size-3.5" /> New event
             </button>
           </div>
         }
       />
 
-      {error && (
-        <div className="rounded-xl border border-danger/25 bg-danger/5 px-3 py-2 text-[12px] text-danger">
-          {error}
-          {error.toLowerCase().includes("policy") || error.toLowerCase().includes("permission")
-            ? " — sign in as platform admin (unikbizpro@gmail.com)."
-            : ""}
-        </div>
-      )}
+      {error ? (
+        <div className="rounded-xl border border-danger/25 bg-danger/5 px-3 py-2 text-[12px] text-danger">{error}</div>
+      ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Live events" value={String(totalEvents)} icon={CalendarDays} tone="info" />
+      <div className="grid grid-cols-3 gap-3">
+        <Kpi label="Upcoming" value={String(counts.upcoming)} icon={CalendarDays} tone="brand" />
         <Kpi
           label="Registrations"
-          value={String(totalRegs)}
+          value={String(data?.totalRegistrations ?? 0)}
           icon={Users}
-          tone="brand"
-          delta={
-            data?.regsDeltaPct != null
-              ? `${data.regsDeltaPct >= 0 ? "+" : ""}${data.regsDeltaPct}% 7d`
-              : undefined
-          }
+          tone="success"
+          delta={data?.regsDeltaPct != null ? `${data.regsDeltaPct >= 0 ? "+" : ""}${data.regsDeltaPct}% 7d` : undefined}
           up={data?.regsDeltaPct != null ? data.regsDeltaPct >= 0 : undefined}
         />
-        <Kpi label="Online" value={String(data?.onlineEvents ?? 0)} icon={Globe} tone="ai" />
-        <Kpi
-          label="In person"
-          value={String(data?.inPersonEvents ?? 0)}
-          icon={MapPin}
-          tone="warning"
-        />
+        <Kpi label="Drafts" value={String(counts.drafts)} icon={ShieldAlert} tone={counts.drafts ? "warning" : "muted"} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Upcoming" value={String(data?.upcomingEvents ?? 0)} icon={Activity} tone="success" />
-        <Kpi label="Past / undated" value={String(data?.pastEvents ?? 0)} icon={CalendarDays} tone="muted" />
-        <Kpi label="Regs (7d)" value={String(data?.regsLast7 ?? 0)} icon={Users} tone="brand" />
-        <Kpi label="Regs (prev 7d)" value={String(data?.regsPrev7 ?? 0)} icon={Users} tone="muted" />
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div role="tablist" className="inline-flex rounded-full bg-card-2 p-0.5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition",
+                tab === t.id ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
+              )}
+            >
+              {t.label}
+              <span className={cn("tabular-nums", tab === t.id ? "text-ink-3" : "text-ink-3/70")}>{t.count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events" className="input w-full pl-9" />
+        </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Registrations · last 7 days" sub="Realtime RSVP inserts">
-          {loading && !data ? (
-            <div className="flex justify-center py-10">
-              <Loader2 className="size-5 animate-spin text-ink-3" />
-            </div>
-          ) : data && data.dailyRegs.some((d) => d.count > 0) ? (
-            <SparkBars data={data.dailyRegs} />
-          ) : (
-            <p className="py-10 text-center text-[13px] text-ink-3">
-              No registrations in the last week yet.
-            </p>
-          )}
-        </Panel>
-
-        <Panel title="By category" sub="How hosts label events">
-          {!data?.byCategory.length ? (
-            <p className="py-10 text-center text-[13px] text-ink-3">No categories yet</p>
-          ) : (
-            <div className="space-y-2.5">
-              {data.byCategory.map((c) => {
-                const pct = totalEvents ? Math.round((c.count / totalEvents) * 100) : 0;
-                return (
-                  <div key={c.category}>
-                    <div className="flex justify-between text-[12px]">
-                      <span className="font-medium text-ink-2">{c.category}</span>
-                      <span className="tabular-nums text-ink-3">
-                        {c.count} · {pct}%
-                      </span>
-                    </div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-card-2">
-                      <div className="h-full rounded-full bg-events" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Panel>
-      </div>
-
-      <Panel title="Top events by registrations" sub="From live RSVP table">
-        {!data?.topEvents.length ? (
-          <p className="py-8 text-center text-[13px] text-ink-3">No events yet</p>
-        ) : (
-          <Table head={["#", "Event", "Host", "Mode", "Regs"]}>
-            {data.topEvents.map((e, i) => (
-              <tr key={e.id}>
-                <td className="px-4 py-2.5 text-ink-3">{i + 1}</td>
-                <td className="px-4 py-2.5 font-semibold">{e.title}</td>
-                <td className="px-4 py-2.5 text-ink-2">{e.host}</td>
-                <td className="px-4 py-2.5">
-                  <Pill tone={e.mode === "Online" ? "info" : "muted"}>{e.mode}</Pill>
-                </td>
-                <td className="px-4 py-2.5 font-bold tabular-nums">{e.regs}</td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Panel>
-
-      <Panel
-        title="All events"
-        sub={
-          data?.refreshedAt
-            ? `Updated ${new Date(data.refreshedAt).toLocaleTimeString()} · verify · suspend · delete`
-            : "Realtime — verify, suspend, or delete any event"
-        }
-      >
-        {loading && !data ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="size-5 animate-spin text-ink-3" />
-          </div>
-        ) : !data?.events.length ? (
-          <p className="py-10 text-center text-[13px] text-ink-3">
-            No live events. When users host via the app, they appear here in realtime.
+      {loading && !data ? (
+        <div className="flex justify-center py-16 text-ink-3">
+          <Loader2 className="size-5 animate-spin" />
+        </div>
+      ) : groups.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line px-4 py-12 text-center">
+          <CalendarDays className="mx-auto size-6 text-ink-3" />
+          <p className="mt-2 text-[13px] font-semibold text-ink">
+            {tab === "drafts" ? "No drafts" : tab === "past" ? "No past events" : "Nothing upcoming"}
           </p>
-        ) : (
-          <Table head={["Event", "When", "Host", "Regs", "Status", "Media", "Actions"]}>
-            {data.events.map((e) => {
-              const status = e.adminStatus || "active";
-              const mediaBits = [
-                e.coverUrl ? "Cover" : null,
-                e.logoUrl ? "Logo" : null,
-                e.gallery?.length ? `${e.gallery.length} photos` : null,
-              ].filter(Boolean);
-              return (
-                <tr key={e.id} className={classFor(e.id)}>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      {e.logoUrl || e.coverUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={e.logoUrl || e.coverUrl}
-                          alt=""
-                          className="size-9 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <span className="flex size-9 items-center justify-center rounded-lg bg-events/10 text-[10px] font-bold text-events">
-                          {e.day}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold">{e.title}</p>
-                        {e.category && (
-                          <p className="text-[11px] text-ink-3">{e.category} · {e.mode}</p>
+          <p className="mt-0.5 text-[12px] text-ink-3">
+            {q ? "Nothing matches the search." : tab === "upcoming" ? "Create one and publish it." : ""}
+          </p>
+        </div>
+      ) : (
+        <ol className="space-y-6">
+          {groups.map((g) => (
+            <li key={g.key} className="grid gap-2 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-4">
+              <div className="sm:pt-3">
+                <p className="text-[13px] font-extrabold text-ink">{g.label}</p>
+                {g.sub ? <p className="text-[11.5px] text-ink-3">{g.sub}</p> : null}
+              </div>
+              <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
+                {g.items.map((e) => {
+                  const status = e.adminStatus || "active";
+                  const going = e.attendeeCount ?? 0;
+                  return (
+                    <div key={e.id} className={cn("relative flex items-center gap-3 px-3 py-2.5 transition hover:bg-card-2/50", classFor(e.id))}>
+                      <button type="button" onClick={() => open(e.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                        {e.coverUrl || e.logoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={e.coverUrl || e.logoUrl} alt="" className="size-12 shrink-0 rounded-xl object-cover" />
+                        ) : (
+                          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-events/10 text-[11px] font-black text-events">
+                            {e.day}
+                          </span>
                         )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px] font-bold text-ink">{e.title}</span>
+                          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[11.5px] text-ink-3">
+                            <span>{e.time || "Time TBA"}</span>
+                            <span className="inline-flex min-w-0 items-center gap-1">
+                              <MapPin className="size-3" />
+                              <span className="truncate">{e.mode === "Online" ? "Online" : [e.venue, e.city].filter(Boolean).join(", ") || "In person"}</span>
+                            </span>
+                            <span className="truncate">By {e.host}</span>
+                          </span>
+                        </span>
+                      </button>
+                      <span className="hidden shrink-0 items-center gap-1 text-[12px] font-semibold text-ink-2 sm:inline-flex">
+                        <Users className="size-3.5 text-events" /> {going.toLocaleString("en-IN")}
+                      </span>
+                      {status !== "active" ? <Pill tone={STATUS_TONE[status] || "muted"}>{status}</Pill> : null}
+                      {e.isPublished === false ? <Pill tone="warning">Draft</Pill> : null}
+                      <button type="button" onClick={() => open(e.id)} className={btn("soft", "sm")}>
+                        Manage
+                      </button>
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setMenuFor(menuFor === e.id ? null : e.id);
+                          }}
+                          className="grid size-8 place-items-center rounded-full text-ink-3 hover:bg-card-2 hover:text-ink"
+                          aria-label="More"
+                        >
+                          {busyId === e.id ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+                        </button>
+                        {menuFor === e.id ? (
+                          <div className="absolute top-9 right-0 z-20 w-44 overflow-hidden rounded-xl border border-line bg-card py-1 shadow-lift" onClick={(ev) => ev.stopPropagation()}>
+                            <Link href={eventPath(e)} target="_blank" className="flex items-center gap-2 px-3 py-2 text-[12.5px] font-semibold text-ink hover:bg-card-2">
+                              <ExternalLink className="size-3.5" /> View page
+                            </Link>
+                            {status !== "active" ? (
+                              <button type="button" onClick={() => void onModerate(e, "active")} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-semibold text-ink hover:bg-card-2">
+                                <BadgeCheck className="size-3.5 text-success" /> Verify
+                              </button>
+                            ) : null}
+                            {status !== "suspended" ? (
+                              <button type="button" onClick={() => void onModerate(e, "suspended")} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-semibold text-ink hover:bg-card-2">
+                                <ShieldAlert className="size-3.5 text-warning" /> Suspend
+                              </button>
+                            ) : null}
+                            <button type="button" onClick={() => void onDelete(e)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] font-semibold text-danger hover:bg-danger/10">
+                              <Trash2 className="size-3.5" /> Delete
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     </div>
-                  </td>
-                  <td className="px-4 py-2.5 text-[12px] text-ink-2">
-                    {e.day !== "—" ? (
-                      <>
-                        {e.day} {e.month}
-                        {e.time ? ` · ${e.time}` : ""}
-                      </>
-                    ) : (
-                      "TBA"
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-ink-2">{e.host}</td>
-                  <td className="px-4 py-2.5 font-semibold tabular-nums">{e.attendees}</td>
-                  <td className="px-4 py-2.5">
-                    <Pill tone={STATUS_TONE[status] || "muted"}>{status}</Pill>
-                  </td>
-                  <td className="px-4 py-2.5 text-[11px] text-ink-3">
-                    {mediaBits.length ? mediaBits.join(" · ") : "—"}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Link
-                        href={eventPath(e)}
-                        target="_blank"
-                        className={btn("soft", "sm")}
-                        title="Open public page · attendees"
-                      >
-                        <Users className="size-3.5" />
-                      </Link>
-                      <Link
-                        href={eventPath(e)}
-                        target="_blank"
-                        className={btn("soft", "sm")}
-                        title="Open public page"
-                      >
-                        <ExternalLink className="size-3.5" />
-                      </Link>
-                      <button
-                        type="button"
-                        className={btn("soft", "sm")}
-                        title="Edit this event, its dates and its tickets"
-                        onClick={() => setEditing(e.id)}
-                      >
-                        Edit
-                      </button>
-                      {status !== "active" && (
-                        <button
-                          type="button"
-                          className={btn("soft", "sm")}
-                          disabled={busyId === e.id}
-                          title="Verify"
-                          onClick={() => void onModerate(e.id, e.title, "active")}
-                        >
-                          <BadgeCheck className="size-3.5 text-success" />
-                        </button>
-                      )}
-                      {status !== "suspended" && (
-                        <button
-                          type="button"
-                          className={btn("soft", "sm")}
-                          disabled={busyId === e.id}
-                          title="Suspend"
-                          onClick={() => void onModerate(e.id, e.title, "suspended")}
-                        >
-                          <ShieldAlert className="size-3.5 text-warning" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={btn("soft", "sm")}
-                        disabled={busyId === e.id}
-                        title="Delete"
-                        onClick={() => void onDelete(e.id, e.title)}
-                      >
-                        {busyId === e.id ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="size-3.5 text-danger" />
-                        )}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </Table>
-        )}
-      </Panel>
-
-      <Panel title="Recent registrations" sub="Latest RSVPs across the platform">
-        {!data?.registrations.length ? (
-          <p className="py-8 text-center text-[13px] text-ink-3">No registrations yet</p>
-        ) : (
-          <Table head={["When", "User", "Event"]}>
-            {data.registrations.slice(0, 25).map((r, i) => {
-              const ev = data.events.find((e) => e.id === r.eventId);
-              return (
-                <tr key={`${r.eventId}-${r.userId}-${i}`}>
-                  <td className="px-4 py-2.5 text-[11px] text-ink-3">
-                    {new Date(r.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-2.5 text-[12px]">
-                    {r.userName || r.userEmail || r.userId.slice(0, 8)}
-                  </td>
-                  <td className="px-4 py-2.5 text-[12px] font-medium">
-                    {ev?.title || r.eventId.slice(0, 8)}
-                  </td>
-                </tr>
-              );
-            })}
-          </Table>
-        )}
-      </Panel>
+                  );
+                })}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

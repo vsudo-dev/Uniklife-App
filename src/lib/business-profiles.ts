@@ -9,9 +9,7 @@
 import { slugify } from "@/lib/entities";
 import type { Business } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
-import type { PlanId } from "@/lib/plans";
 import { markReferralActivated } from "@/lib/referrals";
-import { getPlan } from "@/lib/plans";
 import {
   applySessionBusiness,
   getState,
@@ -211,9 +209,7 @@ export function roleLabel(role: BusinessMemberRole | string): string {
   return ROLE_LABEL[role as BusinessMemberRole] || role;
 }
 
-export function planLabel(planKey: string): string {
-  return getPlan(planKey as PlanId).name + " Plan";
-}
+
 
 /** Map a directory Business (main structure) → MyBusiness card. */
 export function directoryBusinessToMine(

@@ -14,7 +14,14 @@ export type EventOrgPartner = {
   website?: string;
 };
 
-export type EventGalleryItem = { url: string; label?: string };
+export type EventGalleryKind = "image" | "video";
+
+export type EventGalleryItem = {
+  url: string;
+  label?: string;
+  kind?: EventGalleryKind;
+  thumb?: string;
+};
 
 export type UbEvent = {
   id: string;
@@ -68,16 +75,39 @@ const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
 type Row = Record<string, unknown>;
 
+function inferGalleryKind(url: string): EventGalleryKind {
+  if (/\.(mp4|webm|mov|m4v|3gp)(\?|#|$)/i.test(url) || /(youtube\.com|youtu\.be|vimeo\.com)\//i.test(url)) {
+    return "video";
+  }
+  return "image";
+}
+
+export function galleryItemKind(item: EventGalleryItem): EventGalleryKind {
+  if (item.kind === "video" || item.kind === "image") return item.kind;
+  return inferGalleryKind(item.url);
+}
+
 function parseGallery(raw: unknown): EventGalleryItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => {
-      if (typeof item === "string" && item.trim()) return { url: item.trim() };
+      if (typeof item === "string" && item.trim()) {
+        const url = item.trim();
+        return { url, kind: inferGalleryKind(url) };
+      }
       if (item && typeof item === "object") {
         const o = item as Record<string, unknown>;
         const url = s(o.url);
         if (!url) return null;
-        return { url, label: s(o.label) || undefined };
+        const kindRaw = s(o.kind).toLowerCase();
+        const kind: EventGalleryKind =
+          kindRaw === "video" || kindRaw === "image" ? kindRaw : inferGalleryKind(url);
+        return {
+          url,
+          label: s(o.label) || undefined,
+          kind,
+          thumb: s(o.thumb) || undefined,
+        };
       }
       return null;
     })
@@ -549,6 +579,36 @@ export async function fetchEventAttendees(
       };
     }),
   };
+}
+
+export type EventGoingPreview = {
+  userId: string;
+  name: string;
+  avatarUrl?: string;
+};
+
+export async function fetchEventGoingPreview(
+  eventId: string,
+  limit = 12,
+): Promise<EventGoingPreview[]> {
+  if (!supabase || !eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return [];
+  const { data, error } = await supabase.rpc("p_event_going_preview", {
+    p_event_id: eventId,
+    p_limit: Math.max(1, Math.min(limit, 24)),
+  });
+  if (error || !Array.isArray(data)) return [];
+  return data
+    .map((row) => {
+      const r = row as Row;
+      const userId = s(r.user_id);
+      if (!userId) return null;
+      return {
+        userId,
+        name: s(r.name, "Member"),
+        avatarUrl: s(r.avatar_url) || undefined,
+      };
+    })
+    .filter(Boolean) as EventGoingPreview[];
 }
 
 /**

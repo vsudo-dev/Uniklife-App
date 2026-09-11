@@ -72,6 +72,7 @@ import type { FeedEvent } from "@/lib/types";
 import {
   fetchPublishedCourses,
   type LmsCourseShell,
+  courseAudienceLabel,
 } from "@/lib/lms";
 import {
   liveSearch,
@@ -948,18 +949,10 @@ function CourseCard({
   const { colors, isDark } = useTheme();
   const s = useStyles();
 
-  const planTone =
-    course.minPlan === "max"
-      ? colors.gold
-      : course.minPlan === "pro"
-        ? colors.blue
-        : colors.blue;
-  const planLabel =
-    course.minPlan === "max"
-      ? "MAX"
-      : course.minPlan === "pro"
-        ? "PRO"
-        : "FREE";
+  /* Only a course narrowed to particular levels earns a badge. The old one
+     said "FREE" on almost every card, which is a word doing no work — every
+     course is free now. "SIP only" is worth the pixels; "open to all" is not. */
+  const audienceLabel = course.audience.all ? null : courseAudienceLabel(course).toUpperCase();
 
   return (
     <SpringPress
@@ -993,9 +986,11 @@ function CourseCard({
             <Text style={s.courseDurationText}>{course.duration}</Text>
           </View>
         ) : null}
-        <View style={[s.coursePlanBadge, { backgroundColor: colors.card }]}>
-          <Text style={[s.coursePlanText, { color: planTone }]}>{planLabel}</Text>
-        </View>
+        {audienceLabel ? (
+          <View style={[s.coursePlanBadge, { backgroundColor: colors.card }]}>
+            <Text style={[s.coursePlanText, { color: colors.blue }]}>{audienceLabel}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={s.courseBody}>

@@ -30,19 +30,13 @@ import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/lib/store";
 import {
   MODE_COPY,
-  PLAN_ORDER,
   denialSummary,
-  formatLimit,
   getEnforcementMode,
-  listEntitlements,
   listFeatures,
-  parseLimit,
-  saveEntitlement,
   saveFeature,
   setEnforcementMode,
   type DenialSummaryRow,
   type EnforcementMode,
-  type PlanEntitlement,
   type PlatformFeature,
 } from "@/lib/plan-features";
 import { cn } from "@/lib/utils";
@@ -50,18 +44,15 @@ import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 export function PlanFeaturesAdmin() {
   const [features, setFeatures] = useState<PlatformFeature[]>([]);
-  const [ents, setEnts] = useState<PlanEntitlement[]>([]);
   const [mode, setMode] = useState<EnforcementMode>("warn");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [f, e, m] = await Promise.all([listFeatures(), listEntitlements(), getEnforcementMode()]);
+    const [f, m] = await Promise.all([listFeatures(), getEnforcementMode()]);
     setLoading(false);
     if (f.error) return toast(f.error, "danger");
-    if (e.error) return toast(e.error, "danger");
     setFeatures(f.data);
-    setEnts(e.data);
     setMode(m);
   }, []);
 
@@ -86,7 +77,7 @@ export function PlanFeaturesAdmin() {
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-16 text-ink-3">
-        <Loader2 className="size-4 animate-spin" /> Loading the plan matrix…
+        <Loader2 className="size-4 animate-spin" /> Loading feature flags…
       </div>
     );
   }
@@ -94,8 +85,8 @@ export function PlanFeaturesAdmin() {
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Plans & feature flags"
-        sub="What each plan can do, how much of it, and whether limits are enforced — live, no deploy"
+        title="Feature flags"
+        sub="Which features exist at all, and whether limits are enforced — live, no deploy. The per-plan matrix went with the subscription model: there are no plans left to differ from each other, and who sees what is now decided by member level."
       />
 
       <EnforcementBanner mode={mode} onChange={changeMode} />
@@ -104,17 +95,11 @@ export function PlanFeaturesAdmin() {
         <Kpi label="Features" value={String(features.length)} icon={Flag} tone="brand" />
         <Kpi label="Metered" value={String(metered)} icon={ShieldCheck} tone="info" />
         <Kpi label="Killed globally" value={String(disabled)} icon={Ban} tone={disabled ? "danger" : "muted"} />
-        <Kpi label="Plans" value={String(PLAN_ORDER.length)} icon={Check} tone="success" />
       </div>
 
       <Tabs
         urlKey="tab"
         items={[
-          {
-            id: "matrix",
-            label: "Plan matrix",
-            content: <MatrixTab features={features} ents={ents} onSaved={load} />,
-          },
           {
             id: "flags",
             label: "Feature flags",
@@ -181,165 +166,6 @@ function EnforcementBanner({ mode, onChange }: { mode: EnforcementMode; onChange
 }
 
 /* ------------------------------- plan matrix ------------------------------ */
-
-function MatrixTab({
-  features,
-  ents,
-  onSaved,
-}: {
-  features: PlatformFeature[];
-  ents: PlanEntitlement[];
-  onSaved: () => void;
-}) {
-  const [query, setQuery] = useState("");
-
-  const byCell = useMemo(() => {
-    const m = new Map<string, PlanEntitlement>();
-    for (const e of ents) m.set(`${e.plan_key}:${e.feature_key}`, e);
-    return m;
-  }, [ents]);
-
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = features.filter(
-      (f) => !q || f.name.toLowerCase().includes(q) || f.feature_key.toLowerCase().includes(q) || f.category.toLowerCase().includes(q),
-    );
-    const m = new Map<string, PlatformFeature[]>();
-    for (const f of list) m.set(f.category, [...(m.get(f.category) ?? []), f]);
-    return [...m.entries()];
-  }, [features, query]);
-
-  return (
-    <div className="space-y-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
-        <input
-          className="input w-full pl-9"
-          placeholder="Find a feature — try “posts”, “catalogue”, “ai”"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-
-      <p className="text-[11px] text-ink-3">
-        Type a number for a cap, <code className="text-[10px]">unlimited</code> for no cap, or{" "}
-        <code className="text-[10px]">none</code> to allow the feature with nothing left. Storage accepts{" "}
-        <code className="text-[10px]">5 GB</code>. The toggle decides whether the plan gets the feature at all.
-      </p>
-
-      {groups.map(([category, list]) => (
-        <Panel key={category} title={category}>
-          <div className="scrollbar-thin overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className="px-3 py-2 text-[10px] font-bold tracking-wide text-ink-3 uppercase">Feature</th>
-                  {PLAN_ORDER.map((p) => (
-                    <th key={p} className="px-3 py-2 text-[10px] font-bold tracking-wide text-ink-3 uppercase">
-                      {p}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((f) => (
-                  <tr key={f.feature_key} className={cn("border-b border-line/60", !f.global_enabled && "opacity-50")}>
-                    <td className="px-3 py-2.5">
-                      <p className="flex items-center gap-1.5 text-[12px] font-semibold">
-                        {f.name}
-                        {!f.global_enabled ? <Pill tone="danger">killed</Pill> : null}
-                      </p>
-                      <code className="font-mono text-[10px] text-ink-3">{f.feature_key}</code>
-                    </td>
-                    {PLAN_ORDER.map((plan) => (
-                      <td key={plan} className="px-3 py-2.5">
-                        <MatrixCell
-                          plan={plan}
-                          feature={f}
-                          row={byCell.get(`${plan}:${f.feature_key}`)}
-                          onSaved={onSaved}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      ))}
-      {groups.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-[13px] text-ink-3">Nothing matches “{query}”.</p>
-        </Panel>
-      ) : null}
-    </div>
-  );
-}
-
-function MatrixCell({
-  plan,
-  feature,
-  row,
-  onSaved,
-}: {
-  plan: string;
-  feature: PlatformFeature;
-  row?: PlanEntitlement;
-  onSaved: () => void;
-}) {
-  const enabled = row?.enabled ?? false;
-  const [text, setText] = useState(() => formatLimit(row?.limit_value ?? null, feature.limit_unit));
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setText(formatLimit(row?.limit_value ?? null, feature.limit_unit));
-  }, [row?.limit_value, feature.limit_unit]);
-
-  async function persist(next: { enabled?: boolean; limit_value?: number | null }) {
-    setBusy(true);
-    const { error } = await saveEntitlement({
-      plan_key: plan,
-      feature_key: feature.feature_key,
-      enabled: next.enabled ?? enabled,
-      limit_value: next.limit_value !== undefined ? next.limit_value : (row?.limit_value ?? null),
-      limit_unit: feature.limit_unit,
-    });
-    setBusy(false);
-    if (error) return toast(error, "danger");
-    onSaved();
-  }
-
-  return (
-    <div className="flex items-center gap-2">
-      <Switch on={enabled} onToggle={() => void persist({ enabled: !enabled })} label={`${feature.name} on ${plan}`} />
-      {feature.is_metered || feature.limit_unit ? (
-        <input
-          className="input h-8 w-24 text-[11px]"
-          value={text}
-          disabled={!enabled || busy}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => {
-            const parsed = parseLimit(text, feature.limit_unit);
-            if (parsed === (row?.limit_value ?? null)) {
-              setText(formatLimit(row?.limit_value ?? null, feature.limit_unit));
-              return;
-            }
-            void persist({ limit_value: parsed });
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-        />
-      ) : (
-        <span className="text-[11px] text-ink-3">{enabled ? "Included" : "—"}</span>
-      )}
-      {row?.limit_value != null && row.limit_value < 0 ? <InfinityIcon className="size-3.5 text-brand" /> : null}
-    </div>
-  );
-}
-
-/* ------------------------------ feature flags ----------------------------- */
 
 function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved: () => void }) {
   /**

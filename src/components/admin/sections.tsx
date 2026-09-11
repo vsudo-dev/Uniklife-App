@@ -19,7 +19,6 @@ import {
   Gift,
   HardDrive,
   IndianRupee,
-  Landmark,
   Lock,
   MessageCircle,
   Play,
@@ -49,7 +48,6 @@ import { Tabs } from "@/components/ui/tabs";
 import {
   addCoupon,
   deleteCoupon,
-  grantComp,
   revokeComp,
   toast,
   toggleCoupon,
@@ -57,7 +55,6 @@ import {
   useStore,
 } from "@/lib/store";
 import { refetchNow } from "@/lib/supabase/live";
-import { couponLabel, getPlan, PLAN_ORDER, PLANS as CATALOG, type PlanId } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { toCsv } from "@/lib/csv";
 import {
@@ -66,7 +63,6 @@ import {
   INDEX_KINDS,
   PARTITIONS,
   PERF_GOALS,
-  PLANS,
   SCALING,
   TICKETS,
   TRANSACTIONS,
@@ -1025,283 +1021,6 @@ function Logs() {
 function Finance() {
   return <MonetizationAdmin />;
 }
-
-function FinRevenue() {
-  const TXN: Record<string, Tone> = { Success: "success", Refunded: "muted", Failed: "danger", Disputed: "warning" };
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="MRR" value="—" delta="4.8%" up icon={Wallet} tone="success" />
-        <Kpi label="Settlements (mo)" value="—" icon={IndianRupee} tone="info" />
-        <Kpi label="Refunds" value="—" icon={RefreshCw} tone="warning" />
-        <Kpi label="Disputes" value="0" icon={AlertTriangle} tone="danger" />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Revenue by plan">
-          <Table head={["Plan", "Price", "Subscribers", "MRR"]}>
-            {PLANS.map((p) => (
-              <tr key={p.name}>
-                <td className="px-4 py-2.5 font-semibold">{p.name}</td>
-                <td className="px-4 py-2.5 text-ink-2">{p.price}</td>
-                <td className="px-4 py-2.5">{p.subs}</td>
-                <td className="px-4 py-2.5 font-semibold">{p.mrr}</td>
-              </tr>
-            ))}
-          </Table>
-        </Panel>
-        <Panel title="Recent transactions" action={<button onClick={() => toast("GST report exported", "success")} className={btn("soft", "sm")}><Download className="size-3.5" /> GST report</button>}>
-          <Table head={["ID", "User", "Amount", "Status"]}>
-            {TRANSACTIONS.map((t) => (
-              <tr key={t.id}>
-                <td className="px-4 py-2.5 font-mono text-[11px]">{t.id}</td>
-                <td className="px-4 py-2.5 text-ink-2">{t.user}</td>
-                <td className="px-4 py-2.5 font-semibold">{t.amount}</td>
-                <td className="px-4 py-2.5"><Pill tone={TXN[t.status]}>{t.status}</Pill></td>
-              </tr>
-            ))}
-          </Table>
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-/* Admin edits plan limits and entitlements. Plans are granted per account, not
-   sold: there is no public pricing page. */
-function FinPlans() {
-  const prices = useStore((s) => s.planPrices);
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 rounded-xl bg-ai/5 px-3 py-2 text-[12px] text-ink-2">
-        <Sparkles className="size-4 shrink-0 text-ai" /> Edits publish instantly to the consumer pricing page and checkout.
-      </div>
-      {CATALOG.map((plan) => (
-        <PlanEditor key={plan.id} id={plan.id} name={plan.name} tagline={plan.tagline} aiCredits={plan.aiCredits} storage={plan.storage} monthly={prices[plan.id].monthly} yearly={prices[plan.id].yearly} />
-      ))}
-    </div>
-  );
-}
-
-function PlanEditor({ id, name, tagline, aiCredits, storage, monthly, yearly }: { id: PlanId; name: string; tagline: string; aiCredits: string; storage: string; monthly: number | null; yearly: number | null }) {
-  const custom = monthly === null;
-  const [m, setM] = useState(monthly ?? 0);
-  const [y, setY] = useState(yearly ?? 0);
-  const dirty = m !== (monthly ?? 0) || y !== (yearly ?? 0);
-  return (
-    <div className="card flex flex-wrap items-center gap-4 p-4">
-      <div className="min-w-40 flex-1">
-        <p className="text-[13px] font-bold">{name}</p>
-        <p className="text-[11px] text-ink-3">{tagline}</p>
-        <p className="mt-1 text-[11px] text-ink-3">{aiCredits} AI · {storage}</p>
-      </div>
-      {custom ? (
-        <Pill tone="muted">Custom / contact sales</Pill>
-      ) : (
-        <>
-          <label className="text-[12px] font-semibold text-ink-2">
-            <span className="mb-1 block text-[11px] text-ink-3">₹ / month</span>
-            <input type="number" value={m} onChange={(e) => setM(Number(e.target.value))} className="input h-9 w-28" />
-          </label>
-          <label className="text-[12px] font-semibold text-ink-2">
-            <span className="mb-1 block text-[11px] text-ink-3">₹ / year</span>
-            <input type="number" value={y} onChange={(e) => setY(Number(e.target.value))} className="input h-9 w-28" />
-          </label>
-          <button onClick={() => updatePlanPrice(id, m, y)} disabled={!dirty} className={btn("primary", "sm", "disabled:opacity-40")}>Save</button>
-        </>
-      )}
-    </div>
-  );
-}
-
-function FinCoupons() {
-  const coupons = useStore((s) => s.coupons);
-  const [code, setCode] = useState("");
-  const [kind, setKind] = useState<"percent" | "flat">("percent");
-  const [value, setValue] = useState(20);
-  const [appliesTo, setAppliesTo] = useState<PlanId | "all">("all");
-
-  function create() {
-    if (!code.trim()) return;
-    addCoupon({ code: code.trim().toUpperCase(), kind, value, appliesTo, active: true, uses: 0, maxUses: null, expiry: "No expiry" });
-    setCode("");
-  }
-
-  return (
-    <div className="space-y-3">
-      <Panel title="Create a coupon" sub="Discount any plan — percentage or flat ₹ off">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Code</span>
-            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="FESTIVE25" className="input h-9 w-36 uppercase" />
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Type</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value as "percent" | "flat")} className="input h-9 w-28">
-              <option value="percent">% off</option>
-              <option value="flat">₹ off</option>
-            </select>
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Value</span>
-            <input type="number" value={value} onChange={(e) => setValue(Number(e.target.value))} className="input h-9 w-24" />
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Applies to</span>
-            <select value={appliesTo} onChange={(e) => setAppliesTo(e.target.value as PlanId | "all")} className="input h-9 w-36">
-              <option value="all">All plans</option>
-              {PLAN_ORDER.map((p) => <option key={p} value={p}>{getPlan(p).name}</option>)}
-            </select>
-          </label>
-          <button onClick={create} disabled={!code.trim()} className={btn("primary", "sm", "disabled:opacity-40")}><Plus className="size-3.5" /> Create</button>
-        </div>
-      </Panel>
-
-      <div className="space-y-2">
-        {coupons.map((c) => (
-          <div key={c.code} className="card flex flex-wrap items-center gap-3 p-3.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand"><Tag className="size-4" /></span>
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2 font-mono text-[13px] font-bold">{c.code} <Pill tone={c.active ? "success" : "muted"}>{c.active ? "Active" : "Off"}</Pill></p>
-              <p className="text-[11px] text-ink-3">{couponLabel(c)} · {c.appliesTo === "all" ? "All plans" : getPlan(c.appliesTo).name} · {c.uses}{c.maxUses ? `/${c.maxUses}` : ""} uses · {c.expiry}</p>
-            </div>
-            <button onClick={() => toggleCoupon(c.code)} role="switch" aria-checked={c.active} className={cn("relative h-6 w-11 shrink-0 rounded-full transition", c.active ? "bg-brand" : "bg-card-2")}>
-              <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow-soft transition-all", c.active ? "left-[22px]" : "left-0.5")} />
-            </button>
-            <button onClick={() => deleteCoupon(c.code)} aria-label="Delete" className={btn("soft", "sm")}><Trash2 className="size-3.5 text-danger" /></button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function FinComps() {
-  const comps = useStore((s) => s.comps);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [plan, setPlan] = useState<PlanId>("pro");
-  const [months, setMonths] = useState(12);
-
-  function grant() {
-    if (!name.trim() || !email.trim()) return;
-    grantComp({ name: name.trim(), email: email.trim(), plan, months, reason: "Granted by admin" });
-    setName("");
-    setEmail("");
-  }
-
-  return (
-    <div className="space-y-3">
-      <Panel title="Grant complimentary membership" sub="Give partners, mentors or VIPs a paid plan for free">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className="input h-9 w-40" />
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Email</span>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.in" className="input h-9 w-48" />
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Plan</span>
-            <select value={plan} onChange={(e) => setPlan(e.target.value as PlanId)} className="input h-9 w-36">
-              {PLAN_ORDER.filter((p) => p !== "free").map((p) => <option key={p} value={p}>{getPlan(p).name}</option>)}
-            </select>
-          </label>
-          <label className="text-[11px] text-ink-3">
-            <span className="mb-1 block">Months</span>
-            <input type="number" value={months} onChange={(e) => setMonths(Number(e.target.value))} className="input h-9 w-20" />
-          </label>
-          <button onClick={grant} disabled={!name.trim() || !email.trim()} className={btn("primary", "sm", "disabled:opacity-40")}><Gift className="size-3.5" /> Grant</button>
-        </div>
-      </Panel>
-
-      <div className="card divide-y divide-line overflow-hidden">
-        {comps.map((c) => (
-          <div key={c.email} className="flex items-center gap-3 p-3.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold/10 text-gold"><Gift className="size-4" /></span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-bold">{c.name}</p>
-              <p className="truncate text-[11px] text-ink-3">{c.email} · {c.reason}</p>
-            </div>
-            <Pill tone="brand">{getPlan(c.plan).name} · {c.months}mo</Pill>
-            <button onClick={() => revokeComp(c.email)} className={btn("soft", "sm")}>Revoke</button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function FinGateways() {
-  const [live, setLive] = useState(true);
-  const [methods, setMethods] = useState<Record<string, boolean>>({ UPI: true, Card: true, "Net Banking": true, Wallets: true, "Google Pay": true });
-  const gateways = [
-    { name: "Razorpay", category: "Primary · India", connected: true, icon: IndianRupee },
-    { name: "Stripe", category: "International", connected: false, icon: Landmark },
-  ];
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {gateways.map((g) => {
-          const Icon = g.icon;
-          return (
-            <div key={g.name} className="card p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-card-2 text-ink-2"><Icon className="size-5" /></span>
-                  <div><p className="text-[13px] font-bold">{g.name}</p><p className="text-[11px] text-ink-3">{g.category}</p></div>
-                </div>
-                <Pill tone={g.connected ? "success" : "muted"}>{g.connected ? "Connected" : "Not connected"}</Pill>
-              </div>
-              {g.connected && (
-                <div className="mt-3 space-y-2">
-                  <div className="flex items-center gap-2 rounded-lg bg-card-2 px-3 py-2 font-mono text-[12px]"><Lock className="size-3.5 text-ink-3" /><span className="flex-1 truncate">key_{live ? "live" : "test"}_••••••••4821</span></div>
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-semibold">{live ? "Live mode" : "Test mode"}</span>
-                    <button onClick={() => { setLive((v) => !v); toast(`Razorpay switched to ${live ? "test" : "live"} mode`, "info"); }} role="switch" aria-checked={live} className={cn("relative h-6 w-11 rounded-full transition", live ? "bg-success" : "bg-card-2")}>
-                      <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow-soft transition-all", live ? "left-[22px]" : "left-0.5")} />
-                    </button>
-                  </div>
-                </div>
-              )}
-              <button onClick={() => toast(g.connected ? `${g.name} settings saved` : `${g.name} connected`, "success")} className={btn(g.connected ? "soft" : "primary", "sm", "mt-3 w-full")}>
-                {g.connected ? "Save settings" : "Connect"}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-
-      <Panel title="Payment methods" sub="Toggle what customers can pay with">
-        <div className="flex flex-wrap gap-2">
-          {Object.keys(methods).map((label) => (
-            <button
-              key={label}
-              onClick={() => { setMethods((s) => ({ ...s, [label]: !s[label] })); }}
-              className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition", methods[label] ? "border-brand bg-brand/5 text-brand" : "border-line text-ink-3")}
-            >
-              {label === "UPI" || label === "Google Pay" ? <Smartphone className="size-3.5" /> : label === "Card" ? <ShieldCheck className="size-3.5" /> : label === "Net Banking" ? <Landmark className="size-3.5" /> : <Wallet className="size-3.5" />}
-              {label}
-            </button>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel title="Tax & compliance">
-        <div className="grid gap-3 sm:grid-cols-3 text-[12px]">
-          <label className="text-[11px] text-ink-3"><span className="mb-1 block">Platform GSTIN</span><input defaultValue="" className="input h-9 w-full" /></label>
-          <label className="text-[11px] text-ink-3"><span className="mb-1 block">GST rate</span><input defaultValue="" className="input h-9 w-full" /></label>
-          <label className="text-[11px] text-ink-3"><span className="mb-1 block">Invoice prefix</span><input defaultValue="" className="input h-9 w-full" /></label>
-        </div>
-        <button onClick={() => toast("Tax settings saved", "success")} className={btn("soft", "sm", "mt-3")}>Save tax settings</button>
-      </Panel>
-    </div>
-  );
-}
-
-/* ============================= Notifications ============================= */
-
-/* ================================ Reports =============================== */
 
 function Reports() {
   const reports = ["User report", "Business report", "Revenue report", "AI usage report", "Community report", "Learning report", "Security report"];

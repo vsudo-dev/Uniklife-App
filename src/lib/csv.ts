@@ -154,14 +154,24 @@ export const IMPORT_FIELDS = [
     aliases: ["city", "town", "place", "location", "taluk", "panchayat"] },
   { key: "district", label: "District", required: false,
     aliases: ["district", "dist", "districtname", "zone", "region"] },
-  { key: "plan", label: "Plan", required: false,
-    aliases: ["plan", "plankey", "subscription", "membership", "tier", "planname"] },
-  // Uniklife stage. The aliases are deliberately generous because this column
-  // arrives from the old platform's exports under half a dozen names, and a
-  // mis-mapped column here silently un-enrols everyone in the sheet.
-  { key: "uniklife_journey", label: "Uniklife journey", required: false,
+  // THE member level, and much of the reason a row is worth importing at all:
+  // it decides which courses, events and feed posts the member will see.
+  //
+  // Not `required`, deliberately. A required column blocks the entire import
+  // when a sheet simply does not carry one, and an honest fallback exists — a
+  // blank cell lands on BOSS, exactly as the database default does. A
+  // MIS-SPELLED level is a different thing and still fails its row in the dry
+  // run, because that is a typo rather than an absence.
+  //
+  // The aliases are generous because this column arrives from the old
+  // platform's exports under half a dozen names. "plan", "tier" and
+  // "membership" are among them because that is what the retired subscription
+  // column was called: a sheet exported before levels existed maps straight
+  // through instead of silently importing ten thousand blank members.
+  { key: "uniklife_journey", label: "Member level", required: false,
     aliases: ["uniklifejourney", "journey", "uniklife", "uniklifestage", "stage", "level",
-      "program", "programme", "batch", "journeystage", "uniklifelevel", "course"] },
+      "memberlevel", "userlevel", "program", "programme", "batch", "journeystage",
+      "uniklifelevel", "course", "plan", "plankey", "tier", "membership", "planname"] },
   // Groups and channels to drop the member into, by name. One cell may hold
   // several, separated by comma, semicolon or pipe — an admin writing
   // "BOSS cohort, Vijayawada" means both. The aliases cover what people

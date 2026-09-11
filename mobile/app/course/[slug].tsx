@@ -51,7 +51,8 @@ import {
   lessonTypeIcon,
   markLessonComplete,
   recordLessonView,
-  planMeetsCourse,
+  courseAllowsLevel,
+  courseAudienceLabel,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -71,7 +72,7 @@ import {
 } from "@/lib/lms-xp";
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
-import { useEntitlements } from "@/lib/entitlements";
+import { useMemberLevel } from "@/lib/use-member-level";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -224,8 +225,12 @@ export default function CourseDetailScreen() {
     try { const saved = storage.get<number>(resumeKey, 0); return Number.isFinite(saved) ? Math.max(0, saved) : 0; } catch { return 0; }
   }, [resumeKey, activeLessonId, done]);
 
-  const { plan } = useEntitlements(userId);
-  const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
+  const memberLevel = useMemberLevel();
+  /* A course narrowed to particular member levels. The page still reads —
+     a shared link should not dead-end — but enrolment is refused here and
+     again by the database trigger. Already-enrolled members are never locked
+     out: that access was a deliberate staff grant. */
+  const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
 
   useEffect(() => {
     if (!watching || !active || !tree || !canPlay(active)) return;
@@ -651,7 +656,7 @@ export default function CourseDetailScreen() {
                 ? `${completed} of ${total} done`
                 : tree.isFree
                   ? "Free Masterclass"
-                  : "Included in Plan"}
+                  : "Masterclass"}
             </Text>
           </View>
 
@@ -662,7 +667,10 @@ export default function CourseDetailScreen() {
               if (enrolled) {
                 if (resumeLesson) void selectLesson(resumeLesson);
               } else if (locked) {
-                router.push("/pricing" as never);
+                toastInfo(
+                  `This course is for ${courseAudienceLabel(tree)}`,
+                  "Ask your Uniklife mentor about joining that programme.",
+                );
               } else {
                 void onEnroll();
               }
@@ -680,7 +688,7 @@ export default function CourseDetailScreen() {
                         ? "Continue learning"
                         : "Start masterclass"
                     : locked
-                      ? "Upgrade plan"
+                      ? `For ${courseAudienceLabel(tree)}`
                       : "Enroll in course"}
             </Text>
           </Touchable>

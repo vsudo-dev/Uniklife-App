@@ -10,13 +10,12 @@
  * "20%" and "₹600" are not equally easy to sanity-check.
  */
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link as LinkIcon, Loader2, Save } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
 import { formatInr, type AffiliateOffer, type CommissionKind, type OfferKind } from "@/lib/affiliates";
-import { PLANS } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { Note, OFFER_KINDS } from "./affiliate-bits";
 import { Pill } from "./widgets";
@@ -92,7 +91,6 @@ export function OfferModal({
   const overHardLimit = percent && commission > 50;
   const overBand = percent && !overHardLimit && commission > meta.ceiling;
 
-  const planOptions = useMemo(() => PLANS.map((p) => ({ key: p.id, name: p.name })), []);
 
   async function submit() {
     if (!form.title.trim() || !form.slug.trim()) return;
@@ -239,23 +237,6 @@ export function OfferModal({
                 </select>
               </Field>
             )}
-            {(form.kind === "membership" || form.kind === "platform") && (
-              <Field label="Plan" hint="Matched against the payment">
-                <select
-                  className="input"
-                  value={form.planKey ?? ""}
-                  onChange={(e) => set("planKey", e.target.value || null)}
-                >
-                  <option value="">Any plan</option>
-                  {planOptions.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
-
             <Field label="Landing path" hint="On unikbiz.com">
               <input
                 className="input font-mono text-xs"

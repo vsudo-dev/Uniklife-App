@@ -4,10 +4,8 @@ import {
   Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { sheet } from "@/lib/sheet";
@@ -23,6 +21,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { AppIcon, Sparkles, ArrowRight } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useTheme } from "@/providers/theme-provider";
+import { useSession } from "@/providers/session-provider";
 import type { AppColors } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import {
@@ -30,19 +29,17 @@ import {
   fetchFeedPromo,
   isExternalHref,
   isSurfaceEnabled,
+  SHOWCASE_CARD,
   toMobilePath,
   type FeedFlipCard,
   type FeedPromoConfig,
   type FlipLinkKind,
 } from "@/lib/feed-promo";
 
-/* --- Sizing (architect notes) -------------------------------------------
-   Card ≈ full content width minus a 42px peek of the next card, so the rail
-   reads as a hero showcase but still hints "swipe for more". Height keeps the
-   web 1.22:1 landscape-ish ratio. Cover art source: 1200×900 (4:3) WebP.     */
 const H_PAD = 16;
-const GAP = 14;
-const PEEK = 42;
+const CARD_W = SHOWCASE_CARD.w;
+const CARD_H = SHOWCASE_CARD.h;
+const GAP = SHOWCASE_CARD.gap;
 
 const KIND_ICON: Record<FlipLinkKind, string> = {
   page: "apps",
@@ -73,7 +70,8 @@ function openCard(card: FeedFlipCard) {
  */
 export function FeedFlipRail() {
   const { colors, isDark } = useTheme();
-  const { width } = useWindowDimensions();
+  const { me } = useSession();
+  const userLevel = (me as unknown as { uniklife_journey?: string })?.uniklife_journey || null;
 
   const [config, setConfig] = useState<FeedPromoConfig | null>(null);
 
@@ -88,10 +86,13 @@ export function FeedFlipRail() {
     };
   }, []);
 
-  const cards = useMemo(() => (config ? enabledFlipCards(config) : []), [config]);
+  const cards = useMemo(
+    () => (config ? enabledFlipCards(config, { userLevel }) : []),
+    [config, userLevel],
+  );
 
-  const cardW = Math.max(240, Math.min(320, Math.round(width - H_PAD * 2 - PEEK)));
-  const cardH = Math.round(cardW * 0.82);
+  const cardW = CARD_W;
+  const cardH = CARD_H;
   const step = cardW + GAP;
 
   const styles = useMemo(

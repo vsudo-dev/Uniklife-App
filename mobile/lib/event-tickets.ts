@@ -15,6 +15,8 @@ export type OccurrenceStatus = "scheduled" | "cancelled" | "moved";
 
 export type EventTicket = {
   ticketId: string;
+  /** The order this ticket came from — what a holder cancels (0199). */
+  orderId: string | null;
   /** Human-quotable, for when a QR will not scan and staff must look it up. */
   ticketCode: string;
   /**
@@ -47,6 +49,7 @@ const sn = (v: unknown): string | null => (typeof v === "string" && v ? v : null
 function toTicket(r: TicketRow): EventTicket {
   return {
     ticketId: s(r.ticket_id),
+    orderId: sn(r.order_id),
     ticketCode: s(r.ticket_code),
     qrToken: s(r.qr_token),
     state: (s(r.state) || "valid") as TicketState,
@@ -75,6 +78,114 @@ export async function fetchMyTickets(eventId?: string): Promise<EventTicket[]> {
   });
   if (error || !Array.isArray(data)) return [];
   return (data as TicketRow[]).map(toTicket);
+}
+
+/* ── What is on sale ────────────────────────────────────────────────────── */
+
+export type PublicOccurrence = {
+  id: string;
+  seq: number;
+  startsAt: string;
+  endsAt: string | null;
+  status: OccurrenceStatus;
+};
+
+export type PublicTicketType = {
+  id: string;
+  name: string;
+  description: string | null;
+  priceAmount: number;
+  gstRate: number;
+  gstInclusive: boolean;
+  quantityTotal: number | null;
+  maxPerOrder: number;
+  paymentLinkUrl: string | null;
+  salesEnd: string | null;
+};
+
+/** The sittings and ticket types a member can pick from. Mirrors the web. */
+export async function fetchEventSale(eventId: string): Promise<{
+  occurrences: PublicOccurrence[];
+  ticketTypes: PublicTicketType[];
+}> {
+  if (!supabase) return { occurrences: [], ticketTypes: [] };
+  const [occRes, ttRes] = await Promise.all([
+    supabase
+      .from("event_occurrences")
+      .select("id, seq, starts_at, ends_at, status")
+      .eq("event_id", eventId)
+      .order("starts_at", { ascending: true }),
+    supabase
+      .from("event_ticket_types")
+      .select(
+        "id, name, description, price_amount, gst_rate, gst_inclusive, quantity_total, max_per_order, payment_link_url, sales_end",
+      )
+      .eq("event_id", eventId)
+      .eq("active", true)
+      .order("sort_order", { ascending: true }),
+  ]);
+  const n0 = (v: unknown): number => (typeof v === "number" ? v : 0);
+  const occurrences = (occRes.data ?? []).map((r) => {
+    const row = r as Record<string, unknown>;
+    return {
+      id: s(row.id),
+      seq: n0(row.seq) || 1,
+      startsAt: s(row.starts_at),
+      endsAt: sn(row.ends_at),
+      status: (s(row.status) || "scheduled") as OccurrenceStatus,
+    };
+  });
+  const ticketTypes = (ttRes.data ?? []).map((r) => {
+    const row = r as Record<string, unknown>;
+    return {
+      id: s(row.id),
+      name: s(row.name),
+      description: sn(row.description),
+      priceAmount: n0(row.price_amount),
+      gstRate: Number(row.gst_rate ?? 0),
+      gstInclusive: row.gst_inclusive !== false,
+      quantityTotal: typeof row.quantity_total === "number" ? row.quantity_total : null,
+      maxPerOrder: n0(row.max_per_order) || 5,
+      paymentLinkUrl: sn(row.payment_link_url),
+      salesEnd: sn(row.sales_end),
+    };
+  });
+  return { occurrences, ticketTypes };
+}
+
+/** Human wording for every refusal event_register can return. */
+export function registerProblem(reason: string, extra?: { remaining?: number; max?: number }): string {
+  switch (reason) {
+    case "not_signed_in":
+      return "Sign in to register.";
+    case "sold_out":
+      return extra?.remaining ? `Only ${extra.remaining} left — reduce the quantity.` : "This ticket is sold out.";
+    case "over_max_per_order":
+      return `You can book at most ${extra?.max ?? 5} at a time.`;
+    case "registration_closed":
+      return "Registration has closed.";
+    case "registration_not_open":
+      return "Registration has not opened yet.";
+    case "sales_ended":
+      return "Sales for this ticket have ended.";
+    case "occurrence_cancelled":
+      return "That date was cancelled.";
+    case "event_not_published":
+      return "This event is not open for registration.";
+    case "ticket_type_inactive":
+      return "That ticket is no longer available.";
+    default:
+      return "Could not complete the registration.";
+  }
+}
+
+/** Give back a held or free seat. Paid confirmed seats are cancelled by staff. */
+export async function cancelOrder(orderId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  const { data, error } = await supabase.rpc("event_cancel_order", { p_order: orderId });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as Record<string, unknown>;
+  return r.ok === true ? {} : { error: s(r.reason) || "Could not cancel" };
 }
 
 export type RegisterResult =

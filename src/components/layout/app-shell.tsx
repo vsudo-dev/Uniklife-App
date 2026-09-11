@@ -11,7 +11,6 @@ import { StoreHydrator } from "@/components/layout/store-hydrator";
 import { SyncStatus } from "@/components/layout/sync-status";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { TopBar } from "@/components/layout/topbar";
-import { FreeAccessBanner } from "@/components/billing/free-access-banner";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toaster";
 import dynamic from "next/dynamic";
@@ -72,7 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <TopBar />
             <SyncStatus />
-            <FreeAccessBanner />
             <AppContent>{children}</AppContent>
           </div>
         </div>

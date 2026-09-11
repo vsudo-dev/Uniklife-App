@@ -6,7 +6,7 @@
  * The previous "Import" button parsed a paste with `split(",")`, pushed the rows into
  * React state, and wrote nothing anywhere — it told you it had imported users and it
  * had not. This does the real thing: creates the account, fills in the profile,
- * publishes a business page, grants the plan, and tags the user into their district's
+ * publishes a business page, sets the member level, and tags the user into their district's
  * community.
  *
  * Shaped around the fact that the file has 10,000 rows in it:
@@ -46,6 +46,12 @@ import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { IMPORT_FIELDS, guessMapping, parseCsv, toCsv, type ImportFieldKey } from "@/lib/csv";
 import { cn } from "@/lib/utils";
+import { parseJourney } from "@/lib/uniklife";
+
+/* The tally key for rows whose level cell is empty. A sentinel rather than ""
+   so it reads as itself in the chip, and so it can never collide with a real
+   level or with the "?" prefix an unrecognised value carries. */
+const BLANK_LEVEL_KEY = "(blank → BOSS)";
 
 /** Rows per request. The server caps this at 200; 100 keeps each round trip short. */
 const CHUNK = 100;
@@ -88,19 +94,18 @@ const TEMPLATE_HEADER = [
   "business_type",
   "city",
   "district",
-  "plan",
   "uniklife_journey",
   "groups",
 ];
 
-// The sample rows carry one of each Uniklife stage and one blank, so whoever
-// fills the sheet can see both the accepted values and that the column is
-// optional without reading a separate note. The groups column shows the same
+// The sample rows carry two levels and one blank, so whoever fills the sheet
+// can see both the accepted values and that a blank is allowed (it becomes
+// BOSS) without reading a separate note. The groups column shows the same
 // three cases: two names in one cell, one name, and empty.
 const TEMPLATE_ROWS = [
-  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro", "VKM", "BOSS cohort, Vijayawada"],
-  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free", "BOSS", "Vijayawada"],
-  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max", "", ""],
+  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "VKM", "BOSS cohort, Vijayawada"],
+  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "BOSS", "Vijayawada"],
+  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "", ""],
 ];
 
 function download(name: string, body: string, type = "text/csv") {
@@ -130,7 +135,6 @@ export function UserImportModal({
   const [sourceName, setSourceName] = useState("");
   const [pasted, setPasted] = useState("");
 
-  const [planMonths, setPlanMonths] = useState(12);
   const [joinDistrict, setJoinDistrict] = useState(true);
 
   const [running, setRunning] = useState(false);
@@ -237,12 +241,18 @@ export function UserImportModal({
     return [...set].sort();
   }, [rows, mapping]);
 
-  const planTally = useMemo(() => {
-    const i = mapping.plan ?? -1;
+  /* What levels this sheet will produce. A blank cell is counted separately
+     from a recognised level and from a misspelling, because the three need
+     different reactions: blank is fine (it becomes BOSS), a level is fine, and
+     an unknown value will fail its row in the dry run. */
+  const levelTally = useMemo(() => {
+    const i = mapping.uniklife_journey ?? -1;
     const t: Record<string, number> = {};
     for (const r of rows) {
-      const p = (i < 0 ? "free" : (r[i] ?? "").trim().toLowerCase()) || "free";
-      t[p] = (t[p] ?? 0) + 1;
+      const raw = i < 0 ? "" : (r[i] ?? "").trim();
+      const parsed = parseJourney(raw);
+      const key = !raw ? BLANK_LEVEL_KEY : parsed ? parsed.toUpperCase() : "?" + raw;
+      t[key] = (t[key] ?? 0) + 1;
     }
     return t;
   }, [rows, mapping]);
@@ -261,7 +271,6 @@ export function UserImportModal({
       business_type: at("business_type"),
       city: at("city"),
       district: at("district"),
-      plan: at("plan"),
       uniklife_journey: at("uniklife_journey"),
       groups: at("groups"),
     };
@@ -318,7 +327,7 @@ export function UserImportModal({
         source_name: sourceName || "pasted rows",
         total_rows: rows.length,
         dry_run: dryRun,
-        options: { plan_months: planMonths, join_district: joinDistrict },
+        options: { join_district: joinDistrict },
       });
       jobId = String(started.jobId ?? "");
       if (!jobId) throw new Error("The import job could not be started");
@@ -407,7 +416,7 @@ export function UserImportModal({
         onClose();
       }}
       title="Import users"
-      sub="Creates the account, profile, business page, plan, district community and group memberships for every row."
+      sub="Creates the account, profile, business page, member level, district community and group memberships for every row."
     >
       <div className="space-y-4">
         {/* ---------------------------- pick a file --------------------------- */}
@@ -447,7 +456,7 @@ export function UserImportModal({
               <textarea
                 value={pasted}
                 onChange={(e) => setPasted(e.target.value)}
-                placeholder={"name,email,phone,business_name,business_type,city,district,plan\nRavi Kumar,ravi@example.com,9876543210,Kumar Traders,Wholesale,Kochi,Ernakulam,pro"}
+                placeholder={"name,email,phone,business_name,business_type,city,district,level\nRavi Kumar,ravi@example.com,9876543210,Kumar Traders,Wholesale,Kochi,Ernakulam,ubm"}
                 className="min-h-24 w-full resize-y rounded-xl border border-line bg-card p-3 font-mono text-[11px] outline-none placeholder:text-ink-3 focus:border-brand/40"
               />
               <button
@@ -535,45 +544,38 @@ export function UserImportModal({
             </div>
 
             <div className="flex flex-wrap gap-1.5 text-[11px]">
-              {Object.entries(planTally)
+              {Object.entries(levelTally)
                 .sort((a, b) => b[1] - a[1])
-                .map(([plan, n]) => (
-                  <span
-                    key={plan}
-                    className={cn(
-                      "rounded-full px-2 py-0.5 font-semibold",
-                      plan === "max"
-                        ? "bg-brand/10 text-brand"
-                        : plan === "pro"
-                          ? "bg-info/10 text-info"
-                          : plan === "free"
+                .map(([level, n]) => {
+                  const unknown = level.startsWith("?");
+                  const blank = level === BLANK_LEVEL_KEY;
+                  return (
+                    <span
+                      key={level}
+                      className={cn(
+                        "rounded-full px-2 py-0.5 font-semibold",
+                        unknown
+                          ? "bg-danger/10 text-danger"
+                          : blank
                             ? "bg-card-2 text-ink-2"
-                            : "bg-danger/10 text-danger",
-                    )}
-                  >
-                    {plan}: {n.toLocaleString("en-IN")}
-                  </span>
-                ))}
+                            : "bg-info/10 text-info",
+                      )}
+                      title={
+                        unknown
+                          ? "Not a member level — these rows will fail the dry run"
+                          : blank
+                            ? "No level in the sheet — these become BOSS"
+                            : undefined
+                      }
+                    >
+                      {unknown ? level.slice(1) : level}: {n.toLocaleString("en-IN")}
+                    </span>
+                  );
+                })}
             </div>
 
             {/* Options */}
             <div className="space-y-2 rounded-xl bg-card-2 p-3">
-              <label className="flex items-center justify-between gap-3 text-[12px]">
-                <span className="text-ink-2">Pro / Max plans valid for</span>
-                <select
-                  value={planMonths}
-                  disabled={running}
-                  onChange={(e) => setPlanMonths(Number(e.target.value))}
-                  className="input w-32 py-1.5 text-[12px]"
-                >
-                  {[3, 6, 12, 24, 36].map((m) => (
-                    <option key={m} value={m}>
-                      {m} months
-                    </option>
-                  ))}
-                  <option value={0}>No expiry</option>
-                </select>
-              </label>
               <label className="flex items-center gap-2 text-[12px] text-ink-2">
                 <input
                   type="checkbox"
@@ -588,15 +590,16 @@ export function UserImportModal({
               <p className="flex items-start gap-1.5 text-[11px] text-ink-3">
                 <Users className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  A <b>Uniklife journey</b> of BOSS, UBM, MSGB, SIP or VKM also puts the member in
-                  that programme&rsquo;s cohort group and announcements channel. The{" "}
+                  The <b>Member level</b> — BOSS, UBM, MSGB, SIP or VKM — decides which courses,
+                  events and feed posts the member sees, and also puts them in that
+                  programme&rsquo;s cohort group and announcements channel. A blank cell becomes
+                  BOSS. The{" "}
                   <b>Groups / channels</b> column adds them to any other group or channel by name —
                   separate several with a comma. Anyone who left a group stays out.
                 </span>
               </p>
               <p className="text-[11px] text-ink-3">
-                Imported plans do not renew and are not charged. Nobody is emailed — users sign in
-                with the usual email code.
+                Nobody is emailed — users sign in with the usual email code.
               </p>
             </div>
 

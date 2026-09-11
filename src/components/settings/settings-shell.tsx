@@ -2,21 +2,21 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
-import { Bell, CreditCard, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "@/components/ui/icons";
+import { Bell, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "@/components/ui/icons";
 import { SettingsScreen } from "./settings-screen";
 import { SETTINGS_TABS } from "./tabs";
-import { BillingScreen } from "@/components/billing/billing-screen";
 import { SecurityScreen } from "@/components/security/security-screen";
 import { NotificationPrefsScreen } from "@/components/notifications/notification-prefs-screen";
 import { LanguageScreen } from "@/components/i18n/language-screen";
 import { SyncScreen } from "@/components/sync/sync-screen";
 import { cn } from "@/lib/utils";
 
-/* Account surface as deep-linkable tabs — General, Billing, Security,
-   Notifications, Language, Sync. */
+/* Account surface as deep-linkable tabs — General, Security, Notifications,
+   Language, Sync. Billing went with the subscription model: nothing on this
+   platform is sold to a member any more, so a tab describing their plan had
+   nothing true to say. */
 const ICONS: Record<string, LucideIcon> = {
   "": SettingsIcon,
-  billing: CreditCard,
   security: Shield,
   notifications: Bell,
   language: Languages,
@@ -25,8 +25,6 @@ const ICONS: Record<string, LucideIcon> = {
 
 function TabContent({ tab }: { tab: string }) {
   switch (tab) {
-    case "billing":
-      return <BillingScreen />;
     case "security":
       return <SecurityScreen />;
     case "notifications":
@@ -45,7 +43,7 @@ export function SettingsShell({ tab }: { tab: string }) {
     <div className="mx-auto max-w-2xl space-y-5">
       <header>
         <h1 className="page-title">Settings</h1>
-        <p className="page-sub">Manage your account, plan, security and preferences.</p>
+        <p className="page-sub">Manage your account, security and preferences.</p>
       </header>
 
       <div

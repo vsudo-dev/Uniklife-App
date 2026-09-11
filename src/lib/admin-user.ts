@@ -10,6 +10,8 @@
 --------------------------------------------------------------------------- */
 
 import { supabase } from "@/lib/supabase/client";
+import { logAuditEvent } from "@/lib/platform-staff-ops";
+import type { JourneyKey } from "@/lib/uniklife";
 
 export type AdminUserSubscription = {
   planKey: string;
@@ -145,47 +147,39 @@ export async function fetchAdminUserView(
   };
 }
 
-export type GrantPlanResult = {
-  planKey: string;
-  cycle: string;
-  months: number;
-  currentPeriodEnd: string | null;
-};
-
 /**
- * Admin grant a plan for a duration. `planKey: "free"` revokes any grant.
- * `months` is the raw duration (the UI multiplies years × 12).
+ * Set a member's level.
+ *
+ * Replaced `grantUserPlan` when subscriptions were removed (0195). The level
+ * is the only thing staff now hand out, and it is mandatory, so there is no
+ * "revoke" — only a move to a different level.
+ *
+ * Written straight to `profiles`: the consistency trigger normalises the key
+ * and the check constraint rejects a value that is not one of the five, so a
+ * bad write fails loudly here rather than quietly gating content later.
  */
-export async function grantUserPlan(input: {
+export async function setUserLevel(input: {
   userId: string;
-  planKey: string;
-  cycle: "monthly" | "yearly";
-  months: number;
+  level: JourneyKey;
   reason?: string;
-}): Promise<{ data?: GrantPlanResult; error?: string }> {
+}): Promise<{ data?: { level: JourneyKey }; error?: string }> {
   if (!supabase) return { error: "Service unavailable" };
   if (!input.userId) return { error: "This member has no linked account id yet." };
-  const { data, error } = await supabase.functions.invoke("admin-ops", {
-    body: {
-      action: "grant_plan",
-      user_id: input.userId,
-      plan_key: input.planKey,
-      cycle: input.cycle,
-      months: input.months,
-      reason: input.reason ?? null,
-    },
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ uniklife_journey: input.level })
+    .eq("id", input.userId);
+
+  if (error) return { error: error.message || "Could not set the member level" };
+
+  void logAuditEvent({
+    action: "Member Level Changed",
+    subjectType: "user",
+    subjectId: input.userId,
+    reason: input.reason,
+    newValue: { level: input.level },
   });
-  if (error) {
-    return { error: (data as { error?: string } | null)?.error || (await fnError(error)) || "Grant failed" };
-  }
-  const res = (data ?? {}) as { error?: string; plan_key?: string; cycle?: string; months?: number; current_period_end?: string | null };
-  if (res.error) return { error: res.error };
-  return {
-    data: {
-      planKey: res.plan_key ?? input.planKey,
-      cycle: res.cycle ?? input.cycle,
-      months: res.months ?? input.months,
-      currentPeriodEnd: res.current_period_end ?? null,
-    },
-  };
+
+  return { data: { level: input.level } };
 }

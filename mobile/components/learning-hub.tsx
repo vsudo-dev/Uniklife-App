@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -64,8 +63,8 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
-import { useEntitlements } from "@/lib/entitlements";
-import { planMeetsCourse } from "@/lib/lms";
+import { courseAllowsLevel, courseAudienceLabel } from "@/lib/lms";
+import { useMemberLevel } from "@/lib/use-member-level";
 import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -94,7 +93,7 @@ export function LearningHub({
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
-  const { plan } = useEntitlements(userId);
+  const memberLevel = useMemberLevel();
 
   /* Learning is switchable platform-wide. Its nav entries go with it, so
      reaching this screen with the switch off means a deep link or a stale
@@ -168,7 +167,7 @@ export function LearningHub({
     },
     { ttl: 60_000, persist: true },
   );
-  const courses = hub?.courses ?? [];
+  const allCourses = hub?.courses ?? [];
   const enrolledIds = hub?.enrolledIds ?? [];
   const wishlistIds = hub?.wishlistIds ?? [];
   const certificates = hub?.certificates ?? [];
@@ -219,6 +218,17 @@ export function LearningHub({
   };
 
   const enrolledSet = useMemo(() => new Set(enrolledIds), [enrolledIds]);
+
+  /* Mirrors the web catalogue: a course outside this member's level is not
+     theirs, so it is not listed at all. Hiding beats a wall of padlocks —
+     it makes the library look like what they actually have. A course they are
+     already enrolled in always stays, because that access was a staff grant
+     and a course must not vanish mid-way through. */
+  const courses = useMemo(
+    () =>
+      allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel)),
+    [allCourses, enrolledSet, memberLevel],
+  );
   const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
 
   const mine = useMemo(
@@ -289,17 +299,16 @@ export function LearningHub({
 
   async function enroll(courseId: string) {
     if (!userId) return;
-    /* Plan gate, same as the course screen: a member below the course's tier is
-       pointed at the web pricing page rather than bounced off a raw enrolment
-       error. The server trigger is the real guard; this is the courteous
-       version of it. There is no plan screen in the app to send them to. */
+    /* Level gate, same as the course screen. The server trigger is the real
+       guard; this is the courteous version of it. Nothing is sold any more, so
+       there is nowhere to send them — naming the audience at least tells them
+       which programme to ask about. */
     const course = courses.find((c) => c.id === courseId);
-    if (course && !planMeetsCourse(plan, course.minPlan)) {
+    if (course && !courseAllowsLevel(course, memberLevel)) {
       toastInfo(
-        "This course needs a higher plan",
-        "Plans are managed on the web — opening unikbiz.com/pricing.",
+        `This course is for ${courseAudienceLabel(course)}`,
+        "Ask your Uniklife mentor about joining that programme.",
       );
-      void Linking.openURL("https://unikbiz.com/pricing");
       return;
     }
     // Press tick is owned by the Touchable that invoked this; the success tick

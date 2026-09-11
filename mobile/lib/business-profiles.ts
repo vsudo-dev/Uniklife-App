@@ -100,15 +100,6 @@ const ROLE_LABEL: Record<BusinessMemberRole, string> = {
   custom: "Member",
 };
 
-const PLAN_LABEL: Record<string, string> = {
-  free: "Free Plan",
-  starter: "Starter Plan",
-  growth: "Growth Plan",
-  pro: "Pro Plan",
-  business: "Business Plan",
-  enterprise: "Enterprise Plan",
-};
-
 /**
  * Whether this role may edit the business record.
  *
@@ -123,10 +114,6 @@ export function canEditBusiness(role: BusinessMemberRole | string): boolean {
 
 export function roleLabel(role: BusinessMemberRole | string): string {
   return ROLE_LABEL[role as BusinessMemberRole] || role;
-}
-
-export function planLabel(planKey: string): string {
-  return PLAN_LABEL[planKey] || `${planKey || "Free"} Plan`;
 }
 
 function slugify(name: string): string {

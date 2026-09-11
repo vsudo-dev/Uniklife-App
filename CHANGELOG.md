@@ -7,6 +7,145 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Shipped: database, function, web, Release 1.2.70 (173)
+
+Everything from the two entries below is now live.
+
+### Database
+- `0197_event_gallery_media_and_guest_import.sql`, `0198_event_registration_unified.sql`,
+  `0199_event_ticket_self_cancel.sql` — **applied**. (0195 and 0196 were already
+  live from an earlier session; verified before applying the rest.) The 0198
+  backfill found 0 confirmed orders, so no existing seat needed converting.
+
+### Deployed
+- `admin-import` edge function — redeployed with the plan column retired.
+- **Web** — `opennextjs-cloudflare build && wrangler deploy`. Version
+  `4697ec82-584c-4b1e-bf49-e68465c37aae`.
+- **Release 1.2.70 (173)** — APK built, uploaded to R2
+  (`app/android/unikbiz-1.2.70-173.apk`, 154 MB), 1.2.69 removed, and the
+  `system_settings.app_update` manifest published. Devices below 173 are now
+  offered it.
+
+### Key files
+- `mobile/android/app/build.gradle`, `mobile/app.json` — 1.2.69 (172) → 1.2.70 (173),
+  bumped in both because the native build reads only the gradle one.
+
+### The migration ledger is clean, for the first time
+- **0191-0199 recorded** with `migration repair --status applied` — they were
+  applied through the Management API, which writes nothing to
+  `supabase_migrations.schema_migrations`. Repair records without executing,
+  which is the only safe move: replaying forward onto a database already at the
+  end state breaks wherever a function's return type evolved (SQLSTATE 42P13).
+- **The duplicate 0113 is gone.** `0113_ai_member_context.sql` and
+  `0113_business_quota_reads_real_entitlement.sql` shared a number, so the
+  ledger could only ever record one and `db push` would have tried to replay
+  the other forever. The quota migration was applied long ago — live
+  `user_business_quota` reads `plan_entitlements`, which is exactly what it
+  changed — so only its bookkeeping was missing. Renumbered to **0200** and
+  recorded as applied. Nothing re-ran.
+- `supabase db push --dry-run` now reports **"Remote database is up to date"**
+  against all 200 local migrations. It has been unsafe to run since roughly 0112.
+
+### Still open
+- A guest added by import holds an RSVP but no ticket, so the door scanner cannot
+  scan them; staff look them up by name.
+
+---
+
+## 2026-09-11 — Events, rebuilt the way Luma builds them
+
+Events had two registration systems that did not know about each other, and
+four screens that each arranged the same facts differently. This replaces all
+of it with one data rule and one layout, on the web, in the app and in admin.
+
+### The data problem, and its fix
+- **A ticket and an RSVP were strangers.** `event_registrations` (going /
+  interested) drove the attendee count, the "going" faces, the Going filter,
+  the guest import and the entire mobile app. `event_orders` / `event_tickets`
+  (0183) held the real seat, the QR and the check-in. Neither wrote to the
+  other, so a member who bought a ticket on the web was not counted as going
+  and did not appear on the organiser's guest list, while a member who tapped
+  "going" on the phone held no ticket. The web event page showed **both**
+  buttons.
+- **Fixed in `0198` (pending):** a trigger on `event_orders` marks the buyer as
+  going when an order confirms, and withdraws the mark when their last
+  confirmed order is cancelled or refunded. The RSVP stays the one place every
+  surface reads "going" from; the ticket stays the one thing the door scans.
+  Existing confirmed orders are backfilled. Not a merge — 0183's reasons for
+  two tables still hold; the ticket now simply tells the RSVP.
+- **`0199` (pending):** a holder can cancel their own **free** confirmed
+  ticket (paid ones remain a staff refund), and `my_event_tickets` returns the
+  order id that cancellation needs. Both clients show "Cancel your registration"
+  because of this.
+
+### Added
+- **One registration card** (`event-register-card.tsx`, and the same logic in
+  the Expo page). If the event has ticket types, the ticket flow *is*
+  registration; otherwise the RSVP is. The member sees one button, "Register",
+  and once in, "You're in" with the QR inline. Luma's copy, because Luma's copy
+  is right.
+- **Timeline lists.** `/events` and the app's Events tab group by day —
+  "Today", "Tomorrow", the weekday — with the date on the left and that day's
+  events on the right, a square cover on each row. Upcoming | Past tabs, a
+  search, three filters. Shared grouping in `event-timeline.ts` on both sides.
+- **The Luma event page.** Cover, host and "12 going" in a narrow column;
+  title, date block, location block, registration, about, photos & videos in
+  the wide one. Hosts and staff get one button, **Manage**.
+- **Admin → Events → Manage** (`event-manager.tsx`): Overview (publish, view,
+  copy link, the four numbers), Details (what / when / where / who can see it /
+  pictures / sponsors), Tickets & dates, Guests. A new event is created as a
+  draft with one free "General entry" ticket, then managed. Deep-linkable:
+  `?event=<id>` from the public page, `?new=1` from the events page.
+- **One guest list** (`event-guests.tsx`): RSVPs and ticket orders merged per
+  person, each row saying what is true — Going, Checked in, Awaiting payment,
+  Interested — with the action that state needs (mark paid / release / remove).
+  Add people by search or by pasting a sheet.
+- Mobile: real ticket registration (free confirms on the spot, paid opens the
+  payment link), the QR right on the event page, photos open in the in-app
+  viewer, and a **Scan tickets** button for door staff — the scanner screen
+  existed but nothing led to it.
+
+### Removed
+- The events dashboard (eight KPI tiles, bar chart, category bars, top ten,
+  recent-registrations feed) — the list is the page now, with three numbers.
+- The "featured" hero, six counted filter chips, the city rail, the countdown
+  widget, the "Details" grid that repeated the sidebar, the edit / verify /
+  suspend / delete strip on the public page, the mobile hero with metrics and
+  the section eyebrows ("HOST STUDIO", "TRUST", "COMMUNITY").
+- The member-facing "Host an event" button. Events are staff-authored (0183);
+  the sheet it opened could never save. Staff now see "New event" instead.
+- `event-composer.tsx`, `event-ticket-panel.tsx`, `edit-event-modal.tsx`,
+  `event-attendees-panel.tsx`, `event-countdown.tsx`, and the old RSVP
+  `RegisterButton` — each replaced by one of the pieces above.
+
+### Fixed
+- **Sponsors, partners and the host logo could no longer be edited anywhere**
+  once the public-page edit modal went; the admin input now carries them.
+
+### Database
+- `supabase/migrations/0198_event_registration_unified.sql` — **not yet applied**
+- `supabase/migrations/0199_event_ticket_self_cancel.sql` — **not yet applied**
+  (drops and recreates `my_event_tickets`; a `returns table` shape cannot be
+  changed in place)
+
+### Key files
+- `src/components/events/{events-screen,event-card,event-detail,event-register-card,event-ticket-card}.tsx`
+- `src/components/admin/{events-admin,event-manager,event-guests}.tsx`
+- `src/lib/{event-timeline,events,events-admin,event-tickets,store}.ts`
+- `mobile/app/events/index.tsx`, `mobile/app/event/[slug].tsx`
+- `mobile/lib/{event-timeline,event-tickets}.ts`
+
+### Still open
+- **Apply 0198 and 0199** (after 0195–0197). Until 0199 lands, "Cancel your
+  registration" on a free ticket reports "contact the host".
+- A guest added by import holds an RSVP, not a ticket, so the door scanner
+  cannot scan them — staff look them up by name. Issuing a free ticket on
+  import is the natural next step.
+- Web has no check-in; the door is the app's scanner. A web lookup by ticket
+  code would need a check-in-by-code RPC.
+
+---
+
 ## 2026-09-11 — Levels replace plans
 
 Two different ideas used to decide what a member could reach: the **Uniklife
@@ -18,6 +157,9 @@ member level, and the only thing that decides who sees a course, an event or a
 feed post.
 
 ### Added
+- **Luma-style event pages.** The events list is now a photo-first calendar: the whole card is the click, upcoming and past are split, and the event itself is one overview — cover, about, photos/videos, and a sticky register card — instead of tabs that hid the gallery. Members register themselves from that card.
+- **Photos and videos on an event.** Organisers attach mixed media from Admin → Events or Edit event (upload or paste a URL, including YouTube). Members see a playable gallery on web and in the app.
+- **Guest import per event.** Hosts and staff can search a member or paste a CSV of emails/handles and mark them as going. Unknown addresses are reported, not invented — this is a guest list, not the user importer. Names and avatars of people going also show on the public event page.
 - **Member level is mandatory.** Every member holds one of the five levels;
   `profiles.uniklife_journey` is `NOT NULL DEFAULT 'boss'` and existing
   level-less rows were backfilled. There is no "not enrolled" state left to
@@ -41,6 +183,7 @@ feed post.
   back into an import with nobody editing a column.
 
 ### Changed
+- **Events list and detail dropped the competing Register/Details buttons and the eight-tab page.** A card is now one photograph you tap; the event page is one column of what you need plus a calendar-style register card on the right. The gallery is in the flow, not behind a tab.
 - **Courses gate on level, not plan.** `courses.min_plan` and its enrolment
   trigger are gone; `tg_enrollment_level_gate` refuses an enrolment the member's
   level does not allow, and the catalogue **hides** rather than padlocks — a SIP
@@ -76,8 +219,28 @@ feed post.
   kill-switch and the denials log stay, the per-plan matrix goes.
 - `user_subscriptions` rows are **not** deleted. They record what people were
   once granted; nothing reads them to decide access any more.
+- **The PRO / MAX pill, everywhere it still drew.** After the first pass the
+  tier badge was still rendering beside the member's name in the **mobile
+  sidebar**, as a chip on every **business card** and in both **business
+  switchers** (web and Expo), and as a Pro/Max dropdown on **affiliate
+  membership offers**. All of it came from one `my_plan()` RPC wrapped in
+  `tier-tag.ts`, which the web sidebar was still calling on every navigation
+  for a value it no longer rendered. The module is deleted on both sides, so a
+  badge cannot come back through a forgotten import. Also gone: `TierBadge`
+  (kept only for the plan editor, which went), the `FreeAccessSwitch` and
+  `MonthlyVisibilitySwitch` admin controls (no mount point left), the dead
+  `Fin*` finance blocks in `sections.tsx` (superseded by `MonetizationAdmin`),
+  and the `planLabel()` helpers that formatted a `plan_key` as "Pro Plan".
+  The affiliate "membership" **kind** stays — a Uniklife membership is a
+  programme people really join; only its plan picker was stale.
 
 ### Database
+- `supabase/migrations/0197_event_gallery_media_and_guest_import.sql` — **not
+  yet applied.** Documents gallery JSON as `{url, label?, kind, thumb?}`, adds
+  `p_event_going_preview` (names and avatars of people going, no emails, only
+  for an event the caller can already see) and `p_import_event_guests` (host
+  and staff register existing members by email, handle or id). Guest import
+  needed an RPC because `p_evreg_insert` still only allows `user_id = auth.uid()`.
 - `supabase/migrations/0195_member_levels_and_audience.sql` — **not yet
   applied.** Mandatory level, the audience columns and their check constraints,
   `member_level()`, `audience_allows()`, the level enrolment gate, the posts and
@@ -99,6 +262,12 @@ feed post.
   anyone touched it. `fetchAdminEvent` now loads the row into the form.
 
 ### Key files
+- `supabase/migrations/0197_event_gallery_media_and_guest_import.sql` — **pending**
+- `src/lib/event-gallery.ts` — new (parse/serialize/upload)
+- `src/components/events/event-media-editor.tsx`, `event-guest-import.tsx` — new
+- `src/components/events/{events-screen,event-card,event-detail,event-attendees-panel,edit-event-modal}.tsx`
+- `src/components/admin/event-composer.tsx`, `src/lib/events.ts`, `src/lib/events-admin.ts`
+- `mobile/app/events/index.tsx`, `mobile/app/event/[slug].tsx`, `mobile/lib/events.ts`
 - `supabase/migrations/0195_member_levels_and_audience.sql`,
   `0196_import_user_row_without_plan.sql` — both **pending**
 - `src/lib/uniklife.ts`, `mobile/lib/uniklife.ts` — the audience layer, mirrored
@@ -116,9 +285,21 @@ feed post.
   `mobile/app/course/[slug].tsx`
 - `supabase/functions/admin-import/index.ts` — **needs redeploy**
 - Deleted: `src/components/billing/{billing-screen,checkout-modal,free-access-banner}.tsx`,
-  `src/components/ui/upgrade-gate.tsx`
+  `src/components/ui/upgrade-gate.tsx`, `src/lib/tier-tag.ts`,
+  `mobile/lib/tier-tag.ts`, `src/components/admin/free-access-switch.tsx`,
+  `src/components/admin/monthly-visibility-switch.tsx`
+- Tier-badge sweep: `mobile/components/home-menu-sheet.tsx`,
+  `mobile/components/business-switcher.tsx`, `mobile/app/businesses/index.tsx`,
+  `mobile/lib/business-profiles.ts`, `src/components/layout/{sidebar,logo}.tsx`,
+  `src/components/business-profiles/{business-profiles-screen,business-switcher}.tsx`,
+  `src/components/admin/{affiliate-offer-modal,sections}.tsx`,
+  `src/lib/{business-profiles,free-access,entitlements}.ts`
 
 ### Still open
+- **0197 is written but not applied.** Without it the gallery still saves
+  (jsonb already accepts `kind`), but guest import and the public going faces
+  call RPCs that do not exist yet. Apply 0195 then 0197 — 0197 uses
+  `audience_allows`.
 - **The migrations are written but not applied**, and `admin-import` is not
   redeployed. Until both happen the app reads columns that do not exist yet.
 - **The `checkout` / `verify-payment` / `payments-webhook` edge functions are

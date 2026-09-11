@@ -42,7 +42,7 @@ const A = (p) => path.join('mobile/assets', p);
 /** Launcher ground, and the two launch colours, from app.json + lib/theme.ts. */
 const ICON_BG = '#0A1424';      // app.json android.adaptiveIcon.backgroundColor
 const SPLASH_BG_LIGHT = '#050E21'; // light.launch
-const SPLASH_BG_DARK = '#0A1119';  // dark.launch — must track lib/theme.ts
+const SPLASH_BG_DARK = '#000000';  // dark.launch — must track lib/theme.ts
 
 /* mdpi is the 1× baseline; the rest are the standard Android multipliers. */
 const DENSITIES = [

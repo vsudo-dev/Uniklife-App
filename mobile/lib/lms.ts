@@ -1,6 +1,13 @@
 /* LMS data layer — same cloud tables as web (courses, modules, lessons, enrollments). */
 
 import { supabase } from "@/lib/supabase";
+import {
+  audienceAllows,
+  describeAudience,
+  readAudience,
+  type Audience,
+  type JourneyKey,
+} from "@/lib/uniklife";
 
 export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
@@ -43,18 +50,22 @@ export type LmsModule = {
   lessons: LmsLesson[];
 };
 
-export type CoursePlan = "free" | "pro" | "max";
-
-const PLAN_RANK: Record<CoursePlan, number> = { free: 1, pro: 2, max: 3 };
-
-/** Cumulative: a plan can take a course when it ranks at or above the course. */
-export function planMeetsCourse(userPlan: string, minPlan: CoursePlan): boolean {
-  const u = PLAN_RANK[(userPlan as CoursePlan)] ?? 1;
-  return u >= PLAN_RANK[minPlan];
+/**
+ * Who a course is for. Mirrors `courseAllowsLevel` on the web and
+ * `audience_allows()` in Postgres — three copies of one rule, which is two too
+ * many, so keep them in step: the database is the enforcement and these are the
+ * visibility. If they disagree a member sees a course they cannot enrol in.
+ */
+export function courseAllowsLevel(
+  course: { audience: Audience },
+  level: JourneyKey | null | undefined,
+): boolean {
+  return audienceAllows(course.audience, level);
 }
 
-export function coursePlanLabel(minPlan: CoursePlan): string {
-  return minPlan === "max" ? "Max" : minPlan === "pro" ? "Pro" : "Free";
+/** Human label for a course’s audience — for badges and locked copy. */
+export function courseAudienceLabel(course: { audience: Audience }): string {
+  return describeAudience(course.audience);
 }
 
 export type LmsCourseShell = {
@@ -69,7 +80,7 @@ export type LmsCourseShell = {
   price: number;
   isFree: boolean;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
-  minPlan: CoursePlan;
+  audience: Audience;
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -208,7 +219,7 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
-    minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
+    audience: readAudience(r),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",

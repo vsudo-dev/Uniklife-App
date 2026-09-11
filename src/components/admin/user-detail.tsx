@@ -34,6 +34,7 @@ import {
   Wallet,
   XCircle,
   Zap,
+  Award,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
@@ -47,10 +48,17 @@ import {
   type AiUsageEvent,
   type AiUserUsage,
 } from "@/lib/ai-services";
-import { getPlan, PLAN_ORDER, type PlanId } from "@/lib/plans";
+import {
+  DEFAULT_LEVEL,
+  JOURNEY_COUNT,
+  JOURNEY_STAGES,
+  journeyRank,
+  journeyStage,
+  type JourneyKey,
+} from "@/lib/uniklife";
 import {
   fetchAdminUserView,
-  grantUserPlan,
+  setUserLevel,
   type AdminUserView,
 } from "@/lib/admin-user";
 import { toast } from "@/lib/store";
@@ -168,7 +176,6 @@ export function UserDetail({
     };
   }, [user.id, viewTick]);
 
-  const plan = getPlan(view?.subscription?.planKey || PLAN_ORDER[0]);
   const risk = user.status === "banned" ? 90 : user.status === "suspended" ? 60 : 0;
   const riskTone: Tone = risk > 70 ? "danger" : risk > 40 ? "warning" : "success";
   const online = user.status === "active";
@@ -282,7 +289,7 @@ export function UserDetail({
       JSON.stringify(
         {
           ...user,
-          plan: plan.name,
+          level: user.uniklifeJourney ?? DEFAULT_LEVEL,
           risk,
           city,
           phone,
@@ -365,12 +372,9 @@ export function UserDetail({
               {user.handle ? ` · @${user.handle}` : ""}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <span className="pill bg-gold/10 font-semibold text-gold">{plan.name} plan</span>
-              {user.uniklifeJourney ? (
-                <span className="pill inline-flex items-center gap-1 bg-card-2 font-semibold text-ink-2">
-                  Uniklife <JourneyTag journey={user.uniklifeJourney} />
-                </span>
-              ) : null}
+              <span className="pill inline-flex items-center gap-1 bg-card-2 font-semibold text-ink-2">
+                Level <JourneyTag journey={user.uniklifeJourney ?? DEFAULT_LEVEL} />
+              </span>
               <Pill tone="brand">Trust {user.trust}</Pill>
               <Pill tone={riskTone}>
                 <Gauge className="size-3" /> Risk {risk}
@@ -434,12 +438,11 @@ export function UserDetail({
             content: <PostsTab view={view} loading={viewLoading} error={viewError} />,
           },
           {
-            id: "subscription",
-            label: "Plan & billing",
+            id: "level",
+            label: "Member level",
             content: (
-              <PlanTab
+              <LevelTab
                 user={user}
-                view={view}
                 loading={viewLoading}
                 error={viewError}
                 onChanged={reloadView}
@@ -589,12 +592,6 @@ function TabState({
   return <>{children}</>;
 }
 
-function planLabel(key?: string | null) {
-  if (!key) return "Free";
-  const p = getPlan(key);
-  return p.name || key;
-}
-
 function Overview({
   user,
   view,
@@ -608,13 +605,17 @@ function Overview({
   riskTone: Tone;
   businessCount: number;
 }) {
-  const sub = view?.subscription;
-  const planName = planLabel(sub?.planKey);
   const c = view?.counts;
+  const level = user.uniklifeJourney ?? DEFAULT_LEVEL;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Plan" value={planName} icon={Wallet} tone={sub && sub.planKey !== "free" ? "warning" : "muted"} />
+        <Kpi
+          label="Level"
+          value={journeyStage(level)?.code ?? level.toUpperCase()}
+          icon={Award}
+          tone="brand"
+        />
         <Kpi label="Posts" value={c ? String(c.posts) : "—"} icon={MessageSquare} tone="brand" />
         <Kpi label="Payments" value={c ? String(c.payments) : "—"} icon={Wallet} tone="info" />
         <Kpi label="Devices" value={c ? String(c.devices) : "—"} icon={MonitorSmartphone} tone="ai" />
@@ -632,9 +633,7 @@ function Overview({
           {businessCount > 0
             ? ` Owns or belongs to ${businessCount} business${businessCount === 1 ? "" : "es"}.`
             : " No businesses linked yet."}
-          {sub && sub.planKey !== "free"
-            ? ` On ${planName}${sub.currentPeriodEnd ? ` until ${fmtDate(sub.currentPeriodEnd)}` : ""}.`
-            : ""}
+          {` Level ${journeyStage(level)?.code ?? level.toUpperCase()}.`}
         </p>
       </Panel>
     </div>
@@ -815,212 +814,126 @@ function AiUsageTab({ user }: { user: AdminUser }) {
   );
 }
 
-const PLAN_TONE: Record<string, Tone> = { free: "muted", pro: "brand", max: "ai" };
-const SUB_STATUS_TONE: Record<string, Tone> = {
-  active: "success",
-  comp: "ai",
-  trialing: "info",
-  past_due: "warning",
-  canceled: "muted",
-};
-
-function PlanTab({
+function LevelTab({
   user,
-  view,
   loading,
   error,
   onChanged,
 }: {
   user: AdminUser;
-  view: AdminUserView | null;
   loading: boolean;
   error: string | null;
   onChanged: () => void;
 }) {
-  const sub = view?.subscription;
-  const comp = view?.comp;
-  const plan = getPlan(sub?.planKey || "free");
-
-  // Grant form — default to Pro / 1 year.
-  const grantable = PLAN_ORDER.filter((p) => p !== "free") as PlanId[];
-  const [planKey, setPlanKey] = useState<PlanId>((grantable[0] as PlanId) || "pro");
-  const [unit, setUnit] = useState<"years" | "months">("years");
-  const [amount, setAmount] = useState(1);
+  /* Replaced the plan-and-billing tab when subscriptions were removed. The
+     level is the only thing staff hand out now, and unlike a plan it never
+     expires and is never revoked — a member is always AT a level, so this is a
+     move rather than a grant. That is why there is no duration and no
+     "revoke to free" button: neither has a meaning here. */
+  const current = user.uniklifeJourney ?? DEFAULT_LEVEL;
+  const [target, setTarget] = useState<JourneyKey>(current);
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState<"grant" | "free" | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const months = Math.max(1, unit === "years" ? amount * 12 : amount);
-  const preview = (() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + months);
-    return d;
-  })();
+  useEffect(() => {
+    setTarget(user.uniklifeJourney ?? DEFAULT_LEVEL);
+  }, [user.uniklifeJourney]);
 
-  async function grant(targetPlan: PlanId, reset?: boolean) {
+  async function save() {
     if (!user.id) {
       toast("This member has no linked account id.", "danger");
       return;
     }
-    setBusy(reset ? "free" : "grant");
-    const { data, error: err } = await grantUserPlan({
+    setBusy(true);
+    const { error: err } = await setUserLevel({
       userId: user.id,
-      planKey: targetPlan,
-      cycle: unit === "years" ? "yearly" : "monthly",
-      months,
+      level: target,
       reason: reason.trim() || undefined,
     });
-    setBusy(null);
+    setBusy(false);
     if (err) {
       toast(err, "danger");
       return;
     }
-    if (targetPlan === "free") {
-      toast(`${user.name} moved to Free — grant revoked`, "success");
-    } else {
-      toast(
-        `${getPlan(targetPlan).name} granted to ${user.name} until ${fmtDate(data?.currentPeriodEnd)}`,
-        "success",
-      );
-    }
+    toast(
+      `${user.name} is now ${journeyStage(target)?.code ?? target.toUpperCase()}`,
+      "success",
+    );
     setReason("");
     onChanged();
   }
 
+  const changed = target !== current;
+
   return (
     <TabState loading={loading} error={error}>
       <div className="space-y-4">
-        {/* Current subscription */}
         <Panel
-          title="Current subscription"
-          action={
-            <div className="flex items-center gap-1.5">
-              <Pill tone={PLAN_TONE[sub?.planKey || "free"] || "muted"}>{plan.name}</Pill>
-              {sub?.status ? <Pill tone={SUB_STATUS_TONE[sub.status] || "muted"}>{sub.status}</Pill> : null}
-            </div>
-          }
+          title="Member level"
+          action={<JourneyTag journey={current} />}
+          sub="Decides which courses, events and feed posts this member can see."
         >
-          <Row k="Plan" v={plan.name} />
-          <Row k="Billing cycle" v={sub?.cycle ? sub.cycle : "—"} />
-          <Row k="Source" v={sub?.source || "—"} />
+          <Row k="Current level" v={journeyStage(current)?.code ?? current.toUpperCase()} />
           <Row
-            k="Access until"
-            v={
-              sub?.currentPeriodEnd ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarClock className="size-3.5 text-ink-3" /> {fmtDate(sub.currentPeriodEnd)}
-                </span>
-              ) : (
-                "No expiry"
-              )
-            }
+            k="Position"
+            v={`${journeyRank(current)} of ${JOURNEY_COUNT} — ${JOURNEY_STAGES.map((st) => st.code).join(" → ")}`}
           />
-          <Row k="AI credits" v={plan.aiCredits || "—"} />
-          <Row k="Storage" v={plan.storage || "—"} />
-          {comp?.active ? (
-            <Row
-              k="Complimentary grant"
-              v={
-                <span className="text-right">
-                  {comp.reason || "Granted by admin"}
-                  {comp.expiresAt ? ` · until ${fmtDate(comp.expiresAt)}` : ""}
-                </span>
-              }
-            />
-          ) : null}
         </Panel>
 
-        {/* Direct plan grant */}
         <Panel
-          title="Grant a plan"
-          sub="Direct upgrade for this member — real subscription, no payment. Audit-logged."
+          title="Move to another level"
+          sub="Takes effect immediately, for this member only. Audit-logged."
         >
           <div className="space-y-3.5">
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Plan</p>
+              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Level</p>
               <div className="flex flex-wrap gap-1.5">
-                {grantable.map((p) => {
-                  const info = getPlan(p);
-                  const on = planKey === p;
+                {JOURNEY_STAGES.map((st) => {
+                  const on = target === st.key;
                   return (
                     <button
-                      key={p}
+                      key={st.key}
                       type="button"
-                      onClick={() => setPlanKey(p)}
+                      onClick={() => setTarget(st.key)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition",
-                        on ? "border-brand bg-brand text-white" : "border-line bg-card-2 text-ink-2 hover:text-ink",
+                        on
+                          ? "border-transparent text-white"
+                          : "border-line bg-card-2 text-ink-2 hover:text-ink",
                       )}
+                      style={on ? { backgroundColor: st.color } : undefined}
                     >
-                      {p === "max" ? <Rocket className="size-3.5" /> : <Sparkles className="size-3.5" />}
-                      {info.name}
+                      {st.code}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block">
-                <span className="mb-1.5 block text-[11px] font-semibold text-ink-3">Duration</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={unit === "years" ? 10 : 120}
-                    value={amount}
-                    onChange={(e) => setAmount(Math.max(1, Math.min(unit === "years" ? 10 : 120, Number(e.target.value) || 1)))}
-                    className="input h-9 w-20"
-                  />
-                  <select
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value as "years" | "months")}
-                    className="input h-9 w-28"
-                  >
-                    <option value="years">Years</option>
-                    <option value="months">Months</option>
-                  </select>
-                </div>
-              </label>
-              <div className="rounded-xl border border-line bg-card-2/60 px-3 py-2">
-                <p className="text-[10px] font-semibold text-ink-3">Access until</p>
-                <p className="flex items-center gap-1.5 text-[13px] font-bold">
-                  <CalendarClock className="size-3.5 text-brand" />
-                  {preview.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
-                </p>
-              </div>
-            </div>
-
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason (optional — e.g. partner, support goodwill)…"
+              placeholder="Reason (optional — e.g. completed UBM cohort)…"
               className="input h-9 w-full"
             />
 
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={busy !== null || !user.id}
-                onClick={() => void grant(planKey)}
+                disabled={busy || !user.id || !changed}
+                onClick={() => void save()}
                 className={btn("primary", "sm", "disabled:opacity-50")}
               >
-                {busy === "grant" ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-                Grant {getPlan(planKey).name} · {unit === "years" ? `${amount}y` : `${amount}m`}
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+                {changed
+                  ? `Move to ${journeyStage(target)?.code ?? ""}`
+                  : "Already at this level"}
               </button>
-              {sub && sub.planKey !== "free" ? (
-                <button
-                  type="button"
-                  disabled={busy !== null || !user.id}
-                  onClick={() => void grant("free" as PlanId, true)}
-                  className={btn("soft", "sm", "disabled:opacity-50")}
-                >
-                  {busy === "free" ? <Loader2 className="size-3.5 animate-spin" /> : <XCircle className="size-3.5" />}
-                  Revoke to Free
-                </button>
-              ) : null}
             </div>
             {!user.id ? (
-              <p className="text-[11px] text-warning">This member has no linked account id — cannot grant a plan.</p>
+              <p className="text-[11px] text-warning">
+                This member has no linked account id — cannot set a level.
+              </p>
             ) : null}
           </div>
         </Panel>

@@ -266,8 +266,7 @@ const TTL_MS = 60_000;
  * compare bar and the screen itself all mount together, each sees an empty
  * cache, and each fired its own identical `resolve_user_access` RPC: eight
  * copies of the same answer racing the feed hydration for the connection.
- * One promise, shared by everyone who asks while it is unresolved — the same
- * pattern tier-tag.ts already documents for the same reason.
+ * One promise, shared by everyone who asks while it is unresolved.
  */
 let inflight: { p: Promise<UserAccess>; uid: string | null } | null = null;
 

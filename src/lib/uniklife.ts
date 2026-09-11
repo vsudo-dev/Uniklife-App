@@ -1,16 +1,19 @@
 /**
- * The Uniklife journey — five programmes, in order.
+ * The Uniklife journey — five levels, in order.
  *
- * BOSS → UBM → MSGB → SIP → VKM. This module is the only place that ordering,
- * naming and colour live on the web side; `mobile/lib/uniklife.ts` mirrors it
- * exactly, and `uniklife_journey_rank()` mirrors it in Postgres. Three copies of
- * an ordered list is two too many to keep in anyone's head, so each one points
- * at the others.
+ * BOSS → UBM → MSGB → SIP → VKM. Since migration 0195 this is THE member level:
+ * every member holds one, and it decides who sees a course, an event and a feed
+ * post. It replaced the free/pro/max subscription tier, which gated things
+ * nobody can buy any more.
  *
- * The palette ascends deliberately from cool to warm — slate, blue, teal, amber,
- * violet — so "further along" reads as "hotter" at a glance, before anyone has
- * read a single label. VKM lands on violet to match the mentorship badge the
- * profile header already carries.
+ * This module is the only place that ordering, naming and colour live on the
+ * web side; `mobile/lib/uniklife.ts` mirrors it exactly, and
+ * `uniklife_journey_rank()` mirrors it in Postgres. Three copies of an ordered
+ * list is two too many to keep in anyone's head, so each one points at the
+ * others.
+ *
+ * The palette ascends deliberately from cool to warm, so "further along" reads
+ * as "hotter" at a glance, before anyone has read a single label.
  */
 
 export type JourneyKey = "boss" | "ubm" | "msgb" | "sip" | "vkm";
@@ -65,18 +68,130 @@ export function hasReached(current: JourneyKey | null | undefined, stage: Journe
   return journeyRank(current) >= journeyRank(stage);
 }
 
-/** What a member's profile carries. */
+/**
+ * What a member's profile carries.
+ *
+ * `enrolled` is kept for the surfaces that still ask, but since 0195 made the
+ * level mandatory it is true for every real member. Prefer `readMemberLevel`
+ * in anything new.
+ */
 export type JourneyState = {
   enrolled: boolean;
   journey: JourneyKey | null;
 };
 
-/** Read the two profile columns off any row shape, tolerating snake or camel case. */
+/** Read the level off any row shape, tolerating snake or camel case. */
 export function readJourneyState(row: Record<string, unknown> | null | undefined): JourneyState {
   if (!row) return { enrolled: false, journey: null };
   const journey = parseJourney(row.uniklife_journey ?? row.uniklifeJourney);
-  const flag = row.uniklife_enrolled ?? row.uniklifeEnrolled;
-  // A recorded stage is itself proof of enrolment — the database enforces the
-  // same rule, so a row can never claim a stage while denying the programme.
-  return { enrolled: journey !== null || flag === true, journey };
+  // Every member holds a level; a row without one is a row we could not read,
+  // not a member who opted out.
+  return { enrolled: journey !== null, journey };
+}
+
+/* ==========================================================================
+ * MEMBER LEVEL — mandatory since migration 0195
+ *
+ * Every member holds one of the five levels; there is no "not enrolled" state
+ * any more. A row that somehow arrives without one reads as BOSS rather than
+ * as nothing, so no caller has to carry a null case through a gate.
+ * ======================================================================== */
+
+/** What a member gets when nothing else is known. Matches the column default. */
+export const DEFAULT_LEVEL: JourneyKey = "boss";
+
+/** The member level on any profile-shaped row. Never null. */
+export function readMemberLevel(row: Record<string, unknown> | null | undefined): JourneyKey {
+  if (!row) return DEFAULT_LEVEL;
+  return parseJourney(row.uniklife_journey ?? row.uniklifeJourney) ?? DEFAULT_LEVEL;
+}
+
+/* ==========================================================================
+ * AUDIENCE — who a course, event or post is for
+ *
+ * `all` and `levels` are two columns rather than one array because "open to
+ * everyone" and "restricted, but nobody has ticked a level yet" are different
+ * facts. An empty array cannot tell them apart, and guessing either way is a
+ * bug: guess open and a half-built course leaks; guess closed and a course
+ * meant for everyone reaches nobody.
+ *
+ * Membership is EXACT, not a minimum. `{sip}` means SIP and only SIP — VKM
+ * does not inherit it. This is the whole point of replacing the old plan
+ * ladder: a stage is who someone is, not how much they paid, and a mentor
+ * writing for SIP does not necessarily want VKM in the room.
+ * ======================================================================== */
+
+export type Audience = {
+  all: boolean;
+  levels: JourneyKey[];
+};
+
+export const OPEN_AUDIENCE: Audience = { all: true, levels: [] };
+
+/** Read the pair off any row shape, tolerating snake or camel case. */
+export function readAudience(row: Record<string, unknown> | null | undefined): Audience {
+  if (!row) return OPEN_AUDIENCE;
+  const rawAll = row.audience_all ?? row.audienceAll;
+  const rawLevels = row.audience_levels ?? row.audienceLevels;
+  const levels = Array.isArray(rawLevels)
+    ? (rawLevels.map(parseJourney).filter(Boolean) as JourneyKey[])
+    : [];
+  // Absent reads as open — the column default, and the safe reading for every
+  // row that existed before audiences did.
+  return { all: rawAll !== false, levels };
+}
+
+/** Serialise back to the two columns. */
+export function writeAudience(audience: Audience): {
+  audience_all: boolean;
+  audience_levels: JourneyKey[];
+} {
+  return {
+    audience_all: audience.all !== false,
+    audience_levels: audience.all !== false ? [] : dedupeLevels(audience.levels),
+  };
+}
+
+/** In stage order, without repeats — so the stored array always reads the same. */
+export function dedupeLevels(levels: JourneyKey[] | null | undefined): JourneyKey[] {
+  if (!levels?.length) return [];
+  const set = new Set(levels);
+  return JOURNEY_STAGES.filter((s) => set.has(s.key)).map((s) => s.key);
+}
+
+/**
+ * Does a member of this level pass this audience?
+ *
+ * Mirrors `audience_allows()` in Postgres exactly. Keep the two in step: the
+ * database is the enforcement and this is the visibility, and if they disagree
+ * a member sees a course they cannot enrol in.
+ */
+export function audienceAllows(
+  audience: Audience | null | undefined,
+  level: JourneyKey | null | undefined,
+): boolean {
+  const a = audience ?? OPEN_AUDIENCE;
+  if (a.all !== false) return true;
+  if (!level) return false;
+  if (!a.levels.length) return false;
+  return a.levels.includes(level);
+}
+
+/** Convenience for the common case: read both off their rows and compare. */
+export function rowAllowsMember(
+  row: Record<string, unknown> | null | undefined,
+  level: JourneyKey | null | undefined,
+): boolean {
+  return audienceAllows(readAudience(row), level);
+}
+
+/** Admin-facing summary: "Everyone", "SIP only", "UBM, SIP", "No one". */
+export function describeAudience(audience: Audience | null | undefined): string {
+  const a = audience ?? OPEN_AUDIENCE;
+  if (a.all !== false) return "Everyone";
+  const codes = dedupeLevels(a.levels).map((k) => journeyStage(k)?.code ?? k.toUpperCase());
+  if (!codes.length) return "No one";
+  if (codes.length === 1) return `${codes[0]} only`;
+  if (codes.length === JOURNEY_COUNT) return "Everyone";
+  return codes.join(", ");
 }

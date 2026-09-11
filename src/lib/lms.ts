@@ -6,6 +6,14 @@
 import { supabase } from "@/lib/supabase/client";
 import { slugify } from "@/lib/entities";
 import { maybeCompressImage } from "@/lib/image-compress";
+import {
+  audienceAllows,
+  describeAudience,
+  readAudience,
+  writeAudience,
+  type Audience,
+  type JourneyKey,
+} from "@/lib/uniklife";
 
 export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
@@ -48,19 +56,25 @@ export type LmsModule = {
   lessons: LmsLesson[];
 };
 
-export type CoursePlan = "free" | "pro" | "max";
-
-const PLAN_RANK: Record<CoursePlan, number> = { free: 1, pro: 2, max: 3 };
-
-/** Cumulative: a plan can take a course when it ranks at or above the course. */
-export function planMeetsCourse(userPlan: string, minPlan: CoursePlan): boolean {
-  const u = PLAN_RANK[(userPlan as CoursePlan)] ?? 1;
-  return u >= PLAN_RANK[minPlan];
+/**
+ * Who a course is for.
+ *
+ * Replaced the free/pro/max minimum-plan ladder in 0195. A course is either
+ * open to everyone or open to an explicit set of member levels — exact
+ * membership, not a minimum, so a course written for SIP does not silently
+ * also reach VKM. `audienceAllows` here is the same rule `audience_allows()`
+ * enforces in Postgres on enrolment.
+ */
+export function courseAllowsLevel(
+  course: { audience: Audience },
+  level: JourneyKey | null | undefined,
+): boolean {
+  return audienceAllows(course.audience, level);
 }
 
-/** Human label for a course's required tier — for badges and upgrade copy. */
-export function coursePlanLabel(minPlan: CoursePlan): string {
-  return minPlan === "max" ? "Max" : minPlan === "pro" ? "Pro" : "Free";
+/** Human label for a course's audience — for badges and admin copy. */
+export function courseAudienceLabel(course: { audience: Audience }): string {
+  return describeAudience(course.audience);
 }
 
 export type LmsCourse = {
@@ -74,8 +88,10 @@ export type LmsCourse = {
   category: string;
   price: number;
   isFree: boolean;
-  /** Minimum plan to enrol: 'free' (anyone), 'pro' (Pro & Max), 'max' (Max only). */
-  minPlan: CoursePlan;
+  /** Who may enrol: everyone, or an explicit set of member levels. */
+  audience: Audience;
+  /** What this course used to charge for before subscriptions went. History only. */
+  legacyMinPlan: string | null;
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -248,7 +264,8 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
-    minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
+    audience: readAudience(r),
+    legacyMinPlan: s(r.legacy_min_plan) || null,
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",
@@ -401,7 +418,8 @@ export async function createCourse(input: {
       duration: input.duration || null,
       price: input.isFree ? 0 : input.price ?? 0,
       is_free: !!input.isFree || !(input.price && input.price > 0),
-      min_plan: "free",
+      audience_all: true,
+      audience_levels: [],
       status: "draft",
     })
     .select("id, slug")
@@ -421,7 +439,7 @@ export async function updateCourse(
     duration: string;
     price: number;
     isFree: boolean;
-    minPlan: CoursePlan;
+    audience: Audience;
     status: CourseStatus;
     coverUrl: string;
     learnPoints: string[];
@@ -445,7 +463,7 @@ export async function updateCourse(
     fields.is_free = patch.isFree;
     if (patch.isFree) fields.price = 0;
   }
-  if (patch.minPlan != null) fields.min_plan = patch.minPlan;
+  if (patch.audience != null) Object.assign(fields, writeAudience(patch.audience));
   if (patch.status != null) {
     fields.status = patch.status;
     if (patch.status === "published") fields.published_at = new Date().toISOString();

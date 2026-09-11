@@ -21,7 +21,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { invalidateEntitlements } from "@/lib/entitlements";
-import { refreshTier, resetTierCache } from "@/lib/tier-tag";
 
 export const FREE_ACCESS_KEY = "free_access";
 
@@ -151,8 +150,6 @@ export async function saveFreeAccess(
   // giveaway on and watching nothing change is how an admin concludes it did
   // not work and switches it on again.
   invalidateEntitlements();
-  resetTierCache();
-  void refreshTier();
   publish(cache.value);
   return { error: null };
 }

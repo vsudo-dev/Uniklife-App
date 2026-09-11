@@ -104,7 +104,7 @@ const cspDirectives = [
     // Translation: the MyMemory fallback and the Google endpoint.
     "https://api.mymemory.translated.net https://translate.googleapis.com",
     // Maps: raster tiles, MapLibre glyphs, and reverse geocoding.
-    "https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://nominatim.openstreetmap.org",
+    "https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.tile.openstreetmap.fr https://server.arcgisonline.com https://services.arcgisonline.com https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://nominatim.openstreetmap.org",
     // Analytics: GA4 collects on regional google-analytics subdomains, and the
     // Cloudflare beacon posts to its own origin as well as /cdn-cgi/rum.
     "https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",

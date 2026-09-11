@@ -26,7 +26,6 @@ import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useMyTier } from "@/lib/tier-tag";
 import { FastLink, useNav } from "./nav-progress";
 import { Logo, Wordmark } from "./logo";
 import { NavScrollArea } from "./nav-scroll-area";
@@ -191,7 +190,6 @@ function Group({
  * Soft elevation + crisp geometry (design system v3.2).
  */
 export function Sidebar() {
-  const tier = useMyTier();
   const t = useT();
   const pathname = usePathname();
   const collapsed = useStore((s) => s.sidebarCollapsed);

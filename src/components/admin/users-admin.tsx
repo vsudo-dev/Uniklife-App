@@ -47,12 +47,19 @@ import { UserDetail, download } from "./user-detail";
 import { UserImportModal } from "./user-import";
 import { CourseAccessModal } from "./course-access-modal";
 import { Kpi, Pill, Table, type Tone } from "./widgets";
-import { parseJourney, type JourneyKey } from "@/lib/uniklife";
+import {
+  describeAudience,
+  JOURNEY_STAGES,
+  journeyStage,
+  parseJourney,
+  DEFAULT_LEVEL,
+  type JourneyKey,
+} from "@/lib/uniklife";
 import { type AdminCourseAccessItem, fetchAdminCoursesCatalogue, revokeCourseAccess } from "@/lib/lms-access";
 import type { AdminUser, UserStatus } from "./data";
 
 /* ---------------------------------------------------------------------------
-   Status & Plan mappings
+   Status mappings
 --------------------------------------------------------------------------- */
 
 const USER_STATUS_TONE: Record<UserStatus, Tone> = {
@@ -68,45 +75,29 @@ export function parseAccountStatus(raw: unknown): UserStatus {
   return "active";
 }
 
-export function PlanPill({ plan, imported }: { plan?: string; imported?: boolean }) {
-  const p = (plan || "free").toLowerCase();
-  if (p === "free") return <span className="text-[11.5px] font-medium text-ink-3">Free</span>;
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span
-        className={cn(
-          "rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider",
-          p === "max"
-            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-            : "bg-brand/15 text-brand dark:text-brand-light",
-        )}
-      >
-        {p}
-      </span>
-      {imported && (
-        <span className="rounded bg-card-2 px-1 text-[9px] font-semibold text-ink-3">grant</span>
-      )}
-    </span>
-  );
-}
-
 /* ---------------------------------------------------------------------------
    Smart Segments
 --------------------------------------------------------------------------- */
 
-type UserSegment = "all" | "pending" | "owners" | "pro" | "restricted" | "ai";
+type UserSegment = "all" | "pending" | "owners" | "senior" | "restricted" | "ai";
 
-/** The status and plan strips, and therefore also what ?status= / ?plan=
+/** The status and level strips, and therefore also what ?status= / ?level=
     accept. Declared once so a URL cannot be rejected for a value the screen
     plainly offers. */
 const STATUS_FILTERS = ["all", "active", "pending", "suspended", "banned"] as const;
-const PLAN_FILTERS = ["all", "free", "pro", "max"] as const;
+const LEVEL_FILTERS = ["all", ...JOURNEY_STAGES.map((st) => st.key)] as const;
+
+/** The levels that mean someone is well into the programme. Used by the
+    segment that replaced "Pro & Max VIPs" — the question behind that tab was
+    always "who are our most invested members", and a plan no longer answers
+    it. */
+const SENIOR_LEVELS: JourneyKey[] = ["sip", "vkm"];
 
 const SEGMENT_TABS: { id: UserSegment; label: string; icon: typeof Users; badgeKey?: "pending" }[] = [
   { id: "all", label: "All Members", icon: Users },
   { id: "pending", label: "Pending Review", icon: Clock, badgeKey: "pending" },
   { id: "owners", label: "Business Owners", icon: Building2 },
-  { id: "pro", label: "Pro & Max VIPs", icon: Award },
+  { id: "senior", label: "SIP & VKM", icon: Award },
   { id: "restricted", label: "Restricted", icon: Ban },
   { id: "ai", label: "AI Power Users", icon: Sparkles },
 ];
@@ -136,11 +127,11 @@ export function UsersAdmin() {
     "all",
     (id) => setStatusFilter(id as "all" | UserStatus),
   );
-  const writePlanUrl = useUrlChoice(
-    "plan",
-    PLAN_FILTERS,
+  const writeLevelUrl = useUrlChoice(
+    "level",
+    LEVEL_FILTERS,
     "all",
-    (id) => setPlanFilter(id as "all" | "free" | "pro" | "max"),
+    (id) => setLevelFilter(id as "all" | JourneyKey),
   );
   const writeDistrictUrl = useUrlParam("district", (value) => setDistrictFilter(value ?? "all"));
 
@@ -149,9 +140,9 @@ export function UsersAdmin() {
     writeStatusUrl(id);
   }
 
-  function selectPlan(id: "all" | "free" | "pro" | "max") {
-    setPlanFilter(id);
-    writePlanUrl(id);
+  function selectLevel(id: "all" | JourneyKey) {
+    setLevelFilter(id);
+    writeLevelUrl(id);
   }
 
   function selectDistrict(id: string) {
@@ -165,7 +156,7 @@ export function UsersAdmin() {
     if (id === "pending") selectStatus("pending");
     else if (id === "restricted") selectStatus("all");
   }
-  const [planFilter, setPlanFilter] = useState<"all" | "free" | "pro" | "max">("all");
+  const [levelFilter, setLevelFilter] = useState<"all" | JourneyKey>("all");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(50);
   const [totalUsers, setTotalUsers] = useState(0);
@@ -265,37 +256,14 @@ export function UsersAdmin() {
       setTotalUsers(total);
       const usage = await listAllUserAiUsage();
 
-      // Resolve subscription plans for rows
-      const planMap = new Map<string, { plan: string; imported: boolean }>();
-      const ids = (data ?? []).map((r) => String(r.id || "")).filter(Boolean);
-      if (ids.length) {
-        const { data: subs } = await supabase
-          .from("user_subscriptions")
-          .select("user_id, plan_key, status, source, current_period_end")
-          .in("user_id", ids);
-        for (const row of subs ?? []) {
-          const s2 = row as {
-            user_id: string;
-            plan_key?: string;
-            status?: string;
-            source?: string;
-            current_period_end?: string | null;
-          };
-          const lapsed =
-            !!s2.current_period_end && new Date(s2.current_period_end).getTime() < Date.now();
-          const active = (s2.status === "active" || s2.status === "comp") && !lapsed;
-          planMap.set(String(s2.user_id), {
-            plan: active ? String(s2.plan_key || "free") : "free",
-            imported: s2.source === "import",
-          });
-        }
-      }
-
       if (error || !data) {
         if (error) toast(error.message, "danger");
         setUsers([]);
         return;
       }
+
+      // The ids on this page, used by every lookup below.
+      const ids = data.map((r) => String(r.id || "")).filter(Boolean);
 
       // Resolve business associations
       const bizCount = new Map<string, number>();
@@ -336,7 +304,6 @@ export function UsersAdmin() {
           role: (r.role as string) || "Member",
           status: parseAccountStatus(r.account_status),
           trust: typeof r.trust_score === "number" ? r.trust_score : 0,
-          uniklifeJourney: parseJourney(r.uniklife_journey),
           joined: r.created_at
             ? new Date(String(r.created_at)).toLocaleDateString("en-IN", {
                 day: "numeric",
@@ -356,8 +323,7 @@ export function UsersAdmin() {
           businessCount: id ? bizCount.get(id) ?? 0 : 0,
           district: (r.district as string) || undefined,
           businessType: (r.industry as string) || undefined,
-          plan: id ? planMap.get(id)?.plan ?? "free" : "free",
-          planImported: id ? planMap.get(id)?.imported === true : false,
+          uniklifeJourney: parseJourney(r.uniklife_journey) ?? DEFAULT_LEVEL,
         };
       });
 
@@ -383,7 +349,7 @@ export function UsersAdmin() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, segment, statusFilter, districtFilter, planFilter]);
+  }, [q, segment, statusFilter, districtFilter, levelFilter]);
 
   // Load distinct district options
   useEffect(() => {
@@ -435,16 +401,17 @@ export function UsersAdmin() {
     };
   }, [loadUsers]);
 
-  // Client-side segment filters for page (business owners, pro plan, ai users)
+  // Client-side segment filters for page (business owners, senior levels, ai users)
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
-      if (planFilter !== "all" && (u.plan ?? "free") !== planFilter) return false;
+      const level = u.uniklifeJourney ?? DEFAULT_LEVEL;
+      if (levelFilter !== "all" && level !== levelFilter) return false;
       if (segment === "owners" && (u.businessCount ?? 0) <= 0) return false;
-      if (segment === "pro" && u.plan !== "pro" && u.plan !== "max") return false;
+      if (segment === "senior" && !SENIOR_LEVELS.includes(level)) return false;
       if (segment === "ai" && (!u.id || !aiUsageMap[u.id]?.requests)) return false;
       return true;
     });
-  }, [users, planFilter, segment, aiUsageMap]);
+  }, [users, levelFilter, segment, aiUsageMap]);
 
   // Status updates
   async function setStatus(email: string, status: UserStatus, msg: string) {
@@ -542,7 +509,7 @@ export function UsersAdmin() {
         let sel = supabase
           .from("profiles")
           .select(
-            "name, email, phone, company, industry, city, district, account_status, trust_score, created_at",
+            "name, email, phone, company, industry, city, district, uniklife_journey, account_status, trust_score, created_at",
           )
           .order("created_at", { ascending: false })
           .range(from, from + PAGE - 1);
@@ -561,6 +528,7 @@ export function UsersAdmin() {
           sel = sel.eq("account_status", statusFilter);
         }
         if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
+        if (levelFilter !== "all") sel = sel.eq("uniklife_journey", levelFilter);
 
         const { data, error } = await sel;
         if (error) {
@@ -581,6 +549,10 @@ export function UsersAdmin() {
         cell(r.industry),
         cell(r.city),
         cell(r.district),
+        /* Upper-cased because that is how members say it and how the importer
+           reads it back — an exported sheet round-trips into an import without
+           anybody editing the column. */
+        (parseJourney(r.uniklife_journey) ?? DEFAULT_LEVEL).toUpperCase(),
         cell(r.account_status),
         cell(r.trust_score ?? 0),
         r.created_at ? String(r.created_at).slice(0, 10) : "",
@@ -588,7 +560,7 @@ export function UsersAdmin() {
       download(
         `unikbiz-users-${all.length}.csv`,
         toCsv(
-          ["name", "email", "phone", "business_name", "business_type", "city", "district", "status", "trust", "joined"],
+          ["name", "email", "phone", "business_name", "business_type", "city", "district", "level", "status", "trust", "joined"],
           rows,
         ),
         "text/csv",
@@ -630,11 +602,15 @@ export function UsersAdmin() {
     selectSegment("all");
     selectStatus("all");
     selectDistrict("all");
-    selectPlan("all");
+    selectLevel("all");
   }
 
   const hasActiveFilters = Boolean(
-    q || segment !== "all" || statusFilter !== "all" || districtFilter !== "all" || planFilter !== "all",
+    q ||
+      segment !== "all" ||
+      statusFilter !== "all" ||
+      districtFilter !== "all" ||
+      levelFilter !== "all",
   );
 
   // If Full Detail user view is requested, render UserDetail
@@ -663,7 +639,9 @@ export function UsersAdmin() {
   }
 
   const withBizCount = users.filter((u) => (u.businessCount ?? 0) > 0).length;
-  const vipCount = users.filter((u) => u.plan === "pro" || u.plan === "max").length;
+  const seniorCount = users.filter((u) =>
+    SENIOR_LEVELS.includes(u.uniklifeJourney ?? DEFAULT_LEVEL),
+  ).length;
   const avgTrust = users.length
     ? Math.round(users.reduce((a, u) => a + u.trust, 0) / users.length)
     : 0;
@@ -797,20 +775,20 @@ export function UsersAdmin() {
 
         <button
           type="button"
-          onClick={() => setSegment("pro")}
+          onClick={() => setSegment("senior")}
           className={cn(
             "flex flex-col items-start rounded-2xl border bg-card p-3.5 text-left transition hover:border-brand/40 hover:shadow-sm",
-            segment === "pro" ? "border-brand ring-2 ring-brand/20" : "border-line",
+            segment === "senior" ? "border-brand ring-2 ring-brand/20" : "border-line",
           )}
         >
           <div className="flex w-full items-center justify-between text-ink-3">
-            <span className="text-[11.5px] font-semibold">VIP Pro & Max</span>
+            <span className="text-[11.5px] font-semibold">SIP &amp; VKM</span>
             <Award className="size-4 text-brand" />
           </div>
           <p className="mt-2 font-mono text-2xl font-extrabold text-ink">
-            {vipCount}
+            {seniorCount}
           </p>
-          <span className="mt-1 text-[10px] text-ink-3">Paid & comped</span>
+          <span className="mt-1 text-[10px] text-ink-3">Senior levels</span>
         </button>
 
         <div className="flex flex-col items-start rounded-2xl border border-line bg-card p-3.5 text-left col-span-2 sm:col-span-1">
@@ -905,22 +883,22 @@ export function UsersAdmin() {
             </div>
           )}
 
-          {/* Plan Pills */}
+          {/* Level Pills */}
           <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
-            <span className="px-1 text-[11px] font-semibold text-ink-3">Tier:</span>
-            {PLAN_FILTERS.map((p) => (
+            <span className="px-1 text-[11px] font-semibold text-ink-3">Level:</span>
+            {LEVEL_FILTERS.map((lv) => (
               <button
-                key={p}
+                key={lv}
                 type="button"
-                onClick={() => selectPlan(p)}
+                onClick={() => selectLevel(lv)}
                 className={cn(
-                  "rounded-lg px-2 py-0.5 text-[11px] font-bold capitalize transition",
-                  planFilter === p
+                  "rounded-lg px-2 py-0.5 text-[11px] font-bold transition",
+                  levelFilter === lv
                     ? "bg-brand text-white shadow-2xs"
                     : "text-ink-2 hover:text-ink",
                 )}
               >
-                {p === "all" ? "Any" : p}
+                {lv === "all" ? "Any" : journeyStage(lv)?.code}
               </button>
             ))}
           </div>
@@ -988,10 +966,10 @@ export function UsersAdmin() {
                 <X className="size-3 cursor-pointer" onClick={() => setDistrictFilter("all")} />
               </span>
             )}
-            {planFilter !== "all" && (
+            {levelFilter !== "all" && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
-                Tier: {planFilter}
-                <X className="size-3 cursor-pointer" onClick={() => selectPlan("all")} />
+                Level: {journeyStage(levelFilter)?.code}
+                <X className="size-3 cursor-pointer" onClick={() => selectLevel("all")} />
               </span>
             )}
             {statusFilter !== "all" && (
@@ -1095,7 +1073,7 @@ export function UsersAdmin() {
               "Contact",
               "Business / Role",
               "City / District",
-              "Plan Tier",
+              "Level",
               "Trust",
               "AI Uses",
               "Status",
@@ -1136,7 +1114,6 @@ export function UsersAdmin() {
                       <div className="min-w-0 max-w-[200px]">
                         <p className="flex items-center gap-1.5 truncate text-[13px] font-bold text-ink hover:text-brand">
                           <span className="truncate">{u.name}</span>
-                          <JourneyTag journey={u.uniklifeJourney ?? null} />
                         </p>
                         <p className="truncate font-mono text-[11px] text-ink-3">
                           {u.handle ? `@${u.handle}` : u.email || "—"}
@@ -1203,9 +1180,9 @@ export function UsersAdmin() {
                     </div>
                   </td>
 
-                  {/* Plan */}
+                  {/* Level */}
                   <td className="px-3 py-2.5">
-                    <PlanPill plan={u.plan} imported={u.planImported} />
+                    <JourneyTag journey={u.uniklifeJourney ?? DEFAULT_LEVEL} />
                   </td>
 
                   {/* Trust */}
@@ -1448,11 +1425,6 @@ function UserInspectorDrawer({
             <p className="font-mono text-xs text-ink-3">
               {user.handle ? `@${user.handle}` : "No handle"} · {user.role}
             </p>
-            {user.uniklifeJourney && (
-              <div className="mt-1.5">
-                <JourneyTag journey={user.uniklifeJourney} />
-              </div>
-            )}
           </div>
         </div>
 
@@ -1519,9 +1491,9 @@ function UserInspectorDrawer({
           </div>
 
           <div className="rounded-xl border border-line bg-card p-3">
-            <span className="text-[11px] font-semibold text-ink-3">Subscription Plan</span>
+            <span className="text-[11px] font-semibold text-ink-3">Member level</span>
             <div className="mt-1">
-              <PlanPill plan={user.plan} imported={user.planImported} />
+              <JourneyTag journey={user.uniklifeJourney ?? DEFAULT_LEVEL} />
             </div>
           </div>
 
@@ -1582,7 +1554,7 @@ function UserInspectorDrawer({
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-ink">{c.title}</p>
                     <p className="text-[10px] text-ink-3">
-                      {c.category} · {c.minPlan.toUpperCase()}
+                      {c.category} · {describeAudience(c.audience)}
                     </p>
                   </div>
                   <button
@@ -1701,7 +1673,10 @@ function AddMemberModal({
   const [role, setRole] = useState("Member");
   const [district, setDistrict] = useState("");
   const [city, setCity] = useState("");
-  const [plan, setPlan] = useState<"free" | "pro" | "max">("free");
+  /* Mandatory, and pre-set to BOSS rather than blank: every member holds a
+     level, and the database would default it anyway. Showing the default is
+     honest about what will be saved; an empty select would pretend otherwise. */
+  const [level, setLevel] = useState<JourneyKey>(DEFAULT_LEVEL);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1746,6 +1721,7 @@ function AddMemberModal({
           city: city.trim() || null,
           handle,
           account_status: "active",
+          uniklife_journey: level,
           trust_score: 50,
           created_at: new Date().toISOString(),
         })
@@ -1754,23 +1730,11 @@ function AddMemberModal({
 
       if (error || !inserted) throw error || new Error("Failed to insert profile");
 
-      // If pro/max plan selected, grant subscription
-      if (plan !== "free") {
-        const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        await supabase.from("user_subscriptions").upsert({
-          user_id: inserted.id,
-          plan_key: plan,
-          status: "active",
-          source: "staff_grant",
-          current_period_end: expiresAt,
-        });
-      }
-
       void logAuditEvent({
         action: "Member Created via Admin",
         subjectType: "user",
         subjectId: inserted.id,
-        newValue: { name, email, role, plan },
+        newValue: { name, email, role, level },
       });
 
       toast(`Member ${name} added successfully!`, "success");
@@ -1838,15 +1802,17 @@ function AddMemberModal({
             </select>
           </Field>
 
-          <Field label="Initial Plan Tier">
+          <Field label="Member Level *">
             <select
               className="input w-full font-bold"
-              value={plan}
-              onChange={(e) => setPlan(e.target.value as typeof plan)}
+              value={level}
+              onChange={(e) => setLevel(e.target.value as JourneyKey)}
             >
-              <option value="free">Free Tier</option>
-              <option value="pro">Pro Plan (Comped 30 Days)</option>
-              <option value="max">Max VIP Plan (Comped 30 Days)</option>
+              {JOURNEY_STAGES.map((st) => (
+                <option key={st.key} value={st.key}>
+                  {st.code}
+                </option>
+              ))}
             </select>
           </Field>
         </div>

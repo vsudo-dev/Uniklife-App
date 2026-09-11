@@ -25,12 +25,17 @@ import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
   type AdminCourseAccessItem,
-  type CoursePlan,
   fetchAdminCoursesCatalogue,
   grantCourseAccess,
   revokeCourseAccess,
 } from "@/lib/lms-access";
 import type { AdminUser } from "./data";
+import {
+  JOURNEY_STAGES,
+  describeAudience,
+  journeyStage,
+  type JourneyKey,
+} from "@/lib/uniklife";
 
 export interface CourseAccessModalProps {
   open: boolean;
@@ -51,7 +56,7 @@ export function CourseAccessModal({
 
   // Search & filter state
   const [search, setSearch] = useState("");
-  const [planFilter, setPlanFilter] = useState<"all" | CoursePlan>("all");
+  const [levelFilter, setLevelFilter] = useState<"all" | JourneyKey>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [statusTab, setStatusTab] = useState<"all" | "enrolled" | "available">("all");
 
@@ -113,7 +118,11 @@ export function CourseAccessModal({
           c.slug.toLowerCase().includes(q);
         if (!matches) return false;
       }
-      if (planFilter !== "all" && c.minPlan !== planFilter) {
+      /* "Which courses would a SIP member see?" is the question an admin
+         granting access actually has, so the filter matches the audience
+         rather than comparing a single stored value. An open course matches
+         every level, because it genuinely is open to every level. */
+      if (levelFilter !== "all" && !(c.audience.all || c.audience.levels.includes(levelFilter))) {
         return false;
       }
       if (categoryFilter !== "all" && c.category !== categoryFilter) {
@@ -126,7 +135,7 @@ export function CourseAccessModal({
       }
       return true;
     });
-  }, [courses, search, planFilter, categoryFilter, statusTab, isSingle, enrolledMap]);
+  }, [courses, search, levelFilter, categoryFilter, statusTab, isSingle, enrolledMap]);
 
   // Toggle selection for a single course
   const toggleCourse = (courseId: string) => {
@@ -314,7 +323,12 @@ export function CourseAccessModal({
                 <span className="font-normal text-ink-3">({singleUser.email || "No email"})</span>
               </p>
               <div className="flex items-center gap-2 text-[11px] text-ink-3">
-                <span>Plan: <b className="capitalize text-ink-2">{singleUser.plan || "Free"}</b></span>
+                <span>
+                  Level:{" "}
+                  <b className="text-ink-2">
+                    {journeyStage(singleUser.uniklifeJourney ?? null)?.code ?? "BOSS"}
+                  </b>
+                </span>
                 <span>·</span>
                 <span>District: <b className="text-ink-2">{singleUser.district || singleUser.city || "—"}</b></span>
                 <span>·</span>
@@ -388,20 +402,20 @@ export function CourseAccessModal({
         {/* Filter Pills */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 font-bold text-ink-3">Tier:</span>
-            {(["all", "free", "pro", "max"] as const).map((p) => (
+            <span className="mr-1 font-bold text-ink-3">Level:</span>
+            {(["all", ...JOURNEY_STAGES.map((st) => st.key)] as const).map((lv) => (
               <button
-                key={p}
+                key={lv}
                 type="button"
-                onClick={() => setPlanFilter(p)}
+                onClick={() => setLevelFilter(lv as "all" | JourneyKey)}
                 className={cn(
-                  "rounded-full px-2.5 py-0.5 font-bold capitalize transition",
-                  planFilter === p
+                  "rounded-full px-2.5 py-0.5 font-bold transition",
+                  levelFilter === lv
                     ? "bg-ink text-card"
                     : "bg-card-2 text-ink-3 hover:bg-card-2/80 hover:text-ink",
                 )}
               >
-                {p === "all" ? "Any Plan" : p}
+                {lv === "all" ? "Any level" : journeyStage(lv as JourneyKey)?.code}
               </button>
             ))}
           </div>
@@ -521,14 +535,14 @@ export function CourseAccessModal({
                       <span
                         className={cn(
                           "rounded-full px-1.5 py-0.2 text-[9.5px] font-extrabold uppercase",
-                          c.minPlan === "max"
-                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                            : c.minPlan === "pro"
-                            ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
-                            : "bg-ink-3/15 text-ink-3",
+                          c.audience.all
+                            ? "bg-ink-3/15 text-ink-3"
+                            : c.audience.levels.length === 0
+                              ? "bg-danger/15 text-danger"
+                              : "bg-blue-500/15 text-blue-600 dark:text-blue-400",
                         )}
                       >
-                        {c.minPlan}
+                        {describeAudience(c.audience)}
                       </span>
                       {c.status === "draft" && (
                         <span className="rounded bg-warning/15 px-1 py-0.2 text-[9px] font-bold text-warning">

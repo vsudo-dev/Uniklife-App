@@ -6,29 +6,19 @@ import type {
   EventItem,
   EventOrgPartner,
 } from "@/lib/mock";
+import { parseEventGallery, serializeEventGallery } from "@/lib/event-gallery";
 import { supabase } from "@/lib/supabase/client";
+import { readAudience } from "@/lib/uniklife";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
 function parseGallery(raw: unknown): EventGalleryItem[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => {
-      if (typeof item === "string" && item.trim()) return { url: item.trim() };
-      if (item && typeof item === "object") {
-        const o = item as Record<string, unknown>;
-        const url = s(o.url);
-        if (!url) return null;
-        return { url, label: s(o.label) || undefined };
-      }
-      return null;
-    })
-    .filter(Boolean) as EventGalleryItem[];
+  return parseEventGallery(raw);
 }
 
-function parseOrgPartners(raw: unknown): EventOrgPartner[] {
+export function parseOrgPartners(raw: unknown): EventOrgPartner[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((item) => {
@@ -47,7 +37,7 @@ function parseOrgPartners(raw: unknown): EventOrgPartner[] {
     .filter(Boolean) as EventOrgPartner[];
 }
 
-function serializeOrgPartners(list?: EventOrgPartner[]) {
+export function serializeOrgPartners(list?: EventOrgPartner[]) {
   return (list || [])
     .filter((p) => p.name?.trim())
     .map((p) => ({
@@ -120,6 +110,8 @@ export function mapEventRow(r: Row): EventItem {
     slug,
     day,
     month,
+    audience: readAudience(r),
+    isPublished: r.is_published !== false,
     title: s(r.title) || "Untitled event",
     host: s(r.host_name, "Host") || "Host",
     hostId: s(r.host_id) || undefined,
@@ -206,6 +198,81 @@ export async function fetchEventAttendees(
   });
 
   return { attendees };
+}
+
+export type EventGoingPreview = {
+  userId: string;
+  name: string;
+  avatarUrl?: string;
+};
+
+/** Public-facing faces of people going — names and avatars, no emails. */
+export async function fetchEventGoingPreview(
+  eventId: string,
+  limit = 12,
+): Promise<EventGoingPreview[]> {
+  if (!supabase || !eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return [];
+  const { data, error } = await supabase.rpc("p_event_going_preview", {
+    p_event_id: eventId,
+    p_limit: Math.max(1, Math.min(limit, 24)),
+  });
+  if (error || !Array.isArray(data)) return [];
+  return data
+    .map((row) => {
+      const r = row as Row;
+      const userId = s(r.user_id);
+      if (!userId) return null;
+      return {
+        userId,
+        name: s(r.name, "Member"),
+        avatarUrl: s(r.avatar_url) || undefined,
+      };
+    })
+    .filter(Boolean) as EventGoingPreview[];
+}
+
+export type EventGuestImportResult = {
+  added: number;
+  already: number;
+  missing: string[];
+  error?: string;
+};
+
+/**
+ * Host / staff: register existing members as going.
+ * Keys are email, @handle or profile uuid — unknown keys come back in missing.
+ */
+export async function importEventGuests(
+  eventId: string,
+  keys: string[],
+): Promise<EventGuestImportResult> {
+  if (!supabase) return { added: 0, already: 0, missing: [], error: "Service unavailable" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
+    return { added: 0, already: 0, missing: [], error: "Invalid event" };
+  }
+  const cleaned = keys.map((k) => k.trim()).filter(Boolean);
+  if (!cleaned.length) {
+    return { added: 0, already: 0, missing: [], error: "Add at least one email, handle or member." };
+  }
+  const { data, error } = await supabase.rpc("p_import_event_guests", {
+    p_event_id: eventId,
+    p_keys: cleaned,
+  });
+  if (error) return { added: 0, already: 0, missing: [], error: error.message };
+  const row = (data ?? {}) as Row;
+  if (row.ok === false) {
+    return {
+      added: n(row.added),
+      already: n(row.already),
+      missing: Array.isArray(row.missing) ? row.missing.map((x) => s(x)).filter(Boolean) : [],
+      error: s(row.error) || "Import failed",
+    };
+  }
+  return {
+    added: n(row.added),
+    already: n(row.already),
+    missing: Array.isArray(row.missing) ? row.missing.map((x) => s(x)).filter(Boolean) : [],
+  };
 }
 
 /**
@@ -377,9 +444,7 @@ export async function createEventRemote(input: CreateEventInput): Promise<{
     "Host";
 
   const mode = input.mode || "In-person";
-  const gallery = (input.gallery || [])
-    .filter((g) => g?.url)
-    .map((g) => ({ url: g.url, label: g.label || null }));
+  const gallery = serializeEventGallery(input.gallery);
   const row = {
     host_id: uid,
     host_name: hostName,
@@ -450,9 +515,7 @@ export async function updateEventRemote(
   if (input.coverUrl !== undefined) body.cover_url = input.coverUrl?.trim() || null;
   if (input.logoUrl !== undefined) body.logo_url = input.logoUrl?.trim() || null;
   if (input.gallery !== undefined) {
-    body.gallery = (input.gallery || [])
-      .filter((g) => g?.url)
-      .map((g) => ({ url: g.url, label: g.label || null }));
+    body.gallery = serializeEventGallery(input.gallery);
   }
   if (input.sponsors !== undefined) body.sponsors = serializeOrgPartners(input.sponsors);
   if (input.partners !== undefined) body.partners = serializeOrgPartners(input.partners);
@@ -642,6 +705,13 @@ function formatInEventTz(
     timeZone: eventTimeZoneId(timezone),
     ...opts,
   });
+}
+
+/** Weekday in the event timezone, for the calendar card. */
+export function formatEventWeekday(event: EventDateFields): string {
+  const d = parseEventStart(event);
+  if (!d) return "";
+  return formatInEventTz(d, event.timezone, { weekday: "long" });
 }
 
 /** Full human “when” for detail facts (date · time · tz) — event TZ, not browser. */

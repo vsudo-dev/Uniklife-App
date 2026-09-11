@@ -57,7 +57,6 @@ import {
   type Visibility,
 } from "@/lib/store";
 import { useRouter } from "next/navigation";
-import { LimitMeter } from "@/components/ui/upgrade-gate";
 import { cn } from "@/lib/utils";
 
 const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
@@ -144,13 +143,6 @@ export function ComposerModal() {
 
   const router = useRouter();
   const [current, setCurrent] = useState<CreateType>(type);
-  // Same mapping the store's pre-flight uses, so the meter counts down the same
-  // allowance the submit will actually spend.
-  const COMPOSER_FEATURE: Partial<Record<CreateType, string>> = {
-    requirement: "rfq.create",
-    event: "events.create",
-    product: "business.catalogue",
-  };
   const [text, setText] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("public");
 
@@ -920,9 +912,6 @@ export function ComposerModal() {
               <MediaTool label="Document" icon={FileText} cls="text-community" onClick={() => docInputRef.current?.click()} />
             </div>
           )}
-          {/* The allowance, before it is spent — a cap discovered at submit reads
-              as a bug, the same cap shown while typing reads as a plan. */}
-          <LimitMeter feature={COMPOSER_FEATURE[current] ?? "social.posts"} />
           <div className="flex items-center gap-2">
             {current === "event" && eventStep > 0 && (
               <button

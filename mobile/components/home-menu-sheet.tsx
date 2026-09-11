@@ -26,12 +26,10 @@ import Animated, {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppIcon, X, Building2, ChevronRight, PlusCircle, Sun, Moon } from "@/components/ui/app-icon";
-import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { alpha } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
-import { useMyTier } from "@/lib/tier-tag";
 import {
   businessSettingsPath,
   getActiveBusinessId,
@@ -114,7 +112,6 @@ export function HomeMenuSheet({
   const [modalVisible, setModalVisible] = useState(visible);
   const progress = useSharedValue(0);
 
-  const tier = useMyTier();
   const [activeBiz, setActiveBiz] = useState<{ slug: string; name: string } | null>(null);
   const [bizCount, setBizCount] = useState<number | null>(null);
 
@@ -286,16 +283,6 @@ export function HomeMenuSheet({
                 <Text style={s.name} numberOfLines={1}>
                   {meName}
                 </Text>
-                {tier?.tag ? (
-                  <LinearGradient
-                    colors={[tier.from || "#14406E", tier.to || "#14406E"]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={s.tierBadge}
-                  >
-                    <Text style={s.tierText}>{tier.tag}</Text>
-                  </LinearGradient>
-                ) : null}
               </View>
               <Text style={s.handle} numberOfLines={1}>
                 {meHandle ? `@${meHandle}` : "Uniklife member"}
@@ -482,18 +469,6 @@ const useStyles = createThemedStyles((c) => ({
     fontSize: 13,
     fontWeight: "500" as const,
   },
-  tierBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  tierText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "800" as const,
-    letterSpacing: 0.5,
-    textTransform: "uppercase" as const,
-  },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: c.border,
@@ -592,39 +567,6 @@ const useStyles = createThemedStyles((c) => ({
     letterSpacing: -0.15,
   },
   rowSub: {
-    color: c.muted,
-    fontSize: 11.5,
-    fontWeight: "500" as const,
-  },
-  upgradeWrap: {
-    marginTop: 4,
-    marginBottom: 4,
-  },
-  upgrade: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    padding: 12,
-    borderRadius: 16,
-    borderCurve: "continuous" as const,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  upgradeIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    borderCurve: "continuous" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  upgradeTitle: {
-    color: c.text,
-    fontSize: 13.5,
-    fontWeight: "800" as const,
-    letterSpacing: -0.2,
-  },
-  upgradeSub: {
     color: c.muted,
     fontSize: 11.5,
     fontWeight: "500" as const,

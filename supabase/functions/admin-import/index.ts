@@ -43,7 +43,6 @@ type Row = {
   business_type?: string;
   city?: string;
   district?: string;
-  plan?: string;
   uniklife_journey?: string;
   /** One or more group/channel names, comma, semicolon or pipe separated. */
   groups?: string;
@@ -133,7 +132,7 @@ Deno.serve(async (req) => {
   const user = await callerUser(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
-  // Importing users creates accounts and grants paid plans, so it needs the same
+  // Importing users creates accounts and sets member levels, so it needs the same
   // level of trust as deleting them.
   const can =
     (await hasStaffPermission(user, "users.create")) ||
@@ -192,12 +191,8 @@ Deno.serve(async (req) => {
 
     const dryRun = (job as { dry_run: boolean }).dry_run === true;
     const opts = ((job as { options: Record<string, unknown> }).options ?? {}) as {
-      plan_months?: number;
       join_district?: boolean;
     };
-    const planMonths = Number.isFinite(Number(opts.plan_months))
-      ? Math.max(0, Math.round(Number(opts.plan_months)))
-      : 12;
     const joinDistrict = opts.join_district !== false;
 
     const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -291,25 +286,17 @@ Deno.serve(async (req) => {
       }
 
       for (const u of usable) {
-        const plan = lower(u.row.plan) || "free";
-        if (!["free", "pro", "max", "-", "none", ""].includes(plan)) {
-          outcomes.push({
-            row: u.index,
-            email: u.email,
-            status: "failed",
-            reason: `unknown plan "${clean(u.row.plan)}" (expected free, pro or max)`,
-          });
-          continue;
-        }
-        // A typo'd stage is reported in the dry run rather than silently dropped
-        // — "SIPP" would otherwise import as "not enrolled" and nobody would know.
+        /* A typo'd level is reported in the dry run rather than silently
+           dropped — "SIPP" would otherwise fall back to BOSS and nobody would
+           know the sheet had said something else. A BLANK cell is fine and
+           becomes BOSS: absence is not a mistake, a misspelling is. */
         const rawJourney = clean(u.row.uniklife_journey);
         if (rawJourney && !journeyOf(rawJourney)) {
           outcomes.push({
             row: u.index,
             email: u.email,
             status: "failed",
-            reason: `unknown Uniklife journey "${rawJourney}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
+            reason: `unknown member level "${rawJourney}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
           });
           continue;
         }
@@ -359,7 +346,7 @@ Deno.serve(async (req) => {
       return { u, userId: id, isNew: true, error: id ? null : "account was not created" };
     });
 
-    /* ---- fill in profile, business, plan and community ------------------ */
+    /* ---- fill in profile, business, level and community ----------------- */
     for (const c of created) {
       if (!c.userId) {
         outcomes.push({
@@ -379,8 +366,6 @@ Deno.serve(async (req) => {
         p_business_type: clean(c.u.row.business_type) || null,
         p_city: clean(c.u.row.city) || null,
         p_district: clean(c.u.row.district) || null,
-        p_plan: clean(c.u.row.plan) || "free",
-        p_plan_months: planMonths,
         p_join_district: joinDistrict,
       });
 
@@ -435,8 +420,12 @@ Deno.serve(async (req) => {
         districtUnmatched: r.district_unmatched === true,
         unmatchedGroups,
       });
-      const stage = journeyOf(c.u.row.uniklife_journey);
-      if (stage) journeyWrites.push({ id: c.userId, uniklife_enrolled: true, uniklife_journey: stage });
+      /* Every member holds a level, so a blank cell is written as BOSS rather
+         than skipped. Skipping was right when enrolment was optional; now it
+         would leave an imported member with whatever they had before, which for
+         a brand-new account is nothing the gates can read. */
+      const stage = journeyOf(c.u.row.uniklife_journey) ?? "boss";
+      journeyWrites.push({ id: c.userId, uniklife_enrolled: true, uniklife_journey: stage });
     }
 
     /* ---- Uniklife stage --------------------------------------------------

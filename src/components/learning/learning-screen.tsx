@@ -36,13 +36,12 @@ import {
   fetchWishlistCourseIds,
   toggleCourseWishlist,
   toStoreCourse,
-  planMeetsCourse,
-  type CoursePlan,
+  courseAllowsLevel,
   type LmsCertificate,
   type LmsCourse,
   type MyLearningScore,
 } from "@/lib/lms";
-import { useEntitlements } from "@/lib/entitlements";
+import { useMemberLevel } from "@/lib/use-member-level";
 import {
   LMS_STATS_EVENT,
   learningPointsBreakdown,
@@ -67,11 +66,10 @@ type MyLearningFilter = "all" | "in_progress" | "completed";
 
 export function LearningScreen() {
   const authUser = useStore((s) => s.authUser);
-  const { plan } = useEntitlements();
-  const courseLocked = (minPlan?: CoursePlan) =>
-    !!minPlan && !planMeetsCourse(plan, minPlan);
+  const memberLevel = useMemberLevel();
+  const courseLocked = (course: CourseShell) => !courseAllowsLevel(course, memberLevel);
   const enrolledMap = useStore((s) => s.enrolled);
-  const [courses, setCourses] = useState<CourseShell[]>([]);
+  const [allCourses, setAllCourses] = useState<CourseShell[]>([]);
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<LearningStats>(() => loadLearningStats());
@@ -130,7 +128,7 @@ export function LearningScreen() {
         refreshLocal();
         const list = await fetchPublishedCourses();
         if (cancelled) return;
-        setCourses(list);
+        setAllCourses(list);
         if (authUser?.id) {
           const [ids, score, wl, certs] = await Promise.all([
             fetchUserEnrollments(authUser.id),
@@ -200,6 +198,17 @@ export function LearningScreen() {
         ...Object.keys(enrolledMap).filter((k) => enrolledMap[k]),
       ]),
     [enrolledIds, enrolledMap],
+  );
+
+  /* The catalogue only shows what this member's level is for.
+     Hiding rather than locking is the point of levels: a SIP course is not a
+     teaser for everyone else, it is simply not theirs, and a wall of padlocks
+     makes the library look smaller than it is. The one exception is a course
+     they are already enrolled in — staff can grant access across levels, and
+     a course should never vanish out from under someone mid-way through. */
+  const courses = useMemo(
+    () => allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel)),
+    [allCourses, enrolledSet, memberLevel],
   );
 
   const mine = useMemo(
@@ -1224,11 +1233,14 @@ function CourseCard({
   wishlisted: boolean;
   onEnroll: () => void;
   onToggleWishlist: () => void;
-  courseLocked: (minPlan?: CoursePlan) => boolean;
+  courseLocked: (course: CourseShell) => boolean;
 }) {
   const storeShape = toStoreCourse(course);
   const pct = Math.min(100, Math.max(0, progress?.pct ?? 0));
-  const isLocked = courseLocked(course.minPlan);
+  /* Only a course they are NOT in can be locked. An enrolled course outside
+     the member's level is a deliberate staff grant, not something to offer
+     them a "request access" button for. */
+  const isLocked = !enrolled && courseLocked(course);
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition duration-300 hover:-translate-y-1 hover:border-learn/40 hover:shadow-lift">

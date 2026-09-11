@@ -12,6 +12,8 @@ export type AdminUser = {
   status: UserStatus;
   trust: number;
   /** Uniklife stage reached — null when not enrolled. */
+  /** THE member level. Mandatory on every real member; optional here only
+      because a half-built row in the admin can exist before it is saved. */
   uniklifeJourney?: JourneyKey | null;
   joined: string;
   /** ISO created_at when loaded from Supabase */

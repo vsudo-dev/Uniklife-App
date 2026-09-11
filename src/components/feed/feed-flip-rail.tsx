@@ -17,6 +17,7 @@ import {
   enabledFlipCards,
   isExternalHref,
   isSurfaceEnabled,
+  SHOWCASE_CARD,
   type FeedFlipCard,
   type FlipLinkKind,
 } from "@/lib/feed-promo";
@@ -33,15 +34,11 @@ const KIND_ICON: Record<FlipLinkKind, typeof Layout> = {
   external: ExternalLink,
 };
 
-/**
- * Card footprint for loop math.
- * Wider gap = airy news-ticker spacing between cards.
- */
-const CARD_W_SM = 252;
-const CARD_W_XS = 238;
-const GAP = 28; // breathing room between cards
-const STEP_SM = CARD_W_SM + GAP;
-const STEP_XS = CARD_W_XS + GAP;
+/** One card size on every surface — 280×168, 5:3. */
+const CARD_W = SHOWCASE_CARD.w;
+const CARD_H = SHOWCASE_CARD.h;
+const GAP = SHOWCASE_CARD.gap;
+const STEP = CARD_W + GAP;
 
 /** Slow news-crawl speeds (px / second). */
 const SPEED_MIN = 14;
@@ -54,12 +51,9 @@ const SPEED_DEFAULT = 22;
  */
 export function FeedFlipRail() {
   const promo = useStore((s) => s.feedPromo);
-  const cards = enabledFlipCards(promo);
+  const profile = useStore((s) => s.userProfile);
+  const userLevel = profile?.uniklifeJourney || null;
 
-  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
-  const [autoFlipId, setAutoFlipId] = useState<string | null>(null);
-  const [offset, setOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
   // Distinguish "mobile web" (< 640px) from "desktop" so the admin's
   // per-surface visibility toggles apply to the right browser width.
   const [vpMobile, setVpMobile] = useState(false);
@@ -72,6 +66,16 @@ export function FeedFlipRail() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  const cards = enabledFlipCards(promo, {
+    platform: vpMobile ? "mobileWeb" : "desktop",
+    userLevel,
+  });
+
+  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
+  const [autoFlipId, setAutoFlipId] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
   const offsetRef = useRef(0);
   const hoveringRef = useRef(false);
   const draggingRef = useRef(false);
@@ -82,7 +86,7 @@ export function FeedFlipRail() {
   const lastTs = useRef<number | null>(null);
   const loopWidthRef = useRef(1);
   const pauseUntilRef = useRef(0);
-  const stepPxRef = useRef(STEP_SM);
+  const stepPxRef = useRef(STEP);
   const movedInStepRef = useRef(0);
 
   const strip = useMemo(() => {
@@ -95,15 +99,12 @@ export function FeedFlipRail() {
 
   const loopWidth = useMemo(() => {
     if (cards.length === 0) return 1;
-    const step =
-      typeof window !== "undefined" && window.innerWidth < 640 ? STEP_XS : STEP_SM;
-    return Math.max(1, cards.length * step);
+    return Math.max(1, cards.length * STEP);
   }, [cards.length]);
 
   useEffect(() => {
     loopWidthRef.current = loopWidth;
-    stepPxRef.current =
-      typeof window !== "undefined" && window.innerWidth < 640 ? STEP_XS : STEP_SM;
+    stepPxRef.current = STEP;
   }, [loopWidth]);
 
   const normalize = useCallback((v: number) => {
@@ -349,7 +350,10 @@ function FlipCard({
       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50",
     );
     return (
-      <div className="feed-flip-card group relative h-[200px] w-[238px] shrink-0 sm:h-[216px] sm:w-[252px]">
+      <div
+        className="feed-flip-card group relative shrink-0"
+        style={{ width: CARD_W, height: CARD_H }}
+      >
         {external ? (
           <a
             href={href}
@@ -372,7 +376,10 @@ function FlipCard({
   }
 
   return (
-    <div className="feed-flip-card group relative h-[200px] w-[238px] shrink-0 perspective-[1200px] sm:h-[216px] sm:w-[252px]">
+    <div
+      className="feed-flip-card group relative shrink-0 perspective-[1200px]"
+      style={{ width: CARD_W, height: CARD_H }}
+    >
       <button
         type="button"
         onClick={(e) => {

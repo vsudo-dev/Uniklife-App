@@ -79,7 +79,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { slug: "branding", label: "Branding", icon: Sparkles },
       { slug: "mobile", label: "Mobile App", icon: Smartphone },
       { slug: "feed-promo", label: "Feed showcase", icon: GalleryHorizontalEnd },
-      { slug: "flags", label: "Plans & features", icon: ToggleRight },
+      { slug: "flags", label: "Feature flags", icon: ToggleRight },
       { slug: "database", label: "Database", icon: Database },
       { slug: "storage", label: "Storage", icon: HardDrive },
       { slug: "cms", label: "CMS", icon: FileText },

@@ -3,6 +3,8 @@
    Replace with the real API layer in Phase 2.
 --------------------------------------------------------------------------- */
 
+import type { Audience } from "@/lib/uniklife";
+
 export type Person = {
   name: string;
   role: string;
@@ -408,7 +410,16 @@ export const notices: Notice[] = [];
 
 /* ------------------------------- Events --------------------------------- */
 
-export type EventGalleryItem = { url: string; label?: string };
+export type EventGalleryKind = "image" | "video";
+
+export type EventGalleryItem = {
+  url: string;
+  label?: string;
+  /** Defaults to image; inferred from the URL when missing. */
+  kind?: EventGalleryKind;
+  /** Optional poster frame for videos. */
+  thumb?: string;
+};
 
 export type EventAdminStatus = "active" | "pending" | "suspended" | "rejected";
 
@@ -446,7 +457,7 @@ export type EventItem = {
   startsAt?: string;
   coverUrl?: string;
   logoUrl?: string;
-  /** Photos of what the event includes */
+  /** Photos and videos of what the event includes */
   gallery?: EventGalleryItem[];
   /** Host-managed sponsors */
   sponsors?: EventOrgPartner[];
@@ -457,6 +468,10 @@ export type EventItem = {
   adminNote?: string;
   /** Set when the event was posted into a community (community-scoped event). */
   communityId?: string;
+  /** Who may see it: everyone, or an explicit set of member levels. */
+  audience?: Audience;
+  /** False for a draft. Only the admin list reads it; members never see drafts. */
+  isPublished?: boolean;
 };
 
 export const events: EventItem[] = [];

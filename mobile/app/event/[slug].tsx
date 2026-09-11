@@ -1,112 +1,117 @@
-import type { ComponentType } from "react";
-import { useCallback, useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Share,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
+/**
+ * The event page, on a phone.
+ *
+ * Cover, title, host, when, where, then the one registration card — the order
+ * a person asks the questions in. Then who is going, what it is about, the
+ * pictures. Hosts get their tools at the bottom, not in the way.
+ *
+ * Registration is the same rule as the web: if the event sells tickets, the
+ * ticket flow IS registration (a free ticket confirms on the spot and the QR
+ * is right here); otherwise it is an RSVP. Either way there is one button, and
+ * once you are in it says so.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Linking, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
-import {
-  AppIcon,
-  Calendar,
-  AlertCircle,
-  Trash2,
-  CheckCircle2,
-  Ticket,
-  Video,
-  MapPin,
-  Clock,
-  Hourglass,
-  Check,
-  MessageSquare,
-  ExternalLink,
-  Users,
-  UserMinus,
-  Plus,
-  CalendarDays,
-} from "@/components/ui/app-icon";
+import QRCode from "react-native-qrcode-svg";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/avatar";
-import {
-  GlassHeader,
-  GlassHeaderAction,
-  glassHeaderHeight,
-} from "@/components/glass-header";
+import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
+import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
 import { PhotoField } from "@/components/photo-field";
-import { Touchable } from "@/components/ui/press";
+import { Btn, Touchable } from "@/components/ui/press";
 import { shareIconFor } from "@/components/ui/share-icon";
-import type { ReiconProps } from "@/components/ui/tint-icon";
-import { ensureDmConversation } from "@/lib/chat";
-import { purgeAfterDelete } from "@/lib/purge";
-import { alpha, onColor, shade } from "@/lib/color";
 import {
-  confirm,
-  toastError,
-  toastInfo,
-  toastSuccess,
-} from "@/lib/feedback";
+  AppIcon,
+  AlertCircle,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  MapPin,
+  MessageSquare,
+  Play,
+  Ticket,
+  Trash2,
+  UserMinus,
+  Users,
+  Video,
+} from "@/components/ui/app-icon";
+import { ensureDmConversation } from "@/lib/chat";
+import { alpha, onColor } from "@/lib/color";
+import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import {
   deleteEventRemote,
   eventDateParts,
   fetchEventAttendees,
-  removeEventAttendee,
   fetchEventByKey,
+  fetchEventGoingPreview,
   fetchMyEventRsvps,
   formatEventWhen,
-  formatEventWhenShort,
+  galleryItemKind,
   getEventCountdown,
+  removeEventAttendee,
   setEventRsvp,
   updateEventMedia,
   type EventAttendee,
   type EventRsvpStatus,
   type UbEvent,
 } from "@/lib/events";
+import {
+  cancelOrder,
+  fetchEventSale,
+  fetchMyTickets,
+  formatPaise,
+  isEventScanner,
+  registerForOccurrence,
+  registerProblem,
+  type EventTicket,
+  type PublicOccurrence,
+  type PublicTicketType,
+} from "@/lib/event-tickets";
 import { backOr } from "@/lib/navigation";
+import { purgeAfterDelete } from "@/lib/purge";
 import { key, update } from "@/lib/query-cache";
 import { sharePayload, shareUrls } from "@/lib/share-links";
-import { shadow } from "@/lib/shadow";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+
+function whenLabel(iso: string | null): string {
+  if (!iso) return "Date to be announced";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Date to be announced";
+  return d.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
 
 function googleCalendarUrl(event: UbEvent, place: string): string | null {
   if (!event.startsAt) return null;
   const start = new Date(event.startsAt);
   if (Number.isNaN(start.getTime())) return null;
   const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
-  const stamp = (date: Date) =>
-    date
-      .toISOString()
-      .replace(/[-:]/g, "")
-      .replace(/\.\d{3}/, "");
-  const query = (name: string, value: string) =>
-    `${name}=${encodeURIComponent(value)}`;
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const q = (k: string, v: string) => `${k}=${encodeURIComponent(v)}`;
   return (
     "https://www.google.com/calendar/render?" +
-    [
-      query("action", "TEMPLATE"),
-      query("text", event.title),
-      query("dates", `${stamp(start)}/${stamp(end)}`),
-      query("details", (event.about || "").slice(0, 400)),
-      query("location", place),
-    ].join("&")
+    [q("action", "TEMPLATE"), q("text", event.title), q("dates", `${stamp(start)}/${stamp(end)}`), q("details", (event.about || "").slice(0, 400)), q("location", place)].join("&")
   );
 }
+
+type Held = { orderId: string; amount: number; link: string | null; expires?: string };
+
+type Detail = {
+  event: UbEvent | null;
+  registration: EventRsvpStatus | null;
+  attendees: EventAttendee[];
+  going: Awaited<ReturnType<typeof fetchEventGoingPreview>>;
+  sale: { occurrences: PublicOccurrence[]; ticketTypes: PublicTicketType[] };
+  tickets: EventTicket[];
+  scanner: boolean;
+};
 
 export default function EventDetailScreen() {
   const { colors } = useTheme();
@@ -119,35 +124,37 @@ export default function EventDetailScreen() {
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
     },
   });
 
   const eventKey = slug ? key("event", String(slug), userId) : null;
-  const {
-    data: detail,
-    loading,
-  } = useCached(
+  const { data: detail, loading, refresh } = useCached<Detail>(
     eventKey,
     async () => {
-      const [result, registrationMap] = await Promise.all([
+      const [result, rsvpMap] = await Promise.all([
         fetchEventByKey(String(slug)),
-        userId
-          ? fetchMyEventRsvps(userId)
-          : Promise.resolve({} as Record<string, EventRsvpStatus>),
+        userId ? fetchMyEventRsvps(userId) : Promise.resolve({} as Record<string, EventRsvpStatus>),
       ]);
       const event = result.event;
-      const attendees =
-        event && userId && userId === event.hostId
-          ? (await fetchEventAttendees(event.id)).attendees
-          : [];
+      if (!event) return { event: null, registration: null, attendees: [], going: [], sale: { occurrences: [], ticketTypes: [] }, tickets: [], scanner: false };
+      const isHost = !!(userId && event.hostId === userId);
+      const [attendeesRes, going, sale, tickets, scanner] = await Promise.all([
+        isHost ? fetchEventAttendees(event.id) : Promise.resolve({ attendees: [] as EventAttendee[] }),
+        fetchEventGoingPreview(event.id),
+        fetchEventSale(event.id),
+        userId ? fetchMyTickets(event.id) : Promise.resolve([] as EventTicket[]),
+        userId ? isEventScanner(event.id) : Promise.resolve(false),
+      ]);
       return {
         event,
-        registration: event
-          ? registrationMap[event.id] ?? null
-          : null,
-        attendees,
+        registration: rsvpMap[event.id] ?? null,
+        attendees: attendeesRes.attendees,
+        going,
+        sale,
+        tickets: tickets.filter((t) => t.state !== "void" && t.occurrenceStatus !== "cancelled"),
+        scanner,
       };
     },
     { ttl: 45_000 },
@@ -156,32 +163,23 @@ export default function EventDetailScreen() {
   const event = detail?.event ?? null;
   const registration = detail?.registration ?? null;
   const attendees = detail?.attendees ?? [];
-  const registeredAttendees = attendees.filter(
-    (attendee) => attendee.status === "going",
-  );
+  const goingPreview = detail?.going ?? [];
+  const sale = detail?.sale ?? { occurrences: [], ticketTypes: [] };
+  const tickets = detail?.tickets ?? [];
+  const isScanner = detail?.scanner ?? false;
 
-  const setRegistration = useCallback(
-    (next: EventRsvpStatus | null) => {
-      if (!eventKey) return;
-      update<typeof detail>(eventKey, (current) =>
-        current ? { ...current, registration: next } : current,
-      );
-    },
-    [eventKey],
-  );
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<Held | null>(null);
+  const [showTicket, setShowTicket] = useState(false);
+  const [viewing, setViewing] = useState<ChatMediaItem | null>(null);
+  const [now, setNow] = useState(Date.now());
 
-  /**
-   * Mirror an RSVP change into the events-list cache.
-   *
-   * The list screen derives "My schedule" from its OWN cached rsvp map, keyed
-   * `events:<userId>`, with a 60s TTL and persisted to disk. Reserving here only
-   * ever patched `event:<slug>:<userId>`, so you could reserve a place, walk to
-   * the events tab, and find My schedule still empty — the list was answering
-   * from a map recorded before the reservation existed.
-   *
-   * update() preserves the entry's original timestamp, so this patches what is on
-   * screen without pretending the whole list is freshly fetched.
-   */
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  /* The list screen answers "Going" from its own cached map — keep it honest. */
   const syncScheduleCache = useCallback(
     (eventId: string, next: EventRsvpStatus | null) => {
       if (!userId) return;
@@ -199,120 +197,129 @@ export default function EventDetailScreen() {
     [userId],
   );
 
-  const setEvent = useCallback(
-    (transform: (previous: UbEvent | null) => UbEvent | null) => {
+  const patchDetail = useCallback(
+    (fn: (d: Detail) => Detail) => {
       if (!eventKey) return;
-      update<typeof detail>(eventKey, (current) =>
-        current
-          ? { ...current, event: transform(current.event) }
-          : current,
-      );
+      update<Detail | undefined>(eventKey, (current) => (current ? fn(current) : current));
     },
     [eventKey],
   );
 
-  const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const bumpGoing = useCallback(
+    (delta: number, next: EventRsvpStatus | null) => {
+      if (!event) return;
+      patchDetail((d) => ({
+        ...d,
+        registration: next,
+        event: d.event
+          ? {
+              ...d.event,
+              attendeeCount: Math.max(0, (d.event.attendeeCount || 0) + delta),
+              attendees: Math.max(0, (d.event.attendeeCount || 0) + delta).toLocaleString("en-IN"),
+            }
+          : d.event,
+      }));
+      syncScheduleCache(event.id, next);
+    },
+    [event, patchDetail, syncScheduleCache],
+  );
 
+  /* ── Registration ────────────────────────────────────────────────────── */
+
+  const openDates = useMemo(() => sale.occurrences.filter((o) => o.status !== "cancelled"), [sale.occurrences]);
+  const ticketed = sale.ticketTypes.length > 0 && openDates.length > 0;
+  const [occId, setOccId] = useState("");
+  const [typeId, setTypeId] = useState("");
+  const [qty, setQty] = useState(1);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
+    const next = openDates.find((o) => new Date(o.startsAt).getTime() > Date.now()) ?? openDates[0];
+    if (next) setOccId((cur) => cur || next.id);
+    if (sale.ticketTypes[0]) setTypeId((cur) => cur || sale.ticketTypes[0].id);
+  }, [openDates, sale.ticketTypes]);
+  const type = sale.ticketTypes.find((t) => t.id === typeId);
 
-  async function changeReservation(reserve: boolean) {
+  async function registerWithTicket() {
     if (!event) return;
-    if (!userId) {
-      toastInfo(
-        "Sign in required",
-        "Sign in to reserve a place at this event.",
-      );
-      return;
-    }
-
+    if (!userId) return toastInfo("Sign in required", "Sign in to register for this event.");
+    if (!occId || !typeId) return;
     setBusy(true);
-    const nextStatus: EventRsvpStatus | null = reserve ? "going" : null;
-    const result = await setEventRsvp(event.id, nextStatus);
+    const res = await registerForOccurrence({ occurrenceId: occId, ticketTypeId: typeId, quantity: qty });
     setBusy(false);
-    if (result.error) {
-      toastError("Could not update your reservation", result.error);
+    if (!res.ok) return toastError("Could not register", registerProblem(res.reason, res));
+    if (res.state === "confirmed") {
+      if (registration !== "going") bumpGoing(1, "going");
+      setHeld(null);
+      setShowTicket(true);
+      toastSuccess("You're in", "Your ticket is ready below.");
+      await refresh();
       return;
     }
-
-    const wasReserved = registration === "going";
-    setRegistration(nextStatus);
-    // Keep the events list honest, or My schedule lags behind by up to a minute.
-    syncScheduleCache(event.id, nextStatus);
-    setEvent((previous) => {
-      if (!previous) return previous;
-      const delta = reserve && !wasReserved ? 1 : !reserve && wasReserved ? -1 : 0;
-      const attendeeCount = Math.max(
-        0,
-        (previous.attendeeCount || 0) + delta,
-      );
-      return {
-        ...previous,
-        attendeeCount,
-        attendees: attendeeCount.toLocaleString("en-IN"),
-      };
-    });
-    toastSuccess(reserve ? "Your spot is reserved" : "Reservation cancelled");
+    setHeld({ orderId: res.orderId, amount: res.amountTotal, link: type?.paymentLinkUrl ?? null, expires: res.holdExpiresAt });
   }
 
-  async function cancelReservation() {
-    const accepted = await confirm({
-      title: "Cancel your reservation?",
-      message:
-        "Your place will be released and this event will leave your schedule.",
-      confirmLabel: "Cancel reservation",
+  async function registerRsvp() {
+    if (!event) return;
+    if (!userId) return toastInfo("Sign in required", "Sign in to register for this event.");
+    setBusy(true);
+    const res = await setEventRsvp(event.id, "going");
+    setBusy(false);
+    if (res.error) return toastError("Could not register", res.error);
+    bumpGoing(registration === "going" ? 0 : 1, "going");
+    toastSuccess("You're in");
+  }
+
+  async function cancelRegistration() {
+    if (!event) return;
+    const ticket = tickets.find((t) => t.orderId);
+    const ok = await confirm({
+      title: "Cancel your registration?",
+      message: ticket
+        ? "Your ticket stops working and your place goes back to the room. You can register again if there is space."
+        : "This event leaves your schedule. You can register again any time.",
+      confirmLabel: "Cancel registration",
       tone: "danger",
     });
-    if (accepted) await changeReservation(false);
+    if (!ok) return;
+    setBusy(true);
+    if (ticket?.orderId) {
+      const res = await cancelOrder(ticket.orderId);
+      setBusy(false);
+      if (res.error) return toastError("Could not cancel", res.error === "not_authorised" ? "Contact the host to cancel a paid ticket." : res.error);
+    } else if (tickets.length) {
+      setBusy(false);
+      return toastInfo("Contact the host", "They can cancel this registration for you.");
+    } else {
+      const res = await setEventRsvp(event.id, null);
+      setBusy(false);
+      if (res.error) return toastError("Could not cancel", res.error);
+    }
+    bumpGoing(-1, null);
+    setShowTicket(false);
+    toastInfo("Registration cancelled");
+    await refresh();
   }
 
-  /**
-   * Host removes someone from their own event.
-   *
-   * Confirmed first, because it acts on another person and the host cannot undo
-   * it — only the attendee can reserve again. The roster and the visible count
-   * are patched locally so the row goes at once, and removeEventAttendee treats a
-   * zero-row delete as a failure, so a permission problem surfaces as an error
-   * instead of looking like success.
-   */
-  async function removeAttendee(attendee: EventAttendee) {
-    if (!event || !eventKey) return;
-    const accepted = await confirm({
-      title: `Remove ${attendee.name}?`,
-      message:
-        "They lose their place and this event leaves their schedule. They can reserve again if there is room.",
+  /* ── Host / share / calendar ─────────────────────────────────────────── */
+
+  async function removeAttendee(a: EventAttendee) {
+    if (!event) return;
+    const ok = await confirm({
+      title: `Remove ${a.name}?`,
+      message: "They lose their place and this event leaves their schedule.",
       confirmLabel: "Remove",
       tone: "danger",
     });
-    if (!accepted) return;
-
+    if (!ok) return;
     setBusy(true);
-    const result = await removeEventAttendee(event.id, attendee.userId);
+    const res = await removeEventAttendee(event.id, a.userId);
     setBusy(false);
-    if (result.error) {
-      toastError("Could not remove them", result.error);
-      return;
-    }
-
-    const wasGoing = attendee.status === "going";
-    update<typeof detail>(eventKey, (current) => {
-      if (!current) return current;
-      const nextAttendees = current.attendees.filter(
-        (row) => row.userId !== attendee.userId,
-      );
-      const nextEvent =
-        current.event && wasGoing
-          ? {
-              ...current.event,
-              attendeeCount: Math.max(0, (current.event.attendeeCount || 0) - 1),
-            }
-          : current.event;
-      return { ...current, attendees: nextAttendees, event: nextEvent };
-    });
-    toastSuccess("Removed", `${attendee.name} no longer has a place.`);
+    if (res.error) return toastError("Could not remove them", res.error);
+    patchDetail((d) => ({
+      ...d,
+      attendees: d.attendees.filter((r) => r.userId !== a.userId),
+      event: d.event && a.status === "going" ? { ...d.event, attendeeCount: Math.max(0, (d.event.attendeeCount || 0) - 1) } : d.event,
+    }));
+    toastSuccess("Removed");
   }
 
   async function shareEvent() {
@@ -321,30 +328,20 @@ export default function EventDetailScreen() {
       await Share.share(
         sharePayload({
           title: event.title,
-          lines: [
-            event.title,
-            formatEventWhen(event),
-            event.host ? `Hosted by ${event.host}` : null,
-          ],
+          lines: [event.title, formatEventWhen(event), event.host ? `Hosted by ${event.host}` : null],
           url: shareUrls.event(event.slug || event.id),
         }),
       );
     } catch {
-      // Native share cancellation is not an error.
+      /* cancelled */
     }
   }
 
   async function addToCalendar() {
     if (!event) return;
-    const place =
-      event.mode === "Online"
-        ? "Online event"
-        : event.venue || event.city || "Venue TBA";
+    const place = event.mode === "Online" ? "Online" : [event.venue, event.city].filter(Boolean).join(", ");
     const url = googleCalendarUrl(event, place);
-    if (!url) {
-      toastInfo("No date set", "This event does not have a start time yet.");
-      return;
-    }
+    if (!url) return toastInfo("No date set", "This event does not have a start time yet.");
     try {
       await Linking.openURL(url);
     } catch {
@@ -352,65 +349,39 @@ export default function EventDetailScreen() {
     }
   }
 
-  async function contactOrganizer() {
+  async function contactHost() {
     if (!event) return;
-    if (!userId) {
-      toastInfo("Sign in required", "Sign in to message the organizer.");
-      return;
-    }
-    if (!event.hostId || !/^[0-9a-f-]{36}$/i.test(event.hostId)) {
-      toastInfo("Organizer unavailable", "This host cannot be messaged yet.");
-      return;
-    }
-    if (event.hostId === userId) {
-      router.push("/messages" as never);
-      return;
-    }
+    if (!userId) return toastInfo("Sign in required", "Sign in to message the host.");
+    if (!event.hostId || !/^[0-9a-f-]{36}$/i.test(event.hostId)) return toastInfo("Host unavailable");
     setBusy(true);
-    const result = await ensureDmConversation(event.hostId);
+    const res = await ensureDmConversation(event.hostId);
     setBusy(false);
-    if (result.error || !result.conversationId) {
-      toastError("Could not open chat", result.error);
-      return;
-    }
-    router.push(`/chat/${result.conversationId}` as never);
+    if (res.error || !res.conversationId) return toastError("Could not open chat", res.error);
+    router.push(`/chat/${res.conversationId}` as never);
   }
 
   async function deleteEvent() {
     if (!event) return;
-    const accepted = await confirm({
-      title: "Delete your event?",
-      message:
-        "This removes the event from public discovery and releases its registrations.",
-      confirmLabel: "Delete event",
-      tone: "danger",
-    });
-    if (!accepted) return;
-
+    const ok = await confirm({ title: "Delete this event?", message: "It disappears for members and registrations stop applying.", confirmLabel: "Delete event", tone: "danger" });
+    if (!ok) return;
     setBusy(true);
-    const result = await deleteEventRemote(event.id);
+    const res = await deleteEventRemote(event.id);
     setBusy(false);
-    if (result.error) {
-      toastError("Could not delete event", result.error);
-      return;
-    }
-    // The events list caches its rows for 60s AND persists them, so without
-    // this the screen we are about to return to repaints the event that was
-    // just deleted — and still shows it after an app restart.
+    if (res.error) return toastError("Could not delete", res.error);
     purgeAfterDelete("event");
     toastSuccess("Event deleted");
-    if (router.canGoBack()) router.back();
-    else router.replace("/events" as never);
+    backOr("/events");
   }
+
+  /* ── Render ──────────────────────────────────────────────────────────── */
 
   if (loading) {
     return (
       <View style={s.page}>
         <View style={[s.centered, { paddingTop: headerHeight }]}>
           <ActivityIndicator color={colors.events} size="large" />
-          <Text style={s.loadingText}>Preparing event overview...</Text>
         </View>
-        <GlassHeader title="Event" />
+        <GlassHeader title="Event" back />
       </View>
     );
   }
@@ -419,25 +390,11 @@ export default function EventDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { paddingTop: headerHeight }]}>
-          <View style={s.notFoundIcon}>
-            <Calendar
-              size={30}
-              color={colors.events}
-              strokeWidth={1.8}
-            />
-          </View>
           <Text style={s.notFoundTitle}>Event not found</Text>
-          <Text style={s.notFoundCopy}>
-            It may have been removed or is no longer available.
-          </Text>
-          <Touchable
-            onPress={() => backOr("/events")}
-            style={s.backButton}
-          >
-            <Text style={s.backButtonText}>Browse events</Text>
-          </Touchable>
+          <Text style={s.notFoundCopy}>It may have been removed or is no longer available.</Text>
+          <Btn label="Browse events" variant="tonal" onPress={() => backOr("/events")} style={{ marginTop: 16 }} />
         </View>
-        <GlassHeader title="Event" />
+        <GlassHeader title="Event" back />
       </View>
     );
   }
@@ -445,21 +402,17 @@ export default function EventDetailScreen() {
   const countdown = getEventCountdown(event.startsAt, now);
   const online = event.mode === "Online";
   const isHost = !!(userId && event.hostId && userId === event.hostId);
-  const isReserved = registration === "going";
-  const free = !event.price || /^free$/i.test(event.price);
-  const suspended =
-    event.adminStatus === "suspended" ||
-    event.adminStatus === "rejected";
-  const place = online
-    ? "Online event"
-    : event.venue || event.city || "Venue TBA";
-  const attendeeTotal = Math.max(
-    event.attendeeCount ?? 0,
-    registeredAttendees.length,
-  );
-  const canReserve =
-    !suspended && !isHost && countdown.status !== "ended";
-  const showSticky = canReserve;
+  const suspended = event.adminStatus === "suspended" || event.adminStatus === "rejected";
+  const ended = countdown.status === "ended";
+  const parts = eventDateParts(event);
+  const goingCount = Math.max(event.attendeeCount ?? 0, 0);
+  const hasTicket = tickets.length > 0;
+  const isIn = hasTicket || (!ticketed && registration === "going");
+  const weekday = event.startsAt ? new Date(event.startsAt).toLocaleDateString("en-IN", { weekday: "long" }) : "";
+  const canRegister = !suspended && !ended && !isIn;
+  const goingNames = goingPreview.slice(0, 2).map((g) => g.name.split(" ")[0]);
+  const goingLine =
+    goingCount === 0 ? "" : goingNames.length === 0 ? `${goingCount} going` : goingCount > goingNames.length ? `${goingNames.join(", ")} and ${goingCount - goingNames.length} other${goingCount - goingNames.length === 1 ? "" : "s"}` : goingNames.join(" and ");
 
   return (
     <View style={s.page}>
@@ -468,231 +421,240 @@ export default function EventDetailScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{
-          paddingTop: headerHeight,
-          paddingBottom: showSticky
-            ? 116 + insets.bottom
-            : 40 + insets.bottom,
-        }}
+        contentContainerStyle={{ paddingTop: headerHeight + 6, paddingBottom: (canRegister ? 96 : 32) + insets.bottom }}
       >
-        <EventHero
-          event={event}
-          countdown={countdown}
-          online={online}
-          isHost={isHost}
-        />
-
-        <Animated.View
-          entering={FadeInUp.delay(80).duration(420)}
-          style={s.summaryCard}
-        >
-          <SummaryRow
-            icon="calendar-outline"
-            label="Date and time"
-            value={formatEventWhen(event)}
-          />
-          <View style={s.summaryDivider} />
-          <SummaryRow
-            icon={online ? "videocam-outline" : "location-outline"}
-            label={online ? "Format" : "Location"}
-            value={place}
-          />
-          <View style={s.summaryDivider} />
-          <SummaryRow
-            icon="ticket-outline"
-            label="Access"
-            value={`${free ? "Free" : event.price}${event.capacity ? ` · ${event.capacity} capacity` : ""}`}
-          />
+        <Animated.View entering={FadeIn.duration(300)} style={s.cover}>
+          {event.coverUrl ? (
+            <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : (
+            <View style={s.coverFallback}>
+              <Text style={s.coverDay}>{parts.day}</Text>
+              <Text style={s.coverMonth}>{parts.month}</Text>
+            </View>
+          )}
+          {countdown.status === "live" ? (
+            <View style={s.liveTag}>
+              <Text style={s.liveTagText}>Live now</Text>
+            </View>
+          ) : null}
         </Animated.View>
 
-        {suspended ? (
-          <View style={s.alertBanner}>
-            <View style={s.alertIcon}>
-              <AlertCircle size={20} color={colors.danger} strokeWidth={2} />
+        <View style={s.body}>
+          <Text style={s.title}>{event.title}</Text>
+
+          <View style={s.hostRow}>
+            <Avatar name={event.host} uri={event.logoUrl} size={30} rounded={!!event.logoUrl} />
+            <Text style={s.hostText} numberOfLines={1}>
+              Hosted by <Text style={s.hostStrong}>{event.host}</Text>
+              {isHost ? " (you)" : ""}
+            </Text>
+            {!isHost && event.hostId ? (
+              <Touchable onPress={() => void contactHost()} hitSlop={8} style={s.hostMsg} accessibilityLabel="Message the host">
+                <MessageSquare size={17} color={colors.events} strokeWidth={2} />
+              </Touchable>
+            ) : null}
+          </View>
+
+          {suspended ? (
+            <View style={s.alert}>
+              <AlertCircle size={18} color={colors.danger} strokeWidth={2} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.alertTitle}>{event.adminStatus === "rejected" ? "Not approved" : "Suspended"}</Text>
+                <Text style={s.alertBody}>{event.adminNote || "Hidden from members while it is reviewed."}</Text>
+              </View>
             </View>
-            <View style={s.alertCopy}>
-              <Text style={s.alertTitle}>
-                {event.adminStatus === "rejected"
-                  ? "Not approved by the platform"
-                  : "Temporarily unavailable"}
-              </Text>
-              <Text style={s.alertBody}>
-                {event.adminNote ||
-                  "This event is hidden from public discovery while it is reviewed."}
-              </Text>
+          ) : null}
+
+          <View style={s.facts}>
+            <View style={s.fact}>
+              <View style={s.dateSquare}>
+                <Text style={s.dateMonth}>{parts.month || "TBA"}</Text>
+                <Text style={s.dateDay}>{parts.day}</Text>
+              </View>
+              <View style={s.factCopy}>
+                <Text style={s.factTitle}>
+                  {weekday ? `${weekday}, ` : ""}
+                  {parts.day !== "—" ? `${parts.day} ${parts.month}` : "Date to be announced"}
+                </Text>
+                <Text style={s.factSub}>{event.time ? `${event.time}${event.timezone ? ` ${event.timezone}` : ""}` : "Time to be announced"}</Text>
+              </View>
+            </View>
+            <View style={s.factDivider} />
+            <View style={s.fact}>
+              <View style={s.iconSquare}>
+                {online ? <Video size={20} color={colors.events} strokeWidth={2} /> : <MapPin size={20} color={colors.events} strokeWidth={2} />}
+              </View>
+              <View style={s.factCopy}>
+                <Text style={s.factTitle}>{online ? "Online event" : event.venue || event.city || "Venue to be announced"}</Text>
+                <Text style={s.factSub}>{online ? "The joining link is on your ticket once you register." : event.venue && event.city ? event.city : event.category || ""}</Text>
+              </View>
             </View>
           </View>
-        ) : null}
 
-        <View style={s.section}>
-          <CountdownBlock startsAt={event.startsAt} />
-        </View>
-
-        {!suspended && !isHost && countdown.status !== "ended" ? (
-          <View style={s.section}>
-            <ParticipationCard
-              event={event}
-              reserved={isReserved}
+          {!suspended ? (
+            <RegisterCard
+              ended={ended}
+              isIn={isIn}
               busy={busy}
-              free={free}
-              onReserve={() => void changeReservation(true)}
-              onCancel={() => void cancelReservation()}
+              ticketed={ticketed}
+              held={held}
+              tickets={tickets}
+              showTicket={showTicket}
+              onToggleTicket={() => setShowTicket((v) => !v)}
+              openDates={openDates}
+              types={sale.ticketTypes}
+              occId={occId}
+              typeId={typeId}
+              qty={qty}
+              onOcc={setOccId}
+              onType={setTypeId}
+              onQty={setQty}
+              onRegister={() => void (ticketed ? registerWithTicket() : registerRsvp())}
+              onCancel={() => void cancelRegistration()}
+              onReleaseHold={async () => {
+                if (!held) return;
+                const r = await cancelOrder(held.orderId);
+                if (r.error) return toastError("Could not cancel", r.error);
+                setHeld(null);
+                toastInfo("Hold released");
+              }}
               onCalendar={() => void addToCalendar()}
             />
-          </View>
-        ) : null}
+          ) : null}
 
-        <View style={s.section}>
-          <View style={s.actionStrip}>
-            <QuickAction
-              icon="calendar-outline"
-              label="Calendar"
-              onPress={() => void addToCalendar()}
-            />
-            {!isHost ? (
-              <QuickAction
-                icon="chatbubble-outline"
-                label="Organizer"
-                onPress={() => void contactOrganizer()}
-              />
-            ) : null}
-            <QuickAction
-              glyph={shareIconFor("entity")}
-              label="Share"
-              onPress={() => void shareEvent()}
-            />
-          </View>
-        </View>
+          {goingCount > 0 ? (
+            <View style={s.card}>
+              <Text style={s.eyebrow}>{goingCount.toLocaleString("en-IN")} going</Text>
+              <View style={s.goingRow}>
+                {goingPreview.length > 0 ? (
+                  <View style={s.faces}>
+                    {goingPreview.slice(0, 6).map((g) => (
+                      <View key={g.userId} style={s.face}>
+                        <Avatar name={g.name} uri={g.avatarUrl} size={28} />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                <Text style={s.goingLine}>{goingLine}</Text>
+              </View>
+            </View>
+          ) : null}
 
-        {isHost ? (
           <View style={s.section}>
-            <SectionHeading
-              eyebrow="HOST STUDIO"
-              title="Manage presentation"
-              copy="Update the visuals people see across event discovery."
-            />
-            <View style={s.hostTools}>
-              <PhotoField
-                slot="event_cover"
-                kind="cover"
-                label="Event cover"
-                url={event.coverUrl}
-                onChange={(url) => {
-                  setEvent((previous) =>
-                    previous ? { ...previous, coverUrl: url } : previous,
+            <Text style={s.sectionTitle}>About</Text>
+            <Text style={s.about}>{event.about || (isHost ? "Add a description from Manage on the web so people know what to expect." : "No description yet.")}</Text>
+          </View>
+
+          {event.gallery.length > 0 ? (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>Photos & videos</Text>
+              <View style={s.grid}>
+                {event.gallery.map((item, i) => {
+                  const video = galleryItemKind(item) === "video";
+                  const preview = item.thumb || (!video ? item.url : undefined);
+                  return (
+                    <Touchable
+                      key={`${item.url}-${i}`}
+                      style={s.gridItem}
+                      haptics="selection"
+                      accessibilityLabel={item.label || (video ? "Play video" : "Open photo")}
+                      onPress={() => {
+                        if (video) void Linking.openURL(item.url);
+                        else setViewing({ url: item.url, isImage: true, name: item.label });
+                      }}
+                    >
+                      {preview ? (
+                        <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      ) : (
+                        <View style={[StyleSheet.absoluteFill, { backgroundColor: alpha(colors.events, 0.25) }]} />
+                      )}
+                      {video ? (
+                        <View style={s.play}>
+                          <Play size={16} color="#fff" strokeWidth={2.2} />
+                        </View>
+                      ) : null}
+                    </Touchable>
                   );
-                  void updateEventMedia(event.id, { coverUrl: url });
-                }}
-              />
-              <PhotoField
-                slot="event_logo"
-                kind="avatar-rounded"
-                label="Event logo"
-                url={event.logoUrl}
-                name={event.title}
-                onChange={(url) => {
-                  setEvent((previous) =>
-                    previous ? { ...previous, logoUrl: url } : previous,
-                  );
-                  void updateEventMedia(event.id, { logoUrl: url });
-                }}
-              />
-              <Touchable
-                style={s.deleteButton}
-                onPress={() => void deleteEvent()}
-                disabled={busy}
-              >
-                <Trash2
-                  size={16}
-                  color={colors.danger}
-                  strokeWidth={2}
+                })}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={s.links}>
+            <Touchable onPress={() => void shareEvent()} style={s.link} haptics="selection">
+              <Text style={s.linkText}>Share</Text>
+            </Touchable>
+            <Touchable onPress={() => void addToCalendar()} style={s.link} haptics="selection">
+              <Text style={s.linkText}>Add to calendar</Text>
+            </Touchable>
+          </View>
+
+          {isScanner ? (
+            <Touchable style={s.scanBtn} onPress={() => router.push("/events/scan" as never)} haptics="medium">
+              <AppIcon name="qr-code-outline" size={18} color={onColor(colors.events)} strokeWidth={2} />
+              <Text style={s.scanBtnText}>Scan tickets at the door</Text>
+            </Touchable>
+          ) : null}
+
+          {isHost ? (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>Guests · {attendees.length}</Text>
+              {attendees.length === 0 ? (
+                <Text style={s.about}>Nobody yet. Share the event to start filling the room.</Text>
+              ) : (
+                <View style={s.card}>
+                  {attendees.map((a, i) => (
+                    <View key={a.userId}>
+                      <View style={s.guestRow}>
+                        <Avatar name={a.name} uri={a.avatarUrl} size={38} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={s.guestName} numberOfLines={1}>{a.name}</Text>
+                          <Text style={s.guestMeta} numberOfLines={1}>{[a.company, a.city].filter(Boolean).join(" · ") || "Member"}</Text>
+                        </View>
+                        <View style={[s.pill, a.status !== "going" && s.pillMuted]}>
+                          <Text style={[s.pillText, a.status !== "going" && s.pillTextMuted]}>{a.status === "going" ? "Going" : "Interested"}</Text>
+                        </View>
+                        <Touchable onPress={() => void removeAttendee(a)} disabled={busy} hitSlop={8} accessibilityLabel={`Remove ${a.name}`}>
+                          <UserMinus size={16} color={colors.danger} strokeWidth={2} />
+                        </Touchable>
+                      </View>
+                      {i < attendees.length - 1 ? <View style={s.factDivider} /> : null}
+                    </View>
+                  ))}
+                </View>
+              )}
+              <Text style={s.hint}>Tickets, dates and imports are managed on the web: Admin → Events.</Text>
+
+              <Text style={[s.sectionTitle, { marginTop: 18 }]}>Pictures</Text>
+              <View style={s.card}>
+                <PhotoField
+                  slot="event_cover"
+                  kind="cover"
+                  label="Cover"
+                  url={event.coverUrl}
+                  onChange={(url) => {
+                    patchDetail((d) => ({ ...d, event: d.event ? { ...d.event, coverUrl: url } : d.event }));
+                    void updateEventMedia(event.id, { coverUrl: url });
+                  }}
                 />
-                <Text style={s.deleteButtonText}>Delete event</Text>
+                <PhotoField
+                  slot="event_logo"
+                  kind="avatar-rounded"
+                  label="Host logo"
+                  url={event.logoUrl}
+                  name={event.title}
+                  onChange={(url) => {
+                    patchDetail((d) => ({ ...d, event: d.event ? { ...d.event, logoUrl: url } : d.event }));
+                    void updateEventMedia(event.id, { logoUrl: url });
+                  }}
+                />
+              </View>
+              <Touchable style={s.deleteBtn} onPress={() => void deleteEvent()} disabled={busy}>
+                <Trash2 size={15} color={colors.danger} strokeWidth={2} />
+                <Text style={s.deleteText}>Delete event</Text>
               </Touchable>
             </View>
-          </View>
-        ) : null}
-
-        <View style={s.section}>
-          <SectionHeading
-            eyebrow="OVERVIEW"
-            title="About this event"
-            copy="What to expect before you make space in your calendar."
-          />
-          <View style={s.contentCard}>
-            <Text style={s.aboutText}>
-              {event.about ||
-                (isHost
-                  ? "Add a description from the web dashboard so people know what to expect."
-                  : "The organizer has not added a description yet.")}
-            </Text>
-          </View>
-        </View>
-
-        <View style={s.section}>
-          <SectionHeading
-            eyebrow="ESSENTIALS"
-            title="Plan your visit"
-            copy="Everything practical, kept in one place."
-          />
-          <DetailsList
-            event={event}
-            online={online}
-            place={place}
-            attendeeTotal={attendeeTotal}
-            reserved={isReserved}
-            isHost={isHost}
-          />
-        </View>
-
-        <View style={s.section}>
-          <SectionHeading
-            eyebrow="TRUST"
-            title="Your organizer"
-            copy="The person or business bringing this experience together."
-          />
-          <OrganizerCard
-            event={event}
-            isHost={isHost}
-            onContact={() => void contactOrganizer()}
-          />
-        </View>
-
-        {event.gallery.length > 0 ? (
-          <View style={s.section}>
-            <SectionHeading
-              eyebrow="GALLERY"
-              title="A look inside"
-              copy={`${event.gallery.length} ${event.gallery.length === 1 ? "photo" : "photos"} from the organizer.`}
-            />
-            <GalleryStrip gallery={event.gallery} />
-          </View>
-        ) : null}
-
-        <OrgBlock title="Sponsors" rows={event.sponsors} />
-        <OrgBlock title="Partners" rows={event.partners} />
-
-        <View style={s.section}>
-          <SectionHeading
-            eyebrow="COMMUNITY"
-            title="People and capacity"
-            copy={
-              attendeeTotal > 0
-                ? `${attendeeTotal} ${attendeeTotal === 1 ? "place is" : "places are"} currently reserved.`
-                : "The room is ready for its first participants."
-            }
-          />
-          {/* attendees, not registeredAttendees: a host managing a room needs to
-              see who is merely interested as well, which the web panel already
-              showed. registeredAttendees stays for the seat maths. */}
-          <PeopleSection
-            isHost={isHost}
-            attendees={attendees}
-            attendeeTotal={attendeeTotal}
-            seatsLeft={event.seatsLeft}
-            busy={busy}
-            onRemove={removeAttendee}
-          />
+          ) : null}
         </View>
       </Animated.ScrollView>
 
@@ -700,1714 +662,347 @@ export default function EventDetailScreen() {
         title={event.title || "Event"}
         subtitle={countdown.headline}
         scrollY={scrollY}
-        actions={
-          <GlassHeaderAction
-            icon={shareIconFor("entity")}
-            onPress={() => void shareEvent()}
-            label="Share event"
-          />
-        }
+        back
+        actions={<GlassHeaderAction icon={shareIconFor("entity")} onPress={() => void shareEvent()} label="Share event" />}
       />
 
-      {showSticky ? (
-        <View
-          style={[
-            s.stickyBar,
-            { paddingBottom: Math.max(insets.bottom, 10) },
-          ]}
-        >
-          <View style={s.stickyCopy}>
-            <Text style={s.stickyPrice}>
-              {free ? "Free access" : event.price}
-            </Text>
-            <Text style={s.stickyMeta} numberOfLines={1}>
-              {formatEventWhenShort(event)} ·{" "}
-              {online ? "Online" : event.city || "In person"}
-            </Text>
+      {canRegister ? (
+        <View style={[s.sticky, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.stickyPrice}>{ticketed && type && type.priceAmount > 0 ? formatPaise(type.priceAmount * qty) : "Free"}</Text>
+            <Text style={s.stickyMeta} numberOfLines={1}>{whenLabel(event.startsAt ?? null)}</Text>
           </View>
-          {/* Reserving used to be a one-way door here: this button was
-              disabled={busy || isReserved} and its onPress did nothing when
-              reserved, so the primary control became a dead label. The cancel
-              affordance existed only further up the page, inside
-              ParticipationCard, which is easy to miss once the sticky bar is
-              covering the bottom of the screen. It now toggles. */}
-          <Touchable
-            style={[
-              s.stickyAction,
-              isReserved && s.stickyActionReserved,
-            ]}
-            onPress={() => {
-              if (isReserved) void cancelReservation();
-              else void changeReservation(true);
-            }}
-            disabled={busy}
-            haptics="medium"
-            accessibilityLabel={
-              isReserved
-                ? "Reserved — tap to cancel your reservation"
-                : "Reserve a spot"
-            }
-          >
-            {isReserved ? (
-              <CheckCircle2
-                size={17}
-                color={colors.events}
-                strokeWidth={2.2}
-              />
-            ) : (
-              <Ticket
-                size={17}
-                color={onColor(colors.events)}
-                strokeWidth={2}
-              />
-            )}
-            <Text
-              style={[
-                s.stickyActionText,
-                isReserved && s.stickyActionTextReserved,
-              ]}
-            >
-              {busy
-                ? "Saving..."
-                : isReserved
-                  ? "Reserved · Tap to cancel"
-                  : "Reserve a spot"}
-            </Text>
+          <Touchable style={s.stickyBtn} onPress={() => void (ticketed ? registerWithTicket() : registerRsvp())} disabled={busy} haptics="medium" accessibilityLabel="Register">
+            {busy ? <ActivityIndicator color={onColor(colors.events)} /> : <Check size={17} color={onColor(colors.events)} strokeWidth={2.4} />}
+            <Text style={s.stickyBtnText}>{busy ? "Saving…" : "Register"}</Text>
           </Touchable>
         </View>
       ) : null}
+
+      <ChatMediaViewer item={viewing} onClose={() => setViewing(null)} />
     </View>
   );
 }
 
-function EventHero({
-  event,
-  countdown,
-  online,
-  isHost,
-}: {
-  event: UbEvent;
-  countdown: ReturnType<typeof getEventCountdown>;
-  online: boolean;
-  isHost: boolean;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const parts = eventDateParts(event);
-  return (
-    <Animated.View entering={FadeInDown.duration(420)} style={s.hero}>
-      {event.coverUrl ? (
-        <Image
-          source={{ uri: event.coverUrl }}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-        />
-      ) : null}
-      <LinearGradient
-        colors={
-          event.coverUrl
-            ? ["rgba(1,10,15,0.08)", "rgba(1,10,15,0.96)"]
-            : [shade(colors.events, -0.08), shade(colors.events, -0.62)]
-        }
-        locations={[0, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={s.heroTop}>
-        {event.logoUrl ? (
-          <Image
-            source={{ uri: event.logoUrl }}
-            style={s.heroLogo}
-            contentFit="cover"
-          />
-        ) : (
-          <View style={s.heroDate}>
-            <Text style={s.heroDateDay}>{parts.day}</Text>
-            <Text style={s.heroDateMonth}>{parts.month}</Text>
-          </View>
-        )}
-        <View style={s.heroTags}>
-          {event.category ? (
-            <View style={s.heroTag}>
-              <Text style={s.heroTagText}>{event.category}</Text>
-            </View>
-          ) : null}
-          <View style={s.heroTag}>
-            {online ? (
-              <Video
-                size={12}
-                color="#fff"
-                strokeWidth={2}
-              />
-            ) : (
-              <MapPin
-                size={12}
-                color="#fff"
-                strokeWidth={2}
-              />
-            )}
-            <Text style={s.heroTagText}>
-              {online ? "Online" : "In person"}
-            </Text>
-          </View>
-          <View
-            style={[
-              s.heroTag,
-              countdown.status === "live" && s.heroLiveTag,
-            ]}
-          >
-            <Text style={s.heroTagText}>
-              {countdown.status === "live"
-                ? "Live now"
-                : countdown.status === "upcoming"
-                  ? `In ${countdown.label}`
-                  : countdown.status === "ended"
-                    ? "Past event"
-                    : "Date TBA"}
-            </Text>
-          </View>
-        </View>
-      </View>
+/* ── Registration card ─────────────────────────────────────────────────── */
 
-      <View style={s.heroContent}>
-        <Text style={s.heroTitle}>{event.title}</Text>
-        <View style={s.heroHostRow}>
-          <Avatar name={event.host} size={23} />
-          <Text style={s.heroHost} numberOfLines={1}>
-            Hosted by <Text style={s.heroHostStrong}>{event.host}</Text>
-            {isHost ? " · You" : ""}
-          </Text>
-          {event.hostId ? (
-            <CheckCircle2 size={14} color="#fff" strokeWidth={2.2} />
-          ) : null}
-        </View>
-      </View>
-    </Animated.View>
-  );
-}
-
-function SummaryRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  return (
-    <View style={s.summaryRow}>
-      <View style={s.summaryIcon}>
-        <AppIcon name={icon} size={17} color={colors.events} strokeWidth={2} />
-      </View>
-      <View style={s.summaryCopy}>
-        <Text style={s.summaryLabel}>{label}</Text>
-        <Text style={s.summaryValue}>{value}</Text>
-      </View>
-    </View>
-  );
-}
-
-function SectionHeading({
-  eyebrow,
-  title,
-  copy,
-}: {
-  eyebrow: string;
-  title: string;
-  copy?: string;
-}) {
-  const s = useStyles();
-  return (
-    <View style={s.sectionHeading}>
-      <Text style={s.sectionEyebrow}>{eyebrow}</Text>
-      <Text style={s.sectionTitle}>{title}</Text>
-      {copy ? <Text style={s.sectionCopy}>{copy}</Text> : null}
-    </View>
-  );
-}
-
-function CountdownBlock({ startsAt }: { startsAt?: string }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const [tick, setTick] = useState(Date.now());
-  const countdown = getEventCountdown(startsAt, tick);
-
-  useEffect(() => {
-    if (countdown.status !== "upcoming") return;
-    const timer = setInterval(() => setTick(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [countdown.status]);
-
-  if (countdown.status === "live") {
-    return (
-      <View style={[s.countdown, s.countdownLive]}>
-        <View style={s.countdownLiveIcon}>
-          <View style={s.countdownLiveDot} />
-        </View>
-        <View style={s.countdownCopy}>
-          <Text style={s.countdownEyebrow}>HAPPENING NOW</Text>
-          <Text style={s.countdownTitle}>This event is live</Text>
-          <Text style={s.countdownDescription}>
-            Open the overview details or contact the organizer for access.
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  if (countdown.status === "ended" || countdown.status === "tba") {
-    return (
-      <View style={s.countdown}>
-        <View style={s.countdownMutedIcon}>
-          <Clock size={20} color={colors.muted} strokeWidth={2} />
-        </View>
-        <View style={s.countdownCopy}>
-          <Text style={s.countdownMutedEyebrow}>EVENT TIMING</Text>
-          <Text style={s.countdownTitle}>
-            {countdown.status === "ended"
-              ? "This event has ended"
-              : "Date to be announced"}
-          </Text>
-          <Text style={s.countdownDescription}>
-            {countdown.status === "ended"
-              ? "The overview remains available for context and organizer details."
-              : "Check back when the organizer confirms the schedule."}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  const units = [
-    { label: "Days", value: countdown.days },
-    { label: "Hours", value: countdown.hours },
-    { label: "Mins", value: countdown.minutes },
-  ];
-  return (
-    <LinearGradient
-      colors={[alpha(colors.events, 0.16), colors.card]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={s.countdownUpcoming}
-    >
-      <View style={s.countdownHeader}>
-        <View>
-          <Text style={s.countdownEyebrow}>STARTS IN</Text>
-          <Text style={s.countdownTitle}>{countdown.headline}</Text>
-        </View>
-        <Hourglass size={22} color={colors.events} strokeWidth={2} />
-      </View>
-      <View style={s.countdownUnits}>
-        {units.map((unit) => (
-          <View key={unit.label} style={s.countdownUnit}>
-            <Text style={s.countdownNumber}>
-              {String(unit.value).padStart(2, "0")}
-            </Text>
-            <Text style={s.countdownUnitLabel}>{unit.label}</Text>
-          </View>
-        ))}
-      </View>
-    </LinearGradient>
-  );
-}
-
-function ParticipationCard({
-  event,
-  reserved,
+function RegisterCard({
+  ended,
+  isIn,
   busy,
-  free,
-  onReserve,
+  ticketed,
+  held,
+  tickets,
+  showTicket,
+  onToggleTicket,
+  openDates,
+  types,
+  occId,
+  typeId,
+  qty,
+  onOcc,
+  onType,
+  onQty,
+  onRegister,
   onCancel,
+  onReleaseHold,
   onCalendar,
 }: {
-  event: UbEvent;
-  reserved: boolean;
+  ended: boolean;
+  isIn: boolean;
   busy: boolean;
-  free: boolean;
-  onReserve: () => void;
+  ticketed: boolean;
+  held: Held | null;
+  tickets: EventTicket[];
+  showTicket: boolean;
+  onToggleTicket: () => void;
+  openDates: PublicOccurrence[];
+  types: PublicTicketType[];
+  occId: string;
+  typeId: string;
+  qty: number;
+  onOcc: (id: string) => void;
+  onType: (id: string) => void;
+  onQty: (n: number) => void;
+  onRegister: () => void;
   onCancel: () => void;
+  onReleaseHold: () => void;
   onCalendar: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-
-  if (reserved) {
-    return (
-      <Animated.View entering={FadeIn.duration(260)} style={s.reservedCard}>
-        <View style={s.reservedIcon}>
-          {/* Was colors.green on a softMint fill. Every other accent on this
-              screen is colors.events, so the confirmed state was the one place
-              the page changed colour scheme mid-flow. */}
-          <Check size={24} color={colors.events} strokeWidth={2.4} />
-        </View>
-        <View style={s.reservedCopy}>
-          <Text style={s.reservedEyebrow}>RESERVATION COMPLETE</Text>
-          <Text style={s.reservedTitle}>Your spot is saved</Text>
-          <Text style={s.reservedDescription}>
-            Keep the date nearby and contact the organizer if plans change.
-          </Text>
-          <View style={s.reservedActions}>
-            <Touchable
-              style={s.calendarButton}
-              onPress={onCalendar}
-              haptics="selection"
-            >
-              <Calendar
-                size={15}
-                color={colors.events}
-                strokeWidth={2}
-              />
-              <Text style={s.calendarButtonText}>Add to calendar</Text>
-            </Touchable>
-            <Touchable
-              onPress={onCancel}
-              disabled={busy}
-              hitSlop={8}
-            >
-              <Text style={s.cancelText}>Cancel reservation</Text>
-            </Touchable>
-          </View>
-        </View>
-      </Animated.View>
-    );
-  }
+  const type = types.find((t) => t.id === typeId);
+  const first = tickets[0];
 
   return (
-    <View style={s.joinCard}>
-      <LinearGradient
-        colors={[alpha(colors.events, 0.16), colors.card]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={s.joinTop}>
-        <View style={s.joinIcon}>
-          <Ticket size={21} color={colors.events} strokeWidth={2} />
-        </View>
-        <View style={s.joinCopy}>
-          <Text style={s.joinEyebrow}>JOIN THE ROOM</Text>
-          <Text style={s.joinTitle}>Reserve your spot</Text>
-          <Text style={s.joinDescription}>
-            {free
-              ? "Free access. Your event schedule updates immediately."
-              : `${event.price}. The organizer will share any payment or access details.`}
-          </Text>
-        </View>
-      </View>
-      <Touchable
-        style={s.reserveButton}
-        onPress={onReserve}
-        disabled={busy}
-        haptics="medium"
-      >
-        <Ticket
-          size={17}
-          color={onColor(colors.events)}
-          strokeWidth={2}
-        />
-        <Text style={s.reserveButtonText}>
-          {busy ? "Saving..." : "Reserve a spot"}
-        </Text>
-      </Touchable>
-    </View>
-  );
-}
+    <View style={[s.card, isIn && s.cardIn]}>
+      <Text style={s.eyebrow}>Registration</Text>
 
-function DetailsList({
-  event,
-  online,
-  place,
-  attendeeTotal,
-  reserved,
-  isHost,
-}: {
-  event: UbEvent;
-  online: boolean;
-  place: string;
-  attendeeTotal: number;
-  reserved: boolean;
-  isHost: boolean;
-}) {
-  const details: {
-    icon: string;
-    label: string;
-    value: string;
-  }[] = [
-    {
-      icon: "calendar-outline",
-      label: "Schedule",
-      value: formatEventWhen(event),
-    },
-    {
-      icon: online ? "videocam-outline" : "location-outline",
-      label: online ? "Online access" : "Venue",
-      value: online
-        ? reserved || isHost
-          ? "Access details are provided by the organizer"
-          : "Access details follow your reservation"
-        : place,
-    },
-    {
-      icon: "ticket-outline",
-      label: "Event access",
-      value: `${event.price || "Free"}${event.category ? ` · ${event.category}` : ""}`,
-    },
-    {
-      icon: "people-outline",
-      label: "Room",
-      value: `${attendeeTotal} reserved${event.seatsLeft ? ` · ${event.seatsLeft} seats left` : ""}${event.capacity ? ` · ${event.capacity} capacity` : ""}`,
-    },
-    {
-      icon: "business-outline",
-      label: "Organizer",
-      value: isHost ? `${event.host} · You` : event.host,
-    },
-  ];
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  return (
-    <View style={s.detailsCard}>
-      {details.map((detail, index) => (
-        <View key={detail.label}>
-          <View style={s.detailRow}>
-            <View style={s.detailIcon}>
-              <AppIcon
-                name={detail.icon}
-                size={17}
-                color={colors.events}
-                strokeWidth={2}
-              />
+      {isIn ? (
+        <View style={{ gap: 12 }}>
+          <View style={s.inRow}>
+            <View style={s.inIcon}>
+              <CheckCircle2 size={22} color={colors.events} strokeWidth={2.2} />
             </View>
-            <View style={s.detailCopy}>
-              <Text style={s.detailLabel}>{detail.label}</Text>
-              <Text style={s.detailValue}>{detail.value}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.inTitle}>You&rsquo;re in</Text>
+              <Text style={s.inSub}>{first ? `${whenLabel(first.startsAt)}. Show the QR at the door.` : "Your place is saved. See you there."}</Text>
             </View>
           </View>
-          {index < details.length - 1 ? (
-            <View style={s.detailDivider} />
-          ) : null}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function OrganizerCard({
-  event,
-  isHost,
-  onContact,
-}: {
-  event: UbEvent;
-  isHost: boolean;
-  onContact: () => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  return (
-    <View style={s.organizerCard}>
-      {event.logoUrl ? (
-        <Image
-          source={{ uri: event.logoUrl }}
-          style={s.organizerLogo}
-          contentFit="cover"
-        />
-      ) : (
-        <Avatar name={event.host} size={58} />
-      )}
-      <View style={s.organizerCopy}>
-        <View style={s.organizerNameRow}>
-          <Text style={s.organizerName} numberOfLines={1}>
-            {event.host}
-          </Text>
-          {event.hostId ? (
-            <CheckCircle2
-              size={15}
-              color={colors.blue}
-              strokeWidth={2.2}
+          {first ? (
+            <Btn
+              label={showTicket ? "Hide ticket" : tickets.length > 1 ? `Show ${tickets.length} tickets` : "Show ticket"}
+              variant="primary"
+              block
+              icon={(c, sz) => <Ticket size={sz} color={c} strokeWidth={2} />}
+              onPress={onToggleTicket}
             />
           ) : null}
-        </View>
-        <Text style={s.organizerMeta}>
-          Event organizer · Uniklife{isHost ? " · You" : ""}
-        </Text>
-        <Text style={s.organizerTrust}>
-          Contact the organizer for venue, access, or schedule questions.
-        </Text>
-      </View>
-      {!isHost ? (
-        <Touchable
-          style={s.messageButton}
-          onPress={onContact}
-          haptics="selection"
-          accessibilityLabel="Message organizer"
-        >
-          <MessageSquare
-            size={18}
-            color={colors.events}
-            strokeWidth={2}
-          />
-        </Touchable>
-      ) : null}
-    </View>
-  );
-}
-
-function GalleryStrip({ gallery }: { gallery: UbEvent["gallery"] }) {
-  const s = useStyles();
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={s.galleryRow}
-    >
-      {gallery.map((item, index) => (
-        <View key={`${item.url}-${index}`} style={s.galleryItem}>
-          <Image
-            source={{ uri: item.url }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
-          {item.label ? (
-            <LinearGradient
-              colors={["transparent", "rgba(0,0,0,0.7)"]}
-              style={s.galleryLabelScrim}
-            >
-              <Text style={s.galleryLabel} numberOfLines={1}>
-                {item.label}
-              </Text>
-            </LinearGradient>
-          ) : null}
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
-
-function OrgBlock({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: UbEvent["sponsors"];
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  if (!rows.length) return null;
-  return (
-    <View style={s.section}>
-      <SectionHeading
-        eyebrow="EVENT NETWORK"
-        title={title}
-        copy={`Organizations supporting this event.`}
-      />
-      <View style={s.orgList}>
-        {rows.map((partner, index) => (
-          <Touchable
-            key={`${partner.name}-${index}`}
-            style={s.orgRow}
-            onPress={() =>
-              partner.website && void Linking.openURL(partner.website)
-            }
-            disabled={!partner.website}
-          >
-            {partner.logoUrl ? (
-              <Image
-                source={{ uri: partner.logoUrl }}
-                style={s.orgLogo}
-                contentFit="contain"
-              />
-            ) : (
-              <View style={[s.orgLogo, s.orgLogoFallback]}>
-                <Text style={s.orgInitial}>
-                  {partner.name[0]?.toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <View style={s.orgCopy}>
-              <Text style={s.orgName} numberOfLines={1}>
-                {partner.name}
-              </Text>
-              <Text style={s.orgMeta} numberOfLines={1}>
-                {[partner.tier, partner.blurb].filter(Boolean).join(" · ") ||
-                  title.slice(0, -1)}
-              </Text>
-            </View>
-            {partner.website ? (
-              <ExternalLink
-                size={16}
-                color={colors.muted3}
-                strokeWidth={2}
-              />
+          {first && showTicket
+            ? tickets.map((t) => (
+                <View key={t.ticketId} style={s.ticket}>
+                  <View style={s.qrWrap}>
+                    <QRCode value={t.qrToken} size={150} backgroundColor="#FFFFFF" color="#000000" />
+                    {t.state === "checked_in" ? (
+                      <View style={s.qrVeil}>
+                        <Text style={s.qrVeilText}>Checked in</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={s.ticketName}>{t.attendeeName || "Member"}</Text>
+                  {t.attendeeBusiness ? <Text style={s.ticketMeta}>{t.attendeeBusiness}</Text> : null}
+                  <Text style={s.ticketCode}>{t.ticketCode}</Text>
+                  {t.mode === "online" && t.onlineUrl ? (
+                    <Touchable onPress={() => void Linking.openURL(t.onlineUrl!)} style={s.joinLink}>
+                      <ExternalLink size={14} color={colors.events} strokeWidth={2} />
+                      <Text style={s.joinLinkText}>Join link</Text>
+                    </Touchable>
+                  ) : null}
+                </View>
+              ))
+            : null}
+          <View style={s.inActions}>
+            <Touchable onPress={onCalendar} haptics="selection" style={s.inAction}>
+              <Calendar size={14} color={colors.events} strokeWidth={2} />
+              <Text style={s.inActionText}>Add to calendar</Text>
+            </Touchable>
+            {!ended ? (
+              <Touchable onPress={onCancel} disabled={busy} hitSlop={8}>
+                <Text style={s.cancelText}>Cancel registration</Text>
+              </Touchable>
             ) : null}
-          </Touchable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function PeopleSection({
-  isHost,
-  attendees,
-  attendeeTotal,
-  seatsLeft,
-  busy,
-  onRemove,
-}: {
-  isHost: boolean;
-  attendees: EventAttendee[];
-  attendeeTotal: number;
-  seatsLeft?: string;
-  busy: boolean;
-  onRemove: (attendee: EventAttendee) => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  if (!isHost) {
-    return (
-      <View style={s.peopleSummary}>
-        <View style={s.peopleIcon}>
-          <Users size={22} color={colors.events} strokeWidth={2} />
-        </View>
-        <View style={s.peopleSummaryCopy}>
-          <Text style={s.peopleCount}>
-            {attendeeTotal > 0
-              ? `${attendeeTotal} ${attendeeTotal === 1 ? "participant" : "participants"}`
-              : "The room is open"}
-          </Text>
-          <Text style={s.peopleDescription}>
-            {attendeeTotal > 0
-              ? `Places are reserved${seatsLeft ? ` · ${seatsLeft} seats left` : ""}.`
-              : "Reserve the first place and help this room take shape."}
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  if (!attendees.length) {
-    return (
-      <View style={s.peopleEmpty}>
-        <Users
-          size={28}
-          color={colors.muted3}
-          strokeWidth={1.8}
-        />
-        <Text style={s.peopleEmptyTitle}>No reservations yet</Text>
-        <Text style={s.peopleEmptyCopy}>
-          Share the event to start filling the room.
-        </Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={s.peopleList}>
-      {attendees.map((attendee, index) => (
-        <View key={attendee.userId}>
-          <View style={s.personRow}>
-            <Avatar
-              name={attendee.name}
-              uri={attendee.avatarUrl}
-              size={42}
-            />
-            <View style={s.personCopy}>
-              <Text style={s.personName} numberOfLines={1}>
-                {attendee.name}
-              </Text>
-              <Text style={s.personMeta} numberOfLines={1}>
-                {[attendee.company, attendee.city]
-                  .filter(Boolean)
-                  .join(" · ") || "Uniklife member"}
-              </Text>
-            </View>
-            {/* The pill read "Reserved" on every row, including people who had
-                only marked themselves interested. */}
-            <View
-              style={[
-                s.reservedPill,
-                attendee.status !== "going" && s.interestedPill,
-              ]}
-            >
-              <Text
-                style={[
-                  s.reservedPillText,
-                  attendee.status !== "going" && s.interestedPillText,
-                ]}
-              >
-                {attendee.status === "going" ? "Reserved" : "Interested"}
-              </Text>
-            </View>
-            <Touchable
-              style={s.removeAttendee}
-              onPress={() => onRemove(attendee)}
-              disabled={busy}
-              hitSlop={8}
-              haptics="selection"
-              accessibilityLabel={`Remove ${attendee.name} from this event`}
-            >
-              <UserMinus
-                size={16}
-                color={colors.danger}
-                strokeWidth={2}
-              />
-            </Touchable>
           </View>
-          {index < attendees.length - 1 ? (
-            <View style={s.personDivider} />
-          ) : null}
         </View>
-      ))}
-    </View>
-  );
-}
+      ) : ended ? (
+        <Text style={s.mutedCopy}>This event has ended. Registration is closed.</Text>
+      ) : held ? (
+        <View style={{ gap: 10 }}>
+          <Text style={s.inTitle}>Your seat is held</Text>
+          <Text style={s.mutedCopy}>
+            {formatPaise(held.amount)}
+            {held.expires ? ` · held until ${whenLabel(held.expires)}` : ""}. Pay with the link, then the host confirms it and your ticket appears here.
+          </Text>
+          {held.link ? (
+            <Btn label={`Pay ${formatPaise(held.amount)}`} variant="primary" block icon={(c, sz) => <ExternalLink size={sz} color={c} strokeWidth={2} />} onPress={() => void Linking.openURL(held.link!)} />
+          ) : null}
+          <Btn label="Cancel" variant="neutral" block onPress={onReleaseHold} />
+        </View>
+      ) : (
+        <View style={{ gap: 12 }}>
+          <Text style={s.mutedCopy}>Welcome! To join the event, please register below.</Text>
 
-function QuickAction({
-  icon,
-  glyph: Glyph,
-  label,
-  onPress,
-}: {
-  icon?: string;
-  glyph?: ComponentType<ReiconProps>;
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  return (
-    <Touchable
-      style={s.quickAction}
-      onPress={onPress}
-      haptics="selection"
-      accessibilityLabel={label}
-    >
-      <View style={s.quickActionIcon}>
-        {Glyph ? (
-          <Glyph size={18} color={colors.text} weight="Outline" />
-        ) : icon ? (
-          <AppIcon name={icon} size={18} color={colors.text} strokeWidth={2} />
-        ) : null}
-      </View>
-      <Text style={s.quickActionText}>{label}</Text>
-    </Touchable>
+          {ticketed && openDates.length > 1 ? (
+            <View style={{ gap: 6 }}>
+              <Text style={s.fieldLabel}>Date</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {openDates.map((o) => (
+                  <Touchable key={o.id} onPress={() => onOcc(o.id)} style={[s.choice, occId === o.id && s.choiceOn]} haptics="selection">
+                    <Text style={[s.choiceText, occId === o.id && s.choiceTextOn]}>{whenLabel(o.startsAt)}</Text>
+                  </Touchable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {ticketed && types.length > 1 ? (
+            <View style={{ gap: 6 }}>
+              <Text style={s.fieldLabel}>Ticket</Text>
+              {types.map((t) => (
+                <Touchable key={t.id} onPress={() => onType(t.id)} style={[s.typeRow, typeId === t.id && s.typeRowOn]} haptics="selection">
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.typeName}>{t.name}</Text>
+                    {t.description ? <Text style={s.typeDesc} numberOfLines={2}>{t.description}</Text> : null}
+                  </View>
+                  <Text style={s.typePrice}>{formatPaise(t.priceAmount)}</Text>
+                </Touchable>
+              ))}
+            </View>
+          ) : ticketed && type && type.priceAmount > 0 ? (
+            <View style={s.priceLine}>
+              <Text style={s.typeName}>{type.name}</Text>
+              <Text style={s.typePrice}>
+                {formatPaise(type.priceAmount)}
+                {type.gstRate > 0 ? <Text style={s.typeDesc}> {type.gstInclusive ? "incl." : "plus"} GST</Text> : null}
+              </Text>
+            </View>
+          ) : null}
+
+          {ticketed && type && type.maxPerOrder > 1 ? (
+            <View style={s.qtyRow}>
+              <Text style={s.fieldLabel}>How many</Text>
+              <View style={s.stepper}>
+                <Touchable onPress={() => onQty(Math.max(1, qty - 1))} style={s.step} hitSlop={6} accessibilityLabel="Fewer">
+                  <Text style={s.stepText}>−</Text>
+                </Touchable>
+                <Text style={s.qtyText}>{qty}</Text>
+                <Touchable onPress={() => onQty(Math.min(type.maxPerOrder, qty + 1))} style={s.step} hitSlop={6} accessibilityLabel="More">
+                  <Text style={s.stepText}>+</Text>
+                </Touchable>
+              </View>
+            </View>
+          ) : null}
+
+          <Btn
+            label={ticketed && type && type.priceAmount > 0 ? `Register · ${formatPaise(type.priceAmount * qty)}` : "Register"}
+            variant="primary"
+            block
+            loading={busy}
+            icon={(c, sz) => <Check size={sz} color={c} strokeWidth={2.4} />}
+            onPress={onRegister}
+          />
+        </View>
+      )}
+    </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
-  page: {
-    flex: 1,
-    backgroundColor: c.bg,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    padding: 28,
-  },
-  loadingText: {
-    marginTop: 12,
-    color: c.muted,
-    fontSize: 12,
-    fontWeight: "600" as const,
-  },
-  notFoundIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 22,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.softTeal,
-  },
-  notFoundTitle: {
-    marginTop: 16,
-    color: c.text,
-    fontSize: 18,
-    fontWeight: "900" as const,
-  },
-  notFoundCopy: {
-    marginTop: 6,
-    color: c.muted,
-    fontSize: 14,
-    lineHeight: 18,
-    textAlign: "center" as const,
-  },
-  backButton: {
-    marginTop: 18,
-    minHeight: 42,
-    paddingHorizontal: 18,
-    borderRadius: 21,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.events,
-  },
-  backButtonText: {
-    color: onColor(c.events),
-    fontSize: 12,
-    fontWeight: "800" as const,
-  },
-  hero: {
-    minHeight: 310,
-    marginHorizontal: 14,
-    marginTop: 10,
-    borderRadius: 30,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-    backgroundColor: c.events,
-    boxShadow: shadow(0, 16, 32, "#000", 0.18),
-  },
-  heroTop: {
-    minHeight: 110,
-    padding: 16,
-    flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
-    gap: 12,
-  },
-  heroLogo: {
-    width: 60,
-    height: 60,
-    borderRadius: 18,
-    backgroundColor: "rgba(255,255,255,0.16)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  heroDate: {
-    width: 60,
-    minHeight: 66,
-    borderRadius: 18,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: "rgba(255,255,255,0.95)",
-  },
-  heroDateDay: {
-    color: c.events,
-    fontSize: 21,
-    fontWeight: "900" as const,
-    letterSpacing: -0.55,
-  },
-  heroDateMonth: {
-    marginTop: -1,
-    color: shade(c.events, -0.18),
-    fontSize: 9,
-    fontWeight: "900" as const,
-    letterSpacing: 0.65,
-    textTransform: "uppercase" as const,
-  },
-  heroTags: {
-    flex: 1,
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    justifyContent: "flex-end" as const,
-    gap: 6,
-  },
-  heroTag: {
-    minHeight: 28,
-    paddingHorizontal: 9,
-    borderRadius: 14,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    backgroundColor: "rgba(255,255,255,0.17)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  heroLiveTag: {
-    backgroundColor: "rgba(16,185,129,0.9)",
-  },
-  heroTagText: {
-    color: "#fff",
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-  },
-  heroContent: {
-    flex: 1,
-    minHeight: 200,
-    padding: 18,
-    paddingTop: 20,
-    justifyContent: "flex-end" as const,
-  },
-  heroTitle: {
-    color: "#fff",
-    fontSize: 27,
-    lineHeight: 36,
-    fontWeight: "900" as const,
-    letterSpacing: -0.9,
-  },
-  heroHostRow: {
-    marginTop: 12,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 7,
-  },
-  heroHost: {
-    flex: 1,
-    color: "rgba(255,255,255,0.76)",
-    fontSize: 12,
-    fontWeight: "600" as const,
-  },
-  heroHostStrong: {
-    color: "#fff",
-    fontWeight: "800" as const,
-  },
-  summaryCard: {
-    marginHorizontal: 22,
-    marginTop: -22,
-    padding: 14,
-    borderRadius: 24,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    boxShadow: shadow(0, 12, 26, "#000", 0.13),
-  },
-  summaryRow: {
-    minHeight: 52,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 11,
-  },
-  summaryIcon: {
-    width: 39,
-    height: 39,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.softTeal,
-  },
-  summaryCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  summaryLabel: {
-    color: c.muted,
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-  },
-  summaryValue: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "700" as const,
-  },
-  summaryDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 50,
-    backgroundColor: c.border,
-  },
-  alertBanner: {
-    marginHorizontal: 14,
-    marginTop: 16,
-    padding: 13,
-    borderRadius: 18,
-    flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
-    gap: 10,
-    backgroundColor: c.softRed,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.danger, 0.3),
-  },
-  alertIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.danger, 0.1),
-  },
-  alertCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  alertTitle: {
-    color: c.danger,
-    fontSize: 14,
-    fontWeight: "800" as const,
-  },
-  alertBody: {
-    marginTop: 3,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "500" as const,
-  },
-  section: {
-    marginTop: 24,
-    paddingHorizontal: 14,
-  },
-  sectionHeading: {
-    marginHorizontal: 2,
-    marginBottom: 12,
-  },
-  sectionEyebrow: {
-    color: c.events,
-    fontSize: 9,
-    fontWeight: "900" as const,
-    letterSpacing: 1.15,
-  },
-  sectionTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 20,
-    fontWeight: "900" as const,
-    letterSpacing: -0.5,
-  },
-  sectionCopy: {
-    marginTop: 4,
-    maxWidth: 320,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600" as const,
-  },
-  countdown: {
-    minHeight: 104,
-    padding: 15,
+  page: { flex: 1, backgroundColor: c.bg },
+  centered: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, padding: 28 },
+  notFoundTitle: { color: c.text, fontSize: 18, fontWeight: "900" as const },
+  notFoundCopy: { marginTop: 6, color: c.muted, fontSize: 14, textAlign: "center" as const },
+
+  cover: {
+    marginHorizontal: 16,
+    aspectRatio: 4 / 3,
     borderRadius: 22,
     borderCurve: "continuous" as const,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  countdownLive: {
-    backgroundColor: c.softMint,
-    borderColor: alpha(c.green, 0.28),
-  },
-  countdownLiveIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.green, 0.12),
-  },
-  countdownLiveDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: c.green,
-    boxShadow: shadow(0, 0, 10, c.green, 0.62),
-  },
-  countdownMutedIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  countdownCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  countdownEyebrow: {
-    color: c.events,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  countdownMutedEyebrow: {
-    color: c.muted,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  countdownTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-    letterSpacing: -0.2,
-  },
-  countdownDescription: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: "600" as const,
-  },
-  countdownUpcoming: {
-    padding: 15,
-    borderRadius: 22,
-    borderCurve: "continuous" as const,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.events, 0.24),
-  },
-  countdownHeader: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-  },
-  countdownUnits: {
-    marginTop: 13,
-    flexDirection: "row" as const,
-    gap: 8,
-  },
-  countdownUnit: {
-    flex: 1,
-    minHeight: 58,
-    borderRadius: 16,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.card, 0.78),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  countdownNumber: {
-    color: c.text,
-    fontSize: 20,
-    fontWeight: "900" as const,
-    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
-  },
-  countdownUnitLabel: {
-    marginTop: -1,
-    color: c.muted,
-    fontSize: 8,
-    fontWeight: "900" as const,
-    letterSpacing: 0.55,
-    textTransform: "uppercase" as const,
-  },
-  joinCard: {
-    padding: 16,
-    borderRadius: 24,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.events, 0.26),
-  },
-  joinTop: {
-    flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
-    gap: 12,
-  },
-  joinIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.events, 0.12),
-  },
-  joinCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  joinEyebrow: {
-    color: c.events,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  joinTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 16,
-    fontWeight: "900" as const,
-    letterSpacing: -0.3,
-  },
-  joinDescription: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600" as const,
-  },
-  reserveButton: {
-    marginTop: 15,
-    minHeight: 45,
-    borderRadius: 23,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 7,
-    backgroundColor: c.events,
-  },
-  reserveButtonText: {
-    color: onColor(c.events),
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  reservedCard: {
-    padding: 16,
-    borderRadius: 24,
-    borderCurve: "continuous" as const,
-    flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
-    gap: 12,
-    backgroundColor: alpha(c.events, 0.09),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.events, 0.3),
-  },
-  reservedIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.events, 0.15),
-  },
-  reservedCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  reservedEyebrow: {
-    color: c.events,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  reservedTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 16,
-    fontWeight: "900" as const,
-  },
-  reservedDescription: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600" as const,
-  },
-  reservedActions: {
-    marginTop: 12,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-  },
-  calendarButton: {
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 17,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    backgroundColor: c.card,
-  },
-  calendarButtonText: {
-    color: c.events,
-    fontSize: 11,
-    fontWeight: "800" as const,
-  },
-  cancelText: {
-    color: c.danger,
-    fontSize: 11,
-    fontWeight: "700" as const,
-  },
-  actionStrip: {
-    flexDirection: "row" as const,
-    gap: 8,
-  },
-  quickAction: {
-    flex: 1,
-    minHeight: 72,
-    padding: 8,
-    borderRadius: 19,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 6,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  quickActionIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  quickActionText: {
-    color: c.text,
-    fontSize: 11,
-    fontWeight: "700" as const,
-  },
-  hostTools: {
-    padding: 13,
-    borderRadius: 22,
-    gap: 12,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  deleteButton: {
-    minHeight: 42,
-    borderRadius: 16,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 7,
-    backgroundColor: c.softRed,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.danger, 0.25),
-  },
-  deleteButtonText: {
-    color: c.danger,
-    fontSize: 12,
-    fontWeight: "800" as const,
-  },
-  contentCard: {
-    padding: 16,
-    borderRadius: 22,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  aboutText: {
-    color: c.muted,
-    fontSize: 14,
-    lineHeight: 21,
-    fontWeight: "500" as const,
-  },
-  detailsCard: {
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  detailRow: {
-    minHeight: 66,
-    paddingVertical: 11,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 11,
-  },
-  detailIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.softTeal,
-  },
-  detailCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  detailLabel: {
-    color: c.muted,
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.35,
-    textTransform: "uppercase" as const,
-  },
-  detailValue: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "700" as const,
-  },
-  detailDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 51,
-    backgroundColor: c.border,
-  },
-  organizerCard: {
-    minHeight: 94,
-    padding: 14,
-    borderRadius: 22,
-    borderCurve: "continuous" as const,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  organizerLogo: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: c.softTeal,
-  },
-  organizerCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  organizerNameRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-  },
-  organizerName: {
-    flexShrink: 1,
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  organizerMeta: {
-    marginTop: 3,
-    color: c.muted,
-    fontSize: 11,
-    fontWeight: "700" as const,
-  },
-  organizerTrust: {
-    marginTop: 5,
-    color: c.muted,
-    fontSize: 9.5,
-    lineHeight: 13,
-    fontWeight: "500" as const,
-  },
-  messageButton: {
-    width: 40,
-    minHeight: 40,
-    borderRadius: 15,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.softTeal,
-  },
-  galleryRow: {
-    gap: 9,
-    paddingRight: 14,
-  },
-  galleryItem: {
-    width: 210,
-    height: 142,
-    borderRadius: 20,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
   },
-  galleryLabelScrim: {
-    ...StyleSheet.absoluteFill,
-    padding: 12,
-    justifyContent: "flex-end" as const,
-  },
-  galleryLabel: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800" as const,
-  },
-  orgList: {
-    borderRadius: 22,
-    overflow: "hidden" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  orgRow: {
-    minHeight: 68,
-    padding: 11,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  orgLogo: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: c.card2,
-  },
-  orgLogoFallback: {
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  orgInitial: {
-    color: c.events,
-    fontSize: 16,
-    fontWeight: "900" as const,
-  },
-  orgCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  orgName: {
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "800" as const,
-  },
-  orgMeta: {
-    marginTop: 3,
-    color: c.muted,
-    fontSize: 11,
-    fontWeight: "600" as const,
-  },
-  peopleSummary: {
-    minHeight: 94,
-    padding: 15,
-    borderRadius: 22,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  peopleIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 18,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.softTeal,
-  },
-  peopleSummaryCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  peopleCount: {
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  peopleDescription: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600" as const,
-  },
-  peopleEmpty: {
-    minHeight: 150,
-    padding: 24,
-    borderRadius: 22,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  peopleEmptyTitle: {
-    marginTop: 9,
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  peopleEmptyCopy: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 12,
-    textAlign: "center" as const,
-  },
-  peopleList: {
-    paddingHorizontal: 13,
-    borderRadius: 22,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  personRow: {
-    minHeight: 66,
-    paddingVertical: 10,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-  },
-  personCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  personName: {
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "800" as const,
-  },
-  personMeta: {
-    marginTop: 3,
-    color: c.muted,
-    fontSize: 11,
-    fontWeight: "600" as const,
-  },
-  interestedPill: { backgroundColor: alpha(c.blue, 0.12) },
-  interestedPillText: { color: c.blue },
-  removeAttendee: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.danger, 0.1),
-  },
-  reservedPill: {
-    minHeight: 26,
-    paddingHorizontal: 9,
-    borderRadius: 13,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.events, 0.12),
-  },
-  reservedPillText: {
-    color: c.events,
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-  },
-  personDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 52,
-    backgroundColor: c.border,
-  },
-  stickyBar: {
+  coverFallback: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.12) },
+  coverDay: { color: c.events, fontSize: 56, fontWeight: "900" as const, letterSpacing: -2 },
+  coverMonth: { color: c.events, fontSize: 14, fontWeight: "800" as const, letterSpacing: 2, textTransform: "uppercase" as const },
+  liveTag: { position: "absolute" as const, top: 12, left: 12, backgroundColor: c.green, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  liveTagText: { color: "#fff", fontSize: 11, fontWeight: "900" as const },
+
+  body: { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
+  title: { color: c.text, fontSize: 27, lineHeight: 32, fontWeight: "900" as const, letterSpacing: -0.7 },
+  hostRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10 },
+  hostText: { flex: 1, color: c.muted, fontSize: 14, fontWeight: "600" as const },
+  hostStrong: { color: c.text, fontWeight: "800" as const },
+  hostMsg: { width: 34, height: 34, borderRadius: 17, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.1) },
+
+  alert: { flexDirection: "row" as const, gap: 10, padding: 12, borderRadius: 14, backgroundColor: alpha(c.danger, 0.08), borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(c.danger, 0.3) },
+  alertTitle: { color: c.danger, fontSize: 13, fontWeight: "800" as const },
+  alertBody: { color: c.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
+
+  facts: { borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+  fact: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, padding: 12 },
+  factDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginHorizontal: 12 },
+  factCopy: { flex: 1, minWidth: 0 },
+  factTitle: { color: c.text, fontSize: 15, fontWeight: "800" as const },
+  factSub: { color: c.muted3, fontSize: 12.5, marginTop: 2 },
+  dateSquare: { width: 48, height: 48, borderRadius: 12, overflow: "hidden" as const, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.card },
+  dateMonth: { backgroundColor: c.card2, color: c.muted3, fontSize: 9, fontWeight: "800" as const, letterSpacing: 1, textAlign: "center" as const, paddingVertical: 2, textTransform: "uppercase" as const },
+  dateDay: { flex: 1, color: c.text, fontSize: 17, fontWeight: "900" as const, textAlign: "center" as const, textAlignVertical: "center" as const, paddingTop: 3 },
+  iconSquare: { width: 48, height: 48, borderRadius: 12, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.card },
+
+  card: { padding: 14, borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, gap: 10 },
+  cardIn: { borderColor: alpha(c.events, 0.35) },
+  eyebrow: { color: c.muted3, fontSize: 11, fontWeight: "800" as const, letterSpacing: 0.6, textTransform: "uppercase" as const },
+  mutedCopy: { color: c.muted, fontSize: 13.5, lineHeight: 19 },
+  fieldLabel: { color: c.muted3, fontSize: 11.5, fontWeight: "800" as const },
+  choice: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: c.card2, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+  choiceOn: { backgroundColor: alpha(c.events, 0.1), borderColor: c.events },
+  choiceText: { color: c.muted, fontSize: 12.5, fontWeight: "700" as const },
+  choiceTextOn: { color: c.events },
+  typeRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, padding: 12, borderRadius: 14, backgroundColor: c.card2, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+  typeRowOn: { borderColor: c.events, backgroundColor: alpha(c.events, 0.06) },
+  typeName: { color: c.text, fontSize: 14, fontWeight: "800" as const },
+  typeDesc: { color: c.muted3, fontSize: 11.5, marginTop: 2 },
+  typePrice: { color: c.text, fontSize: 14, fontWeight: "900" as const },
+  priceLine: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, padding: 12, borderRadius: 14, backgroundColor: c.card2 },
+  qtyRow: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const },
+  stepper: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12 },
+  step: { width: 32, height: 32, borderRadius: 16, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.card2 },
+  stepText: { color: c.text, fontSize: 18, fontWeight: "800" as const, lineHeight: 20 },
+  qtyText: { color: c.text, fontSize: 15, fontWeight: "900" as const, minWidth: 18, textAlign: "center" as const },
+
+  inRow: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 12 },
+  inIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.12) },
+  inTitle: { color: c.text, fontSize: 17, fontWeight: "900" as const, letterSpacing: -0.3 },
+  inSub: { color: c.muted, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+  inActions: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, flexWrap: "wrap" as const, gap: 10 },
+  inAction: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+  inActionText: { color: c.events, fontSize: 13, fontWeight: "800" as const },
+  cancelText: { color: c.muted3, fontSize: 12.5, fontWeight: "700" as const, textDecorationLine: "underline" as const },
+  ticket: { alignItems: "center" as const, gap: 4, padding: 14, borderRadius: 16, backgroundColor: c.card2 },
+  qrWrap: { padding: 8, borderRadius: 14, backgroundColor: "#fff", marginBottom: 6 },
+  qrVeil: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: "rgba(255,255,255,0.82)", borderRadius: 14 },
+  qrVeilText: { color: "#fff", backgroundColor: "#0B1626", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, fontSize: 11, fontWeight: "900" as const },
+  ticketName: { color: c.text, fontSize: 14, fontWeight: "900" as const },
+  ticketMeta: { color: c.muted3, fontSize: 12 },
+  ticketCode: { color: c.text, fontSize: 13, fontWeight: "900" as const, letterSpacing: 1.2, marginTop: 4 },
+  joinLink: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, marginTop: 6 },
+  joinLinkText: { color: c.events, fontSize: 13, fontWeight: "800" as const },
+
+  goingRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10 },
+  faces: { flexDirection: "row" as const },
+  face: { marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.card },
+  goingLine: { flex: 1, color: c.muted, fontSize: 13, lineHeight: 17 },
+
+  section: { gap: 8 },
+  sectionTitle: { color: c.muted, fontSize: 12.5, fontWeight: "800" as const },
+  about: { color: c.text, fontSize: 14.5, lineHeight: 21 },
+  grid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6 },
+  gridItem: { width: "32%" as const, aspectRatio: 1, borderRadius: 12, overflow: "hidden" as const, backgroundColor: c.card2 },
+  play: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: "rgba(0,0,0,0.25)" },
+
+  links: { flexDirection: "row" as const, gap: 18, paddingHorizontal: 2 },
+  link: { paddingVertical: 4 },
+  linkText: { color: c.muted, fontSize: 13, fontWeight: "800" as const },
+
+  scanBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 46, borderRadius: 14, backgroundColor: c.events },
+  scanBtnText: { color: onColor(c.events), fontSize: 14, fontWeight: "900" as const },
+
+  guestRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10, paddingVertical: 6 },
+  guestName: { color: c.text, fontSize: 13.5, fontWeight: "800" as const },
+  guestMeta: { color: c.muted3, fontSize: 11.5 },
+  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: alpha(c.events, 0.12) },
+  pillMuted: { backgroundColor: c.card2 },
+  pillText: { color: c.events, fontSize: 10.5, fontWeight: "800" as const },
+  pillTextMuted: { color: c.muted },
+  hint: { color: c.muted3, fontSize: 12, lineHeight: 16 },
+  deleteBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 6, minHeight: 42, marginTop: 8 },
+  deleteText: { color: c.danger, fontSize: 13, fontWeight: "800" as const },
+
+  sticky: {
     position: "absolute" as const,
-    left: 10,
-    right: 10,
+    left: 0,
+    right: 0,
     bottom: 0,
-    minHeight: 78,
-    paddingHorizontal: 13,
-    paddingTop: 11,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 12,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    boxShadow: shadow(0, -10, 28, "#000", 0.16),
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    backgroundColor: c.tabBar,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
   },
-  stickyCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  stickyPrice: {
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  stickyMeta: {
-    marginTop: 3,
-    color: c.muted,
-    fontSize: 9.5,
-    fontWeight: "600" as const,
-  },
-  stickyAction: {
-    minWidth: 128,
-    minHeight: 44,
-    paddingHorizontal: 15,
-    borderRadius: 22,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 6,
-    backgroundColor: c.events,
-  },
-  stickyActionReserved: {
-    // A tinted, outlined pill rather than a solid slab: it reads as a state you
-    // can still act on, which is now true — tapping it cancels.
-    backgroundColor: alpha(c.events, 0.14),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.events, 0.45),
-  },
-  stickyActionTextReserved: { color: c.events },
-  stickyActionText: {
-    color: onColor(c.events),
-    fontSize: 12,
-    fontWeight: "900" as const,
-  },
+  stickyPrice: { color: c.text, fontSize: 15, fontWeight: "900" as const },
+  stickyMeta: { color: c.muted3, fontSize: 11.5, marginTop: 1 },
+  stickyBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 48, paddingHorizontal: 22, borderRadius: 16, backgroundColor: c.events },
+  stickyBtnText: { color: onColor(c.events), fontSize: 15, fontWeight: "900" as const },
 }));

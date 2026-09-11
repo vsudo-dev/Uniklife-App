@@ -1,5 +1,12 @@
 -- ============================================================================
---  0113_business_quota_reads_real_entitlement.sql
+--  0200_business_quota_reads_real_entitlement.sql
+--
+--  RENUMBERED from 0113 on 2026-09-11. It shared that number with
+--  0113_ai_member_context.sql, so the ledger could only ever record one of
+--  them and `db push` would have tried to replay this one forever. The body
+--  was applied long ago (user_business_quota reads plan_entitlements live);
+--  only its bookkeeping was missing. Nothing here re-runs — it is recorded as
+--  applied under the new number.
 --
 --  A Max member was being given the Free plan's business allowance.
 --

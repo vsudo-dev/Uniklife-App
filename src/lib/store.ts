@@ -2779,6 +2779,30 @@ export function toggleRegister(id: string) {
 }
 
 /** RSVP: interested | going | null (clear). */
+/**
+ * Reflect a registration the database already holds.
+ *
+ * When a ticket order confirms, a trigger (0198) writes the "going" row on the
+ * server — so the client must not write it again, and must not toast "You're
+ * going" over the ticket it just showed. This only moves the local maps and
+ * the visible count, the same way setEventRsvp does before its remote call.
+ */
+export function markEventGoingLocal(id: string, going: boolean): void {
+  const wasGoing = !!state.registered[id];
+  if (wasGoing === going) return;
+  set((s) => ({
+    ...s,
+    registered: { ...s.registered, [id]: going },
+    eventInterested: { ...s.eventInterested, [id]: false },
+    events: s.events.map((e) => {
+      if (e.id !== id) return e;
+      const prev = e.attendeeCount ?? (Number(String(e.attendees).replace(/,/g, "")) || 0);
+      const n = Math.max(0, prev + (going ? 1 : -1));
+      return { ...e, attendeeCount: n, attendees: n.toLocaleString("en-IN") };
+    }),
+  }));
+}
+
 export async function setEventRsvp(
   id: string,
   status: "interested" | "going" | null,

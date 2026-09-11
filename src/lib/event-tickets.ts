@@ -188,6 +188,8 @@ export async function cancelOrder(orderId: string): Promise<{ error?: string }> 
 
 export type MyTicket = {
   ticketId: string;
+  /** Present once my_event_tickets returns it (0199); lets the holder cancel. */
+  orderId: string | null;
   ticketCode: string;
   qrToken: string;
   state: TicketState;
@@ -213,6 +215,7 @@ export async function fetchMyTickets(eventId?: string): Promise<MyTicket[]> {
   if (error || !Array.isArray(data)) return [];
   return (data as Record<string, unknown>[]).map((r) => ({
     ticketId: s(r.ticket_id),
+    orderId: sn(r.order_id),
     ticketCode: s(r.ticket_code),
     qrToken: s(r.qr_token),
     state: (s(r.state) || "valid") as TicketState,

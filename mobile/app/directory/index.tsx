@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { key as qkey } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
-import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
@@ -24,9 +23,10 @@ import {
   X,
   Navigation,
   ArrowRight,
-  FilledStar,
-  Tag,
   Phone,
+  Sparkles,
+  Building2,
+  ChevronRight,
 } from "@/components/ui/app-icon";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,6 +37,7 @@ import Animated, {
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { PromoBanner } from "@/components/promo-banner";
 import {
   buildMapHtml,
   businessPathSlug,
@@ -47,7 +48,6 @@ import {
   isOpenNow,
   kindOf,
   KIND_META,
-  relativeUpdated,
   type DirectoryBusiness,
   type MapPinLite,
   type PinKind,
@@ -56,29 +56,44 @@ import { ScreenEmpty } from "@/components/ui/layout";
 import { alpha, onColor, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { haptic } from "@/lib/haptics";
 
-const FILTERS = ["All", "Verified", "Exporters", "Mapped"] as const;
+const FILTERS = ["All", "Verified", "Near Me", "Exporters", "Open Now"] as const;
+type FilterKey = (typeof FILTERS)[number];
 type ViewMode = "list" | "map";
 
 type SortKey = "relevance" | "trusted" | "nearest" | "recent";
 const SORTS: { id: SortKey; label: string; icon: string }[] = [
-  { id: "relevance", label: "Relevance", icon: "sparkles" },
-  { id: "trusted", label: "Most trusted", icon: "shield-checkmark" },
-  { id: "nearest", label: "Nearest", icon: "navigation" },
-  { id: "recent", label: "Recent", icon: "time" },
+  { id: "relevance", label: "Recommended", icon: "sparkles" },
+  { id: "trusted", label: "Top Rated", icon: "shield-checkmark" },
+  { id: "nearest", label: "Closest", icon: "navigation" },
+  { id: "recent", label: "Newest", icon: "time" },
 ];
-
-const SUBTITLE: Record<ViewMode, string> = {
-  list: "Real businesses across India — your listing appears first.",
-  map: "Live Google Maps view — explore verified businesses category-wise.",
-};
 
 const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
   { id: "list", label: "Directory" },
-  { id: "map", label: "Google Map" },
+  { id: "map", label: "Map View" },
 ];
 
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
+
+/** Get recognizable industry emoji for category chips */
+function getCategoryIcon(cat: string): string {
+  const c = cat.toLowerCase();
+  if (/manufactur|factory|industrial|metal|steel|forge|machin/.test(c)) return "🏭";
+  if (/textile|garment|apparel|fabric|yarn|cloth|cotton|silk/.test(c)) return "🧵";
+  if (/agro|agri|farm|food|grain|fruit|spice|tea|coffee/.test(c)) return "🌾";
+  if (/software|tech|it\b|computer|digital|cyber|cloud|app\b/.test(c)) return "💻";
+  if (/hardware|construct|build|cement|pipe|electric|paint/.test(c)) return "🏗️";
+  if (/logistic|transport|freight|courier|cargo|warehouse|pack/.test(c)) return "🚚";
+  if (/chem|pharma|plastic|polymer|drug|medic/.test(c)) return "🧪";
+  if (/jewel|gem|gold|silver|diamond/.test(c)) return "💎";
+  if (/retail|store|shop|bazaar|market|trading/.test(c)) return "🛒";
+  if (/health|clinic|hospital|care|wellness/.test(c)) return "🏥";
+  if (/service|consult|agency|legal|finance|audit|tax/.test(c)) return "💼";
+  if (/auto|car|bike|motor|vehicle/.test(c)) return "🚗";
+  return "🏢";
+}
 
 export default function DirectoryScreen() {
   const { colors, isDark } = useTheme();
@@ -89,7 +104,7 @@ export default function DirectoryScreen() {
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<ViewMode>("list");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const [filter, setFilter] = useState<FilterKey>("All");
   const [category, setCategory] = useState<string | null>(null);
 
   const {
@@ -110,8 +125,6 @@ export default function DirectoryScreen() {
   // Map controls
   const webRef = useRef<WebView>(null);
   const [mapMode, setMapMode] = useState<"standard" | "satellite" | "dark">("standard");
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [openNow, setOpenNow] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -128,7 +141,7 @@ export default function DirectoryScreen() {
     }, [load]),
   );
 
-  // Real GPS fix
+  // GPS fix
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -158,7 +171,7 @@ export default function DirectoryScreen() {
     };
   }, []);
 
-  // Fallback to own pinned business coords
+  // Fallback to own business location
   useEffect(() => {
     if (meReal) return;
     const own = rows.find((b) => b.isOwn && hasCoords(b));
@@ -187,26 +200,56 @@ export default function DirectoryScreen() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [rows]);
 
-  /* ── List view filtering ── */
+  /* ── Distance computation ── */
   const distanceOf = useCallback(
     (b: DirectoryBusiness) =>
       hasCoords(b) ? distanceKm(me, { lat: b.lat, lng: b.lng }) : Number.POSITIVE_INFINITY,
     [me],
   );
 
+  /* ── Filtered listings ── */
   const filtered = useMemo(() => {
-    const list = filterDirectory(rows, query, filter);
-    if (!category) return list;
-    return list.filter((b) =>
-      (b.category || "").toLowerCase().includes(category.toLowerCase()),
-    );
-  }, [rows, query, filter, category]);
+    let list = rows;
+
+    // Search query
+    if (query.trim()) {
+      const q = query.trim().toLowerCase();
+      list = list.filter(
+        (b) =>
+          b.name.toLowerCase().includes(q) ||
+          (b.category || "").toLowerCase().includes(q) ||
+          (b.city || "").toLowerCase().includes(q) ||
+          (b.blurb || "").toLowerCase().includes(q),
+      );
+    }
+
+    // Category filter
+    if (category) {
+      list = list.filter((b) =>
+        (b.category || "").toLowerCase().includes(category.toLowerCase()),
+      );
+    }
+
+    // Secondary filters
+    if (filter === "Verified") {
+      list = list.filter((b) => b.gst || b.verified);
+    } else if (filter === "Near Me") {
+      list = list.filter((b) => hasCoords(b) && distanceOf(b) < 100);
+    } else if (filter === "Exporters") {
+      list = list.filter((b) => b.exporter);
+    } else if (filter === "Open Now") {
+      list = list.filter((b) => isOpenNow(b.hours) === true);
+    }
+
+    return list;
+  }, [rows, query, category, filter, distanceOf]);
 
   const shown = useMemo(() => {
     const arr = [...filtered];
     const own = (b: DirectoryBusiness) => Number(!!b.isOwn);
     const trust = (b: DirectoryBusiness) => (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
     const time = (b: DirectoryBusiness) => (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
+
     arr.sort((a, b) => {
       if (own(a) !== own(b)) return own(b) - own(a);
       if (sort === "trusted") return trust(b) - trust(a);
@@ -225,8 +268,8 @@ export default function DirectoryScreen() {
       if (category && !(b.category || "").toLowerCase().includes(category.toLowerCase())) {
         return false;
       }
-      if (verifiedOnly && !(b.gst || b.verified)) return false;
-      if (openNow && isOpenNow(b.hours) === false) return false;
+      if (filter === "Verified" && !(b.gst || b.verified)) return false;
+      if (filter === "Open Now" && isOpenNow(b.hours) === false) return false;
       if (
         q &&
         !(
@@ -239,7 +282,7 @@ export default function DirectoryScreen() {
       }
       return true;
     });
-  }, [rows, category, verifiedOnly, openNow, query]);
+  }, [rows, category, filter, query]);
 
   const pins = useMemo<MapPinLite[]>(
     () =>
@@ -261,15 +304,13 @@ export default function DirectoryScreen() {
     [mapBusinesses],
   );
 
-  const nearby = useMemo(
-    () => pins.map((p) => ({ p, d: distanceKm(me, { lat: p.lat, lng: p.lng }) })).sort((a, b) => a.d - b.d),
-    [pins, me],
-  );
-
   const selected = selectedId ? rows.find((b) => b.id === selectedId) ?? null : null;
   const selectedKind = selected ? kindOf(selected.category) : null;
   const selectedOpen = selected ? isOpenNow(selected.hours) : null;
-  const selectedDist = selected && hasCoords(selected) ? distanceKm(me, { lat: selected.lat, lng: selected.lng }) : null;
+  const selectedDist =
+    selected && hasCoords(selected)
+      ? distanceKm(me, { lat: selected.lat, lng: selected.lng })
+      : null;
 
   const pinSig = useMemo(
     () =>
@@ -296,29 +337,23 @@ export default function DirectoryScreen() {
 
   useEffect(() => {
     if (mapReady && selectedId) {
-      webRef.current?.injectJavaScript(`window.__select&&window.__select(${JSON.stringify(selectedId)});true;`);
+      webRef.current?.injectJavaScript(
+        `window.__select&&window.__select(${JSON.stringify(selectedId)});true;`,
+      );
     }
   }, [selectedId, mapReady]);
 
   const recenterMe = useCallback(() => {
+    haptic("light");
     webRef.current?.injectJavaScript(
       `window.__recenter&&window.__recenter(${me.lat},${me.lng},${meReal ? 12 : 5});true;`,
     );
   }, [me, meReal]);
 
-  function handleCategoryPress(cat: string | null) {
+  function handleCategorySelect(cat: string | null) {
+    haptic("selection");
     const next = category === cat ? null : cat;
     setCategory(next);
-    if (next) {
-      const match = rows.filter(
-        (b) => hasCoords(b) && (b.category || "").toLowerCase().includes(next.toLowerCase()),
-      );
-      if (match.length > 0) {
-        webRef.current?.injectJavaScript(
-          `window.__recenter&&window.__recenter(${match[0].lat},${match[0].lng},${match.length === 1 ? 12 : 7});true;`,
-        );
-      }
-    }
   }
 
   return (
@@ -326,69 +361,75 @@ export default function DirectoryScreen() {
       {view === "map" ? (
         /* ─────────────────────────── GOOGLE MAP VIEW ─────────────────────────── */
         <View style={s.mapWrap}>
-          {/* Top Floating Google Maps Search & Category Bar */}
+          {/* Top Floating Controls */}
           <View style={{ paddingTop: H }}>
-            <View style={s.mapSearchWrap}>
-              <Search size={17} color={colors.muted} strokeWidth={2} />
+            <View style={s.searchBar}>
+              <Search size={16} color={colors.muted} strokeWidth={2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search businesses, category, city…"
+                placeholder="Search businesses or city on map…"
                 placeholderTextColor={colors.muted}
                 keyboardAppearance={isDark ? "dark" : "light"}
-                style={s.search}
+                style={s.searchInput}
               />
               {query ? (
-                <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
-                  <XCircle size={17} color={colors.muted} strokeWidth={2} />
+                <Touchable
+                  onPress={() => setQuery("")}
+                  hitSlop={10}
+                  scaleTo={0.9}
+                  accessibilityLabel="Clear search"
+                >
+                  <XCircle size={16} color={colors.muted} strokeWidth={2} />
                 </Touchable>
               ) : null}
             </View>
 
-            {/* Dynamic Category Chips Carousel */}
+            {/* Category Chips Bar */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.categoryRow}
+              contentContainerStyle={s.categoryRail}
             >
-              <MapChip active={!category} onPress={() => handleCategoryPress(null)}>
-                All ({rows.filter(hasCoords).length})
-              </MapChip>
-              {categoryCounts.slice(0, 12).map(([c, count]) => {
-                const kind = kindOf(c);
-                const color = kindTone(kind);
+              <Touchable
+                onPress={() => handleCategorySelect(null)}
+                style={[s.catChip, !category && s.catChipActive]}
+              >
+                <Text style={[s.catChipText, !category && s.catChipTextActive]}>
+                  All ({rows.filter(hasCoords).length})
+                </Text>
+              </Touchable>
+              {categoryCounts.slice(0, 14).map(([cat, count]) => {
+                const active = category === cat;
+                const icon = getCategoryIcon(cat);
                 return (
-                  <MapChip
-                    key={c}
-                    active={category === c}
-                    colorDot={color}
-                    onPress={() => handleCategoryPress(c)}
+                  <Touchable
+                    key={cat}
+                    onPress={() => handleCategorySelect(cat)}
+                    style={[s.catChip, active && s.catChipActive]}
                   >
-                    {c} ({count})
-                  </MapChip>
+                    <Text style={s.catEmoji}>{icon}</Text>
+                    <Text style={[s.catChipText, active && s.catChipTextActive]}>
+                      {cat} ({count})
+                    </Text>
+                  </Touchable>
                 );
               })}
-              <MapChip active={verifiedOnly} onPress={() => setVerifiedOnly((v) => !v)}>
-                ✓ GST verified
-              </MapChip>
-              <MapChip active={openNow} onPress={() => setOpenNow((v) => !v)}>
-                Open now
-              </MapChip>
             </ScrollView>
           </View>
 
           {loading ? (
             <ActivityIndicator color={colors.blue} style={{ marginTop: 60 }} />
           ) : pins.length === 0 ? (
-            <Empty
+            <ScreenEmpty
               title="No mapped businesses"
-              copy={
-                rows.length
-                  ? "No listings match these map filters. Clear them or pin your location in Edit business."
-                  : "Pin your shop or factory from Profile so it appears on the map."
-              }
-              actionLabel="Open profile"
-              onAction={() => router.push("/(tabs)/profile")}
+              body="No listings match these map filters. Clear them or pin your location from Profile."
+              cta="Clear filter"
+              onCta={() => {
+                setCategory(null);
+                setQuery("");
+                setFilter("All");
+              }}
             />
           ) : (
             <View style={{ flex: 1 }}>
@@ -408,17 +449,17 @@ export default function DirectoryScreen() {
                 }}
               />
 
-              {/* Google Maps Floating Controls: Layers & Recenter */}
+              {/* Floating Controls: Layers & Recenter */}
               <View style={s.mapControls}>
                 <View style={s.modeToggle}>
                   {(["standard", "satellite", "dark"] as const).map((m) => (
                     <Touchable
                       key={m}
-                      onPress={() => setMapMode(m)}
-                      haptics={mapMode === m ? null : "selection"}
+                      onPress={() => {
+                        haptic("selection");
+                        setMapMode(m);
+                      }}
                       scaleTo={0.94}
-                      selected={mapMode === m}
-                      accessibilityLabel={`${m} map style`}
                       style={[s.modeBtn, mapMode === m && s.modeBtnOn]}
                     >
                       <Text style={[s.modeText, mapMode === m && s.modeTextOn]}>
@@ -428,146 +469,85 @@ export default function DirectoryScreen() {
                   ))}
                 </View>
 
-                <Touchable style={s.nearMeBtn} onPress={recenterMe} scaleTo={0.94} accessibilityLabel="Centre map on me">
+                <Touchable
+                  style={s.nearMeBtn}
+                  onPress={recenterMe}
+                  scaleTo={0.94}
+                  accessibilityLabel="Centre map on me"
+                >
                   <Navigation size={13} color={colors.blue} strokeWidth={2} />
                   <Text style={s.nearMeText}>Near me</Text>
                 </Touchable>
               </View>
 
-              <View style={s.pinCount}>
-                <Text style={s.pinCountText}>
-                  {pins.length} pin{pins.length === 1 ? "" : "s"} · Google Maps Live
-                </Text>
-              </View>
-
-              {/* ── Place Preview Bottom Card ── */}
+              {/* Place Preview Bottom Card */}
               {selected ? (
                 <View style={s.selCard}>
                   <View style={s.selTop}>
-                    <Avatar name={selected.name} uri={selected.logoUrl} size={46} />
+                    <Avatar name={selected.name} uri={selected.logoUrl} size={44} />
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <View style={s.selPills}>
-                        {selectedKind ? (
-                          <View
-                            style={[
-                              s.kindPill,
-                              { backgroundColor: alpha(kindTone(selectedKind), 0.12) },
-                            ]}
-                          >
-                            <Text style={[s.kindPillText, { color: kindTone(selectedKind) }]}>
-                              {KIND_META[selectedKind].label}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {selected.gst || selected.verified ? (
-                          <CheckCircle2 size={15} color={colors.green} strokeWidth={2.2} />
-                        ) : null}
-                      </View>
-                      <Text style={s.cardName} numberOfLines={1}>
-                        {selected.name}
-                      </Text>
-                      <View style={s.selMetaRow}>
-                        {selectedDist != null && selectedDist < 20000 ? (
-                          <Text style={s.cardMeta}>
-                            {selectedDist < 10 ? selectedDist.toFixed(1) : Math.round(selectedDist)} km away
-                          </Text>
-                        ) : null}
-                        <Text
-                          style={[
-                            s.openText,
-                            selectedOpen === true && { color: colors.green },
-                            selectedOpen === false && { color: "#8A6A1F" },
-                          ]}
-                        >
-                          {selectedOpen === true
-                            ? " · Open now"
-                            : selectedOpen === false
-                              ? " · Closed"
-                              : selected.city ? ` · ${selected.city}` : ""}
+                      <View style={s.nameLine}>
+                        <Text style={s.cardName} numberOfLines={1}>
+                          {selected.name}
                         </Text>
+                        {selected.gst || selected.verified ? <VerifiedBadge size={13} /> : null}
                       </View>
+                      <Text style={s.cardMeta} numberOfLines={1}>
+                        {selected.category} · {selected.city}
+                      </Text>
+                      {selectedDist != null ? (
+                        <Text style={s.cardDist}>
+                          {selectedDist < 10 ? selectedDist.toFixed(1) : Math.round(selectedDist)} km away
+                        </Text>
+                      ) : null}
                     </View>
-                    <Touchable onPress={() => setSelectedId(null)} hitSlop={12} scaleTo={0.85} accessibilityLabel="Close">
-                      <X size={18} color={colors.muted} strokeWidth={2.2} />
+                    <Touchable
+                      onPress={() => setSelectedId(null)}
+                      hitSlop={12}
+                      scaleTo={0.9}
+                      accessibilityLabel="Close"
+                    >
+                      <X size={18} color={colors.muted} strokeWidth={2} />
                     </Touchable>
                   </View>
 
-                  {/* 1-Tap Google Maps Directions + Actions */}
                   <View style={s.selActions}>
                     <Touchable
-                      scaleTo={0.94}
-                      haptics="medium"
-                      accessibilityLabel="Directions in Google Maps"
+                      scaleTo={0.96}
                       onPress={() =>
                         void Linking.openURL(
                           `https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`,
                         )
                       }
-                      style={[s.selPrimary, { backgroundColor: colors.blue }]}
+                      style={[s.actPrimary, { backgroundColor: colors.blue }]}
                     >
-                      <Navigation size={14} color={onColor(colors.blue)} strokeWidth={2} />
-                      <Text style={s.selPrimaryText}>Directions</Text>
+                      <Navigation size={13} color="#fff" strokeWidth={2} />
+                      <Text style={s.actPrimaryText}>Directions</Text>
                     </Touchable>
                     {selected.phone ? (
                       <Touchable
-                        onPress={() => void Linking.openURL(`tel:${selected.phone!.replace(/\s/g, "")}`)}
-                        scaleTo={0.94}
-                        accessibilityLabel="Call business"
-                        style={s.selCallBtn}
+                        onPress={() =>
+                          void Linking.openURL(`tel:${selected.phone!.replace(/\s/g, "")}`)
+                        }
+                        scaleTo={0.96}
+                        style={s.actIconBtn}
                       >
-                        <Phone size={14} color={colors.blue} strokeWidth={2} />
-                        <Text style={s.selCallText}>Call</Text>
+                        <Phone size={15} color={colors.blue} strokeWidth={2} />
                       </Touchable>
                     ) : null}
                     <Touchable
-                      onPress={() => router.push(`/business/${businessPathSlug(selected)}` as never)}
-                      scaleTo={0.94}
-                      accessibilityLabel="View business"
-                      style={s.selGhost}
+                      onPress={() =>
+                        router.push(`/business/${businessPathSlug(selected)}` as never)
+                      }
+                      scaleTo={0.96}
+                      style={s.actOutline}
                     >
-                      <Text style={s.selGhostText}>View</Text>
-                      <ArrowRight size={13} color={colors.text} strokeWidth={2.2} />
+                      <Text style={s.actOutlineText}>View Profile</Text>
+                      <ChevronRight size={14} color={colors.text} strokeWidth={2} />
                     </Touchable>
                   </View>
                 </View>
-              ) : (
-                /* Horizontal Nearby Places Strip */
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={s.nearStrip}
-                  contentContainerStyle={{ gap: 10, paddingHorizontal: 12 }}
-                >
-                  {nearby.slice(0, 16).map(({ p, d }) => (
-                    <Touchable
-                      key={p.id}
-                      onPress={() => setSelectedId(p.id)}
-                      scaleTo={0.95}
-                      accessibilityLabel={p.name}
-                      style={s.nearCard}
-                    >
-                      <View style={[s.nearDot, { backgroundColor: p.color }]}>
-                        {p.logoUrl ? (
-                          <Image source={{ uri: p.logoUrl }} style={s.nearLogo} contentFit="cover" />
-                        ) : (
-                          <Text style={s.nearInitial}>{(p.name || "B").charAt(0).toUpperCase()}</Text>
-                        )}
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <View style={s.nameLine}>
-                          <Text style={[s.nearName, s.nameShrink]} numberOfLines={1}>
-                            {p.name}
-                          </Text>
-                          {p.verified ? <VerifiedBadge size={13} /> : null}
-                        </View>
-                        <Text style={s.nearMeta} numberOfLines={1}>
-                          {KIND_META[p.kind]?.label || "Business"} · {meReal ? `${d < 10 ? d.toFixed(1) : Math.round(d)} km` : ""}
-                        </Text>
-                      </View>
-                    </Touchable>
-                  ))}
-                </ScrollView>
-              )}
+              ) : null}
             </View>
           )}
         </View>
@@ -578,7 +558,7 @@ export default function DirectoryScreen() {
           onScroll={onScroll}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
+          contentContainerStyle={{ paddingTop: H, paddingBottom: 48 + insets.bottom }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -590,137 +570,169 @@ export default function DirectoryScreen() {
             />
           }
         >
-          {/* Search Input */}
-          <View style={s.searchWrap}>
-            <Search size={18} color={colors.muted} strokeWidth={2} />
+          {/* Promo Banner Strip (Filtered by user journey & mobile app) */}
+          <PromoBanner placement="directory" inset={14} />
+
+          {/* Sleek Floating Search Bar */}
+          <View style={s.searchBar}>
+            <Search size={16} color={colors.muted} strokeWidth={2} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search by business, category or city…"
+              placeholder="Search enterprises, products, cities..."
               placeholderTextColor={colors.muted}
-              style={s.search}
+              keyboardAppearance={isDark ? "dark" : "light"}
+              style={s.searchInput}
             />
             {query ? (
-              <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
-                <XCircle size={18} color={colors.muted} strokeWidth={2} />
+              <Touchable
+                onPress={() => setQuery("")}
+                hitSlop={10}
+                scaleTo={0.9}
+                accessibilityLabel="Clear search"
+              >
+                <XCircle size={16} color={colors.muted} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
 
-          {/* Dynamic Category Chips Carousel */}
+          {/* ── Category-Wise Browsing Rail ───────────────────────────────── */}
+          <View style={s.categorySection}>
+            <View style={s.categoryHeader}>
+              <Text style={s.categoryHeaderTitle}>Categories</Text>
+              {category ? (
+                <Touchable onPress={() => handleCategorySelect(null)} scaleTo={0.92}>
+                  <Text style={s.clearCategoryText}>Show All ({rows.length})</Text>
+                </Touchable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.categoryRail}
+            >
+              {/* All Categories Chip */}
+              <Touchable
+                onPress={() => handleCategorySelect(null)}
+                scaleTo={0.95}
+                style={[s.catChip, !category && s.catChipActive]}
+              >
+                <Text style={s.catEmoji}>✨</Text>
+                <Text style={[s.catChipText, !category && s.catChipTextActive]}>
+                  All ({rows.length})
+                </Text>
+              </Touchable>
+
+              {/* Dynamic Categories with Emoji */}
+              {categoryCounts.map(([cat, count]) => {
+                const active = category === cat;
+                const icon = getCategoryIcon(cat);
+                return (
+                  <Touchable
+                    key={cat}
+                    onPress={() => handleCategorySelect(cat)}
+                    scaleTo={0.95}
+                    style={[s.catChip, active && s.catChipActive]}
+                  >
+                    <Text style={s.catEmoji}>{icon}</Text>
+                    <Text style={[s.catChipText, active && s.catChipTextActive]}>
+                      {cat} ({count})
+                    </Text>
+                  </Touchable>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {/* ── Streamlined Filter & Sort Pills ───────────────────────────── */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.categoryListRow}
+            contentContainerStyle={s.filterRail}
           >
-            <Touchable
-              onPress={() => setCategory(null)}
-              scaleTo={0.94}
-              style={[s.catChip, !category && s.catChipOn]}
-            >
-              <Text style={[s.catChipText, !category && s.catChipTextOn]}>
-                All Categories ({rows.length})
-              </Text>
-            </Touchable>
-            {categoryCounts.map(([cat, count]) => {
-              const active = category === cat;
-              const kind = kindOf(cat);
-              const color = kindTone(kind);
+            {FILTERS.map((f) => {
+              const active = filter === f;
               return (
                 <Touchable
-                  key={cat}
-                  onPress={() => setCategory(active ? null : cat)}
+                  key={f}
+                  onPress={() => {
+                    haptic("selection");
+                    setFilter(f);
+                  }}
                   scaleTo={0.94}
-                  style={[s.catChip, active && s.catChipOn]}
+                  style={[s.filterPill, active && s.filterPillActive]}
                 >
-                  <View style={[s.catDot, { backgroundColor: color }]} />
-                  <Text style={[s.catChipText, active && s.catChipTextOn]}>
-                    {cat} ({count})
+                  <Text style={[s.filterPillText, active && s.filterPillTextActive]}>{f}</Text>
+                </Touchable>
+              );
+            })}
+
+            {/* Quick Sort Switcher */}
+            <View style={s.sortDivider} />
+            {SORTS.map((so) => {
+              const active = sort === so.id;
+              return (
+                <Touchable
+                  key={so.id}
+                  onPress={() => {
+                    haptic("selection");
+                    setSort(so.id);
+                  }}
+                  scaleTo={0.94}
+                  style={[s.sortPill, active && s.sortPillActive]}
+                >
+                  <AppIcon
+                    name={so.icon}
+                    size={12}
+                    color={active ? colors.blue : colors.muted}
+                    strokeWidth={2}
+                  />
+                  <Text style={[s.sortPillText, active && s.sortPillTextActive]}>
+                    {so.label}
                   </Text>
                 </Touchable>
               );
             })}
           </ScrollView>
 
-          {/* Quick Filter Chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.filters}
-          >
-            {FILTERS.map((f) => {
-              const on = filter === f;
-              return (
-                <Touchable
-                  key={f}
-                  onPress={() => setFilter(f)}
-                  haptics={on ? null : "selection"}
-                  scaleTo={0.94}
-                  dimTo={on ? 1 : 0.65}
-                  selected={on}
-                  accessibilityLabel={f}
-                  style={[s.chip, on && s.chipOn]}
-                >
-                  <Text style={[s.chipText, on && s.chipTextOn]}>{f}</Text>
-                </Touchable>
-              );
-            })}
-          </ScrollView>
-
-          {/* Sort Row */}
-          <View style={s.sortRow}>
-            {SORTS.map((so) => {
-              const on = sort === so.id;
-              return (
-                <Touchable
-                  key={so.id}
-                  onPress={() => setSort(so.id)}
-                  haptics={on ? null : "selection"}
-                  scaleTo={0.94}
-                  dimTo={on ? 1 : 0.65}
-                  selected={on}
-                  accessibilityLabel={`Sort by ${so.label}`}
-                  style={[s.sortChip, on && s.sortChipOn]}
-                >
-                  <AppIcon name={so.icon} size={13} color={on ? colors.blue : colors.muted} strokeWidth={2} />
-                  <Text style={[s.sortText, on && { color: colors.blue }]}>{so.label}</Text>
-                </Touchable>
-              );
-            })}
-          </View>
-
-          {/* Results Summary Count */}
-          <View style={s.countRow}>
-            <Text style={s.count}>
+          {/* Results Counter / Active Filter Bar */}
+          <View style={s.statusLine}>
+            <Text style={s.statusText}>
               {shown.length} business{shown.length === 1 ? "" : "es"}
               {category ? ` in ${category}` : ""}
-              {rows.some((b) => b.isOwn) ? " · pinned first" : ""}
+              {filter !== "All" ? ` · ${filter}` : ""}
             </Text>
+
             <Touchable
-              onPress={() => setView("map")}
+              onPress={() => {
+                haptic("light");
+                setView("map");
+              }}
               scaleTo={0.94}
-              style={s.mapSwitchLink}
+              style={s.mapLink}
             >
               <MapPin size={12} color={colors.blue} strokeWidth={2} />
-              <Text style={s.mapSwitchText}>View on Google Map</Text>
+              <Text style={s.mapLinkText}>Map</Text>
             </Touchable>
           </View>
 
+          {/* Listings List */}
           {loading ? (
-            <ActivityIndicator color={colors.blue} style={{ marginTop: 30 }} />
+            <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
           ) : shown.length === 0 ? (
-            <Empty
+            <ScreenEmpty
               title="No businesses found"
-              copy="No matches for this category or search. Clear filters to see all listings."
-              actionLabel="Clear filters"
-              onAction={() => {
+              body="No enterprises match this category and filter. Clear filters to see all listings."
+              cta="Clear Filters"
+              onCta={() => {
                 setCategory(null);
                 setQuery("");
                 setFilter("All");
               }}
             />
           ) : (
-            <View style={s.list}>
+            <View style={s.businessList}>
               {shown.map((b) => (
                 <BusinessCard
                   key={b.id}
@@ -729,7 +741,10 @@ export default function DirectoryScreen() {
                   onPress={() => router.push(`/business/${businessPathSlug(b)}` as never)}
                   onCall={
                     b.phone
-                      ? () => void Linking.openURL(`tel:${b.phone!.replace(/\s/g, "")}`)
+                      ? () => {
+                          haptic("light");
+                          void Linking.openURL(`tel:${b.phone!.replace(/\s/g, "")}`);
+                        }
                       : undefined
                   }
                 />
@@ -739,13 +754,14 @@ export default function DirectoryScreen() {
         </Animated.ScrollView>
       )}
 
-      {/* GlassHeader: Clean 2-Way Tab Switch */}
+      {/* Glass Header */}
       <GlassHeader
         title="Business Directory"
         scrollY={scrollY}
         tabs={VIEW_TABS}
         activeTab={view}
         onTabChange={(id) => {
+          haptic("selection");
           scrollY.value = 0;
           setView(id as ViewMode);
         }}
@@ -754,35 +770,7 @@ export default function DirectoryScreen() {
   );
 }
 
-/* ─────────────────────────── sub-components ─────────────────────────── */
-
-function MapChip({
-  active,
-  colorDot,
-  onPress,
-  children,
-}: {
-  active: boolean;
-  colorDot?: string;
-  onPress: () => void;
-  children: React.ReactNode;
-}) {
-  const s = useStyles();
-  return (
-    <Touchable
-      onPress={onPress}
-      haptics={active ? null : "selection"}
-      scaleTo={0.94}
-      selected={active}
-      style={[s.mapChip, active && s.mapChipOn]}
-    >
-      {colorDot && <View style={[s.catDot, { backgroundColor: colorDot }]} />}
-      <Text style={[s.mapChipText, active && s.mapChipTextOn]} numberOfLines={1}>
-        {children}
-      </Text>
-    </Touchable>
-  );
-}
+/* ─────────────────────────── Business Card Component ─────────────────────────── */
 
 function BusinessCard({
   business: b,
@@ -800,142 +788,158 @@ function BusinessCard({
 
   const dist = hasCoords(b) ? distanceKm(me, { lat: b.lat, lng: b.lng }) : null;
   const open = isOpenNow(b.hours);
+  const categoryIcon = getCategoryIcon(b.category);
 
   return (
-    <Touchable onPress={onPress} scaleTo={0.97} accessibilityLabel={b.name} style={[s.card, b.isOwn && s.cardOwn]}>
-      {b.isOwn ? (
-        <View style={s.ownBadge}>
-          <FilledStar size={10} color="#fff" />
-          <Text style={s.ownBadgeText}>Your business</Text>
-        </View>
-      ) : null}
+    <Touchable
+      onPress={onPress}
+      scaleTo={0.98}
+      accessibilityLabel={b.name}
+      style={[s.card, b.isOwn && s.cardOwn]}
+    >
+      {/* Optional Slim Cover Banner (Only if real cover uploaded) */}
       {b.coverUrl ? (
         <Image source={{ uri: b.coverUrl }} style={s.cardCover} contentFit="cover" />
-      ) : (
-        <View style={[s.cardCover, s.cardCoverFallback]} />
-      )}
-      <View style={s.cardBody}>
-        <View style={s.cardTop}>
-          <Avatar name={b.name} uri={b.logoUrl} size={48} />
-          <View style={{ flex: 1, minWidth: 0 }}>
+      ) : null}
+
+      <View style={s.cardInner}>
+        {/* Header: Logo, Name, Category, City */}
+        <View style={s.cardHeader}>
+          <Avatar name={b.name} uri={b.logoUrl} size={46} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={s.nameLine}>
-              <Text style={[s.cardName, s.nameShrink]} numberOfLines={1}>
+              <Text style={s.cardName} numberOfLines={1}>
                 {b.name}
               </Text>
-              {b.gst || b.verified ? <VerifiedBadge size={14} /> : null}
-            </View>
-            <Text style={s.cardMeta} numberOfLines={1}>
-              {b.category} · {b.city}
-            </Text>
-            <View style={s.cardStats}>
-              {dist != null && dist < 500 ? (
-                <Text style={s.cardMeta}>{dist < 10 ? dist.toFixed(1) : Math.round(dist)} km away</Text>
-              ) : (
-                <Text style={s.cardMeta}>MSME Verified</Text>
-              )}
-              {open != null ? (
-                <Text style={[s.cardMeta, { color: open ? colors.green : "#8A6A1F", fontWeight: "800" }]}>
-                  {" · "}{open ? "Open now" : "Closed"}
-                </Text>
+              {b.gst || b.verified ? <VerifiedBadge size={13} /> : null}
+              {b.isOwn ? (
+                <View style={s.ownBadge}>
+                  <Text style={s.ownBadgeText}>You</Text>
+                </View>
               ) : null}
             </View>
-            {b.updatedAt ? <Text style={s.updated}>{relativeUpdated(b.updatedAt)}</Text> : null}
+
+            <Text style={s.cardMeta} numberOfLines={1}>
+              {categoryIcon} {b.category} · {b.city}
+            </Text>
           </View>
         </View>
+
+        {/* Status / Trust Badges in Clean Compact Row */}
+        <View style={s.badgeRow}>
+          {open != null ? (
+            <View
+              style={[
+                s.badge,
+                { backgroundColor: open ? alpha(colors.green, 0.1) : alpha(colors.muted, 0.1) },
+              ]}
+            >
+              <View
+                style={[
+                  s.dot,
+                  { backgroundColor: open ? colors.green : colors.muted },
+                ]}
+              />
+              <Text
+                style={[
+                  s.badgeText,
+                  { color: open ? colors.green : colors.muted },
+                ]}
+              >
+                {open ? "Open" : "Closed"}
+              </Text>
+            </View>
+          ) : null}
+
+          {b.gst ? (
+            <View style={[s.badge, { backgroundColor: alpha(colors.green, 0.1) }]}>
+              <Text style={[s.badgeText, { color: colors.green }]}>GST</Text>
+            </View>
+          ) : null}
+
+          {b.exporter ? (
+            <View style={[s.badge, { backgroundColor: alpha(colors.blue, 0.1) }]}>
+              <Text style={[s.badgeText, { color: colors.blue }]}>Exporter</Text>
+            </View>
+          ) : null}
+
+          {dist != null && dist < 1000 ? (
+            <View style={s.badge}>
+              <Text style={s.badgeText}>
+                {dist < 10 ? `${dist.toFixed(1)} km` : `${Math.round(dist)} km`}
+              </Text>
+            </View>
+          ) : null}
+
+          {b.years > 0 ? (
+            <View style={s.badge}>
+              <Text style={s.badgeText}>{b.years}+ yrs</Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Clean Blurb (1-2 lines max) */}
         {b.blurb ? (
           <Text style={s.blurb} numberOfLines={2}>
             {b.blurb}
           </Text>
         ) : null}
-        <View style={s.badgeRow}>
-          {b.gst ? <Badge label="GST" /> : null}
-          {b.exporter ? <Badge label="Exporter" /> : null}
-          {hasCoords(b) ? <Badge label="Mapped" /> : null}
-          {b.years > 0 ? <Badge label={`${b.years} yrs`} /> : null}
-          {b.response && b.response !== "—" ? <Badge label={b.response} /> : null}
-        </View>
 
-        <View style={s.actionRow}>
+        {/* Action Toolbar */}
+        <View style={s.cardFooter}>
           {hasCoords(b) ? (
             <Touchable
-              onPress={() =>
-                void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`)
-              }
-              scaleTo={0.94}
-              accessibilityLabel="Directions in Google Maps"
-              style={s.actOutline}
+              onPress={() => {
+                haptic("light");
+                void Linking.openURL(
+                  `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`,
+                );
+              }}
+              scaleTo={0.95}
+              accessibilityLabel="Directions"
+              style={s.btnSecondary}
             >
               <Navigation size={13} color={colors.blue} strokeWidth={2} />
-              <Text style={[s.actOutlineText, { color: colors.blue }]}>Directions</Text>
-            </Touchable>
-          ) : (
-            <Touchable onPress={onPress} scaleTo={0.94} accessibilityLabel="View business" style={s.actOutline}>
-              <Text style={s.actOutlineText}>View</Text>
-            </Touchable>
-          )}
-
-          {b.isOwn ? (
-            <Touchable
-              onPress={() => router.push("/(tabs)/profile" as never)}
-              scaleTo={0.94}
-              haptics="medium"
-              accessibilityLabel="Manage your business"
-              style={[s.actPrimary, { backgroundColor: colors.blue }]}
-            >
-              <Text style={s.actPrimaryText}>Manage</Text>
-            </Touchable>
-          ) : (
-            <Touchable
-              onPress={onPress}
-              scaleTo={0.94}
-              haptics="medium"
-              accessibilityLabel="Open business"
-              style={[s.actPrimary, { backgroundColor: colors.blue }]}
-            >
-              <Text style={s.actPrimaryText}>Open</Text>
-            </Touchable>
-          )}
-          {!b.isOwn && onCall ? (
-            <Touchable onPress={onCall} scaleTo={0.9} haptics="medium" accessibilityLabel="Call business" style={s.actIcon}>
-              <Phone size={16} color={colors.blue} strokeWidth={2} />
+              <Text style={s.btnSecondaryText}>Directions</Text>
             </Touchable>
           ) : null}
+
+          {onCall ? (
+            <Touchable
+              onPress={onCall}
+              scaleTo={0.95}
+              accessibilityLabel="Call"
+              style={s.btnIcon}
+            >
+              <Phone size={14} color={colors.blue} strokeWidth={2} />
+            </Touchable>
+          ) : null}
+
+          <Touchable
+            onPress={onPress}
+            scaleTo={0.96}
+            accessibilityLabel="View profile"
+            style={[s.btnPrimary, { backgroundColor: colors.blue }]}
+          >
+            <Text style={s.btnPrimaryText}>{b.isOwn ? "Manage" : "View Profile"}</Text>
+            <ArrowRight size={13} color="#fff" strokeWidth={2.2} />
+          </Touchable>
         </View>
       </View>
     </Touchable>
   );
 }
 
-function Badge({ label }: { label: string }) {
-  const s = useStyles();
-  return (
-    <View style={s.miniBadge}>
-      <Text style={s.miniBadgeText}>{label}</Text>
-    </View>
-  );
-}
-
-function Empty({
-  title,
-  copy,
-  actionLabel,
-  onAction,
-}: {
-  title: string;
-  copy: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <ScreenEmpty title={title} body={copy} cta={actionLabel} onCta={onAction} />
-  );
-}
+/* ─────────────────────────── Styles (Obsidian-OLED & Clean Light Theme) ─────────────────────────── */
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  searchWrap: {
+
+  /* Search Input */
+  searchBar: {
     marginHorizontal: 14,
-    marginTop: 12,
+    marginTop: 10,
+    marginBottom: 6,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -944,305 +948,416 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 12,
-    minHeight: 48,
+    height: 44,
   },
-  search: { flex: 1, color: colors.text, fontSize: 14 },
-  categoryListRow: { paddingHorizontal: 14, gap: 8, paddingTop: 10, paddingBottom: 4 },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "500",
+  },
+
+  /* Category Section */
+  categorySection: {
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  categoryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginBottom: 6,
+  },
+  categoryHeaderTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  clearCategoryText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.blue,
+  },
+  categoryRail: {
+    paddingHorizontal: 14,
+    gap: 8,
+    paddingBottom: 4,
+  },
   catChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  catChipOn: { backgroundColor: colors.text, borderColor: colors.text },
-  catChipText: { fontSize: 12, fontWeight: "700", color: colors.text },
-  catChipTextOn: { color: colors.bg },
-  catDot: { width: 7, height: 7, borderRadius: 999 },
-
-  filters: { paddingHorizontal: 14, gap: 8, paddingVertical: 10 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  catChipActive: {
+    backgroundColor: colors.blue,
+    borderColor: colors.blue,
   },
-  chipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
-  chipText: { color: colors.text, fontWeight: "800", fontSize: 12 },
-  chipTextOn: { color: onColor(colors.blue) },
+  catEmoji: {
+    fontSize: 13,
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  catChipTextActive: {
+    color: "#fff",
+    fontWeight: "700",
+  },
 
-  sortRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
+  /* Filter & Sort Strip */
+  filterRail: {
     paddingHorizontal: 14,
-    marginBottom: 8,
+    gap: 6,
+    paddingVertical: 8,
+    alignItems: "center",
   },
-  sortChip: {
+  filterPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterPillActive: {
+    backgroundColor: colors.text,
+    borderColor: colors.text,
+  },
+  filterPillText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  filterPillTextActive: {
+    color: colors.bg,
+    fontWeight: "700",
+  },
+  sortDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: colors.border,
+    marginHorizontal: 4,
+  },
+  sortPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: 999,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  sortChipOn: { backgroundColor: colors.softBlue, borderColor: colors.blue },
-  sortText: { fontSize: 12, fontWeight: "800", color: colors.muted },
+  sortPillActive: {
+    backgroundColor: colors.surface,
+    borderColor: colors.blue,
+  },
+  sortPillText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  sortPillTextActive: {
+    color: colors.blue,
+    fontWeight: "700",
+  },
 
-  countRow: {
+  /* Status Line */
+  statusLine: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    marginBottom: 10,
+    paddingVertical: 4,
+    marginBottom: 4,
   },
-  count: {
+  statusText: {
+    fontSize: 11.5,
+    fontWeight: "600",
     color: colors.muted,
-    fontSize: 11,
-    fontWeight: "700",
   },
-  mapSwitchLink: {
+  mapLink: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
   },
-  mapSwitchText: {
-    color: colors.blue,
+  mapLinkText: {
     fontSize: 11.5,
-    fontWeight: "800",
+    fontWeight: "700",
+    color: colors.blue,
   },
 
-  list: { paddingHorizontal: 14, gap: 12 },
+  /* Business Cards */
+  businessList: {
+    paddingHorizontal: 14,
+    gap: 10,
+    marginTop: 2,
+  },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
+    backgroundColor: colors.card,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
   },
-  cardOwn: { borderColor: colors.blue + "55" },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
-  actOutline: {
-    flex: 1,
+  cardOwn: {
+    borderColor: colors.blue + "50",
+  },
+  cardCover: {
+    height: 64,
+    width: "100%",
+  },
+  cardInner: {
+    padding: 12,
+    gap: 8,
+  },
+  cardHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 10,
+  },
+  nameLine: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
   },
-  actOutlineText: { fontSize: 13, fontWeight: "800", color: colors.text },
-  actPrimary: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  actPrimaryText: { fontSize: 13, fontWeight: "800", color: onColor(colors.blue) },
-  actIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.softBlue,
+  cardName: {
+    fontSize: 14.5,
+    fontWeight: "700",
+    color: colors.text,
+    flexShrink: 1,
   },
   ownBadge: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    zIndex: 2,
+    backgroundColor: colors.blue + "20",
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  ownBadgeText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: colors.blue,
+  },
+  cardMeta: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: colors.muted,
+  },
+  cardDist: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.blue,
+    marginTop: 1,
+  },
+
+  /* Badges */
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+  },
+  badge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.blue,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: colors.surface,
   },
-  ownBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-  cardCover: { height: 88, width: "100%", backgroundColor: colors.softBlue },
-  cardCoverFallback: { backgroundColor: colors.softBlue },
-  cardBody: { padding: 12, gap: 8 },
-  cardTop: { flexDirection: "row", gap: 10, alignItems: "center" },
-  nameLine: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 },
-  nameShrink: { flexShrink: 1 },
-  cardName: { color: colors.text, fontWeight: "800", fontSize: 14 },
-  cardMeta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
-  cardStats: { flexDirection: "row", alignItems: "center", marginTop: 3, flexWrap: "wrap" },
-  updated: { color: colors.blue, fontSize: 11, fontWeight: "700", marginTop: 3 },
-  blurb: { color: colors.muted, fontSize: 13, lineHeight: 17 },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  miniBadge: {
-    backgroundColor: colors.softMint,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
   },
-  miniBadgeText: { color: colors.green, fontSize: 11, fontWeight: "800" },
+  badgeText: {
+    fontSize: 10.5,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+
+  /* Blurb */
+  blurb: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.muted,
+  },
+
+  /* Card Actions */
+  cardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingTop: 4,
+  },
+  btnPrimary: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  btnPrimaryText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#fff",
+  },
+  btnSecondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  btnSecondaryText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.text,
+  },
+  btnIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
 
   /* ── Google Map View ── */
   mapWrap: { flex: 1 },
   map: { flex: 1, backgroundColor: colors.card2 },
-  mapSearchWrap: {
-    marginHorizontal: 14,
-    marginTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
+  mapControls: {
+    position: "absolute",
+    right: 12,
+    bottom: 90,
     gap: 8,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    minHeight: 46,
+    alignItems: "flex-end",
   },
-  categoryRow: { paddingHorizontal: 14, gap: 7, paddingVertical: 8 },
-  mapChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    maxWidth: 210,
-  },
-  mapChipOn: { backgroundColor: colors.text, borderColor: colors.text },
-  mapChipText: { color: colors.text, fontWeight: "700", fontSize: 12 },
-  mapChipTextOn: { color: colors.bg },
-
-  mapControls: { position: "absolute", top: 12, left: 12, gap: 8 },
   modeToggle: {
     flexDirection: "row",
     backgroundColor: colors.surface,
-    borderRadius: 999,
+    borderRadius: 12,
+    padding: 3,
     borderWidth: 1,
     borderColor: colors.border,
-    overflow: "hidden",
-    boxShadow: shadow(0, 2, 8, "#000", 0.12),
+    gap: 2,
   },
-  modeBtn: { paddingHorizontal: 11, paddingVertical: 7 },
-  modeBtnOn: { backgroundColor: colors.text },
-  modeText: { fontSize: 11.5, fontWeight: "800", color: colors.muted, textTransform: "capitalize" },
-  modeTextOn: { color: colors.bg },
+  modeBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  modeBtnOn: {
+    backgroundColor: colors.card,
+  },
+  modeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  modeTextOn: {
+    color: colors.text,
+    fontWeight: "700",
+  },
   nearMeBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    alignSelf: "flex-start",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
     backgroundColor: colors.surface,
-    borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    boxShadow: shadow(0, 2, 8, "#000", 0.12),
   },
-  nearMeText: { fontSize: 12, fontWeight: "800", color: colors.text },
-  pinCount: {
-    position: "absolute",
-    bottom: 6,
-    left: 8,
-    backgroundColor: "rgba(15,23,42,0.65)",
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+  nearMeText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: colors.blue,
   },
-  pinCountText: { color: "#fff", fontSize: 9.5, fontWeight: "600" },
 
+  /* Selected Place Card on Map */
   selCard: {
     position: "absolute",
-    left: 12,
-    right: 12,
+    left: 14,
+    right: 14,
     bottom: 16,
-    backgroundColor: colors.surface,
-    borderRadius: 20,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 14,
-    gap: 12,
-    boxShadow: shadow(0, 6, 18, "#000", 0.2),
+    gap: 10,
   },
-  selTop: { flexDirection: "row", gap: 12, alignItems: "center" },
-  selPills: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 },
-  kindPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  kindPillText: { fontSize: 11, fontWeight: "800" },
-  selMetaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3, flexWrap: "wrap" },
-  openText: { fontSize: 12, fontWeight: "700", color: colors.muted },
-  selActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  selPrimary: {
+  selTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  selActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  actPrimary: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 12,
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
-  selPrimaryText: { fontSize: 13, fontWeight: "800", color: onColor(colors.blue) },
-  selCallBtn: {
-    flexDirection: "row",
+  actPrimaryText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#fff",
+  },
+  actIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.bg,
-  },
-  selCallText: { fontSize: 13, fontWeight: "800", color: colors.blue },
-  selGhost: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-  },
-  selGhostText: { fontSize: 13, fontWeight: "800", color: colors.text },
-
-  nearStrip: { position: "absolute", left: 0, right: 0, bottom: 14, maxHeight: 66 },
-  nearCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     backgroundColor: colors.surface,
-    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    width: 195,
-    boxShadow: shadow(0, 3, 10, "#000", 0.12),
   },
-  nearDot: {
-    width: 32,
-    height: 32,
-    borderRadius: 999,
+  actOutline: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  nearLogo: { width: "100%", height: "100%" },
-  nearInitial: { color: "#fff", fontSize: 13, fontWeight: "900" },
-  nearName: { color: colors.text, fontWeight: "800", fontSize: 12 },
-  nearMeta: { color: colors.muted, fontSize: 11, marginTop: 1, fontWeight: "600" },
+  actOutlineText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.text,
+  },
 }));

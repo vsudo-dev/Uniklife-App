@@ -11,7 +11,6 @@ import {
   setActiveBusinessId,
   type MyBusiness,
 } from "@/lib/business-profiles";
-import { useMyPlanLabel } from "@/lib/tier-tag";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -38,9 +37,6 @@ export function BusinessSwitcher({
 }) {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
-  // The plan is the account's, the same one the sidebar badges. Every business in
-  // the list shares it — it is not a per-business attribute.
-  const planText = useMyPlanLabel();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<MyBusiness[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -204,7 +200,6 @@ export function BusinessSwitcher({
                   </span>
                   <span className="block truncate text-[10px] text-ink-3">
                     {roleLabel(current.role)}
-                    {planText ? ` · ${planText}` : ""}
                   </span>
                 </span>
               )}
@@ -276,7 +271,6 @@ export function BusinessSwitcher({
                       </span>
                       <span className="block truncate text-[10px] text-ink-3">
                         {roleLabel(b.role)}
-                        {planText ? ` · ${planText}` : ""}
                         {b.verified ? " · Verified" : ""}
                       </span>
                     </span>

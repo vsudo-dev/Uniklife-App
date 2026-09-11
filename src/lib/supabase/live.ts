@@ -226,12 +226,25 @@ function mapEvents(rows: Row[]): EventItem[] {
     const valid = at && !Number.isNaN(at.getTime()) ? at : null;
     const eventTime = s(r.event_time).trim();
     const gallery = Array.isArray(r.gallery)
-      ? (r.gallery as { url?: string; label?: string }[])
+      ? (r.gallery as { url?: string; label?: string; kind?: string; thumb?: string }[])
           .filter((g) => g && typeof g.url === "string" && g.url)
-          .map((g) => ({
-            url: String(g.url),
-            label: g.label ? String(g.label) : undefined,
-          }))
+          .map((g) => {
+            const url = String(g.url);
+            const kindRaw = typeof g.kind === "string" ? g.kind.toLowerCase() : "";
+            const kind =
+              kindRaw === "video" || kindRaw === "image"
+                ? (kindRaw as "image" | "video")
+                : /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url) ||
+                    /(youtube\.com|youtu\.be|vimeo\.com)\//i.test(url)
+                  ? ("video" as const)
+                  : ("image" as const);
+            return {
+              url,
+              label: g.label ? String(g.label) : undefined,
+              kind,
+              thumb: g.thumb ? String(g.thumb) : undefined,
+            };
+          })
       : undefined;
     const mapPartners = (raw: unknown) =>
       Array.isArray(raw)

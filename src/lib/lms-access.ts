@@ -2,9 +2,9 @@
 
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
+import { readAudience, type Audience } from "@/lib/uniklife";
 
 export type CourseStatus = "draft" | "published" | "archived";
-export type CoursePlan = "free" | "pro" | "max";
 
 export type AdminCourseAccessItem = {
   id: string;
@@ -12,7 +12,7 @@ export type AdminCourseAccessItem = {
   title: string;
   category: string;
   mentorName: string;
-  minPlan: CoursePlan;
+  audience: Audience;
   isFree: boolean;
   status: CourseStatus;
   coverUrl?: string;
@@ -34,7 +34,7 @@ export async function fetchAdminCoursesCatalogue(
     const { data: coursesData, error: coursesError } = await supabase
       .from("courses")
       .select(
-        "id, slug, title, category, mentor_name, min_plan, is_free, status, cover_url, duration, learner_count",
+        "id, slug, title, category, mentor_name, audience_all, audience_levels, is_free, status, cover_url, duration, learner_count",
       )
       .order("created_at", { ascending: false });
 
@@ -71,7 +71,7 @@ export async function fetchAdminCoursesCatalogue(
         title: String(row.title || "Untitled Course"),
         category: String(row.category || "General"),
         mentorName: String(row.mentor_name || "Instructor"),
-        minPlan: ((row.min_plan as string) || "free").toLowerCase() as CoursePlan,
+        audience: readAudience(row),
         isFree: row.is_free !== false,
         status: (row.status as CourseStatus) || "draft",
         coverUrl: (row.cover_url as string) || undefined,

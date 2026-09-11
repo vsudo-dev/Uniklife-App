@@ -12,7 +12,10 @@
  * foreign-key a ticket to a computed date. See docs/EVENTS_RESEARCH.md §2.
  */
 import { supabase } from "@/lib/supabase/client";
+import { parseEventGallery, serializeEventGallery } from "@/lib/event-gallery";
+import type { EventGalleryItem, EventOrgPartner } from "@/lib/mock";
 import { OPEN_AUDIENCE, readAudience, writeAudience, type Audience } from "@/lib/uniklife";
+import { parseOrgPartners, serializeOrgPartners } from "@/lib/events";
 
 export type EventMode = "offline" | "online" | "hybrid";
 
@@ -43,6 +46,13 @@ export type AdminEventInput = {
    * the reason this is optional rather than required.
    */
   communityId?: string | null;
+  /** Photos and videos shown on the event page. */
+  gallery?: EventGalleryItem[];
+  /** Square mark for the host line and the list thumbnail. */
+  logoUrl?: string | null;
+  /** Shown on the page only when non-empty. Edited here, nowhere else. */
+  sponsors?: EventOrgPartner[];
+  partners?: EventOrgPartner[];
 };
 
 export type AdminOccurrence = {
@@ -231,6 +241,10 @@ export async function createEvent(
       ...writeAudience(input.audience ?? OPEN_AUDIENCE),
       admin_status: "active",
       created_by: uid,
+      gallery: serializeEventGallery(input.gallery),
+      logo_url: input.logoUrl || null,
+      sponsors: serializeOrgPartners(input.sponsors),
+      partners: serializeOrgPartners(input.partners),
     })
     .select("id")
     .single();
@@ -306,11 +320,25 @@ export async function updateEvent(
     registrationClosesAt: "registration_closes_at",
     isPublished: "is_published",
     category: "category",
+    gallery: "gallery",
+    logoUrl: "logo_url",
+    sponsors: "sponsors",
+    partners: "partners",
   };
   for (const [k, v] of Object.entries(patch)) {
     if (k === "audience") continue; // handled above — one field, two columns
+    if (v === undefined) continue;
     const col = map[k as Exclude<keyof AdminEventInput, "audience">];
-    if (col) row[col] = v === "" ? null : v;
+    if (!col) continue;
+    if (k === "gallery") {
+      row[col] = serializeEventGallery(v as EventGalleryItem[]);
+      continue;
+    }
+    if (k === "sponsors" || k === "partners") {
+      row[col] = serializeOrgPartners(v as EventOrgPartner[]);
+      continue;
+    }
+    row[col] = v === "" ? null : v;
   }
   if (!Object.keys(row).length) return {};
   const { error } = await supabase.from("events").update(row).eq("id", id);
@@ -360,6 +388,11 @@ export async function fetchAdminEvent(
     isPublished: r.is_published === true,
     category: str(r.category) || null,
     audience: readAudience(r),
+    communityId: str(r.community_id) || null,
+    gallery: parseEventGallery(r.gallery),
+    logoUrl: str(r.logo_url) || null,
+    sponsors: parseOrgPartners(r.sponsors),
+    partners: parseOrgPartners(r.partners),
   };
 }
 
@@ -602,6 +635,8 @@ export async function fetchEventOverview(eventId: string): Promise<EventOverview
 export async function fetchEventAttendees(eventId: string): Promise<
   {
     orderId: string;
+    /** The buyer — so the guest list can lay this order beside their RSVP. */
+    userId: string;
     name: string;
     mobile: string | null;
     business: string | null;
@@ -615,7 +650,7 @@ export async function fetchEventAttendees(eventId: string): Promise<
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("event_orders")
-    .select("id, attendee_name, attendee_mobile, attendee_business, quantity, amount_total, state, created_at")
+    .select("id, user_id, attendee_name, attendee_mobile, attendee_business, quantity, amount_total, state, created_at")
     .eq("event_id", eventId)
     .order("created_at", { ascending: false });
   if (error || !data) return [];
@@ -638,6 +673,7 @@ export async function fetchEventAttendees(eventId: string): Promise<
     const id = s(row.id);
     return {
       orderId: id,
+      userId: s(row.user_id),
       name: s(row.attendee_name) || "Member",
       mobile: sn(row.attendee_mobile),
       business: sn(row.attendee_business),
