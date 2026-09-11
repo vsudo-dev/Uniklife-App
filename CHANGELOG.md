@@ -142,6 +142,45 @@ None.
 
 ---
 
+## 2026-09-11 — Floating labels on the launch screen — Release 1.2.67 (170)
+
+Launch-screen rework from an outside session: the four things you can do are now
+their own floating labels over the collage rather than captions baked into the
+cards, "Events" joins Courses / Live sessions / Community, and the photography is
+much less dimmed. Reviewed and shipped.
+
+### Reviewed and kept
+- **The card scrim dropped from 0.88 to 0.25.** That would normally be a
+  legibility problem — the 0.88 gradient existed so white captions could sit on
+  photography. It is fine here because the captions came *out* of the cards: each
+  label now carries its own opaque `launchMid` pill with a border, so the text is
+  on a solid surface rather than on a photo. Measured: **15.86:1** in light,
+  **17.77:1** in dark. The lighter scrim now only tints the photography, which is
+  what lets it stay bright.
+
+- **`withRepeat(…, -1, true)` is back**, which the previous release removed. Kept
+  this time, and the distinction is worth recording: the old one breathed the
+  whole collage ±3% of *scale* forever — a large compositing transform on the
+  screen's biggest element. This is four small labels translating **±5px** over
+  2.3s, staggered, transform-only on the UI thread. A gentle float is what makes
+  a floating label read as floating, and the cost is negligible. Still
+  short-circuited by `useReducedMotion()`.
+
+- The motion system from 1.2.66 is intact — `ENTER_CURVE`, the copy cascade and
+  the card spring are all still in the bundle, and `FLASH_ATTACK_MS` /
+  `ZOOM_CURVE` are still absent.
+
+### Checked
+`tsc --noEmit` clean. `ScrollView` is fully removed rather than left as an
+unused import. Every `colors.*` reference resolves; no style names an Inter face
+alongside a `fontWeight`.
+
+### Released
+**1.2.67 (170) → R2.** Build ordering verified; published file byte-matches the
+local APK.
+
+---
+
 ## 2026-09-11 — The launch animation, rebuilt — Release 1.2.66 (169)
 
 ### Fixed

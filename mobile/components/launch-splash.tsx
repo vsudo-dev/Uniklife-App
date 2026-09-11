@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { BlurTargetView, BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { BookOpen, Users, Video, ArrowRight } from "lucide-react-native";
+import { BookOpen, Users, Video, CalendarDays, ArrowRight } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withRepeat, withTiming } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
 import { useLaunchSound } from "@/lib/launch-sound";
 import { alpha } from "@/lib/color";
@@ -54,6 +54,7 @@ const FEATURES = [
   { name: "Courses", Icon: BookOpen },
   { name: "Live sessions", Icon: Video },
   { name: "Community", Icon: Users },
+  { name: "Events", Icon: CalendarDays },
 ];
 const CARDS = [
   { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
@@ -97,9 +98,26 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
   return <Animated.View style={[styles.cardShadow, { width, height, zIndex: index === 0 ? 4 : 3 - index }, motion]}>
     <View style={styles.card}>
       <LearningPhoto index={index} width={width} height={height} />
-      <LinearGradient colors={["transparent", alpha(colors.launch, 0.88)]} style={StyleSheet.absoluteFill} />
-      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText}>{card.label}</Text></View>
+      <LinearGradient colors={["transparent", alpha(colors.launch, 0.25)]} style={StyleSheet.absoluteFill} />
+
     </View>
+  </Animated.View>;
+}
+// Labels float independently of the photography and stay level for readability.
+function FloatingLabel({ index, reduced }: { index: number; reduced: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const offset = useSharedValue(0);
+  const feature = FEATURES[index];
+  useEffect(() => {
+    if (reduced) { offset.value = 0; return; }
+    offset.value = withDelay(index * 180, withRepeat(withTiming(-5, { duration: 2300, easing: Easing.inOut(Easing.quad) }), -1, true));
+    return () => cancelAnimation(offset);
+  }, [index, reduced, offset]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
+  return <Animated.View style={[styles.floatingLabel, index % 2 === 0 ? { left: 0 } : { right: 0 }, index < 2 ? { top: "24%" } : { bottom: "16%" }, motion]}>
+    <feature.Icon size={16} color={colors.launchAccent} />
+    <Text allowFontScaling={false} style={styles.floatingText}>{feature.name}</Text>
   </Animated.View>;
 }
 /**
@@ -159,7 +177,9 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
   const reduced = useReducedMotion();
   const [settled, setSettled] = useState(reduced);
   const stage = useSharedValue(reduced ? 1 : 0);
-  const size = Math.max(180, Math.min(width - 56, 360, (height - safeTop - insets.bottom) * 0.39));
+  const [stageHeight, setStageHeight] = useState(0);
+  const compact = height - safeTop - insets.bottom < 650;
+  const size = Math.max(0, Math.min(width - 64, 360, stageHeight / 1.34));
   useEffect(() => {
     if (reduced) return;
     const cue = setTimeout(() => {
@@ -201,14 +221,14 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
   return <View style={styles.root}>
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
-    <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
+    <View style={[styles.content, { paddingTop: safeTop + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
       {/* The brand row had no entrance at all — it simply existed, while
           everything under it animated. After the native splash hands over, that
           reads as a jump rather than a continuation. Step -1: it arrives first,
           just ahead of the collage. */}
       <Rise delayMs={INTRO_MOTION.HOLD_MS} reduced={reduced} style={styles.brand}>
         <View style={styles.brandLeft}>
-          <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
+          <Image source={MARK} style={styles.mark} contentFit="contain" accessible accessibilityLabel="Uniklife logo" />
           <Text
             style={styles.brandText}
             accessibilityLabel="Uniklife"
@@ -217,18 +237,10 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
             Uniklife
           </Text>
         </View>
-        <View style={styles.memberBadge}>
-          <Text
-            style={styles.member}
-            accessibilityLabel="Member space"
-            allowFontScaling={false}
-          >
-            MEMBER SPACE
-          </Text>
-        </View>
       </Rise>
-      <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
+      <View style={styles.stage} onLayout={(event) => setStageHeight(event.nativeEvent.layout.height)}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
+        {FEATURES.map((f, index) => <FloatingLabel key={f.name} index={index} reduced={reduced} />)}
       </View>
       <View style={styles.copy} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
         <Rise step={0} reduced={reduced}>
@@ -237,24 +249,10 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
           </Text>
         </Rise>
         <Rise step={1} reduced={reduced}>
-          <Text style={styles.title}>Learn. Grow.{"\n"}<Text style={styles.titleAccent}>Live fulfilled.</Text></Text>
+          <Text allowFontScaling={false} style={[styles.title, compact && { fontSize: 30, lineHeight: 35 }]}>Learn. Grow.{"\n"}<Text style={styles.titleAccent}>Live fulfilled.</Text></Text>
         </Rise>
         <Rise step={2} reduced={reduced}>
-          <Text style={styles.description}>Practical courses, live guidance from Venu Kalyan, and a community to help you move forward.</Text>
-        </Rise>
-        <Rise step={3} reduced={reduced} style={styles.features}>
-          {FEATURES.map((f) => (
-            <View key={f.name} style={styles.feature}>
-              <f.Icon size={18} color={colors.launchAccent} />
-              <Text
-                style={styles.featureText}
-                accessibilityLabel={f.name}
-                allowFontScaling={false}
-              >
-                {f.name}
-              </Text>
-            </View>
-          ))}
+          <Text allowFontScaling={false} style={styles.description}>Live guidance from Venu Kalyan. A community to grow with.</Text>
         </Rise>
         <Rise step={4} reduced={reduced}>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
@@ -269,10 +267,10 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
             <ArrowRight size={20} color={colors.white} />
           </View>
         </Pressable>
-        <Text style={styles.footnote}>A little progress. Every day.</Text>
+        <Text allowFontScaling={false} style={styles.footnote}>A little progress. Every day.</Text>
         </Rise>
       </View>
-    </ScrollView>
+    </View>
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: safeTop, backgroundColor: colors.launch, zIndex: 100 }} />
   </View>;
 }
@@ -291,12 +289,7 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
  */
 const useStyles = createThemedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.launch, overflow: "hidden" },
-  /* Not space-between. Under minHeight: height that splits every spare pixel
-     into two bands, stranding the brand row at the top of a tall phone with an
-     empty field beneath it. Blocks flow from the top; the copy block alone is pushed
-     down (marginTop: "auto"), so the slack collects in one place and the CTA
-     still sits near the bottom. */
-  content: { paddingHorizontal: 24, justifyContent: "flex-start" },
+  content: { flex: 1, paddingHorizontal: 24, gap: 12, width: "100%", maxWidth: 528, alignSelf: "center" },
   brand: {
     flexDirection: "row",
     alignItems: "center",
@@ -311,7 +304,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 10,
     width: "100%",
   },
-  mark: { width: 38, height: 38, borderRadius: 11 },
+  mark: { width: 48, height: 48 },
   brandText: {
     color: colors.white,
     fontFamily: LAUNCH_FONT,
@@ -320,39 +313,11 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "700",
     flex: 1,
   },
-  memberBadge: {
-    paddingLeft: 10,
-    paddingRight: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    alignSelf: "flex-start",
-    marginLeft: 48,
-  },
-  member: {
-    color: alpha(colors.white, 0.72),
-    fontFamily: LAUNCH_FONT,
-    fontSize: 9,
-    lineHeight: 12,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    minWidth: 110,
-  },
-  stage: { alignItems: "center", justifyContent: "center", marginTop: 8, marginBottom: 4 },
+  stage: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center" },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: alpha(colors.white, 0.22), backgroundColor: colors.launchMid },
-  cardLabel: { position: "absolute", bottom: 12, left: 10, right: 10, gap: 6 },
-  cardText: {
-    color: colors.white,
-    fontFamily: LAUNCH_FONT,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: "600",
-  },
-  copy: { width: "100%", maxWidth: 480, alignSelf: "center", marginTop: "auto" },
+  copy: { width: "100%", gap: 10 },
   eyebrow: {
     color: colors.launchAccent,
     fontFamily: LAUNCH_FONT,
@@ -360,8 +325,10 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 13,
     letterSpacing: 1.2,
     fontWeight: "600",
-    marginBottom: 12,
+    marginBottom: 0,
   },
+  floatingLabel: { position: "absolute", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.launchMid, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.35), shadowColor: colors.launch, shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
+  floatingText: { fontFamily: LAUNCH_FONT, fontSize: 12, lineHeight: 17, fontWeight: "600", color: colors.white },
   titleAccent: { color: colors.launchAccent },
   title: {
     color: colors.white,
@@ -376,35 +343,8 @@ const useStyles = createThemedStyles((colors) => ({
     fontFamily: LAUNCH_FONT,
     fontSize: 14,
     lineHeight: 22,
-    marginTop: 12,
+    marginTop: 0,
     fontWeight: "400",
-  },
-  features: {
-    flexDirection: "row",
-    gap: 8,
-    marginVertical: 16,
-  },
-  feature: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: alpha(colors.white, 0.2),
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 14,
-  },
-  featureText: {
-    color: alpha(colors.white, 0.9),
-    fontFamily: LAUNCH_FONT,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "500",
-    width: "100%",
-    textAlign: "center",
   },
   button: {
     minHeight: 58,
