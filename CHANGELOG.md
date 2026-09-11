@@ -208,6 +208,49 @@ number.
 
 ---
 
+## 2026-09-11 — Release 1.2.76 (179) — the tracker counts your steps
+
+Reviewed and shipped work built with Grok: a phone step counter, six audio
+cues, the progress ring and 90-day path screens, and a programme editor for
+staff. Typechecks on both apps, 20 unit tests pass, no migrations. `app.json`
+declares `ACTIVITY_RECOGNITION`, the iOS motion usage string and the
+`expo-sensors` plugin, and the permission is already in the merged Android
+manifest, so no prebuild was needed.
+
+### Added
+- **Steps count themselves.** iOS reads CMPedometer's historical total, so steps
+  taken while the app was closed count. Android has no historical API in
+  `expo-sensors`, so live sessions accumulate against a stored baseline. Writes
+  are debounced to 8s and never lower a value the member or another device
+  already stored, and typing a correction still works.
+- Staff with `tracker.manage` can edit the live programme — duration, targets,
+  the week-by-week plan — without an app update.
+
+### Fixed
+- **The platform Haptics switch did not reach the tracker.** It buzzed straight
+  through `expo-haptics`, so turning Haptics off in Mobile-app settings
+  silenced every screen except this one — a kill-switch that does not kill. The
+  tracker is a package and cannot import `@/lib/haptics`, so it keeps its own
+  module flag and the config provider sets it, exactly how the app's own
+  haptics global already works.
+
+### Known issue — sound has no off switch
+- Tracker sound is now gated the same way but nothing turns it off yet, which
+  is deliberate rather than finished. It plays on **every habit tick**, and the
+  chat screens set `playsInSilentMode: true` globally for voice notes — that is
+  process-wide on iOS, so once a member has played one voice note the ticks
+  carry through the phone's silent switch.
+- The fix is a member-facing mute in the tracker, not a flag nobody flips, and
+  not the switch labelled Haptics: a buzz is private to the hand holding the
+  phone and a sound is not. Until then `setTrackerFx({ sound: false })` turns it
+  off in one line.
+
+### Key files
+- `mobile/lib/pedometer.ts`, `packages/tracker-data/src/pedometer.ts`
+- `packages/tracker-ui-native/src/fx.tsx`, `mobile/providers/mobile-config-provider.tsx`
+- `packages/tracker-data/src/program-admin.ts`,
+  `packages/tracker-admin-web/src/program-editor.tsx`
+
 ## 2026-09-11 — Release 1.2.75 (178) — the tracker opens
 
 ### Fixed
