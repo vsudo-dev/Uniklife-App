@@ -47,6 +47,15 @@ type NavItem = {
   to: string;
 };
 
+/**
+ * What the sheet is for: you, your business, and the places that are hard to
+ * reach from the five tabs.
+ *
+ * Saved Posts, General Settings and Security & Access were removed — the first
+ * is a filter on the home feed rather than a place, and the two settings rows
+ * were a second door onto a screen the profile tab already opens. A menu that
+ * repeats the navigation around it is longer without being more useful.
+ */
 const NAV_ITEMS: NavItem[] = [
   {
     key: "profile",
@@ -65,28 +74,36 @@ const NAV_ITEMS: NavItem[] = [
     to: "/businesses",
   },
   {
-    key: "saved",
-    label: "Saved Posts",
-    sub: "Bookmarked posts",
-    icon: "bookmark-outline",
-    tint: "purple",
-    to: "/(tabs)/home?filter=saved",
-  },
-  {
-    key: "general",
-    label: "General Settings",
-    sub: "Appearance, language, alerts",
-    icon: "options-outline",
+    key: "directory",
+    label: "Directory",
+    sub: "Find businesses near you",
+    icon: "compass-outline",
     tint: "brand",
-    to: "/settings?tab=general",
+    to: "/directory",
   },
   {
-    key: "security",
-    label: "Security & Access",
-    sub: "Sessions, 2FA, devices",
-    icon: "shield-checkmark-outline",
+    key: "leaderboard",
+    label: "Leaderboard",
+    sub: "Who is ahead this month",
+    icon: "trophy-outline",
+    tint: "gold",
+    to: "/leaderboard",
+  },
+  {
+    key: "ai",
+    label: "Unik AI",
+    sub: "Ask, draft and research",
+    icon: "sparkles-outline",
+    tint: "purple",
+    to: "/ai",
+  },
+  {
+    key: "affiliate",
+    label: "Affiliate",
+    sub: "Refer and earn",
+    icon: "gift-outline",
     tint: "green",
-    to: "/settings?tab=security",
+    to: "/refer",
   },
 ];
 
@@ -176,16 +193,7 @@ export function HomeMenuSheet({
 
   function go(to: string) {
     handleClose();
-    requestAnimationFrame(() => {
-      if (to.includes("filter=saved")) {
-        router.navigate({
-          pathname: "/(tabs)/home",
-          params: { filter: "saved" },
-        } as never);
-      } else {
-        router.push(to as never);
-      }
-    });
+    requestAnimationFrame(() => router.push(to as never));
   }
 
   const tintFor = (t: NavItem["tint"]) =>

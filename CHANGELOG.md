@@ -7,6 +7,47 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — The app menu stops repeating the tabs, and the inbox stops being other people's clubs
+
+### Changed
+- **App sidebar.** Kept Profile and Businesses; added **Directory**,
+  **Leaderboard**, **Unik AI** and **Affiliate**. All four are real screens
+  (`/directory`, `/leaderboard`, `/ai`, `/refer`) that were reachable only by
+  deep link or by hunting, which is what a menu is for.
+- **Mobile inbox no longer lists community rooms.** A community's room belongs
+  to the community — its page has a Chat tab that opens the room directly — so
+  the inbox was showing the same conversation twice. It was not a small
+  overlap: **59 of the 87 live conversations carry a `community_id`**, so the
+  inbox was mostly clubs and the direct messages were buried under them.
+  Filtered on `community_id`, not on kind, because a programme cohort group or
+  announcements channel has no community and the inbox is the only place it
+  appears — hiding every room would strand a group you were added to and can no
+  longer open. **The web already did exactly this** (`conversation-list.tsx`);
+  mobile was the side that never got it.
+
+### Removed
+- **The mock welcome post.** "Welcome to Uniklife — India's business network"
+  stood in whenever the feed came back empty, with 84 likes it never received
+  and an author who does not exist. The list already had a real empty state —
+  "Nothing here yet" with a Create a post button — which is both true and a
+  better prompt than a prop.
+- Saved Posts, General Settings and Security & Access from the app sidebar. The
+  first is a filter on the home feed rather than a place; the other two were a
+  second door onto a screen the profile tab already opens.
+
+### Key files
+- `mobile/components/home-menu-sheet.tsx`, `mobile/app/(tabs)/home.tsx`,
+  `mobile/app/messages.tsx`
+
+### Shipped — Release 1.2.71 (174)
+- APK built and uploaded to R2 (`app/android/unikbiz-1.2.71-174.apk`, 154 MB),
+  1.2.70 removed, `system_settings.app_update` published. Devices below 174 are
+  offered it.
+- **No web deploy and no migration**: everything here is mobile-only, and the
+  web already filtered community rooms out of its own inbox.
+
+---
+
 ## 2026-09-11 — Shipped: database, function, web, Release 1.2.70 (173)
 
 Everything from the two entries below is now live.

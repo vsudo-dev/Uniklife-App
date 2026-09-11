@@ -54,23 +54,6 @@ import { key, peek, put } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import type { FeedEvent, FeedPost } from "@/lib/types";
 
-const welcome: FeedPost = {
-  id: "welcome",
-  kind: "update",
-  text: "Welcome to Uniklife — India’s business network. Share updates, requirements, wins and events. React, comment and grow with people who move business forward.",
-  created_at: new Date().toISOString(),
-  like_count: 84,
-  comment_count: 9,
-  share_count: 2,
-  author: {
-    id: "u",
-    name: "Uniklife",
-    role: "Business Operating System",
-    verified: true,
-  },
-  media: [],
-};
-
 /** Open create tab with post type / media intent pre-selected. */
 function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" }) {
   const params: Record<string, string> = {};
@@ -228,7 +211,7 @@ export default function Home() {
     { ttl: 45_000, persist: true },
   );
 
-  const posts = bundle?.posts?.length ? bundle.posts : [welcome];
+  const posts = bundle?.posts ?? [];
   const events = bundle?.events ?? [];
   const savedIds = useMemo(
     () => new Set(bundle?.savedIds ?? []),

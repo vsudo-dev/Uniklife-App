@@ -113,7 +113,13 @@ export default function Messages() {
     convKey,
     async () => {
       const result = await loadMyConversations();
-      return { convs: result.convs };
+      /* A community's room belongs to the community, not to the inbox.
+         Community chat lives on the community page — its Chat tab opens the
+         room directly — so listing the same conversation here made the inbox
+         mostly other people's clubs: 59 of the 87 live conversations carry a
+         community_id. Programme cohorts and announcement channels have no
+         community and stay, because there is nowhere else to reach them. */
+      return { convs: result.convs.filter((c) => !c.communityId) };
     },
     { ttl: 20_000, persist: true },
   );
