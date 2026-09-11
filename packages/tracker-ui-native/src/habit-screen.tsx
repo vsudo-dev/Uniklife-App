@@ -12,7 +12,7 @@ import {
   useWater,
   useWorkouts,
 } from "@uniklife/tracker-data";
-import { Button, Card, PillButton, ScreenHeader, SectionLabel, StatusBadge, Eyebrow, useStyles, useTheme } from "./primitives";
+import { Button, Card, ChunkyButton, Eyebrow, GAME, Mascot, SectionLabel, StatusBadge, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
 import { DailyMission } from "./mission";
 import { Confetti, XpPop } from "./celebrate";
@@ -33,20 +33,22 @@ function EnrollGate({ children }: { children: React.ReactNode }) {
   const s = useStyles();
   const { play } = useTrackerCues();
   const [busy, setBusy] = useState(false);
-  if (en.loading) return <View style={s.empty}><Text style={s.muted}>Loading…</Text></View>;
+  if (en.loading) return <View style={s.empty}><Mascot size={56} mood="sleepy" /><Text style={s.muted}>Loading…</Text></View>;
   if (en.enrolled) return <>{children}</>;
   return (
     <Animated.View entering={FadeIn.duration(300)} style={{ paddingTop: 8 }}>
-      <Card>
+      <Card style={{ alignItems: "center", gap: 14, padding: 24 }}>
+        <Mascot size={96} mood="happy" />
         <Eyebrow>90-day programme</Eyebrow>
-        <Text style={s.title}>{en.program.title}</Text>
-        <Text style={s.muted}>
-          {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach. Day 1 starts when you tap below.
+        <Text style={[s.title, { textAlign: "center" }]}>{en.program.title}</Text>
+        <Text style={[s.muted, { textAlign: "center" }]}>
+          {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach. Day 1 starts when you tap.
         </Text>
-        <PillButton
+        <View style={{ alignSelf: "stretch" }}>
+        <ChunkyButton
           title={busy ? "Starting…" : "Start the programme"}
-          variant="primary"
-          disabled={busy}
+          color={GAME.green}
+          busy={busy}
           onPress={async () => {
             setBusy(true);
             try {
@@ -57,6 +59,7 @@ function EnrollGate({ children }: { children: React.ReactNode }) {
             }
           }}
         />
+        </View>
       </Card>
     </Animated.View>
   );
@@ -155,7 +158,7 @@ function HabitBody({
   const left = Math.max(0, applicable - done);
   const date = start ? dateOfDay(start, dayNo) : "";
   let cardIndex = 0;
-  if (dayView.loading && !dayView.status) return <View style={s.empty}><Text style={s.muted}>Getting your daily mission ready…</Text></View>;
+  if (dayView.loading && !dayView.status) return <View style={s.empty}><Mascot size={56} mood="sleepy" /><Text style={s.muted}>Getting your day ready…</Text></View>;
 
   const next = dayView.items.find((i) => !i.done) ?? null;
 
@@ -164,13 +167,7 @@ function HabitBody({
       <Confetti burst={burst} />
       <XpPop points={xpPts} show={xpShow} />
 
-      <ScreenHeader
-        eyebrow={`Today · Day ${dayNo} of ${grid.enrollment.program.habitDays}`}
-        title="What moves today?"
-        sub={`${date}${date ? " · " : ""}${left === 0 && applicable > 0 ? "all done" : `${left} of ${applicable} left`} · streak ${grid.streak.current}`}
-      />
-
-      <DailyMission key={dayNo}
+      <DailyMission
         day={dayNo} today={today} total={grid.enrollment.program.habitDays}
         done={done} applicable={applicable}
         streak={grid.streak.current} best={grid.streak.longest} completed={grid.streak.completeDays}
@@ -181,8 +178,8 @@ function HabitBody({
 
       {next ? (
         <>
-          <SectionLabel title="Up next" count="1" />
-          <Card style={{ borderColor: t.primary }}>
+          <SectionLabel title="Up next" />
+          <Card style={{ borderColor: t.primary, borderBottomWidth: 5, borderBottomColor: t.primary }}>
             <View style={s.between}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Eyebrow>{next.habit.category}</Eyebrow>
@@ -195,9 +192,12 @@ function HabitBody({
                 done={next.done}
                 accent={accentFor(next.habit.key, t.primary)}
                 label={next.habit.title}
-                onToggle={async () => {
+                onToggle={() => {
                   const was = next.done;
-                  await dayView.toggle(next.habit.key);
+                  /* The cache already shows the tick; the write runs behind it
+                     and a failure reverts. Awaiting here put the whole network
+                     round-trip between the finger and the confetti. */
+                  void dayView.toggle(next.habit.key).catch(() => {});
                   if (!was) celebrate();
                   else play("tick");
                 }}
@@ -287,9 +287,9 @@ function HabitBody({
                         done={i.done}
                         accent={accent}
                         label={i.habit.title}
-                        onToggle={async () => {
+                        onToggle={() => {
                           const was = i.done;
-                          await dayView.toggle(i.habit.key);
+                          void dayView.toggle(i.habit.key).catch(() => {});
                           if (!was) celebrate();
                           else play("tick");
                         }}
@@ -308,7 +308,7 @@ function HabitBody({
 
       {features.dailyProof && (
         <View style={{ paddingTop: 14 }}>
-          <Button title={`Send day ${dayNo} proof`} variant="primary" onPress={() => setProofFor({ habitKey: null })} />
+          <ChunkyButton title={`Send day ${dayNo} proof`} color={GAME.sky} onPress={() => setProofFor({ habitKey: null })} />
         </View>
       )}
 

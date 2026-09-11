@@ -19,7 +19,7 @@ import {
 } from "@uniklife/tracker-core";
 import { useTracker } from "./provider";
 import { useEnrollment } from "./enrollment";
-import { invalidate, useQuery } from "./use-query";
+import { invalidate, setQueryData, useQuery } from "./use-query";
 
 /** Every habit-related row for one member. One query; the grid and the day view share it. */
 export function useHabitInputs(userId?: string) {
@@ -51,6 +51,20 @@ export function useHabitInputs(userId?: string) {
       },
     },
   );
+}
+
+/**
+ * Put one habit log into the cached inputs as if the server had already
+ * answered. The write that follows is authoritative; if it fails the caller
+ * invalidates and the refetch puts the truth back.
+ */
+function applyLogLocally(uid: string, row: Pick<HabitLogRow, "day_no" | "habit_key" | "done" | "note">) {
+  setQueryData<DayInputs>(`habits:${uid}`, (d) => {
+    const logs = d.logs.filter((l) => !(l.day_no === row.day_no && l.habit_key === row.habit_key));
+    const existing = d.logs.find((l) => l.day_no === row.day_no && l.habit_key === row.habit_key);
+    logs.push({ ...(existing ?? { id: `local-${row.day_no}-${row.habit_key}`, user_id: uid, logged_at: new Date().toISOString() }), ...row } as HabitLogRow);
+    return { ...d, logs };
+  });
 }
 
 export type HabitDayItem = {
@@ -96,13 +110,20 @@ export function useHabitDay(day?: number, userId?: string) {
   const toggle = useCallback(
     async (habitKey: string, done?: boolean) => {
       if (!uid) return;
-      const current = items.find((i) => i.habit.key === habitKey)?.done ?? false;
-      const next = done ?? !current;
-      await db.upsert<HabitLogRow>(
-        "habit_logs",
-        [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done: next }],
-        "user_id,day_no,habit_key",
-      );
+      const current = items.find((i) => i.habit.key === habitKey);
+      const next = done ?? !(current?.done ?? false);
+      /* The checkbox moves now. The server hears about it next. */
+      applyLogLocally(uid, { day_no: dayNo, habit_key: habitKey, done: next, note: current?.note ?? null });
+      try {
+        await db.upsert<HabitLogRow>(
+          "habit_logs",
+          [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done: next }],
+          "user_id,day_no,habit_key",
+        );
+      } catch (err) {
+        invalidate(`habits:${uid}`);
+        throw err;
+      }
       config.ports.analytics?.track("tracker.habit_logged", { habit: habitKey, day: dayNo, done: next });
       invalidate(`habits:${uid}`);
     },
@@ -113,11 +134,17 @@ export function useHabitDay(day?: number, userId?: string) {
     async (habitKey: string, note: string) => {
       if (!uid) return;
       const current = items.find((i) => i.habit.key === habitKey)?.done ?? false;
-      await db.upsert<HabitLogRow>(
-        "habit_logs",
-        [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done: current, note: note || null }],
-        "user_id,day_no,habit_key",
-      );
+      applyLogLocally(uid, { day_no: dayNo, habit_key: habitKey, done: current, note: note || null });
+      try {
+        await db.upsert<HabitLogRow>(
+          "habit_logs",
+          [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done: current, note: note || null }],
+          "user_id,day_no,habit_key",
+        );
+      } catch (err) {
+        invalidate(`habits:${uid}`);
+        throw err;
+      }
       invalidate(`habits:${uid}`);
     },
     [uid, items, db, dayNo],
@@ -130,11 +157,17 @@ export function useHabitDay(day?: number, userId?: string) {
       const current = items.find((i) => i.habit.key === habitKey);
       const done = patch.done ?? current?.done ?? false;
       const note = patch.note === undefined ? current?.note ?? null : patch.note;
-      await db.upsert<HabitLogRow>(
-        "habit_logs",
-        [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done, note }],
-        "user_id,day_no,habit_key",
-      );
+      applyLogLocally(uid, { day_no: dayNo, habit_key: habitKey, done, note });
+      try {
+        await db.upsert<HabitLogRow>(
+          "habit_logs",
+          [{ user_id: uid, day_no: dayNo, habit_key: habitKey, done, note }],
+          "user_id,day_no,habit_key",
+        );
+      } catch (err) {
+        invalidate(`habits:${uid}`);
+        throw err;
+      }
       config.ports.analytics?.track("tracker.habit_logged", { habit: habitKey, day: dayNo, done });
       invalidate(`habits:${uid}`);
     },

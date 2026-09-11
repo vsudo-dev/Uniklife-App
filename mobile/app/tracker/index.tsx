@@ -7,9 +7,18 @@
  * and a push each way would put a back stack between parts of the same thing.
  * Which tab is open lives in the URL, so a deep link or a restored session
  * reopens the one you were reading.
+ *
+ * THE URL IS THE STATE, NOT A COPY OF IT
+ *
+ * The tab and the day used to be React state, written to the URL on change
+ * and then read back from the URL by an effect. Two owners of one value is a
+ * race: tap "90 days", the state says path, the params still say board for a
+ * render, the effect runs and sets the state back to board — and the tracker
+ * is "always showing the same ranks page". Now the params are the only source
+ * and every tap is a `setParams`; the screen reads what it is told.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,44 +42,41 @@ const SUBTITLES: Record<TabId, string> = {
   board: "Cohort ranks",
 };
 
-function tabFromParam(raw: string | undefined): TabId {
-  if (raw === "program" || raw === "path" || raw === "board") return raw;
+/** expo-router hands back string | string[]; only a single known id counts. */
+function one(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v;
+}
+
+function tabFromParam(raw: string | string[] | undefined): TabId {
+  const v = one(raw);
+  if (v === "program" || v === "path" || v === "board") return v;
   return "habits";
+}
+
+function dayFromParam(raw: string | string[] | undefined): number | null {
+  const n = Number(one(raw));
+  return Number.isInteger(n) && n >= 1 ? n : null;
 }
 
 export default function TrackerScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ tab?: string; week?: string; day?: string }>();
-  const [tab, setTab] = useState<TabId>(tabFromParam(params.tab));
-  const week = Number(params.week);
-  const [day, setDay] = useState<number | null>(() => {
-    const n = Number(params.day);
-    return Number.isFinite(n) && n >= 1 ? n : null;
-  });
+  const tab = tabFromParam(params.tab);
+  const day = dayFromParam(params.day);
+  const week = Number(one(params.week));
 
-  useEffect(() => { setTab(tabFromParam(params.tab)); }, [params.tab]);
-  useEffect(() => {
-    const n = Number(params.day);
-    setDay(Number.isInteger(n) && n >= 1 ? n : null);
-  }, [params.day]);
+  const setDay = useCallback((next: number | null) => {
+    router.setParams({ day: next === null ? undefined : String(next) });
+  }, []);
 
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, paddingTop: glassHeaderHeight(insets.top, { tabs: true }) }}>
         <TrackerGate>
           {tab === "habits" ? (
-            <HabitTrackerScreen day={day} onDayChange={(next) => {
-              setDay(next);
-              router.setParams({ day: next === null ? undefined : String(next) });
-            }} />
+            <HabitTrackerScreen day={day} onDayChange={setDay} />
           ) : tab === "path" ? (
-            <PathScreen
-              onPickDay={(d) => {
-                setDay(d);
-                setTab("habits");
-                router.setParams({ tab: "habits", day: String(d) });
-              }}
-            />
+            <PathScreen onPickDay={(d) => router.setParams({ tab: "habits", day: String(d) })} />
           ) : tab === "board" ? (
             <LeaderboardScreen />
           ) : (
@@ -85,10 +91,7 @@ export default function TrackerScreen() {
         back
         tabs={TABS}
         activeTab={tab}
-        onTabChange={(id) => {
-          setTab(id);
-          router.setParams({ tab: id });
-        }}
+        onTabChange={(id) => router.setParams({ tab: id })}
       />
     </View>
   );

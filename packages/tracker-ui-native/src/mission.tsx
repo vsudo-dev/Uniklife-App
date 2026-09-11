@@ -1,94 +1,120 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ProgressRing, RingLabel } from "./ring";
-import { Eyebrow, HeroCard, ProgressBar, useTheme } from "./primitives";
+import { ChunkyPress, GAME, Mascot, ProgressBar, StatChip, shade, useTheme } from "./primitives";
 
 /**
- * Today hero + week strip.
- * Same props as before; the dark panel and mascot are gone — one HeroCard
- * shared with the 90-day and Program tabs, then a compact day strip.
+ * Today's hero. The mascot, the ring, a sentence, three stats, and the week
+ * as a strip of chunky day tiles you can press.
+ *
+ * The mascot hops when `done` goes up — the one moment worth animating — and
+ * is otherwise still. It sleeps when nothing has been done yet, looks proud
+ * when the day is finished.
  */
 export function DailyMission({ day, today, total, done, applicable, streak, best, completed, date, onDay }: {
   day: number; today: number; total: number; done: number; applicable: number; streak: number; best: number; completed: number; date: string; onDay: (day: number | null) => void;
 }) {
   const t = useTheme();
   const from = Math.floor((day - 1) / 7) * 7 + 1;
+  const last = Math.min(total, from + 6);
   const finished = applicable > 0 && done >= applicable;
   const left = Math.max(0, applicable - done);
-  const last = Math.min(total, from + 6);
+  const ratio = applicable ? done / applicable : 0;
 
-  return <View style={{ gap: 14 }}>
-    <HeroCard
-      visual={
-        <ProgressRing ratio={applicable ? done / applicable : 0} color={t.primary} track={t.surfaceAlt} size={96} stroke={10}>
-          <RingLabel value={`${done}/${applicable}`} unit="habits done" color={t.text} />
-        </ProgressRing>
-      }
-      title={finished ? "You showed up!" : done > 0 ? "Keep your momentum." : "Let's make today count."}
-      sub={finished ? `Day ${day} of ${total} complete. Enjoy it.` : `${left} habit${left === 1 ? "" : "s"} left · Day ${day} of ${total}`}
-      meta={
-        <View style={{ gap: 12, paddingTop: 12, borderTopWidth: 1, borderColor: t.border }}>
-          <ProgressBar ratio={applicable ? done / applicable : 0} />
-          <View style={{ flexDirection: "row", gap: 12 }}>
-            {[
-              { value: `${streak}`, label: "Day streak", icon: "flame" as const },
-              { value: `${best}`, label: "Personal best", icon: "trophy" as const },
-              { value: `${completed}`, label: "Days complete", icon: "checkmark-circle" as const },
-            ].map((stat) => (
-              <View key={stat.label} style={{ flex: 1, gap: 2 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                  <Ionicons name={stat.icon} color={t.primary} size={14} />
-                  <Text style={{ color: t.text, fontWeight: "700", fontSize: 16, fontVariant: ["tabular-nums"] }}>{stat.value}</Text>
-                </View>
-                <Text style={{ color: t.textMuted, fontSize: 11 }}>{stat.label}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      }
-    />
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous week" disabled={from <= 1} onPress={() => onDay(Math.max(1, from - 7))} style={{ minWidth: 44, minHeight: 44, justifyContent: "center", opacity: from <= 1 ? 0.3 : 1 }}>
-          <Ionicons name="chevron-back" size={20} color={t.text} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Jump to today" onPress={() => onDay(null)} style={{ minHeight: 44, justifyContent: "center" }}>
-          <View style={{ alignItems: "center", gap: 2 }}>
-            <Eyebrow>{day === today ? "Today" : `Day ${day}`}</Eyebrow>
-            <Text style={{ color: t.textMuted, fontSize: 12 }}>Days {from}–{last} · {date}</Text>
-          </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Next week" disabled={from + 7 > today || from + 7 > total} onPress={() => onDay(Math.min(today, from + 7))} style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end", justifyContent: "center", opacity: from + 7 > today || from + 7 > total ? 0.3 : 1 }}>
-          <Ionicons name="chevron-forward" size={20} color={t.text} />
-        </Pressable>
+  return (
+    <View style={{ gap: 14 }}>
+      {/* Stats across the top, the way a game shows lives and coins. */}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4 }}>
+        <StatChip icon="flame" value={String(streak)} color={GAME.fire} />
+        <StatChip icon="trophy" value={String(best)} color={GAME.gold} />
+        <StatChip icon="checkmark-circle" value={`${completed}/${total}`} color={GAME.green} />
       </View>
-      <View style={{ flexDirection: "row", gap: 6 }}>
-        {Array.from({ length: Math.min(7, total - from + 1) }, (_, i) => from + i).map((n) => (
-          <Pressable
-            key={n}
-            accessibilityRole="button"
-            accessibilityLabel={`Day ${n}${n === today ? ", today" : ""}`}
-            accessibilityState={{ selected: n === day, disabled: n > today }}
-            disabled={n > today}
-            onPress={() => onDay(n)}
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 52,
-              borderRadius: 14,
-              backgroundColor: n === day ? t.primary : t.surface,
-              borderWidth: 1,
-              borderColor: n === day ? t.primary : n === today ? t.primary : t.border,
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 3,
-              opacity: n > today ? 0.4 : pressed ? 0.8 : 1,
-            })}
-          >
-            <Text style={{ color: n === day ? t.primaryText : t.text, fontWeight: "600", fontSize: 15, fontVariant: ["tabular-nums"] }}>{n}</Text>
-            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: n === today ? (n === day ? t.primaryText : t.primary) : "transparent" }} />
-          </Pressable>
-        ))}
+
+      <View
+        style={{
+          backgroundColor: t.surface,
+          borderRadius: 24,
+          borderWidth: 2,
+          borderColor: finished ? GAME.green : t.border,
+          borderBottomWidth: 5,
+          borderBottomColor: finished ? shade(GAME.green, 0.2) : shade(t.border, 0.12),
+          padding: 18,
+          gap: 16,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <Mascot size={68} pulse={done} mood={finished ? "proud" : done === 0 ? "sleepy" : "happy"} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ color: t.textMuted, fontSize: 12, fontWeight: "800", letterSpacing: 1, textTransform: "uppercase" }}>
+              Day {day} of {total}{date ? ` · ${date}` : ""}
+            </Text>
+            <Text style={{ color: t.text, fontSize: 20, fontWeight: "800", lineHeight: 25 }}>
+              {finished ? "Day complete!" : done > 0 ? "Keep going." : "Let's make today count."}
+            </Text>
+            <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "600" }}>
+              {finished ? "Every habit ticked. Enjoy it." : `${left} habit${left === 1 ? "" : "s"} to go`}
+            </Text>
+          </View>
+          <ProgressRing ratio={ratio} color={finished ? GAME.green : t.primary} track={t.surfaceAlt} size={72} stroke={9}>
+            <RingLabel value={`${done}/${applicable}`} unit="" color={t.text} />
+          </ProgressRing>
+        </View>
+        <ProgressBar ratio={ratio} color={finished ? GAME.green : t.primary} />
+      </View>
+
+      {/* The week: seven fat tiles. Today has a dot; the open one is raised. */}
+      <View style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
+          <ChunkyPress onPress={() => onDay(Math.max(1, from - 7))} disabled={from <= 1} color={t.surface} base={shade(t.border, 0.1)} radius={12} depth={3} accessibilityLabel="Previous week">
+            <View style={{ width: 40, height: 36, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: t.border, borderRadius: 12 }}>
+              <Ionicons name="chevron-back" size={18} color={t.text} />
+            </View>
+          </ChunkyPress>
+          <ChunkyPress onPress={() => onDay(null)} color={t.surface} base={shade(t.border, 0.1)} radius={12} depth={3} accessibilityLabel="Jump to today">
+            <View style={{ paddingHorizontal: 14, height: 36, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: t.border, borderRadius: 12 }}>
+              <Text style={{ color: t.text, fontWeight: "800", fontSize: 13, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                {day === today ? "Today" : `Day ${day}`} · {from}–{last}
+              </Text>
+            </View>
+          </ChunkyPress>
+          <ChunkyPress onPress={() => onDay(Math.min(today, from + 7))} disabled={from + 7 > today || from + 7 > total} color={t.surface} base={shade(t.border, 0.1)} radius={12} depth={3} accessibilityLabel="Next week">
+            <View style={{ width: 40, height: 36, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: t.border, borderRadius: 12 }}>
+              <Ionicons name="chevron-forward" size={18} color={t.text} />
+            </View>
+          </ChunkyPress>
+        </View>
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {Array.from({ length: Math.min(7, total - from + 1) }, (_, i) => from + i).map((n) => {
+            const locked = n > today;
+            const open = n === day;
+            const isToday = n === today;
+            const color = open ? t.primary : t.surface;
+            return (
+              <View key={n} style={{ flex: 1 }}>
+                <ChunkyPress
+                  onPress={() => onDay(n)}
+                  disabled={locked}
+                  color={color}
+                  base={open ? shade(t.primary, 0.28) : shade(t.border, 0.1)}
+                  radius={14}
+                  depth={4}
+                  accessibilityLabel={`Day ${n}${isToday ? ", today" : ""}`}
+                  accessibilityState={{ selected: open }}
+                >
+                  <View style={{ minHeight: 56, alignItems: "center", justifyContent: "center", gap: 4, borderWidth: open ? 0 : 2, borderColor: isToday ? t.primary : t.border, borderRadius: 14 }}>
+                    {locked ? (
+                      <Ionicons name="lock-closed" size={14} color={t.textMuted} />
+                    ) : (
+                      <Text style={{ color: open ? "#FFFFFF" : t.text, fontWeight: "800", fontSize: 17, fontVariant: ["tabular-nums"] }}>{n}</Text>
+                    )}
+                    <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: isToday ? (open ? "#FFFFFF" : t.primary) : "transparent" }} />
+                  </View>
+                </ChunkyPress>
+              </View>
+            );
+          })}
+        </View>
       </View>
     </View>
-  </View>;
+  );
 }

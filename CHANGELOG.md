@@ -260,6 +260,71 @@ number.
 
 ---
 
+## 2026-09-12 — Release 1.2.79 (182) — the tracker stops spinning, and becomes a game
+
+Mobile only. Two defects that made the tracker "always loading" and a
+restructure of all four tabs in a Duolingo direction. Both typechecks clean,
+20 tests pass, one React in the bundle.
+
+### Fixed
+- **The permanent spinner.** `useQuery` kept `loading` as per-hook state and
+  cleared it in the `finally` of whichever hook STARTED a fetch. A second hook
+  mounting onto a request already in flight took the "join and return" path
+  and never cleared its own flag — so every screen that opened a moment after
+  another had asked for the same data spun forever, with the answer sitting in
+  the cache. The path screen's "Loading your journey…" was exactly this.
+  `loading` now belongs to the cache entry, and a hook is only a subscriber.
+- **The request loop.** A FAILED fetch never stamped its timestamp, so it was
+  permanently stale — and the listener sweep that runs on settle ("refetch if
+  stale") fired another attempt at once, which failed, which swept again. One
+  offline moment became a request loop as fast as the network would answer,
+  which is why the tracker was slow everywhere and not just on one tab. A
+  failure now counts as an attempt and backs off for the TTL.
+- **Taps waited for the server.** One habit tick cost a write, then an
+  `invalidate` that refetched five tables, then the realtime event that
+  refetched them again — and the checkbox did not move until all of that
+  landed. Habit ticks, notes and counts now update the cache first and write
+  behind; a failed write reverts. The celebration fires on the tap rather
+  than after the round-trip.
+- **"Always showing the same page."** The tab and day lived twice — as React
+  state written to the URL, and read back from it by an effect. Tap "90 days",
+  the state says path, the params still say board for one render, the effect
+  runs and puts it back. The URL is now the only owner; every tap is a
+  `setParams` and the screen reads what it is told.
+- The mission panel was remounted (`key={dayNo}`) on every day change, so the
+  ring animated from zero and the card flashed whenever the week strip was
+  tapped. Removed.
+
+### Changed
+- **A game, not a form.** The previous pass had flattened the tracker on
+  purpose — hairline borders, no mascot, a timeline instead of a path — and it
+  read as paperwork. Every surface is chunky now: a solid block on a darker
+  base that presses down under the thumb (`ChunkyPress`, one spring on one
+  value, nothing under Reduce Motion), bold 800-weight numbers, a streak flame,
+  XP in gold, a mascot that hops when you finish something and is otherwise
+  still. Surfaces, text and the brand colour still come from the host theme —
+  dark mode and the admin brand colour both flow through. Only the SEMANTIC
+  game colours are fixed: fire is orange and done is green on every phone.
+- **The 90-day road is a road.** Nodes wind down the screen one per day under a
+  coloured weekly banner — done days lit green behind you, today raised with a
+  star and a TODAY tag, the rest greyed and locked ahead, a trophy at the end.
+  Ninety of anything in a list is a wall; laid out as a trail you are somewhere
+  along, it is a story. The zigzag is a sine over the index and costs nothing.
+- **Today** leads with streak / best / days-done chips, then the mission card
+  (mascot, ring, one sentence), then the week as seven fat pressable tiles.
+  Habits are raised tiles with a coloured icon block; done ones take the
+  habit's colour so the list lights up by evening. "Mark done" is a green
+  chunky button.
+- **Program** is units: a banner per phase, a tile per week, the selected
+  week's tasks numbered, one big green Submit.
+- **Ranks** is a league: your standing as a banner with the mascot, a podium
+  for the top three with medal rings, then rows with your own row tinted.
+
+### Key files
+- `packages/tracker-data/src/use-query.ts`, `packages/tracker-data/src/habits.ts`
+- `mobile/app/tracker/index.tsx`
+- `packages/tracker-ui-native/src/{primitives,widgets,mission,habit-screen,path-screen,progress-screen,leaderboard-screen}.tsx`
+
 ## 2026-09-11 — Release 1.2.78 (181) — the tracker board
 
 Reviewed and shipped work built with Meta Muse: a tracker leaderboard and a
