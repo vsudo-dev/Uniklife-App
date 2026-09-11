@@ -1,20 +1,35 @@
 /**
  * Metro config for the Expo app.
  *
- * The tracker module lives in `../packages/*` — outside this project — so
- * three things have to be told to Metro:
+ * The tracker module lives in `../packages/*` — outside this project — and
+ * reaches the bundler as ordinary dependencies: `mobile/package.json` declares
+ * each one as `file:../packages/<name>`, so `npm install` puts a symlink in
+ * `mobile/node_modules/@uniklife/`. Resolution is then plain node resolution,
+ * and each package's `main` points at its TypeScript source, which `sourceExts`
+ * already covers.
  *
- *  1. `watchFolders`: the packages directory, or edits there never trigger a
- *     reload and Metro refuses to read files outside the project root.
- *  2. `extraNodeModules`: maps `@uniklife/tracker-*` to those source folders,
- *     since there is no node_modules symlink (no npm workspaces here).
- *  3. `resolveRequest`: everything ELSE a package imports (react,
- *     react-native, @supabase/supabase-js) must resolve to THIS project's
- *     node_modules. Without it Metro would look beside the package source,
- *     find the web app's copy of React, and the app would mount two Reacts.
+ * WHY NOT A RESOLVER SHIM
  *
- * The packages ship TypeScript source rather than a build, so `sourceExts`
- * already covers them — Metro compiles them like any app file.
+ * This file used to map `@uniklife/tracker-*` onto `../packages/<name>/src`
+ * with `extraNodeModules` and a `resolveRequest` hook. It resolved the names
+ * correctly and the build still failed:
+ *
+ *   Unable to resolve module @uniklife/tracker-ui-native ...
+ *   None of these files exist: ..\packages\tracker-ui-native\src\index.ts
+ *
+ * naming a file that was sitting on disk. Pointing the hook straight at the
+ * absolute path moved the failure one step later:
+ *
+ *   Failed to get the SHA-1 for: ...\packages\tracker-ui-native\src\index.ts
+ *
+ * which is Metro saying the file is not in its file map. `watchFolders` is
+ * supposed to put it there and, under `expo export:embed`, did not — so a
+ * `npx expo start` session worked while the release bundle Gradle runs could
+ * not be built. A dependency needs no map entry of its own, which is why this
+ * is now a package rather than a path rewrite.
+ *
+ * `watchFolders` stays: editing a file in `packages/` should still reload the
+ * app, and the symlink target is outside the project root.
  */
 
 const path = require("node:path");
@@ -22,35 +37,42 @@ const { getDefaultConfig } = require("expo/metro-config");
 
 const projectRoot = __dirname;
 const repoRoot = path.resolve(projectRoot, "..");
-const packagesRoot = path.join(repoRoot, "packages");
 
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [packagesRoot];
+config.watchFolders = [path.join(repoRoot, "packages")];
 
-const trackerPackages = {
-  "@uniklife/tracker-core": path.join(packagesRoot, "tracker-core", "src"),
-  "@uniklife/tracker-data": path.join(packagesRoot, "tracker-data", "src"),
-  "@uniklife/tracker-adapter-supabase": path.join(packagesRoot, "tracker-adapter-supabase", "src"),
-  "@uniklife/tracker-adapter-gateway": path.join(packagesRoot, "tracker-adapter-gateway", "src"),
-  "@uniklife/tracker-ui-native": path.join(packagesRoot, "tracker-ui-native", "src"),
-};
+/* Metro follows the symlinks npm wrote for the `file:` dependencies. */
+config.resolver.unstable_enableSymlinks = true;
+
+/**
+ * One copy of React, and of the other things that must be singletons.
+ *
+ * A symlinked package resolves its own imports from beside its REAL location,
+ * so `react` from `packages/tracker-ui-native` would be looked up in
+ * `packages/…/node_modules`, then at the repo root — where the web app keeps
+ * its own React. Two Reacts in one bundle is a white screen and an invalid-hook
+ * error, so the shared ones are pinned here.
+ *
+ * Only the shared ones. Cutting hierarchical lookup off wholesale
+ * (`disableHierarchicalLookup`) also severed every nested dependency the Expo
+ * runtime relies on — the bundle died one module in, unable to find
+ * `@expo/metro-runtime` from inside `expo-router`.
+ */
+const SINGLETONS = [
+  "react",
+  "react-dom",
+  "react-native",
+  "react-native-reanimated",
+  "react-native-svg",
+  "expo",
+  "expo-router",
+  "@supabase/supabase-js",
+];
 
 config.resolver.nodeModulesPaths = [path.join(projectRoot, "node_modules")];
-config.resolver.extraNodeModules = new Proxy(trackerPackages, {
-  get: (target, name) =>
-    name in target ? target[name] : path.join(projectRoot, "node_modules", String(name)),
-});
-
-const defaultResolveRequest = config.resolver.resolveRequest;
-config.resolver.resolveRequest = (context, moduleName, platform) => {
-  const hit = Object.keys(trackerPackages).find((k) => moduleName === k || moduleName.startsWith(`${k}/`));
-  if (hit) {
-    const rest = moduleName.slice(hit.length);
-    const target = rest ? path.join(trackerPackages[hit], rest) : path.join(trackerPackages[hit], "index.ts");
-    return context.resolveRequest(context, target, platform);
-  }
-  return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform);
-};
+config.resolver.extraNodeModules = Object.fromEntries(
+  SINGLETONS.map((name) => [name, path.join(projectRoot, "node_modules", name)]),
+);
 
 module.exports = config;

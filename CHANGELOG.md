@@ -160,6 +160,46 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Release 1.2.74 (177)
+
+Everything below from today is now live: web on Cloudflare, all 15 edge
+functions redeployed, migrations 0202–0213 applied and in the ledger, and the
+APK on R2 with the in-app update manifest pointing at it.
+
+### Fixed
+- **The release APK could not be built at all.** The tracker packages live in
+  `packages/`, outside the Expo project root, and `mobile/metro.config.js`
+  reached them by rewriting `@uniklife/tracker-*` onto `../packages/<name>/src`
+  with `extraNodeModules` and a `resolveRequest` hook. It resolved the names and
+  the bundle still failed — `Unable to resolve module @uniklife/tracker-ui-native`,
+  naming a file that was on disk. Pointing the hook at the absolute path moved
+  the error one step later to `Failed to get the SHA-1 for: …`, which is Metro
+  saying the file is not in its file map. `watchFolders` is meant to put it
+  there and, under `expo export:embed`, did not — so `npx expo start` worked
+  while the release bundle Gradle runs could not be produced.
+
+  They are ordinary dependencies now: `mobile/package.json` declares each as
+  `file:../packages/<name>`, npm symlinks them into `mobile/node_modules/@uniklife/`,
+  and resolution is plain node resolution. A dependency needs no file-map entry
+  of its own. React, React Native, Reanimated, SVG, Expo, expo-router and
+  supabase-js are pinned to the app's own copies, because a symlinked package
+  resolves its imports from its real location and would otherwise find the web
+  app's React at the repo root — two Reacts in one bundle is a white screen and
+  an invalid-hook error.
+
+  `disableHierarchicalLookup` was tried first and is not the answer: it also
+  severs every nested dependency, and the bundle died one module in unable to
+  find `@expo/metro-runtime` from inside `expo-router`.
+
+### Notes
+- `mobile/android/` is gitignored, so `build.gradle`'s `versionCode 177` /
+  `versionName 1.2.74` live only on this machine. `mobile/app.json` carries the
+  same pair and is committed; `node scripts/check-app-version.mjs` is what keeps
+  them honest before a build.
+
+### Key files
+- `mobile/metro.config.js`, `mobile/package.json`, `mobile/app.json`
+
 ## 2026-09-11 — Explore gets quieter (mobile)
 
 ### Changed
