@@ -29,6 +29,32 @@ Published: `unikbiz-1.2.81-184.apk` uploaded to R2
 (`app/android/unikbiz-1.2.81-184.apk`), previous `1.2.80-183` removed,
 `system_settings.app_update` manifest updated via `publish-apk.mjs`.
 
+### Fixed
+- **Community Chat was empty and non-functional for every club.** Reported:
+  the Chat action on a community's Overview and its Chat tab showed
+  "No rooms yet" / "Join to see the conversation" even for members. Root
+  cause was **not** app code — migration `0207_archive_district_rooms.sql`
+  (2026-09-11) archived all 59 community group chats to take them out of the
+  separate Channels page, but the community detail screen's Chat tab reads
+  the exact same `conversations` table filtered by `archived_at is null`, so
+  archiving also emptied it there — contradicting `0206`'s own stated design
+  ("a district group... is read on that community's own page"). Fixed by
+  restoring `archived_at = null` on those 59 rooms; `browse_rooms()` (the
+  Channels query) already excludes anything with `community_id is not null`
+  independently of `archived_at`, so Channels stays uncluttered. No mobile
+  code changed — this was a live data fix, applied directly, then the APK
+  was rebuilt and republished at the same 1.2.81 (184) to confirm a clean
+  build with the fix live.
+
+### Database
+- `supabase/migrations/0215_restore_community_chat_rooms.sql` — applied to
+  the live DB (un-archived the 59 rooms tracked in
+  `archived_district_rooms`, written by 0207). Applied directly via the
+  service-role client rather than the Management API, so it is not yet
+  recorded in the Supabase migration ledger — needs
+  `supabase migration repair --linked --status applied 0215` next time the
+  ledger is reconciled.
+
 ## 2026-09-15 — Learning page rebuilt as an OTT experience with Duolingo motion
 
 The Learning hub worked but felt flat: plain header tabs, a static gradient
