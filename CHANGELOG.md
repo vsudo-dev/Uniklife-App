@@ -7,6 +7,79 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-15 — Release 1.2.81 (184) — Community pages and Learning hub redesigned (mobile)
+
+Built and published the mobile release carrying the two redesigns below
+(community detail pages and the Learning hub). Reviewed the diff first
+(typecheck clean, no logic changes — presentation only), built
+`assembleRelease` twice after a first run raced two concurrent gradle
+processes on the same output directory and reported a spurious
+`BUILD FAILED` alongside a `BUILD SUCCESSFUL`; a clean single-process
+rebuild confirmed `versionCode 184` / `versionName 1.2.81` with no errors.
+
+### Changed
+- `mobile/app.json` and `mobile/android/app/build.gradle` bumped
+  1.2.80 (183) → 1.2.81 (184).
+
+### Key files
+- `mobile/app.json`, `mobile/android/app/build.gradle` (gitignored, not
+  committed — see note below)
+
+Published: `unikbiz-1.2.81-184.apk` uploaded to R2
+(`app/android/unikbiz-1.2.81-184.apk`), previous `1.2.80-183` removed,
+`system_settings.app_update` manifest updated via `publish-apk.mjs`.
+
+## 2026-09-15 — Learning page rebuilt as an OTT experience with Duolingo motion
+
+The Learning hub worked but felt flat: plain header tabs, a static gradient
+hero, rails with no motion. It now opens like a video platform and celebrates
+like a learning game — same courses, same data, same navigation.
+
+### Changed
+- **Top bar, communities-style:** the header is a calm title with a live
+  streak + XP pill; Discover / My learning / Saved / Progress live as a
+  chip rail in content (with counts), matching the communities hub.
+- **OTT billboard hero:** the top course is a full-bleed backdrop with a
+  bottom-heavy scrim, Featured kicker, learner count, watch progress for
+  enrolled members, a white Play/Resume button and a wishlist button.
+- **LMS rails below the hero:** always-visible streak/XP/lessons strip,
+  Continue watching, a new Top 10 row with oversized rank numerals, then
+  per-category collections (emoji prefixes dropped for a calmer index).
+- **Duolingo motion:** springy staggered entrances on every section, card
+  and grid item (capped delays so long pages settle), reduced-motion aware.
+- No logic changed — same bundle fetch, enroll, wishlist, levels, player
+  deep links (`?watch=1`), certificates and leaderboard tabs.
+
+### Key files
+- `mobile/components/learning-hub.tsx`
+
+## 2026-09-15 — Community detail page rebuilt in the hub's design language
+
+The communities list looked rich — gradient identity tiles, section heads,
+join pills — but opening a club landed on a plain grey page: flat shortcut
+boxes, a bare event row, a text "About & rules" link, loose member rows. The
+detail page now speaks the same language as the list.
+
+### Changed
+- **Club header:** a club with no cover gets its own stable-hue gradient with
+  a monogram (the exact face its tile wears on the list, shared via
+  `mobile/lib/community-face.ts`) instead of a grey-blue wash, and the hero
+  is taller (148px cover) so the club arrives as somewhere specific.
+- **Overview pane:** shortcut boxes are now Chat / Events action cards with
+  icon tiles and live subtitles (event count); the next event is a proper
+  card; new members preview rail with overflow count jumping to People; new
+  About card (blurb, Type / Access / Where facts, About & rules row); the
+  previously fetched-but-never-shown latest threads finally render.
+- **People / Events / Chat:** member rows grouped in cards with a proper
+  People head and Add pill; events share one `EventCard` with Overview;
+  chat rooms get icon tiles and chevrons.
+- No logic changed — same tabs, pager, realtime, join flow, modals, and
+  header collapse maths (all heights still computed from one place).
+
+### Key files
+- `mobile/lib/community-face.ts` (new), `mobile/components/communities-hub.tsx`,
+  `mobile/components/community-header.tsx`, `mobile/app/community/[slug].tsx`
+
 ## 2026-09-11 — Tracker UX rebuilt around one structure, plus its own leaderboard
 
 The tracker worked but the three sections felt like three different apps —

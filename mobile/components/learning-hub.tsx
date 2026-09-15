@@ -12,7 +12,9 @@ import { Touchable } from "@/components/ui/press";
 import { toastInfo } from "@/lib/feedback";
 import Animated, {
   FadeIn,
+  FadeInDown,
   useAnimatedScrollHandler,
+  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
@@ -28,6 +30,8 @@ import {
   GraduationCap,
   Play,
   CheckCircle2,
+  Check,
+  Plus,
   Heart,
   FilledHeart,
   Users,
@@ -71,13 +75,6 @@ import { useTheme } from "@/providers/theme-provider";
 
 type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
-const TABS: { id: HubTab; label: string }[] = [
-  { id: "catalog", label: "Discover" },
-  { id: "mine", label: "My learning" },
-  { id: "wishlist", label: "Saved" },
-  { id: "certificates", label: "Progress" },
-];
-
 export function LearningHub({
   /** Header wording — the tab and the pushed route can differ. */
   title = "Learning",
@@ -89,6 +86,7 @@ export function LearningHub({
 } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
+  const reduceMotion = useReducedMotion();
 
   const insets = useSafeAreaInsets();
   const { session } = useSession();
@@ -194,7 +192,7 @@ export function LearningHub({
   const [mineFilter, setMineFilter] = useState<"all" | "in_progress" | "completed">("all");
   const [enrolling, setEnrolling] = useState<string | null>(null);
 
-  const H = glassHeaderHeight(insets.top, { tabs: true });
+  const H = glassHeaderHeight(insets.top);
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
@@ -248,8 +246,6 @@ export function LearningHub({
       return true;
     });
   }, [mine, mineFilter, progressMap]);
-
-  const headerTabs = TABS;
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -384,6 +380,44 @@ export function LearningHub({
           }
         >
           {!!loadError && <Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} />}
+          {/* Section rail — the communities hub's chip language, in content
+              rather than in the top bar, so the header stays a calm title. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[s.catRow, { marginTop: 14 }]}
+          >
+            {(
+              [
+                { id: "catalog", label: "Discover", icon: Search },
+                { id: "mine", label: "My learning", icon: BookOpen, count: mine.length },
+                { id: "wishlist", label: "Saved", icon: Heart, count: wishlistCourses.length },
+                { id: "certificates", label: "Progress", icon: Award },
+              ] as const
+            ).map((item) => {
+              const on = tab === item.id || (tab === "board" && item.id === "certificates");
+              const Icon = item.icon;
+              return (
+                <Touchable
+                  key={item.id}
+                  onPress={() => {
+                    haptic("selection");
+                    setTab(item.id);
+                  }}
+                  selected={on}
+                  scaleTo={0.94}
+                  accessibilityLabel={item.label}
+                  style={[s.railChip, on && s.railChipOn]}
+                >
+                  <Icon size={13} color={on ? "#fff" : colors.muted} strokeWidth={2.2} />
+                  <Text style={[s.railChipText, on && s.railChipTextOn]}>{item.label}</Text>
+                  {"count" in item && item.count > 0 ? (
+                    <Text style={[s.railChipCount, on && s.railChipCountOn]}>{item.count}</Text>
+                  ) : null}
+                </Touchable>
+              );
+            })}
+          </ScrollView>
           {(tab === "certificates" || tab === "board") && <View style={{ gap: 14, paddingVertical: 16 }}>
             <Text style={s.sectionTitle}>Your progress</Text>
             <Text style={s.sectionSub}>{shown.lessonsCompleted} lessons completed · {shown.streak} day streak</Text>
@@ -448,13 +482,21 @@ export function LearningHub({
                   course={featured}
                   enrolled={enrolledSet.has(featured.id)}
                   enrolling={enrolling === featured.id}
+                  pct={progressMap[featured.id]?.pct ?? 0}
+                  wishlisted={wishlistSet.has(featured.id)}
                   onOpen={() => openCourse(featured)}
                   onEnroll={() => void enroll(featured.id)}
+                  onToggleWishlist={() => void onToggleWishlist(featured.id)}
                 />
               )}
 
+              {/* Duolingo strip: streak, XP and lessons at a glance. */}
+              <Animated.View entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(70)}>
+                <ProgressCard shown={shown} onPress={() => setTab("certificates")} />
+              </Animated.View>
+
               {continuing.length > 0 && (
-                <Section title="Continue watching" sub="Pick up your unfinished lessons">
+                <Section index={2} title="Continue watching" sub="Pick up your unfinished lessons">
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                     {continuing.map((c) => (
                       <ContinueCard
@@ -468,32 +510,24 @@ export function LearningHub({
                 </Section>
               )}
 
-              {courses.length > 0 && (
-                <Section title="🔥 Trending Masterclasses" sub="Top enrolled by founders">
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-                    {[...courses]
-                      .sort((a, b) => (b.learnerCount || 0) - (a.learnerCount || 0))
-                      .map((c) => (
-                        <View key={c.id} style={{ width: 270 }}>
-                          <CourseCard
-                            course={c}
-                            enrolled={enrolledSet.has(c.id)}
-                            enrolling={enrolling === c.id}
-                            progress={progressMap[c.id] ?? null}
-                            wishlisted={wishlistSet.has(c.id)}
-                            canWishlist={canWishlist}
-                            onOpen={() => openCourse(c)}
-                            onEnroll={() => void enroll(c.id)}
-                            onToggleWishlist={() => void onToggleWishlist(c.id)}
-                          />
-                        </View>
-                      ))}
+              {popular.length >= 3 && (
+                <Section index={3} title="Top 10 courses" sub="Most watched by founders this week">
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+                    {popular.slice(0, 10).map((c, i) => (
+                      <TopTenCard
+                        key={c.id}
+                        course={c}
+                        rank={i + 1}
+                        index={i}
+                        onPress={() => openCourse(c)}
+                      />
+                    ))}
                   </ScrollView>
                 </Section>
               )}
 
-              {collections.map((group) => (
-                <Section key={group.name} title={`✨ ${group.name}`} sub={`Curated ${group.name.toLowerCase()} masterclasses`}>
+              {collections.map((group, gi) => (
+                <Section key={group.name} index={4 + gi} title={group.name} sub={`${group.courses.length} course${group.courses.length === 1 ? "" : "s"}`}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                     {group.courses.map((c) => (
                       <View key={c.id} style={{ width: 270 }}>
@@ -530,19 +564,23 @@ export function LearningHub({
               }
             >
               <View style={s.grid}>
-                {filtered.map((c) => (
-                  <CourseCard
+                {filtered.map((c, i) => (
+                  <Animated.View
                     key={c.id}
-                    course={c}
-                    enrolled={enrolledSet.has(c.id)}
-                    enrolling={enrolling === c.id}
-                    progress={progressMap[c.id] ?? null}
-                    wishlisted={wishlistSet.has(c.id)}
-                    canWishlist={canWishlist}
-                    onOpen={() => openCourse(c)}
-                    onEnroll={() => void enroll(c.id)}
-                    onToggleWishlist={() => void onToggleWishlist(c.id)}
-                  />
+                    entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                  >
+                    <CourseCard
+                      course={c}
+                      enrolled={enrolledSet.has(c.id)}
+                      enrolling={enrolling === c.id}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted={wishlistSet.has(c.id)}
+                      canWishlist={canWishlist}
+                      onOpen={() => openCourse(c)}
+                      onEnroll={() => void enroll(c.id)}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  </Animated.View>
                 ))}
               </View>
               {!filtered.length && (
@@ -597,20 +635,24 @@ export function LearningHub({
                 />
               ) : (
                 <View style={s.grid}>
-                  {filteredMine.map((c) => (
-                    <CourseCard
+                  {filteredMine.map((c, i) => (
+                    <Animated.View
                       key={c.id}
-                      course={c}
-                      enrolled
-                      continueMode
-                      enrolling={false}
-                      progress={progressMap[c.id] ?? null}
-                      wishlisted={wishlistSet.has(c.id)}
-                      canWishlist={canWishlist}
-                      onOpen={() => openCourse(c)}
-                      onEnroll={() => {}}
-                      onToggleWishlist={() => void onToggleWishlist(c.id)}
-                    />
+                      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                    >
+                      <CourseCard
+                        course={c}
+                        enrolled
+                        continueMode
+                        enrolling={false}
+                        progress={progressMap[c.id] ?? null}
+                        wishlisted={wishlistSet.has(c.id)}
+                        canWishlist={canWishlist}
+                        onOpen={() => openCourse(c)}
+                        onEnroll={() => {}}
+                        onToggleWishlist={() => void onToggleWishlist(c.id)}
+                      />
+                    </Animated.View>
                   ))}
                 </View>
               )}
@@ -640,19 +682,23 @@ export function LearningHub({
                 />
               ) : (
                 <View style={s.grid}>
-                  {wishlistCourses.map((c) => (
-                    <CourseCard
+                  {wishlistCourses.map((c, i) => (
+                    <Animated.View
                       key={c.id}
-                      course={c}
-                      enrolled={enrolledSet.has(c.id)}
-                      enrolling={enrolling === c.id}
-                      progress={progressMap[c.id] ?? null}
-                      wishlisted
-                      canWishlist={canWishlist}
-                      onOpen={() => openCourse(c)}
-                      onEnroll={() => void enroll(c.id)}
-                      onToggleWishlist={() => void onToggleWishlist(c.id)}
-                    />
+                      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                    >
+                      <CourseCard
+                        course={c}
+                        enrolled={enrolledSet.has(c.id)}
+                        enrolling={enrolling === c.id}
+                        progress={progressMap[c.id] ?? null}
+                        wishlisted
+                        canWishlist={canWishlist}
+                        onOpen={() => openCourse(c)}
+                        onEnroll={() => void enroll(c.id)}
+                        onToggleWishlist={() => void onToggleWishlist(c.id)}
+                      />
+                    </Animated.View>
                   ))}
                 </View>
               )}
@@ -746,11 +792,37 @@ export function LearningHub({
         title={title}
         back={!inTab}
         scrollY={scrollY}
-        tabs={headerTabs}
-        activeTab={tab === "board" ? "certificates" : tab}
-        onTabChange={setTab}
-
+        actions={<StreakPill streak={shown.streak} points={shown.points} />}
       />
+    </View>
+  );
+}
+
+/** Duolingo-style streak pill living in the top bar. */
+function StreakPill({ streak, points }: { streak: number; points: number }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        backgroundColor: colors.card2,
+        paddingHorizontal: 11,
+        paddingVertical: 7,
+        borderRadius: 999,
+      }}
+      accessibilityLabel={`${streak} day streak, ${points} points`}
+    >
+      <Flame size={14} color={colors.orange} strokeWidth={2.2} />
+      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+        {streak}
+      </Text>
+      <Text style={{ color: colors.muted3, fontSize: 12, fontWeight: "700" }}>·</Text>
+      <Zap size={13} color={colors.gold} strokeWidth={2.2} />
+      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+        {points >= 1000 ? `${(points / 1000).toFixed(1)}k` : points}
+      </Text>
     </View>
   );
 }
@@ -760,17 +832,24 @@ function Section({
   sub,
   actionLabel,
   onAction,
+  index = 0,
   children,
 }: {
   title: string;
   sub?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Staggered entrance order — Duolingo bounce, capped so long pages settle. */
+  index?: number;
   children: ReactNode;
 }) {
   const s = useStyles();
+  const reduceMotion = useReducedMotion();
   return (
-    <View style={s.section}>
+    <Animated.View
+      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(Math.min(index, 6) * 70)}
+      style={s.section}
+    >
       <View style={s.sectionHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.sectionTitle}>{title}</Text>
@@ -783,7 +862,7 @@ function Section({
         ) : null}
       </View>
       {children}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -831,69 +910,110 @@ function ProgressCard({
   );
 }
 
+/**
+ * OTT billboard: the top course as a full-bleed backdrop with a bottom scrim,
+ * a white Play action and a wishlist button — the video-player promise the
+ * page makes. Entering with a soft fade so the backdrop lands like a trailer.
+ */
 function FeaturedHero({
   course,
   enrolled,
   enrolling,
+  pct,
+  wishlisted,
   onOpen,
   onEnroll,
+  onToggleWishlist,
 }: {
   course: LmsCourseShell;
   enrolled: boolean;
   enrolling: boolean;
+  pct: number;
+  wishlisted: boolean;
   onOpen: () => void;
   onEnroll: () => void;
+  onToggleWishlist: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
+  const reduceMotion = useReducedMotion();
   return (
-    <Touchable onPress={onOpen} style={s.hero}>
-      {course.coverUrl ? (
-        <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-      ) : null}
-      <LinearGradient
-        colors={
-          course.coverUrl
-            ? ["rgba(14,42,71,0.92)", "rgba(20,64,110,0.75)", "rgba(30,58,95,0.4)"]
-            : [colors.launch, colors.blue, colors.launchMid]
-        }
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={s.heroInner}>
-        <View style={s.heroChip}>
-          <Text style={s.heroChipText}>Featured course</Text>
-        </View>
-        <Text style={s.heroTitle} numberOfLines={2}>
-          {course.title}
-        </Text>
-        <Text style={s.heroDesc} numberOfLines={3}>
-          {course.description ||
-            "A practical course for Uniklife operators and founders — watch, practice, earn points."}
-        </Text>
-        <View style={s.heroMeta}>
-          <Text style={s.heroMetaText}>{course.mentorName}</Text>
-          {course.duration ? <Text style={s.heroMetaText}> · {course.duration}</Text> : null}
-          <Text style={s.heroMetaText}> · {formatPrice(course)}</Text>
-        </View>
-        <View style={s.heroActions}>
-          <Touchable onPress={onOpen} style={s.heroPrimary}>
-            <Play size={16} color={colors.blue} strokeWidth={2} fill={colors.blue} />
-            <Text style={s.heroPrimaryText}>
-              {enrolled ? "Continue course" : "Start learning"}
+    <Animated.View entering={reduceMotion ? FadeIn.duration(160) : FadeIn.duration(420)}>
+      <Touchable onPress={onOpen} style={s.billboard} accessibilityLabel={`Open ${course.title}`}>
+        {course.coverUrl ? (
+          <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <LinearGradient
+            colors={isDark ? ["#1E3A5F", "#0F2440"] : [colors.launch, colors.blue]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+        {/* Bottom-heavy scrim — the title block sits on near-black, the art
+            above it stays untouched. */}
+        <LinearGradient
+          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.82)"]}
+          locations={[0.25, 0.6, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <View style={s.billboardTop}>
+          <View style={s.billboardKicker}>
+            <Zap size={11} color="#fff" strokeWidth={2.4} />
+            <Text style={s.billboardKickerText}>Featured</Text>
+          </View>
+          <View style={s.billboardCat}>
+            <Text style={s.billboardCatText} numberOfLines={1}>
+              {course.category || course.level || "Course"}
             </Text>
-          </Touchable>
-          {!enrolled && (
-            <Touchable onPress={onEnroll} style={s.heroSecondary} disabled={enrolling}>
-              <Text style={s.heroSecondaryText}>
-                {enrolling ? "Enrolling…" : "Enroll free access"}
-              </Text>
-            </Touchable>
-          )}
+          </View>
         </View>
-      </View>
-    </Touchable>
+        <View style={s.billboardBody}>
+          <Text style={s.billboardTitle} numberOfLines={2}>
+            {course.title}
+          </Text>
+          <Text style={s.billboardMeta} numberOfLines={1}>
+            {course.mentorName}
+            {course.duration ? ` · ${course.duration}` : ""}
+            {course.learnerCount ? ` · ${(course.learnerCount || 0).toLocaleString("en-IN")} learners` : ""}
+          </Text>
+          {enrolled && pct > 0 ? (
+            <View style={s.billboardProgress}>
+              <View style={s.billboardTrack}>
+                <View style={[s.billboardFill, { width: `${Math.min(100, Math.max(0, pct))}%` }]} />
+              </View>
+              <Text style={s.billboardPct}>{pct}% watched</Text>
+            </View>
+          ) : null}
+          <View style={s.billboardActions}>
+            <View style={s.billboardPlay}>
+              <Play size={16} color="#0B1B33" strokeWidth={2.4} fill="#0B1B33" />
+              <Text style={s.billboardPlayText}>
+                {enrolled ? (pct >= 100 ? "Watch again" : pct > 0 ? "Resume" : "Start watching") : "Preview"}
+              </Text>
+            </View>
+            {!enrolled ? (
+              <Touchable onPress={onEnroll} style={s.billboardGhost} disabled={enrolling} accessibilityLabel="Enroll free">
+                <Text style={s.billboardGhostText}>{enrolling ? "…" : "Enroll free"}</Text>
+              </Touchable>
+            ) : null}
+            <Touchable
+              onPress={onToggleWishlist}
+              style={s.billboardHeart}
+              hitSlop={8}
+              accessibilityLabel={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
+            >
+              {wishlisted ? (
+                <Check size={18} color="#fff" strokeWidth={2.6} />
+              ) : (
+                <Plus size={18} color="#fff" strokeWidth={2.4} />
+              )}
+            </Touchable>
+          </View>
+        </View>
+      </Touchable>
+    </Animated.View>
   );
 }
 
@@ -955,6 +1075,52 @@ function ContinueCard({
       </View>
       <Text style={s.continueLabel}>{label}</Text>
     </Touchable>
+  );
+}
+
+/**
+ * OTT Top-10 cell: an oversized rank numeral beside a poster crop. The
+ * numeral is the row's signature — no other rail in the app looks like it.
+ */
+function TopTenCard({
+  course,
+  rank,
+  index,
+  onPress,
+}: {
+  course: LmsCourseShell;
+  rank: number;
+  index: number;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const reduceMotion = useReducedMotion();
+  return (
+    <Animated.View
+      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(Math.min(index, 8) * 45)}
+    >
+      <Touchable onPress={onPress} style={s.topTen} accessibilityLabel={`Number ${rank}: ${course.title}`}>
+        <Text style={s.topTenRank}>{rank}</Text>
+        <View style={{ width: 104 }}>
+          <View>
+            {course.coverUrl ? (
+              <Image source={{ uri: course.coverUrl }} style={s.topTenPoster} contentFit="cover" />
+            ) : (
+              <LinearGradient colors={[colors.blueSoft, colors.card2]} style={[s.topTenPoster, s.topTenFallback]}>
+                <GraduationCap size={24} color={colors.blue} strokeWidth={2} />
+              </LinearGradient>
+            )}
+            <View style={s.topTenPlay}>
+              <Play size={11} color="#fff" strokeWidth={2.4} fill="#fff" />
+            </View>
+          </View>
+          <Text style={s.topTenTitle} numberOfLines={2}>
+            {course.title}
+          </Text>
+        </View>
+      </Touchable>
+    </Animated.View>
   );
 }
 
@@ -1218,6 +1384,155 @@ const useStyles = createThemedStyles((colors) => ({
   catOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   catText: { fontSize: 12, fontWeight: "700", color: colors.muted },
   catTextOn: { color: "#fff" },
+
+  /* Section rail — the communities hub's chip language. */
+  railChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: colors.card2,
+  },
+  railChipOn: { backgroundColor: colors.blue },
+  railChipText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  railChipTextOn: { color: "#fff" },
+  railChipCount: { fontSize: 12, fontWeight: "800", color: colors.muted3 },
+  railChipCountOn: { color: "#fff", opacity: 0.85 },
+
+  /* OTT billboard */
+  billboard: {
+    height: 400,
+    borderRadius: 24,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    backgroundColor: colors.card2,
+  },
+  billboardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  billboardKicker: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  billboardKickerText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  billboardCat: {
+    backgroundColor: "rgba(0,0,0,0.35)",
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    maxWidth: "45%",
+    overflow: "hidden",
+  },
+  billboardCatText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
+  billboardBody: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, gap: 6 },
+  billboardTitle: {
+    color: "#fff",
+    fontSize: 26,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+    lineHeight: 31,
+  },
+  billboardMeta: { color: "rgba(255,255,255,0.85)", fontSize: 12.5, fontWeight: "600" },
+  billboardProgress: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  billboardTrack: {
+    flex: 1,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    overflow: "hidden",
+  },
+  billboardFill: { height: "100%", borderRadius: 999, backgroundColor: "#fff" },
+  billboardPct: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  billboardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  billboardPlay: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: "#fff",
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderCurve: "continuous",
+  },
+  billboardPlayText: { color: "#0B1B33", fontWeight: "800", fontSize: 15 },
+  billboardGhost: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.4)",
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  billboardGhostText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  billboardHeart: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+
+  /* Top-10 rail */
+  topTen: { flexDirection: "row", alignItems: "flex-start", width: 158 },
+  topTenRank: {
+    fontSize: 58,
+    fontWeight: "900",
+    lineHeight: 60,
+    letterSpacing: -4,
+    marginRight: -8,
+    marginTop: 52,
+    color: colors.hairline,
+    fontVariant: ["tabular-nums"],
+  },
+  topTenPoster: { width: 104, height: 136, borderRadius: 14, borderCurve: "continuous", backgroundColor: colors.blueSoft },
+  topTenFallback: { alignItems: "center", justifyContent: "center" },
+  topTenPlay: {
+    position: "absolute",
+    left: 8,
+    bottom: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  topTenTitle: {
+    marginTop: 7,
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: colors.text,
+    lineHeight: 16,
+  },
 
   /* Your progress card */
   progressCard: {

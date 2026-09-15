@@ -56,6 +56,7 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { resolveDistrict } from "@/lib/districts";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { monogram, tileColors } from "@/lib/community-face";
 import { useTheme } from "@/providers/theme-provider";
 import { useSession } from "@/providers/session-provider";
 import { toastError, toastSuccess } from "@/lib/feedback";
@@ -63,29 +64,6 @@ import { haptic } from "@/lib/haptics";
 
 const PAD = 16;
 const GAP = 10;
-
-/* ------------------------------------------------------------- colour */
-
-/** A stable hue for a name, so the same district is always the same colour. */
-function hueOf(name: string): number {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return h % 360;
-}
-
-function tileColors(name: string, isDark: boolean): [string, string] {
-  const h = hueOf(name);
-  return isDark
-    ? [`hsl(${h}, 42%, 34%)`, `hsl(${(h + 28) % 360}, 48%, 22%)`]
-    : [`hsl(${h}, 58%, 52%)`, `hsl(${(h + 28) % 360}, 62%, 38%)`];
-}
-
-function monogram(name: string): string {
-  const words = name.replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "•";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
-}
 
 /* ------------------------------------------------------------- grouping */
 
