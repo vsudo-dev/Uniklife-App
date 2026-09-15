@@ -12,7 +12,6 @@ import { Touchable } from "@/components/ui/press";
 import { toastInfo } from "@/lib/feedback";
 import Animated, {
   FadeIn,
-  FadeInDown,
   useAnimatedScrollHandler,
   useReducedMotion,
   useSharedValue,
@@ -405,7 +404,7 @@ export function LearningHub({
                     setTab(item.id);
                   }}
                   selected={on}
-                  scaleTo={0.94}
+                  scaleTo={0.97}
                   accessibilityLabel={item.label}
                   style={[s.railChip, on && s.railChipOn]}
                 >
@@ -462,8 +461,8 @@ export function LearningHub({
                       }}
                       haptics={on ? null : "selection"}
                       selected={on}
-                      scaleTo={0.94}
-                      dimTo={on ? 1 : 0.65}
+                      scaleTo={0.97}
+                      dimTo={0.9}
                       accessibilityLabel={cat}
                       style={[s.cat, on && s.catOn]}
                     >
@@ -491,9 +490,7 @@ export function LearningHub({
               )}
 
               {/* Duolingo strip: streak, XP and lessons at a glance. */}
-              <Animated.View entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(70)}>
-                <ProgressCard shown={shown} onPress={() => setTab("certificates")} />
-              </Animated.View>
+              <ProgressCard shown={shown} onPress={() => setTab("certificates")} />
 
               {continuing.length > 0 && (
                 <Section index={2} title="Continue watching" sub="Pick up your unfinished lessons">
@@ -564,10 +561,10 @@ export function LearningHub({
               }
             >
               <View style={s.grid}>
-                {filtered.map((c, i) => (
+                {filtered.map((c) => (
                   <Animated.View
                     key={c.id}
-                    entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                    entering={FadeIn.duration(140)}
                   >
                     <CourseCard
                       course={c}
@@ -635,10 +632,10 @@ export function LearningHub({
                 />
               ) : (
                 <View style={s.grid}>
-                  {filteredMine.map((c, i) => (
+                  {filteredMine.map((c) => (
                     <Animated.View
                       key={c.id}
-                      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                      entering={FadeIn.duration(140)}
                     >
                       <CourseCard
                         course={c}
@@ -682,10 +679,10 @@ export function LearningHub({
                 />
               ) : (
                 <View style={s.grid}>
-                  {wishlistCourses.map((c, i) => (
+                  {wishlistCourses.map((c) => (
                     <Animated.View
                       key={c.id}
-                      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(20).stiffness(240).delay(Math.min(i, 8) * 40)}
+                      entering={FadeIn.duration(140)}
                     >
                       <CourseCard
                         course={c}
@@ -847,7 +844,7 @@ function Section({
   const reduceMotion = useReducedMotion();
   return (
     <Animated.View
-      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(Math.min(index, 6) * 70)}
+      entering={FadeIn.duration(160)}
       style={s.section}
     >
       <View style={s.sectionHead}>
@@ -882,7 +879,7 @@ function ProgressCard({
     { icon: "school", label: "Courses", value: shown.coursesCompleted },
   ];
   return (
-    <Animated.View entering={FadeIn.duration(240)}>
+    <Animated.View entering={FadeIn.duration(160)}>
       <Touchable onPress={onPress} style={s.progressCard}>
         <View style={s.progressHead}>
           <Text style={s.progressLabel}>YOUR PROGRESS</Text>
@@ -938,7 +935,7 @@ function FeaturedHero({
   const s = useStyles();
   const reduceMotion = useReducedMotion();
   return (
-    <Animated.View entering={reduceMotion ? FadeIn.duration(160) : FadeIn.duration(420)}>
+    <Animated.View entering={FadeIn.duration(180)}>
       <Touchable onPress={onOpen} style={s.billboard} accessibilityLabel={`Open ${course.title}`}>
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -1097,30 +1094,26 @@ function TopTenCard({
   const s = useStyles();
   const reduceMotion = useReducedMotion();
   return (
-    <Animated.View
-      entering={reduceMotion ? FadeIn.duration(120) : FadeInDown.springify().damping(18).stiffness(220).delay(Math.min(index, 8) * 45)}
-    >
-      <Touchable onPress={onPress} style={s.topTen} accessibilityLabel={`Number ${rank}: ${course.title}`}>
-        <Text style={s.topTenRank}>{rank}</Text>
-        <View style={{ width: 104 }}>
-          <View>
-            {course.coverUrl ? (
-              <Image source={{ uri: course.coverUrl }} style={s.topTenPoster} contentFit="cover" />
-            ) : (
-              <LinearGradient colors={[colors.blueSoft, colors.card2]} style={[s.topTenPoster, s.topTenFallback]}>
-                <GraduationCap size={24} color={colors.blue} strokeWidth={2} />
-              </LinearGradient>
-            )}
-            <View style={s.topTenPlay}>
-              <Play size={11} color="#fff" strokeWidth={2.4} fill="#fff" />
-            </View>
+    <Touchable onPress={onPress} style={s.topTen} accessibilityLabel={`Number ${rank}: ${course.title}`}>
+      <Text style={s.topTenRank}>{rank}</Text>
+      <View style={{ width: 104 }}>
+        <View>
+          {course.coverUrl ? (
+            <Image source={{ uri: course.coverUrl }} style={s.topTenPoster} contentFit="cover" />
+          ) : (
+            <LinearGradient colors={[colors.blueSoft, colors.card2]} style={[s.topTenPoster, s.topTenFallback]}>
+              <GraduationCap size={24} color={colors.blue} strokeWidth={2} />
+            </LinearGradient>
+          )}
+          <View style={s.topTenPlay}>
+            <Play size={11} color="#fff" strokeWidth={2.4} fill="#fff" />
           </View>
-          <Text style={s.topTenTitle} numberOfLines={2}>
-            {course.title}
-          </Text>
         </View>
-      </Touchable>
-    </Animated.View>
+        <Text style={s.topTenTitle} numberOfLines={2}>
+          {course.title}
+        </Text>
+      </View>
+    </Touchable>
   );
 }
 

@@ -18,7 +18,7 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { AppIcon, X } from "@/components/ui/app-icon";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { clearNotificationBadge } from "@/lib/push";
 import { useNotifications } from "@/providers/notifications-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -206,21 +206,41 @@ export default function Notifications() {
     return visibleItems;
   }, [visibleItems, filter]);
 
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+
+  /* Clean up the notification that was opened for navigation. The old code
+     deleted the row before calling router.push, so a backgrounded app or a
+     failed navigation lost the notice permanently. We navigate first and
+     remove it only when the user returns to this screen. */
+  useFocusEffect(
+    useCallback(() => {
+      if (!pendingDelete || !myId) return;
+      const id = pendingDelete;
+      setPendingDelete(null);
+      void (async () => {
+        setItems((prev) => prev.filter((x) => x.id !== id));
+        const res = await deleteNotice(myId, id);
+        if (res.error) {
+          toastError("Could not clear notification", res.error);
+          void load();
+          return;
+        }
+        refreshUnread();
+      })();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingDelete, myId]),
+  );
+
   async function openNotice(n: LiveNotice) {
     if (!myId) return;
     const dest = noticeHref(n);
-    // Optimistic remove + DB delete, then navigate
-    setItems((prev) => prev.filter((x) => x.id !== n.id));
-    const res = await deleteNotice(myId, n.id);
-    if (res.error) {
-      toastError("Could not clear notification", res.error);
-      void load();
+    if (!dest) {
+      void removeNotice(n);
       return;
     }
+    setPendingDelete(n.id);
     refreshUnread();
-    if (dest) {
-      router.push(dest as never);
-    }
+    router.push(dest as never);
   }
 
   async function removeNotice(n: LiveNotice) {

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/layout/logo";
 
 /*
   Public policy shell — no auth, no app chrome. These pages are the stable
@@ -22,8 +23,8 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
     <div className="flex min-h-dvh flex-col bg-bg text-ink">
       <header className="border-b border-line">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4">
-          <Link href="/" className="text-[15px] font-extrabold tracking-tight">
-            Uniklife
+          <Link href="/" aria-label="Uniklife home">
+            <Wordmark />
           </Link>
           <Link
             href="/login"

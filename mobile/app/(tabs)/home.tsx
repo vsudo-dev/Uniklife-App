@@ -655,6 +655,10 @@ export default function Home() {
       />
       </PanePager>
 
+      {/* Right-edge tap target for Communities — makes the overscroll swipe
+          discoverable without interfering with the gesture itself. */}
+      <SwipeAffordance onPress={() => router.navigate("/communities" as never)} />
+
       {/* X-style collapsing top bar — menu · wordmark · search + bell · capsule */}
       <XTopBar
         meName={meName}
@@ -911,3 +915,51 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 20,
   },
 }));
+
+/* ── Swipe affordance ─────────────────────────────────────────────────────
+   A narrow right-edge touch target that navigates to Communities. The
+   overscroll gesture is invisible; this makes the destination discoverable
+   without interfering with the pager's gesture detector. */
+function SwipeAffordance({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Touchable
+      onPress={onPress}
+      hitSlop={{ top: 20, bottom: 20, left: 12, right: 12 }}
+      style={sAffordance.affordance}
+      accessibilityLabel="Communities — swipe or tap here"
+      accessibilityHint="Swipe right to open Communities"
+    >
+      <View style={sAffordance.affordanceTrack}>
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+      </View>
+    </Touchable>
+  );
+}
+
+const sAffordance = StyleSheet.create({
+  affordance: {
+    position: "absolute",
+    right: 0,
+    top: "50%",
+    transform: [{ translateY: -24 }],
+    width: 20,
+    zIndex: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  affordanceTrack: {
+    width: 4,
+    gap: 4,
+    alignItems: "center",
+    borderRadius: 2,
+    paddingVertical: 12,
+  },
+  affordanceDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+});

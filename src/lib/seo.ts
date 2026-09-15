@@ -104,7 +104,7 @@ export function defaultSeoSettings(): SeoSettings {
     /* A square mark, not the 1200x630 social banner this used to point at.
        Google's logo guidance wants a logo; a wide OG image will not render as
        one, so the field was effectively unset. */
-    orgLogo: "/icons/icon-512.png",
+    orgLogo: "/brand/uniklife-mark-transparent.png",
     orgEmail: "hello@unikbiz.com",
     orgPhone: "",
     /* Left blank on purpose — see postalAddressFrom(). Fill in from the admin

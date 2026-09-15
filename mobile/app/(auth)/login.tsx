@@ -35,6 +35,7 @@ import { BusinessLoginHero } from "@/components/business-login-hero";
 import { isGoogleEnabled, signInWithGoogle } from "@/lib/google-auth";
 import { AuthActionButton } from "@/components/auth-action-button";
 import { AuthField } from "@/components/auth-field";
+import { OtpCodeInput } from "@/components/otp-code-input";
 import { sendEmailOtp, verifyEmailOtp } from "@/lib/auth-otp";
 import { checkLoginThrottle, formatWait, recordLoginAttempt } from "@/lib/auth-throttle";
 import {
@@ -271,6 +272,7 @@ export default function Login() {
     setOtpSent(false);
     setCode("");
     setResendLeft(0);
+    if (next === "otp") setPassword("");
   }
 
   const actionLabel =
@@ -435,7 +437,9 @@ export default function Login() {
                       disabled={busy}
                       accessibilityLabel="Resend email code"
                     >
-                      <Text style={[styles.resendAction, { color: colors.blue }]}>Resend code</Text>
+                      <Text style={[styles.resendAction, { color: colors.blue }]}>
+                        Resend code
+                      </Text>
                     </Touchable>
                   )}
                 </View>
@@ -677,62 +681,6 @@ function RememberEmail({
   );
 }
 
-function OtpCodeInput({
-  value,
-  onChange,
-  onComplete,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onComplete: () => void;
-}) {
-  const { colors } = useTheme();
-  const inputRef = useRef<TextInput>(null);
-
-  return (
-    <Touchable
-      style={styles.otpRow}
-      onPress={() => inputRef.current?.focus()}
-      accessibilityLabel="Enter the 6-digit code"
-    >
-      {[0, 1, 2, 3, 4, 5].map((index) => {
-        const character = value[index] ?? "";
-        const active = index === value.length;
-        return (
-          <View
-            key={index}
-            style={[
-              styles.otpCell,
-              {
-                borderColor: character || active ? colors.blue : colors.border,
-                backgroundColor: active ? colors.blueSoft : colors.inputBg,
-              },
-            ]}
-          >
-            <Text style={[styles.otpCharacter, { color: colors.text }]}>{character}</Text>
-          </View>
-        );
-      })}
-      <TextInput
-        ref={inputRef}
-        value={value}
-        onChangeText={(text) => onChange(text.replace(/[^\d]/g, "").slice(0, 6))}
-        onSubmitEditing={() => {
-          if (value.length === 6) onComplete();
-        }}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={6}
-        autoFocus
-        // Hidden, not absent — otherwise the caret sits on top of the first cell.
-        caretHidden
-        style={styles.otpHidden}
-      />
-    </Touchable>
-  );
-}
-
 const styles = sheet({
   page: { flex: 1, overflow: "hidden" },
   statusScrim: { position: "absolute", top: 0, left: 0, right: 0 },
@@ -847,41 +795,6 @@ const styles = sheet({
     fontSize: 9.5,
     fontWeight: "900",
     letterSpacing: 0.75,
-  },
-  otpRow: {
-    position: "relative",
-    flexDirection: "row",
-    gap: 7,
-  },
-  otpCell: {
-    flex: 1,
-    minWidth: 0,
-    height: 52,
-    borderRadius: 14,
-    borderCurve: "continuous",
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  otpCharacter: { fontSize: 21, fontWeight: "900" },
-  /**
-   * The real code input, stretched invisibly across the whole row.
-   *
-   * It was a 1x1 transparent dot that only the wrapping Touchable could focus by ref.
-   * After dismissing the keyboard part-way through a code, tapping a cell frequently did
-   * nothing — the press landed on a cell View and the ref focus did not take, leaving no
-   * way to finish entering the code. Covering the row means a tap on any cell IS a tap
-   * on the input, so the keyboard opens exactly as it does for every other field.
-   */
-  otpHidden: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    opacity: 0,
-    // Android will not route touches to an input it measures as having no text height.
-    fontSize: 24,
   },
   resendRow: {
     marginTop: 11,

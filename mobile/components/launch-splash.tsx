@@ -45,7 +45,7 @@ export const INTRO_MOTION = {
   CARD_SPRING: { duration: 620, dampingRatio: 0.82 },
 } as const;
 const ART = require("../assets/venu-learning-sheet.png");
-const MARK = require("../assets/brand-mark.png");
+const WORDMARK = require("../assets/uniklife-wordmark-dark.png");
 // Boot UI uses a native face: its metrics are available before Expo loads fonts.
 const LAUNCH_FONT = Platform.OS === "ios" ? "System" : "sans-serif";
 // Keep labels complete; spacing belongs to their containers, not Text.
@@ -283,14 +283,7 @@ export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?:
           just ahead of the collage. */}
       <Rise delayMs={INTRO_MOTION.HOLD_MS} reduced={reduced} style={styles.brand}>
         <View style={styles.brandLeft}>
-          <Image source={MARK} style={styles.mark} contentFit="contain" accessible accessibilityLabel="Uniklife logo" />
-          <Text
-            style={styles.brandText}
-            accessibilityLabel="Uniklife"
-            allowFontScaling={false}
-          >
-            Uniklife
-          </Text>
+          <Image source={WORDMARK} style={styles.wordmark} contentFit="contain" accessible accessibilityLabel="Uniklife" />
         </View>
       </Rise>
       <View style={styles.stage} onLayout={(event) => setStageHeight(event.nativeEvent.layout.height)}>
@@ -355,18 +348,10 @@ const useStyles = createThemedStyles((colors) => ({
   brandLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
     width: "100%",
   },
-  mark: { width: 48, height: 48 },
-  brandText: {
-    color: colors.white,
-    fontFamily: LAUNCH_FONT,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: "700",
-    flex: 1,
-  },
+  wordmark: { width: 205, height: 45 },
   stage: { flex: 1, minHeight: 0, alignItems: "center", justifyContent: "center" },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },

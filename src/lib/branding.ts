@@ -20,7 +20,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 
-export const DEFAULT_LOGO_URL = "/brand/uniklife-mark.png";
+export const DEFAULT_LOGO_URL = "/brand/uniklife-mark-transparent.png";
 
 export type Branding = {
   /** Square mark. Used for the header, the login card and anywhere else. */

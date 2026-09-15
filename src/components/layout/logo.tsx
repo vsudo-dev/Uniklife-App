@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useBrandLogo } from "@/lib/branding";
 
 /** Shipped with the app, and used until (or unless) the admin sets another. */
-export const DEFAULT_LOGO = "/brand/uniklife-mark.png";
+export const DEFAULT_LOGO = "/brand/uniklife-mark-transparent.png";
 
 /**
  * The brand mark.
@@ -42,33 +42,40 @@ export function Logo({ size = 32, className }: { size?: number; className?: stri
  */
 export function Wordmark({
   className,
-  /** No longer draws anything — see the note where the badge used to render. */
+  /** Retained for call-site compatibility; tier badges are no longer part of the brand. */
   showTier = false,
   accentClassName = "text-brand",
 }: {
   className?: string;
-  /** Off for public/marketing chrome, where there is no signed-in user to badge. */
+  /** @deprecated The wordmark no longer displays account tiers. */
   showTier?: boolean;
-  /**
-   * The colour of "life".
-   *
-   * `text-brand` is blue #1d4ed8, chosen to sit on the app's near-white shell.
-   * On the landing hero the wordmark sits on a dark photograph, where that same
-   * blue measures ~2.2:1 — the brand half of the brand name was the lowest
-   * contrast text on the page. Callers on dark chrome pass the lifted tone the
-   * hero already uses for its accent instead of the shell one.
-   */
+  /** @deprecated The redesigned wordmark is deliberately one colour. */
   accentClassName?: string;
 }) {
+  void showTier;
+  void accentClassName;
   return (
-    <span className={cn("flex items-center gap-2.5", className)}>
-      <Logo />
-      <span className="flex items-center gap-1.5">
-        <span className="text-[17px] font-extrabold tracking-tight">
-          Unik<span className={accentClassName}>life</span>
-        </span>
-      </span>
+    <span className={cn("inline-flex h-8 items-center justify-center", className)} aria-label="Uniklife">
+      {/* Both lockups use the same gold/navy emblem. Only the one-colour wordmark
+          changes so it stays crisp on the active surface. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/uniklife-wordmark-light.png"
+        alt=""
+        width={146}
+        height={32}
+        className="h-8 w-auto dark:hidden"
+        aria-hidden
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/uniklife-wordmark-dark.png"
+        alt=""
+        width={146}
+        height={32}
+        className="hidden h-8 w-auto dark:block"
+        aria-hidden
+      />
     </span>
   );
 }
-

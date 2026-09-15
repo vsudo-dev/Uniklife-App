@@ -32,6 +32,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type Insets,
   type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
@@ -94,8 +95,8 @@ export type TouchableProps = BaseProps & {
   scaleTo?: number;
   /** Opacity at full press. `1` disables dimming. */
   dimTo?: number;
-  /** Uniform hitSlop — pass a number for small icon-ish targets. */
-  hitSlop?: number;
+  /** Uniform hitSlop or Insets. */
+  hitSlop?: number | Insets;
   accessibilityRole?: "button" | "link" | "tab" | "checkbox" | "radio" | "switch" | "none";
   /** Measure the control — e.g. to position a segmented underline. */
   onLayout?: (e: LayoutChangeEvent) => void;

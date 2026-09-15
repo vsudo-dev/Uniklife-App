@@ -4,7 +4,7 @@
     "slug": "uniklife",
     "owner": "uniklife01",
     "scheme": "unikbiz",
-    "version": "1.2.85",
+    "version": "1.2.86",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -31,7 +31,7 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 188,
+      "versionCode": 189,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A1424"

@@ -12,6 +12,7 @@
  */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { sheet } from "@/lib/sheet";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ import {
   Menu,
   Bell,
   ChatRoundDots,
+  Plus,
 } from "@/components/ui/app-icon";
 import {
   useAnimatedStyle,
@@ -39,6 +41,9 @@ import { useTheme } from "@/providers/theme-provider";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 
 export const X_BAR_ROW1 = 52;
+
+const WORDMARK_LIGHT = require("../assets/uniklife-wordmark-light.png");
+const WORDMARK_DARK = require("../assets/uniklife-wordmark-dark.png");
 
 export function xTopBarHeight(topInset: number) {
   return Math.max(topInset, 0) + X_BAR_ROW1 + HOME_SEGMENT_HEIGHT;
@@ -74,7 +79,7 @@ export function XTopBar({
   paneProgress?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
   const { unread } = useNotifications();
@@ -82,7 +87,7 @@ export function XTopBar({
   const slideStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        // Slide fully away, safe-area included — X leaves no chrome behind.
+        // Slide fully away, safe-area included — leaves no chrome behind.
         translateY: withTiming(hidden.value ? -(topPad + X_BAR_ROW1 + HOME_SEGMENT_HEIGHT) : 0, {
           duration: 220,
         }),
@@ -92,61 +97,66 @@ export function XTopBar({
 
   return (
     <GlassSurface scrollY={scrollY} style={slideStyle}>
-      {/* Row 1 — menu · wordmark · notifications */}
+      {/* Row 1 — menu & logo on left · create (+) + messages + notifications on right (Facebook style) */}
       <View style={[styles.row1, { marginTop: topPad }]}>
-        <Touchable
-          onPress={() => setMenuOpen(true)}
-          haptics="selection"
-          hitSlop={10}
-          scaleTo={0.88}
-          style={styles.iconBtn}
-          accessibilityLabel="Account and settings menu"
-        >
-          {/* Modern 2026 stroke hamburger */}
-          <Menu size={24} color={colors.text} strokeWidth={2.2} />
-        </Touchable>
+        <View style={styles.leftGroup}>
+          <Touchable
+            onPress={() => setMenuOpen(true)}
+            haptics="selection"
+            hitSlop={10}
+            scaleTo={0.88}
+            style={[styles.iconBtn, { backgroundColor: colors.card2 }]}
+            accessibilityLabel="Account and settings menu"
+          >
+            <Menu size={22} color={colors.text as string} strokeWidth={2.2} />
+          </Touchable>
 
-        <View pointerEvents="none" style={styles.logoWrap}>
-          <Text style={[styles.logo, { color: colors.text }]}>
-            unik<Text style={{ color: colors.blue }}>life</Text>
-            <Text style={{ color: colors.blue }}>.</Text>
-          </Text>
-          {/* No tier badge. It read "MAX" beside the logo, which is branding
-              for a subscription this product does not sell — the plan is granted
-              per account, never bought. The wordmark says what the app is
-              called and nothing else. */}
+          <Image
+            source={isDark ? WORDMARK_DARK : WORDMARK_LIGHT}
+            style={styles.logo}
+            contentFit="contain"
+            accessible
+            accessibilityLabel="Uniklife"
+          />
         </View>
 
-        {/* Messages and notifications — the two things you check.
-            Search lives on Explore, which has a field of its own; two entry
-            points opening two different result surfaces is a choice nobody
-            wants to make. */}
         <View style={styles.actions}>
-          {/* Messages, where Instagram keeps it: the two things you CHECK sit
-              together up here, and the bottom bar is for the places you GO. */}
+          {/* Create / post button before messages — Facebook style */}
+          <Touchable
+            onPress={() => router.push("/create/post" as never)}
+            haptics="selection"
+            hitSlop={10}
+            scaleTo={0.88}
+            style={[styles.iconBtn, { backgroundColor: colors.card2 }]}
+            accessibilityLabel="Create post"
+          >
+            <Plus size={21} color={colors.text as string} strokeWidth={2.4} />
+          </Touchable>
+
+          {/* Messages */}
           <Touchable
             onPress={() => router.push("/messages" as never)}
             haptics="selection"
             hitSlop={10}
             scaleTo={0.88}
-            style={styles.iconBtn}
+            style={[styles.iconBtn, { backgroundColor: colors.card2 }]}
             accessibilityLabel="Messages"
           >
-            <ChatRoundDots size={22} weight="Outline" color={colors.text as string} />
+            <ChatRoundDots size={21} weight="Outline" color={colors.text as string} />
           </Touchable>
+
+          {/* Notifications */}
           <Touchable
             onPress={() => router.push("/notifications" as never)}
             haptics="selection"
             hitSlop={10}
             scaleTo={0.88}
-            style={styles.iconBtn}
+            style={[styles.iconBtn, { backgroundColor: colors.card2 }]}
             accessibilityLabel={
               unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
             }
           >
-            <Bell size={22} weight="Outline" color={colors.text as string} />
-            {/* There was no unread indicator anywhere, so the only way to find
-                out about a notification was to open the screen. */}
+            <Bell size={21} weight="Outline" color={colors.text as string} />
             {unread > 0 ? (
               <View style={[styles.badge, { backgroundColor: colors.danger }]}>
                 <Text style={[styles.badgeText, { color: onColor(colors.danger) }]}>
@@ -186,26 +196,20 @@ const styles = sheet({
     justifyContent: "space-between",
     paddingHorizontal: 14,
   },
-  logoWrap: {
+  leftGroup: {
     flexDirection: "row",
-    gap: 7,
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
     alignItems: "center",
-    justifyContent: "center",
+    gap: 10,
+    flexShrink: 1,
   },
   logo: {
-    fontSize: 20,
-    fontWeight: "900",
-    letterSpacing: -0.7,
+    width: 120,
+    height: 28,
   },
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   iconBtn: {
     width: 36,
@@ -216,8 +220,8 @@ const styles = sheet({
   },
   badge: {
     position: "absolute",
-    top: 3,
-    right: 2,
+    top: -2,
+    right: -2,
     minWidth: 17,
     minHeight: 17,
     paddingHorizontal: 4,
@@ -226,7 +230,7 @@ const styles = sheet({
     justifyContent: "center",
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "900",
     letterSpacing: -0.2,
   },

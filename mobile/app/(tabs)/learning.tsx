@@ -13,12 +13,7 @@
  * "up" target, notifications, Explore, old promo cards — lands here.
  */
 import { LearningHub } from "@/components/learning-hub";
-import { SwipeTabPager } from "@/components/swipe-tab-pager";
 
 export default function LearningTab() {
-  return (
-    <SwipeTabPager style={{ flex: 1 }}>
-      <LearningHub title="Learning" inTab />
-    </SwipeTabPager>
-  );
+  return <LearningHub title="Learning" inTab />;
 }

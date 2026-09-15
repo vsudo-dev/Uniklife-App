@@ -7,6 +7,49 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-15 — Release 1.2.86 (189) — Brand refresh shipped (mobile)
+
+Built and published the branding rework that had been sitting uncommitted
+in the working tree since before the LMS player session (flagged, not
+reviewed, in the 1.2.85 entry below). Reviewed it this pass: clean
+project-wide typecheck, spot-checked the largest diffs, confirmed every new
+asset (`uniklife-mark-transparent.png`, `uniklife-wordmark-{dark,light}.png`
+on both `public/brand/` and `mobile/assets/`) exists and every new route/
+icon reference (`/create/post`, the `Plus` icon) resolves.
+
+### Changed
+- **New mark and wordmark** replace the old logo + "Uniklife" text pairing
+  across the launch splash, the X-style top bar (light/dark variants), the
+  login/signup/forgot screens, and the web login hero. Web `orgLogo` (SEO)
+  and `DEFAULT_LOGO_URL` (branding) now point at the transparent mark.
+- **Top bar rearranged Facebook-style:** menu + logo on the left, a new
+  create (+) button added before messages and notifications on the right.
+- **OTP entry extracted** into one shared `mobile/components/otp-code-input.tsx`
+  (was duplicated inline in the login screen) — same behaviour, now reused
+  by signup and forgot-password too.
+- **Home:** a small right-edge dot affordance hints at the Communities
+  overscroll swipe, which was otherwise an invisible gesture.
+- **Learning hub motion toned down:** the staggered spring bounce on every
+  chip, card and section (from the 2026-09-15 OTT redesign further below)
+  is now a plain fade — same content, calmer on a long list. The Learning
+  tab also drops the `SwipeTabPager` wrapper it didn't need.
+
+### Fixed
+- **Notifications could lose an item permanently.** Opening a notice
+  deleted its row before navigating; if the app backgrounded or the
+  navigation failed, the notice was gone with nothing to show for it. It
+  now navigates first and only removes the row when the user returns to
+  the notifications screen (`useFocusEffect`).
+
+### Key files
+- `mobile/components/x-top-bar.tsx`, `mobile/components/launch-splash.tsx`,
+  `mobile/components/otp-code-input.tsx` (new), `mobile/app/(auth)/login.tsx`,
+  `mobile/app/(auth)/signup.tsx`, `mobile/app/(auth)/forgot.tsx`,
+  `mobile/app/notifications.tsx`, `mobile/app/(tabs)/home.tsx`,
+  `mobile/app/(tabs)/learning.tsx`, `mobile/components/learning-hub.tsx`,
+  `mobile/components/business-login-hero.tsx`, `src/lib/branding.ts`,
+  `src/lib/seo.ts`, `src/components/layout/logo.tsx`
+
 ## 2026-09-15 — Release 1.2.85 (188) — LMS player fixed and the mini player redesigned (mobile)
 
 Reviewed the in-progress YouTube-style LMS player (background playback +
