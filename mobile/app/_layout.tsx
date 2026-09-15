@@ -25,6 +25,8 @@ import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
 import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
+import { PlayerProvider } from "@/providers/player-provider";
+import { LmsMiniPlayer } from "@/components/lms-mini-player";
 
 function ThemedShell() {
   const { colors, isDark } = useTheme();
@@ -79,6 +81,7 @@ function ThemedShell() {
           }}
         />
       </AppGate>
+      <LmsMiniPlayer />
       {/* A transparent gradient over the status bar — nothing more. The chrome
           itself is back to the version that looked right; this only keeps the
           clock legible when a photo scrolls under it. */}
@@ -191,7 +194,9 @@ export default function RootLayout() {
                         {/* Owns the shared scroll value the status-bar scrim and
                             floating headers read on the UI thread. */}
                         <SystemUIProvider>
-                          <ThemedShell />
+                          <PlayerProvider>
+                            <ThemedShell />
+                          </PlayerProvider>
                         </SystemUIProvider>
                       </SearchProvider>
                     </BackProvider>

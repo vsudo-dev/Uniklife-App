@@ -7,6 +7,58 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-15 — Release 1.2.85 (188) — LMS player fixed and the mini player redesigned (mobile)
+
+Reviewed the in-progress YouTube-style LMS player (background playback +
+Instagram-style mini player) that had landed with three real bugs and a
+mini player that read as flat and cheap rather than premium.
+
+### Fixed
+- **Main player flashed/jumped the moment a lesson opened.** The player had
+  two separate components for a native video: one stood up its own
+  throwaway decoder for the instant before the shared player from
+  `PlayerProvider` was ready, the other took over once it was — a
+  component-type swap, which React unmounts and remounts. Every lesson open
+  hit this: a visible flash, a restarted decoder, and any local state
+  (fullscreen, the settings sheet) reset with it. Merged into one component
+  that shows the poster while the shared player is not yet ready, so there
+  is nothing to swap.
+- **Mini player play/pause did nothing for YouTube/Vimeo lessons.**
+  `openLesson()` hardcoded `mode: "native"` for every lesson regardless of
+  the actual source, so the provider tried to stand up a real native
+  decoder against a YouTube page URL (which cannot play), and the mini
+  player's controls ended up wired to that dead decoder instead of the
+  WebView actually on screen. Now resolves native vs. embed the same way
+  `LessonPlayer` itself does, and the embed player registers a real
+  play/pause/seek controller with the provider so the mini player controls
+  it correctly while the course screen stays mounted underneath it.
+
+### Changed
+- **Mini player redesigned** (`mobile/components/lms-mini-player.tsx`):
+  softer glass card (20px radius, top highlight, real shadow), an
+  accent-filled play button instead of a flat grey square, a play/pause
+  icon that cross-fades instead of popping, a pulsing "live" dot, and
+  swipe-down-to-dismiss (Reels-style) with rubber-band resistance and a
+  spring release.
+- **Fixed a real jump, not just a look:** the dock's bottom offset (taller
+  above the tab bar, shorter above a pushed screen) was a raw style value
+  that snapped instantly when navigating between the two while a lesson
+  kept playing. It now eases with an animated value instead.
+- Entrance and exit are both springs now (the entrance already was; the
+  exit was a flat 180ms slide, which read as the card being yanked away).
+
+### Key files
+- `mobile/components/lesson-player.tsx`, `mobile/components/lms-mini-player.tsx`,
+  `mobile/app/course/[slug].tsx`
+
+### Note
+- The working tree also carries an unrelated, already in-progress branding
+  rework (wordmark/logo assets, auth screens, `src/lib/branding.ts`) from
+  the same uncommitted session. It was not reviewed as part of this pass —
+  out of scope for the player fix — but it is included in this APK build
+  since a release builds whatever is on disk. Flagging so it gets its own
+  review before its next changelog entry.
+
 ## 2026-09-15 — Release 1.2.81 (184) — Community pages and Learning hub redesigned (mobile)
 
 Built and published the mobile release carrying the two redesigns below

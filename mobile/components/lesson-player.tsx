@@ -21,10 +21,8 @@ import {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ScreenOrientation from "expo-screen-orientation";
-import {
-  useVideoPlayer,
-  type VideoContentFit,
-} from "expo-video";
+import { type VideoContentFit, type VideoPlayer } from "expo-video";
+import { usePlayer } from "@/providers/player-provider";
 import { WebView } from "react-native-webview";
 import Animated, {
   FadeIn,
@@ -148,6 +146,7 @@ export type LessonPlayerProps = {
   startAt?: number;
   autoplay?: boolean;
   shareUrl?: string;
+  player?: VideoPlayer | null;
 };
 
 function fmt(t: number) {
@@ -212,43 +211,40 @@ type EmbedResumeState = {
 };
 
 function CinemaShell(props: ShellProps) {
+  if (props.mode === "native") {
+    return <CinemaWithPlayer {...props} />;
+  }
+  return <CinemaWithEmbed {...props} />;
+}
+
+/**
+ * The one native video surface, however its player arrives.
+ *
+ * THE BUG THIS REPLACED
+ *
+ * The previous version had two components for this: one that stood up its
+ * own throwaway `useVideoPlayer` for the instant before the shared player
+ * from `PlayerProvider` was ready, and a second that took over once it was.
+ * `PlayerProvider.openLesson` runs in an effect, so it fires a tick *after*
+ * this first render — every single lesson open rendered the throwaway
+ * component first, then swapped to a different function component the
+ * moment the real one arrived. A component-type swap is a full unmount and
+ * remount: the `VideoView` tore down and rebuilt, the decoder restarted, and
+ * any local state (fullscreen, the settings sheet) reset with it. That was
+ * the visible "jump" right as a lesson opened, and worse, briefly spun up a
+ * second decoder that was immediately discarded.
+ *
+ * Now there is one component for the whole lifetime of a lesson. While the
+ * shared player is not yet ready it shows the poster in the same frame the
+ * video will occupy — no swap, nothing to unmount.
+ */
+function CinemaWithPlayer(props: ShellProps) {
+  const { player: contextPlayer } = usePlayer();
+  const player = props.player ?? contextPlayer;
+
   const [fullscreen, setFullscreen] = useState(false);
   const { width, height } = useWindowDimensions();
-  const embedResume = useRef<EmbedResumeState>({
-    time: props.startAt || 0,
-    rate: 1,
-    muted: false,
-    playing: props.autoplay !== false,
-  });
   const landscape = width > height;
-
-  const mediaSource = useMemo(
-    () => ({
-      uri: props.src,
-      metadata: {
-        title: props.title || "Uniklife Learning",
-        artist: props.courseTitle || props.subtitle || "Uniklife",
-        artwork: props.posterUrl,
-      },
-    }),
-    [props.src, props.title, props.courseTitle, props.subtitle, props.posterUrl],
-  );
-
-  const nativePlayer = useVideoPlayer(
-    props.mode === "native" ? mediaSource : null,
-    (p) => {
-      p.loop = false;
-      p.timeUpdateEventInterval = 0.25;
-      p.preservesPitch = true;
-      p.staysActiveInBackground = true;
-      p.showNowPlayingNotification = true;
-      p.audioMixingMode = "doNotMix";
-      if (props.mode === "native") {
-        if (props.startAt && props.startAt > 0) p.currentTime = props.startAt;
-        if (props.autoplay !== false) p.play();
-      }
-    },
-  );
 
   const openFullscreen = useCallback(() => {
     setFullscreen(true);
@@ -274,45 +270,50 @@ function CinemaShell(props: ShellProps) {
     };
   }, []);
 
-  const player =
-    props.mode === "native" ? (
-      <NativeCinema
-        player={nativePlayer}
-        title={props.title}
-        courseTitle={props.courseTitle}
-        lessonIndex={props.lessonIndex}
-        totalLessons={props.totalLessons}
-        posterUrl={props.posterUrl}
-        nextTitle={props.nextTitle}
-        onEnded={props.onEnded}
-        onNext={props.onNext}
-        onPrev={props.onPrev}
-        onProgress={props.onProgress}
-        onShare={() =>
-          void Share.share(
-            sharePayload({
-              title: props.title || "Uniklife Learning",
-              lines: [props.title || "Uniklife Learning", props.subtitle || null],
-              url: props.shareUrl || props.src,
-            }),
-          )
-        }
-        fullscreen={fullscreen}
-        onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
-      />
-    ) : (
-      <EmbedCinema
-        {...props}
-        resumeRef={embedResume}
-        fullscreen={fullscreen}
-        onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
-      />
+  if (!player) {
+    return (
+      <View style={styles.stage}>
+        {props.posterUrl ? (
+          <Image source={{ uri: props.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : null}
+        <View style={styles.centerAbs} pointerEvents="none">
+          <ActivityIndicator size="large" color="#fff" />
+        </View>
+      </View>
     );
+  }
+
+  const playerComponent = (
+    <NativeCinema
+      player={player}
+      title={props.title}
+      courseTitle={props.courseTitle}
+      lessonIndex={props.lessonIndex}
+      totalLessons={props.totalLessons}
+      posterUrl={props.posterUrl}
+      nextTitle={props.nextTitle}
+      onEnded={props.onEnded}
+      onNext={props.onNext}
+      onPrev={props.onPrev}
+      onProgress={props.onProgress}
+      onShare={() =>
+        void Share.share(
+          sharePayload({
+            title: props.title || "Uniklife Learning",
+            lines: [props.title || "Uniklife Learning", props.subtitle || null],
+            url: props.shareUrl || props.src,
+          }),
+        )
+      }
+      fullscreen={fullscreen}
+      onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
+    />
+  );
 
   return (
     <>
       <View style={[styles.stage, fullscreen && styles.stageHidden]} pointerEvents={fullscreen ? "none" : "auto"}>
-        {!fullscreen ? player : <View style={styles.stagePlaceholder} />}
+        {!fullscreen ? playerComponent : <View style={styles.stagePlaceholder} />}
       </View>
 
       <Modal
@@ -325,10 +326,6 @@ function CinemaShell(props: ShellProps) {
         onRequestClose={closeFullscreen}
       >
         <StatusBar hidden />
-        {/* Gesture Handler does not reach into a Modal on Android unless the
-            modal has a root of its own. Without this the player's gestures —
-            double-tap seek, swipe brightness, drag-to-scrub — are dead in
-            fullscreen, which is the one place people expect them. */}
         <GestureHandlerRootView style={styles.fsRootFill}>
           <View
             style={[
@@ -338,7 +335,84 @@ function CinemaShell(props: ShellProps) {
                 : { width: Math.max(width, height), height: Math.min(width, height) },
             ]}
           >
-            {player}
+            {playerComponent}
+          </View>
+        </GestureHandlerRootView>
+      </Modal>
+    </>
+  );
+}
+
+function CinemaWithEmbed(props: ShellProps) {
+  const [fullscreen, setFullscreen] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const embedResume = useRef<EmbedResumeState>({
+    time: props.startAt || 0,
+    rate: 1,
+    muted: false,
+    playing: props.autoplay !== false,
+  });
+  const landscape = width > height;
+
+  const openFullscreen = useCallback(() => {
+    setFullscreen(true);
+    void enterLandscapeFullscreen();
+  }, []);
+
+  const closeFullscreen = useCallback(() => {
+    setFullscreen(false);
+    void exitLandscapeFullscreen();
+  }, []);
+
+  useEffect(() => {
+    if (fullscreen) {
+      void enterLandscapeFullscreen();
+      return;
+    }
+    void exitLandscapeFullscreen();
+  }, [fullscreen]);
+
+  useEffect(() => {
+    return () => {
+      void exitLandscapeFullscreen();
+    };
+  }, []);
+
+  const playerComponent = (
+    <EmbedCinema
+      {...props}
+      resumeRef={embedResume}
+      fullscreen={fullscreen}
+      onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
+    />
+  );
+
+  return (
+    <>
+      <View style={[styles.stage, fullscreen && styles.stageHidden]} pointerEvents={fullscreen ? "none" : "auto"}>
+        {!fullscreen ? playerComponent : <View style={styles.stagePlaceholder} />}
+      </View>
+
+      <Modal
+        visible={fullscreen}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        supportedOrientations={["landscape", "landscape-left", "landscape-right"]}
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={closeFullscreen}
+      >
+        <StatusBar hidden />
+        <GestureHandlerRootView style={styles.fsRootFill}>
+          <View
+            style={[
+              styles.fsRoot,
+              landscape
+                ? { width, height }
+                : { width: Math.max(width, height), height: Math.min(width, height) },
+            ]}
+          >
+            {playerComponent}
           </View>
         </GestureHandlerRootView>
       </Modal>
@@ -567,6 +641,41 @@ function InteractiveEmbedCinema({
     );
     showChrome();
   }
+
+  /*
+   * The mini player's play/pause and seek need to reach this WebView the
+   * same way they reach the native player: through the provider. There is
+   * no persistent decoder for an embed — the bridge only exists while this
+   * component is mounted — so this is real only for as long as the course
+   * screen stays mounted underneath the mini player (tab-switching away,
+   * not navigating back). Unregistering on unmount stops a stale controller
+   * from answering for a video that is no longer there.
+   */
+  const { registerController, unregisterController } = usePlayer();
+  useEffect(() => {
+    registerController({
+      play: () => {
+        if (ended) {
+          setEnded(false);
+          setTime(0);
+          command("seek", 0);
+        }
+        command("play");
+        setPlaying(true);
+      },
+      pause: () => {
+        command("pause");
+        setPlaying(false);
+      },
+      togglePlay,
+      seekTo,
+    });
+    return unregisterController;
+    // togglePlay/seekTo close over `ended`/`playing`/`duration` and are
+    // redefined each render — re-registering is cheap and keeps the
+    // controller answering with the current state instead of a stale one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registerController, unregisterController, ended, playing, duration]);
 
   const progress = duration > 0 ? Math.max(0, Math.min(1, time / duration)) : 0;
   const padTop = fullscreen ? Math.max(insets.top, 14) : 12;

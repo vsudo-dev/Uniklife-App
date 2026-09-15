@@ -53,6 +53,8 @@ import {
   recordLessonView,
   courseAllowsLevel,
   courseAudienceLabel,
+  detectVideoProvider,
+  resolvePlayback,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -76,6 +78,7 @@ import { useMemberLevel } from "@/lib/use-member-level";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { usePlayer } from "@/providers/player-provider";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
@@ -83,6 +86,13 @@ type ContentTab = "curriculum" | "overview" | "resources";
 export default function CourseDetailScreen() {
   const { colors } = useTheme();
   const s = useStyles();
+  const {
+    activeLesson,
+    player: contextPlayer,
+    openLesson,
+    minimize,
+    updatePlayback,
+  } = usePlayer();
 
   const { slug, watch } = useLocalSearchParams<{ slug: string; watch?: string }>();
   const insets = useSafeAreaInsets();
@@ -171,6 +181,8 @@ export default function CourseDetailScreen() {
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+  const canWatch = !!(active && canPlay(active));
+  const isReader = !!active && (active.type === "article" || !active.contentUrl?.trim());
 
   function pushXpBurst(next: XpBurst) {
     if (xpBurst) {
@@ -215,15 +227,112 @@ export default function CourseDetailScreen() {
   }
   const resumed = useRef(false);
   useEffect(() => {
-    if(loading || !enrolled || watch !== "1" || resumed.current) return;
-    const next = lessonsFlat.find(lesson => !done.has(lesson.id)) ?? lessonsFlat[0];
-    if(next) { resumed.current = true; setActiveLessonId(next.id); setWatching(true); }
-  }, [loading, enrolled, watch, lessonsFlat, done]);
+    if (loading || !enrolled || watch !== "1" || resumed.current) return;
+    if (activeLesson && (activeLesson.courseSlug === slug || activeLesson.courseId === tree?.id)) {
+      resumed.current = true;
+      setActiveLessonId(activeLesson.lessonId);
+      setWatching(true);
+      return;
+    }
+    const next = lessonsFlat.find((lesson) => !done.has(lesson.id)) ?? lessonsFlat[0];
+    if (next) {
+      resumed.current = true;
+      setActiveLessonId(next.id);
+      setWatching(true);
+    }
+  }, [loading, enrolled, watch, lessonsFlat, done, activeLesson, slug, tree?.id]);
+
   const resumeKey = active ? `lesson-resume:${userId || "guest"}:${active.id}` : "";
   const startAt = useMemo(() => {
-    if(!resumeKey || done.has(activeLessonId || "")) return 0;
-    try { const saved = storage.get<number>(resumeKey, 0); return Number.isFinite(saved) ? Math.max(0, saved) : 0; } catch { return 0; }
+    if (!resumeKey || done.has(activeLessonId || "")) return 0;
+    try {
+      const saved = storage.get<number>(resumeKey, 0);
+      return Number.isFinite(saved) ? Math.max(0, saved) : 0;
+    } catch {
+      return 0;
+    }
   }, [resumeKey, activeLessonId, done]);
+
+  /*
+   * A YouTube/Vimeo/gdrive URL is not a video file expo-video can decode —
+   * it is a page. Passing every lesson to PlayerProvider as "native" (as
+   * this once did) made the provider try to stand up a real decoder against
+   * that URL regardless: the decoder went nowhere, and the mini player's
+   * play/pause ended up wired to that dead decoder instead of the actual
+   * embed on screen, which is why pressing it did nothing. Resolving the
+   * same way `LessonPlayer` itself does keeps the two in agreement.
+   */
+  const playbackMode = useMemo(() => {
+    if (!active?.contentUrl) return "native" as const;
+    const resolved = resolvePlayback(
+      active.contentUrl,
+      active.videoProvider ?? detectVideoProvider(active.contentUrl),
+    );
+    return resolved.mode === "video" ? ("native" as const) : ("embed" as const);
+  }, [active?.contentUrl, active?.videoProvider]);
+
+  // Sync active lesson with PlayerProvider when watching
+  useEffect(() => {
+    if (!watching || !active || !tree || !canPlay(active) || isReader || !active.contentUrl) return;
+    if (activeLesson?.lessonId === active.id) return;
+    openLesson(
+      {
+        courseId: tree.id,
+        courseSlug: tree.slug || tree.id,
+        courseTitle: tree.title,
+        lessonId: active.id,
+        lessonTitle: active.title,
+        videoUrl: active.contentUrl,
+        posterUrl: active.posterUrl || tree.coverUrl,
+        mentorName: tree.mentorName,
+        lessonIndex: activeIndex + 1,
+        totalLessons: total,
+        mode: playbackMode,
+        shareUrl: shareUrls.course(tree.slug || tree.id),
+      },
+      startAt,
+    );
+  }, [
+    watching,
+    active?.id,
+    tree?.id,
+    enrolled,
+    isReader,
+    activeIndex,
+    total,
+    startAt,
+    openLesson,
+    activeLesson?.lessonId,
+    playbackMode,
+  ]);
+
+  const watchingRef = useRef(watching);
+  const activeRef = useRef(active);
+  const canWatchRef = useRef(canWatch);
+  useEffect(() => {
+    watchingRef.current = watching;
+    activeRef.current = active;
+    canWatchRef.current = canWatch;
+  });
+
+  const handleBack = useCallback(() => {
+    if (watchingRef.current && activeRef.current && canWatchRef.current) {
+      minimize();
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)/learning" as never);
+    }
+  }, [minimize]);
+
+  useEffect(() => {
+    return () => {
+      if (watchingRef.current && activeRef.current && canWatchRef.current) {
+        minimize();
+      }
+    };
+  }, [minimize]);
 
   const memberLevel = useMemberLevel();
   /* A course narrowed to particular member levels. The page still reads —
@@ -357,8 +466,6 @@ export default function CourseDetailScreen() {
     );
   }
 
-  const canWatch = !!(active && canPlay(active));
-  const isReader = !!active && (active.type === "article" || !active.contentUrl?.trim());
   const isDoneActive = done.has(active?.id ?? "");
   const allResources = [...tree.resources, ...(active?.resources ?? [])];
 
@@ -694,7 +801,7 @@ export default function CourseDetailScreen() {
           </Touchable>
         </View>
 
-        <GlassHeader title="Course overview" back scrollY={scrollY} />
+        <GlassHeader title="Course overview" back scrollY={scrollY} onBack={handleBack} />
         <XpBurstOverlay
           burst={xpBurst}
           onDone={() => {
@@ -742,6 +849,7 @@ export default function CourseDetailScreen() {
           ) : canWatch && active?.contentUrl ? (
             <LessonPlayer
               key={active.id}
+              player={contextPlayer}
               url={active.contentUrl}
               provider={active.videoProvider}
               title={active.title}
@@ -758,6 +866,7 @@ export default function CourseDetailScreen() {
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
               onPrev={prevLesson ? () => selectLesson(prevLesson) : undefined}
               onProgress={({ currentTime, duration, playing: isPlaying }) => {
+                updatePlayback(currentTime, duration, isPlaying);
                 const bucket = Math.floor(currentTime / 15);
                 if (isPlaying && tree && active && bucket > 0 && (lastProgressBucket.current.lessonId !== active.id || lastProgressBucket.current.bucket !== bucket)) {
                   lastProgressBucket.current = {lessonId: active.id, bucket};
@@ -803,7 +912,15 @@ export default function CourseDetailScreen() {
 
         {/* ─── 2. Where you are ──────────────────────────────────── */}
         <View style={s.lessonInfoCard}>
-          <Touchable onPress={() => setWatching(false)} accessibilityLabel="Back to course overview"><Text style={s.activeMeta}>‹ Course overview</Text></Touchable>
+          <Touchable
+            onPress={() => {
+              if (canWatch) minimize();
+              setWatching(false);
+            }}
+            accessibilityLabel="Back to course overview"
+          >
+            <Text style={s.activeMeta}>‹ Course overview</Text>
+          </Touchable>
           <View style={s.progressTrack}>
             <View style={[s.progressFill, { width: `${pct}%` }]} />
           </View>
@@ -960,6 +1077,7 @@ export default function CourseDetailScreen() {
         title={tree.title}
         subtitle={tree.mentorName}
         scrollY={scrollY}
+        onBack={handleBack}
         actions={
           <View style={s.pctPill}>
             <Text style={s.pctPillText}>{pct}%</Text>

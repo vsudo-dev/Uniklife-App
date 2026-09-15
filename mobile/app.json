@@ -4,7 +4,7 @@
     "slug": "uniklife",
     "owner": "uniklife01",
     "scheme": "unikbiz",
-    "version": "1.2.81",
+    "version": "1.2.85",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -31,7 +31,7 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 184,
+      "versionCode": 188,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A1424"
@@ -39,7 +39,8 @@
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES",
-        "android.permission.ACTIVITY_RECOGNITION"
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "intentFilters": [
         {
@@ -74,6 +75,13 @@
         }
       ],
       "expo-notifications",
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
+        }
+      ],
       [
         "expo-contacts",
         {
