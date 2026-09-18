@@ -49,11 +49,24 @@ panel by hand.
   depends on were both run against the live database to confirm the
   response shapes match what the code parses.
 
-### Not done yet — needs the account holder
-Deployment needs actions only the Cloudflare account owner can take:
-create the `OAUTH_KV` namespace, set three secrets
-(`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_ANON_KEY`), and
-`wrangler deploy`. Full steps in `mcp-admin/README.md`.
+### Deployed
+- `OAUTH_KV` namespace created (`36b5a2e5060f4ebe9920cfe1eb271662`), the
+  three secrets set (`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/
+  `SUPABASE_ANON_KEY`, the last from `.env.local`'s
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), and the Worker deployed to
+  `https://unikbiz-admin-mcp.unikbizpro.workers.dev`. Smoke-tested against
+  production: dynamic client registration, the `/authorize` consent page
+  (client name resolved via `lookupClient`, not a raw id), and a
+  wrong-password login correctly returning the form's error message rather
+  than a 500 — all against the real Supabase project and the real KV
+  namespace, not local emulation.
+- DB migration ledger reconciled: `0215` (the community-chat fix, applied
+  directly via service-role update in the previous session) recorded via
+  `supabase migration repair --linked --status applied 0215` — local and
+  remote now agree through 0215.
+- Supabase edge functions: all 15 already `ACTIVE` at their current
+  versions, nothing pending — no function source changed since the last
+  deploy, so nothing to redeploy this pass.
 
 ### Key files
 - `mcp-admin/` (new): `src/index.ts`, `src/login.ts`, `src/mcp-server.ts`,
