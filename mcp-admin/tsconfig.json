@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    /* The Agents SDK's @callable decorator (unused here, but agents/mcp
+       pulls in the package) breaks under experimentalDecorators — keep it
+       off, matching the agents-sdk skill's stated gotcha. */
+    "experimentalDecorators": false
+  },
+  "include": ["src/**/*.ts"]
+}

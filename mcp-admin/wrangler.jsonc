@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unikbiz-admin-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  // OAuthProvider's grant/client/state storage. Create with:
+  //   npx wrangler kv namespace create OAUTH_KV
+  // then paste the returned id below.
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      "id": "REPLACE_WITH_KV_NAMESPACE_ID"
+    }
+  ]
+  // Secrets are NOT set here — see README.md. Required:
+  //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
+  // set via `wrangler secret put <NAME>`.
+}

@@ -7,6 +7,58 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — An in-house MCP server for admin/data, read-only
+
+Added `mcp-admin/` — a standalone Cloudflare Worker exposing Unikbiz's
+admin/platform data to MCP clients (Claude Code, Claude Desktop, etc.) so
+an agent can query it directly instead of a human reading it off the admin
+panel by hand.
+
+### Added
+- **Read-only by construction.** Every tool goes through an explicit table/
+  column allowlist (`mcp-admin/src/allowlist.ts`) — `profiles`,
+  `businesses`, `business_members`, `communities`, `community_members`,
+  `events`, `courses`, `payments`, `platform_staff`, `audit_logs`. No
+  `run_sql` tool, no `select("*")` — a column has to be added on purpose
+  before a tool can ever return it, and nothing in the server can write.
+- **Gated by real Unikbiz staff accounts**, not a separate login. The one
+  auth boundary (`mcp-admin/src/login.ts`) is a plain Supabase Auth email/
+  password sign-in, checked against `has_platform_permission(uid,
+  'admin.access')` — the exact gate `supabase/functions/admin-ops` already
+  uses. Wired as a custom `defaultHandler` on
+  `@cloudflare/workers-oauth-provider`, so any standard MCP client can
+  register and complete OAuth against it; the service-role key that
+  actually reads the database lives only as a Worker secret and is never
+  handed to a caller.
+- **Four tools:** `list_tables`, `list_rows` (filtered/paged/ordered reads),
+  `get_row`, `platform_stats`.
+
+### Verified before calling it done
+- Clean `tsc --noEmit`, every field name in the OAuth wiring
+  (`AuthRequest`, `CompleteAuthorizationOptions`, `OAuthProviderOptions`)
+  checked against the installed package's actual `.d.ts`, not just the
+  paraphrased docs.
+- `wrangler dev --local`: dynamic client registration, the `/authorize`
+  consent page, and a bad-credentials login all produced the right
+  response — the last of those caught a real bug (an unhandled fetch
+  failure to Supabase surfaced as a bare Workers 500 instead of the login
+  form's error message), now fixed with try/catch around every outbound
+  Supabase call in the login path.
+- The exact PostgREST query shape `list_rows` builds (`Range` header +
+  `Prefer: count=exact`) and the `has_platform_permission` RPC call it
+  depends on were both run against the live database to confirm the
+  response shapes match what the code parses.
+
+### Not done yet — needs the account holder
+Deployment needs actions only the Cloudflare account owner can take:
+create the `OAUTH_KV` namespace, set three secrets
+(`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/`SUPABASE_ANON_KEY`), and
+`wrangler deploy`. Full steps in `mcp-admin/README.md`.
+
+### Key files
+- `mcp-admin/` (new): `src/index.ts`, `src/login.ts`, `src/mcp-server.ts`,
+  `src/supabase.ts`, `src/allowlist.ts`, `wrangler.jsonc`, `README.md`
+
 ## 2026-09-15 — Release 1.2.86 (189) — Brand refresh shipped (mobile)
 
 Built and published the branding rework that had been sitting uncommitted
