@@ -7,6 +7,49 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — Release 1.2.87 (190) — the two deferred security items, closed
+
+Followed up on the two deferred items from the security pass below (mobile
+session storage, admin route gate); the third (leaked-password-protection)
+is confirmed genuinely unreachable from any tool available in this session.
+
+### Security
+- **Mobile: the Supabase auth session moved to the OS Keychain/Keystore.**
+  It previously lived in the same plain `expo-sqlite` `localStorage`
+  polyfill as ordinary cached screen state — readable unencrypted from a
+  rooted device or a backup extraction. New adapter
+  (`mobile/lib/secure-session-storage.ts`) stores it through
+  `expo-secure-store` instead, chunked across multiple entries (a real
+  session exceeds SecureStore's ~2KB per-value ceiling; chunking avoids
+  adding an encryption library and its own native module, unlike the
+  upstream Supabase guide's aes-js approach). **No one is signed out by
+  this**: `getItem` migrates a session already sitting in the old plaintext
+  location on first read, then erases it from there — old and new devices
+  both carry straight through.
+- **Admin route gate (`AdminGate`) — re-verified, not changed.** Traced the
+  actual render path rather than assuming: the one admin page
+  (`src/app/admin/[[...slug]]/page.tsx`) is a Server Component that passes
+  only a URL slug down; all real rendering and data-fetching happens in
+  `AdminSection`, a Client Component that never mounts until `AdminGate`'s
+  check resolves. There is no server-rendered sensitive payload to leak —
+  confirmed, not just asserted. A true server-side gate would need
+  migrating the whole app off client-only (localStorage) auth to
+  `@supabase/ssr` cookie-based sessions — a major, wide-blast-radius change
+  to authentication itself, well outside what this pass should touch.
+- **Leaked-password-protection: confirmed unreachable, not fixed.** It is
+  not in the Supabase CLI's `config.toml` schema at all (checked the
+  current docs directly) — it's a Management-API/dashboard-only Auth
+  setting, and this session has no Management API token (the Credential
+  Manager read path is blocked by the auto-mode permission classifier, and
+  no `SUPABASE_ACCESS_TOKEN` exists in the environment). Needs one dashboard
+  toggle: Authentication → Policies → Leaked password protection.
+
+### Key files
+- `mobile/lib/secure-session-storage.ts` (new), `mobile/lib/supabase.ts`
+
+Built `assembleRelease`, confirmed `versionCode 190` / `versionName 1.2.87`,
+published to R2.
+
 ## 2026-09-18 — Platform-wide security pass: 4 real vulnerabilities found and fixed
 
 Ran `supabase db advisors --type security` against the live database plus a
