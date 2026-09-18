@@ -7,6 +7,42 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — lms.uniklife.com is live, without touching uniklife.com's DNS
+
+Wanted: the platform reachable at `lms.uniklife.com`. Blocker: `uniklife.com`
+already has a lot of other subdomains configured at GoDaddy, so moving its
+nameservers to Cloudflare (or Cloudflare for SaaS, which either needs the
+zone or carries an unclear paid add-on) was ruled out — both would have
+needed touching DNS well beyond the one hostname this actually needed.
+
+### Added
+- `lms-proxy/` — a one-file Cloudflare Pages project
+  (`functions/[[path]].ts`) that forwards every request to `unikbiz.com`
+  and streams the response back. This exists because Cloudflare Pages
+  custom domains support attaching a **subdomain** of a domain that stays
+  entirely external (unlike Workers Custom Domains or a full zone), via a
+  single plain CNAME — the apex still can't do this, but `lms` isn't the
+  apex.
+- Deployed as Pages project **`uniklife`** (`https://uniklife.pages.dev`),
+  with `lms.uniklife.com` attached as a custom domain via the Pages API
+  (no CLI subcommand for this in the installed wrangler version).
+
+### What's left — one DNS record, at GoDaddy
+```
+lms.uniklife.com   CNAME   uniklife.pages.dev
+```
+Nothing else on `uniklife.com` changes. Once that CNAME resolves and
+Cloudflare finishes validating the custom domain, `lms.uniklife.com` will
+serve the live site. Login should keep working without any origin change —
+the browser scopes cookies to whatever host it actually visited — but
+anything that checks `Origin`/`Referer` against an allowlist (CORS/CSRF)
+will need `lms.uniklife.com` added wherever `unikbiz.com` is allowlisted
+today; noted in the proxy's own file comment as the one thing to watch
+once traffic is flowing.
+
+### Key files
+- `lms-proxy/` (new): `functions/[[path]].ts`, `README.md`
+
 ## 2026-09-18 — An in-house MCP server for admin/data, read-only
 
 Added `mcp-admin/` — a standalone Cloudflare Worker exposing Unikbiz's
