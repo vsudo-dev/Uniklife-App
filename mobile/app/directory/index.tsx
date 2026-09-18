@@ -31,6 +31,7 @@ import {
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
+  FadeInDown,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
@@ -52,6 +53,7 @@ import {
   type MapPinLite,
   type PinKind,
 } from "@/lib/businesses";
+import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { alpha, onColor, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -76,24 +78,6 @@ const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
 ];
 
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
-
-/** Get recognizable industry emoji for category chips */
-function getCategoryIcon(cat: string): string {
-  const c = cat.toLowerCase();
-  if (/manufactur|factory|industrial|metal|steel|forge|machin/.test(c)) return "🏭";
-  if (/textile|garment|apparel|fabric|yarn|cloth|cotton|silk/.test(c)) return "🧵";
-  if (/agro|agri|farm|food|grain|fruit|spice|tea|coffee/.test(c)) return "🌾";
-  if (/software|tech|it\b|computer|digital|cyber|cloud|app\b/.test(c)) return "💻";
-  if (/hardware|construct|build|cement|pipe|electric|paint/.test(c)) return "🏗️";
-  if (/logistic|transport|freight|courier|cargo|warehouse|pack/.test(c)) return "🚚";
-  if (/chem|pharma|plastic|polymer|drug|medic/.test(c)) return "🧪";
-  if (/jewel|gem|gold|silver|diamond/.test(c)) return "💎";
-  if (/retail|store|shop|bazaar|market|trading/.test(c)) return "🛒";
-  if (/health|clinic|hospital|care|wellness/.test(c)) return "🏥";
-  if (/service|consult|agency|legal|finance|audit|tax/.test(c)) return "💼";
-  if (/auto|car|bike|motor|vehicle/.test(c)) return "🚗";
-  return "🏢";
-}
 
 export default function DirectoryScreen() {
   const { colors, isDark } = useTheme();
@@ -190,15 +174,23 @@ export default function DirectoryScreen() {
     }
   }
 
-  // Extract dynamic categories with live business counts
+  /* Every business bucketed into one of the 13 industry categories (see
+     business-categories.ts) — this drives both the browsing tile grid and
+     the category filter, so a tile's count and what tapping it shows are
+     always the same set of rows. Empty buckets don't get a tile. */
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of rows) {
-      const c = (b.category || "").trim();
-      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+      const k = bucketOf(b.category).key;
+      counts.set(k, (counts.get(k) || 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
+      .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count);
   }, [rows]);
+
+  const selectedCategory = categoryByKey(category);
 
   /* ── Distance computation ── */
   const distanceOf = useCallback(
@@ -223,11 +215,10 @@ export default function DirectoryScreen() {
       );
     }
 
-    // Category filter
+    // Category filter — by bucket, so "Technology & IT" catches "software",
+    // "IT services", "digital agency" etc., not just literal text matches.
     if (category) {
-      list = list.filter((b) =>
-        (b.category || "").toLowerCase().includes(category.toLowerCase()),
-      );
+      list = list.filter((b) => bucketOf(b.category).key === category);
     }
 
     // Secondary filters
@@ -265,7 +256,7 @@ export default function DirectoryScreen() {
     const q = query.trim().toLowerCase();
     return rows.filter((b) => {
       if (!hasCoords(b)) return false;
-      if (category && !(b.category || "").toLowerCase().includes(category.toLowerCase())) {
+      if (category && bucketOf(b.category).key !== category) {
         return false;
       }
       if (filter === "Verified" && !(b.gst || b.verified)) return false;
@@ -399,18 +390,17 @@ export default function DirectoryScreen() {
                   All ({rows.filter(hasCoords).length})
                 </Text>
               </Touchable>
-              {categoryCounts.slice(0, 14).map(([cat, count]) => {
-                const active = category === cat;
-                const icon = getCategoryIcon(cat);
+              {categoryCounts.map(({ cat, count }) => {
+                const active = category === cat.key;
                 return (
                   <Touchable
-                    key={cat}
-                    onPress={() => handleCategorySelect(cat)}
-                    style={[s.catChip, active && s.catChipActive]}
+                    key={cat.key}
+                    onPress={() => handleCategorySelect(cat.key)}
+                    style={[s.catChip, active && { backgroundColor: cat.color }]}
                   >
-                    <Text style={s.catEmoji}>{icon}</Text>
+                    <AppIcon name={cat.icon} size={13} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
                     <Text style={[s.catChipText, active && s.catChipTextActive]}>
-                      {cat} ({count})
+                      {cat.label} ({count})
                     </Text>
                   </Touchable>
                 );
@@ -596,54 +586,58 @@ export default function DirectoryScreen() {
             ) : null}
           </View>
 
-          {/* ── Category-Wise Browsing Rail ───────────────────────────────── */}
-          <View style={s.categorySection}>
-            <View style={s.categoryHeader}>
-              <Text style={s.categoryHeaderTitle}>Categories</Text>
-              {category ? (
-                <Touchable onPress={() => handleCategorySelect(null)} scaleTo={0.92}>
-                  <Text style={s.clearCategoryText}>Show All ({rows.length})</Text>
-                </Touchable>
-              ) : null}
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.categoryRail}
-            >
-              {/* All Categories Chip */}
-              <Touchable
-                onPress={() => handleCategorySelect(null)}
-                scaleTo={0.95}
-                style={[s.catChip, !category && s.catChipActive]}
-              >
-                <Text style={s.catEmoji}>✨</Text>
-                <Text style={[s.catChipText, !category && s.catChipTextActive]}>
-                  All ({rows.length})
-                </Text>
-              </Touchable>
-
-              {/* Dynamic Categories with Emoji */}
-              {categoryCounts.map(([cat, count]) => {
-                const active = category === cat;
-                const icon = getCategoryIcon(cat);
-                return (
-                  <Touchable
-                    key={cat}
-                    onPress={() => handleCategorySelect(cat)}
-                    scaleTo={0.95}
-                    style={[s.catChip, active && s.catChipActive]}
+          {/* ── Category browsing — the Communities hub's own pattern: a tile
+              grid to browse, and "opening" one is just filtering the same
+              screen to that category, the way opening a district filters
+              Communities to it rather than navigating away. ───────────── */}
+          {!category && !query.trim() ? (
+            <View style={s.categorySection}>
+              <View style={s.categoryHeader}>
+                <Text style={s.categoryHeaderTitle}>Categories</Text>
+                <Text style={s.categoryHeaderCount}>{categoryCounts.length}</Text>
+              </View>
+              <View style={s.categoryGrid}>
+                {categoryCounts.map(({ cat, count }, i) => (
+                  <Animated.View
+                    key={cat.key}
+                    entering={FadeInDown.delay(Math.min(i, 8) * 28).duration(220)}
+                    style={s.categoryTileWrap}
                   >
-                    <Text style={s.catEmoji}>{icon}</Text>
-                    <Text style={[s.catChipText, active && s.catChipTextActive]}>
-                      {cat} ({count})
-                    </Text>
-                  </Touchable>
-                );
-              })}
-            </ScrollView>
-          </View>
+                    <Touchable
+                      onPress={() => handleCategorySelect(cat.key)}
+                      scaleTo={0.96}
+                      style={s.categoryTile}
+                      accessibilityLabel={`Open ${cat.label}, ${count} business${count === 1 ? "" : "es"}`}
+                    >
+                      <View style={[s.categoryTileIcon, { backgroundColor: cat.color }]}>
+                        <AppIcon name={cat.icon} size={20} color="#fff" strokeWidth={2.1} />
+                      </View>
+                      <Text style={s.categoryTileLabel} numberOfLines={2}>
+                        {cat.label}
+                      </Text>
+                      <Text style={s.categoryTileCount}>
+                        {count} business{count === 1 ? "" : "es"}
+                      </Text>
+                    </Touchable>
+                  </Animated.View>
+                ))}
+              </View>
+            </View>
+          ) : category ? (
+            <View style={s.openedCategoryBar}>
+              <View style={[s.openedCategoryIcon, { backgroundColor: selectedCategory?.color ?? colors.blue }]}>
+                {selectedCategory ? (
+                  <AppIcon name={selectedCategory.icon} size={15} color="#fff" strokeWidth={2.1} />
+                ) : null}
+              </View>
+              <Text style={s.openedCategoryLabel} numberOfLines={1}>
+                {selectedCategory?.label ?? "Category"}
+              </Text>
+              <Touchable onPress={() => handleCategorySelect(null)} scaleTo={0.92} hitSlop={8}>
+                <Text style={s.clearCategoryText}>All categories</Text>
+              </Touchable>
+            </View>
+          ) : null}
 
           {/* ── Streamlined Filter & Sort Pills ───────────────────────────── */}
           <ScrollView
@@ -700,7 +694,7 @@ export default function DirectoryScreen() {
           <View style={s.statusLine}>
             <Text style={s.statusText}>
               {shown.length} business{shown.length === 1 ? "" : "es"}
-              {category ? ` in ${category}` : ""}
+              {selectedCategory ? ` in ${selectedCategory.label}` : ""}
               {filter !== "All" ? ` · ${filter}` : ""}
             </Text>
 
@@ -788,7 +782,6 @@ function BusinessCard({
 
   const dist = hasCoords(b) ? distanceKm(me, { lat: b.lat, lng: b.lng }) : null;
   const open = isOpenNow(b.hours);
-  const categoryIcon = getCategoryIcon(b.category);
 
   return (
     <Touchable
@@ -820,7 +813,7 @@ function BusinessCard({
             </View>
 
             <Text style={s.cardMeta} numberOfLines={1}>
-              {categoryIcon} {b.category} · {b.city}
+              {b.category} · {b.city}
             </Text>
           </View>
         </View>
@@ -976,10 +969,88 @@ const useStyles = createThemedStyles((colors) => ({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
+  categoryHeaderCount: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.muted3,
+  },
   clearCategoryText: {
     fontSize: 11.5,
     fontWeight: "700",
     color: colors.blue,
+  },
+
+  /* Category tile grid — the Communities hub's tile language, applied to
+     industries instead of districts: a coloured icon badge stands in for
+     the gradient+monogram since a category has no place-name to abbreviate. */
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: 10,
+    gap: 10,
+  },
+  categoryTileWrap: {
+    width: "31%",
+    minWidth: 100,
+  },
+  categoryTile: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 8,
+    minHeight: 108,
+  },
+  categoryTileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  categoryTileLabel: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.1,
+    lineHeight: 16,
+  },
+  categoryTileCount: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted3,
+  },
+
+  /* Compact bar shown once a category is "opened" — the reset affordance,
+     mirroring the Communities hub's "Show all" once a state is expanded. */
+  openedCategoryBar: {
+    marginHorizontal: 14,
+    marginTop: 6,
+    marginBottom: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  openedCategoryIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  openedCategoryLabel: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: colors.text,
   },
   categoryRail: {
     paddingHorizontal: 14,

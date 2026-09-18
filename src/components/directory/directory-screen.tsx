@@ -20,8 +20,8 @@ import { MapView } from "@/components/maps/map-view";
 import { SkeletonGrid } from "@/components/ui/skeleton";
 import { AskAiButton, AskAiPanel, supplierMatch } from "@/components/business/ask-ai-panel";
 import { matchesIntent, type MarketIntent } from "@/lib/market-intent";
-import { KIND_META, kindOfCategory } from "@/lib/geo";
 import { btn } from "@/components/ui/button";
+import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import {
   userBusinessAsDirectoryCard,
   useStore,
@@ -135,15 +135,20 @@ export function DirectoryScreen() {
     [businesses, userBusiness, authUser?.id],
   );
 
-  // Extract all categories dynamically with business counts
+  /* Every business bucketed into one of the 13 industry categories (see
+     lib/business-categories.ts) — this drives both the browsing tile grid
+     and the category filter, so a tile's count and what selecting it shows
+     are always the same set of rows. Empty buckets get no tile. */
   const categoryCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of directory) {
-      const cat = (b.category || "General").trim();
-      if (cat) map.set(cat, (map.get(cat) || 0) + 1);
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+    const counts = new Map<string, number>();
+    for (const b of directory) counts.set(bucketOf(b.category).key, (counts.get(bucketOf(b.category).key) || 0) + 1);
+    return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
+      .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count);
   }, [directory]);
+
+  const selectedCategory = categoryByKey(category);
 
   const q = query.trim().toLowerCase();
 
@@ -174,9 +179,7 @@ export function DirectoryScreen() {
         (filter === "Exporters" && b.exporter) ||
         (filter === "Mapped" && b.lat !== 0 && b.lng !== 0);
 
-      const matchesCategory =
-        !category ||
-        (b.category || "").toLowerCase().includes(category.toLowerCase());
+      const matchesCategory = !category || bucketOf(b.category).key === category;
 
       return matchesQuery && matchesFilter && matchesCategory;
     });
@@ -292,58 +295,61 @@ export function DirectoryScreen() {
               ) : null}
             </div>
 
-            {/* Dynamic Category Chips Scroll Rail */}
-            <div className="scroll-rail flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              <button
-                type="button"
-                onClick={() => selectCategory(null)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
-                  !category
-                    ? "bg-brand text-white shadow-sm"
-                    : "border border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
-                )}
-              >
-                <span>All Categories</span>
+            {/* Category browsing — the Communities hub's own pattern: a
+                tile grid to browse, and "opening" one is just filtering the
+                same screen to that category, not navigating away. */}
+            {!category && !q ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Categories</span>
+                  <span className="text-[11px] font-bold text-ink-3">{categoryCounts.length}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+                  {categoryCounts.map(({ cat, count }) => {
+                    const Icon = cat.icon;
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => selectCategory(cat.key)}
+                        className="flex flex-col items-start gap-2 rounded-2xl border border-line bg-bg p-3 text-left transition hover:border-line-strong hover:bg-card-2"
+                        aria-label={`Open ${cat.label}, ${count} business${count === 1 ? "" : "es"}`}
+                      >
+                        <span
+                          className="flex size-9 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: cat.color }}
+                        >
+                          <Icon className="size-4 text-white" />
+                        </span>
+                        <span className="text-[12px] leading-tight font-extrabold text-ink">{cat.label}</span>
+                        <span className="text-[11px] font-semibold text-ink-3">
+                          {count} business{count === 1 ? "" : "es"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : category ? (
+              <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-bg px-3 py-2.5">
                 <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px]",
-                    !category ? "bg-white/20 text-white" : "bg-card-2 text-ink-3",
-                  )}
+                  className="flex size-7 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: selectedCategory?.color ?? "#2563EB" }}
                 >
-                  {directory.length}
+                  {selectedCategory ? <selectedCategory.icon className="size-3.5 text-white" /> : null}
                 </span>
-              </button>
-              {categoryCounts.map(([cat, count]) => {
-                const active = category === cat;
-                const kind = kindOfCategory(cat);
-                const color = KIND_META[kind]?.color || "#2563EB";
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => selectCategory(active ? null : cat)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition",
-                      active
-                        ? "bg-ink text-bg shadow-sm"
-                        : "border border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
-                    )}
-                  >
-                    <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-                    <span>{cat}</span>
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-0.2 text-[10px]",
-                        active ? "bg-bg/20 text-bg" : "bg-card-2 text-ink-3",
-                      )}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                <span className="flex-1 truncate text-[13px] font-extrabold text-ink">
+                  {selectedCategory?.label ?? "Category"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => selectCategory(null)}
+                  className="text-[12px] font-bold text-brand hover:underline"
+                >
+                  All categories
+                </button>
+              </div>
+            ) : null}
 
             {/* AI Assistant Hook & Filters */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -414,7 +420,7 @@ export function DirectoryScreen() {
                 </span>
                 {" · "}
                 business{shownFinal.length === 1 ? "" : "es"}
-                {category && <span className="text-brand"> in {category}</span>}
+                {selectedCategory && <span className="text-brand"> in {selectedCategory.label}</span>}
                 {live ? (
                   <span className="ml-2 inline-flex items-center gap-1 text-[11px] font-bold text-success">
                     <span className="size-1.5 rounded-full bg-success" /> Live

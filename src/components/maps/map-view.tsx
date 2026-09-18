@@ -31,6 +31,7 @@ import { TrustScore } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { isOpenNow } from "@/lib/business-hours";
+import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import {
   KIND_META,
   METROS,
@@ -129,9 +130,7 @@ export function MapView({
     onCategoryChange?.(cat);
     // If selecting a category, automatically frame map to its pins
     if (cat) {
-      const match = directoryList.filter(
-        (b) => hasCoords(b) && (b.category || "").toLowerCase().includes(cat.toLowerCase()),
-      );
+      const match = directoryList.filter((b) => hasCoords(b) && bucketOf(b.category).key === cat);
       if (match.length > 0) {
         setFocus({ lat: match[0].lat, lng: match[0].lng, zoom: match.length === 1 ? 12 : 7 });
       }
@@ -185,15 +184,19 @@ export function MapView({
     return [...uniqueHead, ...rest];
   }, [businesses, userBusiness, authUser?.id]);
 
-  // Extract all categories with real business counts
+  // Every mapped business bucketed into one of the 13 industry categories —
+  // same taxonomy the Directory list's tile grid uses, so a category means
+  // the same thing switching between the two views.
   const categoryCounts = useMemo(() => {
-    const map = new Map<string, number>();
+    const counts = new Map<string, number>();
     for (const b of directoryList) {
       if (!hasCoords(b)) continue;
-      const cat = (b.category || "General").trim();
-      if (cat) map.set(cat, (map.get(cat) || 0) + 1);
+      counts.set(bucketOf(b.category).key, (counts.get(bucketOf(b.category).key) || 0) + 1);
     }
-    return [...map.entries()].sort((a, b) => b[1] - a[1]);
+    return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
+      .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count);
   }, [directoryList]);
 
   // Filter pins based on category, search query, verified, open now
@@ -203,7 +206,7 @@ export function MapView({
     for (const b of directoryList) {
       const p = businessToPin(b);
       if (!p) continue;
-      if (selectedCategory && !p.category.toLowerCase().includes(selectedCategory.toLowerCase())) {
+      if (selectedCategory && bucketOf(p.category).key !== selectedCategory) {
         continue;
       }
       if (verifiedOnly && !p.verified) continue;
@@ -327,25 +330,25 @@ export function MapView({
               {directoryList.filter(hasCoords).length}
             </span>
           </button>
-          {categoryCounts.map(([cat, count]) => {
-            const active = selectedCategory === cat;
-            const kind = kindOfCategory(cat);
-            const color = KIND_META[kind]?.color || "#2563EB";
+          {categoryCounts.map(({ cat, count }) => {
+            const active = selectedCategory === cat.key;
+            const Icon = cat.icon;
             return (
               <button
-                key={cat}
+                key={cat.key}
                 type="button"
-                onClick={() => handleCategorySelect(active ? null : cat)}
+                onClick={() => handleCategorySelect(active ? null : cat.key)}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition",
                   active
-                    ? "bg-ink text-bg shadow-sm"
+                    ? "text-white shadow-sm"
                     : "border border-line bg-card text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
                 )}
+                style={active ? { backgroundColor: cat.color } : undefined}
               >
-                <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-                <span>{cat}</span>
-                <span className={cn("rounded-full px-1.5 py-0.2 text-[10px]", active ? "bg-bg/20 text-bg" : "bg-card-2 text-ink-3")}>
+                <Icon className="size-3" style={{ color: active ? "#fff" : cat.color }} />
+                <span>{cat.label}</span>
+                <span className={cn("rounded-full px-1.5 py-0.2 text-[10px]", active ? "bg-white/20 text-white" : "bg-card-2 text-ink-3")}>
                   {count}
                 </span>
               </button>

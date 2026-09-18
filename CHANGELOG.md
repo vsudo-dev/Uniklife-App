@@ -7,6 +7,58 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — Release 1.2.88 (191) — the Business Directory browses like Communities now
+
+The directory listed every business flat, filtered by a scrolling row of
+emoji chips built from whatever free text an owner happened to type as
+their category. Communities solved the equivalent problem (fifty-nine
+districts, no fixed list) by grouping into tiles instead; the directory now
+does the same for industries.
+
+### Added
+- **A 13-category industry taxonomy** (`mobile/lib/business-categories.ts`,
+  `src/lib/business-categories.ts` — identical on both platforms bar the
+  icon component type): Manufacturing, Technology & IT, Textiles & Apparel,
+  Agriculture & Food, Construction & Hardware, Chemicals & Pharma,
+  Jewellery & Gems, Automotive, Logistics & Warehousing, Electronics &
+  Electrical, Retail & Trading, Healthcare & Wellness, Professional
+  Services, plus an Other catch-all. Chosen to match how IndiaMART,
+  TradeIndia and Justdial already split their own top-level categories,
+  since that's the vocabulary a business owner here already knows. Each
+  bucket carries a real icon (verified against the installed Ionicons glyph
+  map on mobile, and against the actual generated `icons.tsx` re-exports on
+  web — not assumed) and a colour; `bucketOf()` classifies any business's
+  free-text `category` field into one of them by regex, so "Software
+  Services" and "IT Solutions" both land on Technology & IT without the
+  owner having picked from a list.
+
+### Changed
+- **Directory list view: category tile grid, Communities-style.** Landing
+  on the directory (no search, no category open) now shows a tile per
+  populated category — coloured icon badge, label, live business count —
+  instead of a flat list behind an emoji-chip filter row. Tapping a tile
+  "opens" it exactly the way tapping a district opens it in Communities:
+  filters the same screen to that category's businesses, with a compact
+  header and an "All categories" link back, rather than navigating to a
+  new route. The full flat business list and the map view are both still
+  there — this replaces how you *arrive* at them, not the list or map
+  themselves.
+- **Map view's category rail now uses the same 13 buckets**, so a category
+  means the same thing switching between Directory and Map — previously
+  the map had its own independent raw-text chip row.
+- Live category data was essentially empty for this pass (businesses were
+  wiped in a recent migration, one test row remains) — the taxonomy is
+  therefore built from the product's own defined categories rather than a
+  statistical read of near-empty live data.
+
+### Key files
+- `mobile/lib/business-categories.ts` (new), `src/lib/business-categories.ts` (new),
+  `mobile/app/directory/index.tsx`, `src/components/directory/directory-screen.tsx`,
+  `src/components/maps/map-view.tsx`
+
+Built `assembleRelease`, confirmed `versionCode 191` / `versionName 1.2.88`,
+published to R2. Web rebuilt and redeployed via `cf:deploy`.
+
 ## 2026-09-18 — Release 1.2.87 (190) — the two deferred security items, closed
 
 Followed up on the two deferred items from the security pass below (mobile
