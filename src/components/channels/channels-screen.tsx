@@ -246,7 +246,7 @@ export function ChannelsScreen() {
             />
           </label>
 
-          <div className="flex gap-1.5 overflow-x-auto">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
             {SCOPES.map((sc) => {
               const count = sc.id === "discover" ? open.length : null;
               const Icon = sc.icon;
@@ -295,7 +295,7 @@ export function ChannelsScreen() {
               blocks.map((b) => (
                 <div
                   key={b.key}
-                  className="overflow-hidden rounded-3xl border border-line/60 bg-card shadow-sm transition hover:shadow-md"
+                  className="shrink-0 overflow-hidden rounded-3xl border border-line/60 bg-card shadow-sm transition hover:shadow-md"
                 >
                   <div
                     className="relative flex items-center gap-2 overflow-hidden px-4 py-3.5"

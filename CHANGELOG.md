@@ -7,6 +7,63 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
+
+### Fixed
+- **Web Settings crashed on load** once General and Security were merged
+  onto one tab: both screens call `subscribeUserSettings` for the same
+  user, and Supabase's realtime client keys a channel by its topic string
+  — two `.channel("user-settings-<id>")` calls for the same id resolved to
+  the same already-subscribed channel, so the second `.on()` threw "cannot
+  add postgres_changes callbacks after subscribe()". Fixed by giving each
+  call a unique topic (a per-call sequence suffix) so independent screens
+  can each hold their own subscription to the same row.
+- **Web Channels rail was broken on desktop**: the level cards had no
+  `shrink-0`, so the flex column squeezed every card down to fit the
+  visible area instead of scrolling — rooms were clipped out entirely,
+  leaving only the gradient header and a sliver of white behind it. Added
+  `shrink-0` to each card and a real `no-scrollbar` CSS utility (the class
+  was already used on the Communities page but was never actually defined,
+  so its horizontal scrollbar was never hidden there either) so the scope
+  filter row no longer shows a native scrollbar.
+
+### Changed
+- **Settings is one section now, on both platforms.** Mobile's separate
+  General/Security tabs are gone — everything lives in one scrolling list.
+  Web's General and Security tabs were merged the same way (both render
+  under the single "Account" tab); Notifications and Language stay as
+  their own tabs since they weren't part of what was asked to fold in.
+- **Removed, as asked, on both platforms**: Currency (nothing on the
+  platform is priced any more), Private profile, the Notifications and
+  Alert-sound toggles, all six profile-visibility toggles (show email/
+  phone/location, searchable, activity visible, read receipts), and the
+  Consent group (marketing emails, analytics, AI training, AI history).
+  App Language is now English and Telugu only — the two the app is
+  actually translated into.
+- **"Invite members" renamed to "Apply"** on mobile (same destination).
+- **Two-factor authentication (TOTP) and "Recovery codes saved" removed**
+  from Security on both platforms, along with the QR-enrollment modal and
+  its handlers on web. Login alerts and password change stay — those are
+  real account safety, not preference clutter. Passkeys weren't mentioned
+  and were left as-is.
+- **Phone is easy to edit now.** Mobile's Phone row was read-only before;
+  it's now tap-to-edit inline (pencil icon → text field → save), writing
+  to `profiles.phone` via the existing `updateMyProfile`. Web already had
+  a proper OTP-verified phone-link flow under Login & MFA — left as is,
+  since OTP verification is the right amount of friction for a number tied
+  to login.
+- **Devices stayed** on both platforms, and delete-account now lives at
+  the bottom of the Devices tab on web (it was its own "Data & consent"
+  tab, which had nothing left in it once consent was removed).
+
+### Key files
+- `mobile/app/settings.tsx` — full rewrite, single-section
+- `src/components/settings/settings-screen.tsx`, `settings-shell.tsx`, `tabs.ts`
+- `src/components/security/security-screen.tsx` — 2FA/recovery/privacy/consent removed
+- `src/components/i18n/language-screen.tsx` — currency picker removed, App language trimmed to en/te
+- `src/components/channels/channels-screen.tsx`, `src/app/globals.css` — rail bugfix
+- Mobile release 1.2.90 (193)
+
 ## 2026-09-18 — Release 1.2.89 (192) — Communities held back, stale client cache cleared, Channels redesigned on web
 
 ### Changed

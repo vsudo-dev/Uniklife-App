@@ -1,15 +1,19 @@
 /**
- * Settings — redesigned control surface (Figma-grade).
- * Identity hero · accent segments · iOS density groups · live cloud sync.
+ * Settings — one section.
+ *
+ * This used to be split into a "General" tab and a "Security" tab, which
+ * meant a password change and an app-language pick lived on different
+ * screens for no reason a member could see. It is now one continuous list,
+ * simplified to the controls people actually use: fewer privacy toggles
+ * nobody understood the effect of, no currency picker (nothing here is
+ * priced), no consent checkboxes duplicating what the Privacy Policy
+ * already says. Login alerts, password, and devices stay — those are real
+ * account safety, not preference clutter.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { key, peek, put } from "@/lib/query-cache";
-import { useCached } from "@/lib/use-cached";
-import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,36 +25,22 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { AppIcon, CheckCircle2, LogOut, Trash2, Smartphone, Laptop } from "@/components/ui/app-icon";
-import { router, useLocalSearchParams } from "expo-router";
+import { AppIcon, LogOut, Trash2, Smartphone, Laptop, Pencil, Check } from "@/components/ui/app-icon";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Settings2, Logout, SettingsGlyph } from "@/components/settings/icon-map";
+import { Logout, SettingsGlyph } from "@/components/settings/icon-map";
 import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   ChoiceChip,
-  EmptyInset,
   IdentityHero,
-  SectionIntro,
-  SegmentRail,
   SettingsGroup,
   SettingsInfoRow,
   SettingsNavRow,
   SettingsToggleRow,
   StatusChip,
-  type SegmentItem,
-  type SettingsAccent,
 } from "@/components/settings/primitives";
-import {
-  CURRENCIES,
-  LANGUAGES,
-  NATIVE_LANGUAGES,
-  TIMEZONES,
-  langName,
-  langTag,
-  type LocaleId,
-  type NativeLangId,
-} from "@/lib/i18n";
+import { LANGUAGES, type LocaleId } from "@/lib/i18n";
 import {
   changePassword,
   listAuthSessions,
@@ -67,7 +57,7 @@ import {
   type DeviceSession,
   type UserSettings,
 } from "@/lib/user-settings";
-import { fetchMyProfile } from "@/lib/profiles";
+import { fetchMyProfile, updateMyProfile } from "@/lib/profiles";
 import {
   checkForUpdate,
   getCurrentVersion,
@@ -83,35 +73,8 @@ import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 import { useLocale, useT } from "@/providers/locale-provider";
 import { supabase } from "@/lib/supabase";
 
-type TabId = "general" | "security";
-
-const SEGMENTS: SegmentItem<TabId>[] = [
-  { id: "general", label: "General", icon: "options-outline", accent: "brand" },
-  {
-    id: "security",
-    label: "Security",
-    icon: "shield-checkmark-outline",
-    accent: "green",
-  },
-];
-
-const TAB_META: Record<
-  TabId,
-  { eyebrow: string; title: string; body: string; accent: SettingsAccent }
-> = {
-  general: {
-    eyebrow: "PREFERENCES & REGION",
-    title: "General settings",
-    body: "Account profile, theme, language, notifications and app controls.",
-    accent: "brand",
-  },
-  security: {
-    eyebrow: "PROTECTION",
-    title: "Security & devices",
-    body: "Password, 2FA, signed-in devices and account safety.",
-    accent: "green",
-  },
-};
+/** Only the two languages the app is actually translated into today. */
+const APP_LANGUAGES = LANGUAGES.filter((l) => l.id === "en" || l.id === "te");
 
 /** Fallback friendly label from a raw user-agent string. */
 function describeMobileDevice(ua: string | null): { label: string; mobile: boolean } {
@@ -137,7 +100,6 @@ function describeMobileDevice(ua: string | null): { label: string; mobile: boole
 /**
  * Prefer stored device metadata (real model + OS version, captured at sign-in),
  * fall back to user-agent parsing for older sessions.
- * Returns a title ("iPhone 15 Pro") and an OS/client sub-line ("iOS 17.5 · Uniklife app").
  */
 function mobileDeviceLabel(sess: DeviceSession): {
   title: string;
@@ -163,29 +125,14 @@ function mobileDeviceLabel(sess: DeviceSession): {
   return { title: d.label, osLine: "", mobile: d.mobile };
 }
 
-function tabFromParam(raw: string | string[] | undefined): TabId {
-  const v = Array.isArray(raw) ? raw[0] : raw;
-  if (v === "security") return v;
-  return "general";
-}
-
 export default function SettingsScreen() {
   const { colors, isDark, mode, setMode } = useTheme();
   const t = useT();
-  const {
-    locale: appLocale,
-    setLocale: applyLocale,
-    setNativeLang: applyNativeLang,
-    setCurrency: applyCurrency,
-    setTimezone: applyTimezone,
-    applyFromSettings,
-  } = useLocale();
+  const { locale: appLocale, setLocale: applyLocale, applyFromSettings } = useLocale();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
-  const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<TabId>(() => tabFromParam(params.tab));
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
@@ -197,10 +144,9 @@ export default function SettingsScreen() {
   /**
    * Seeded from cache, not driven by useCached.
    *
-   * Nine call sites mutate `settings` optimistically and a realtime subscription
-   * feeds setSettings directly, so this screen keeps owning its state; the cache
-   * only supplies an instant first paint. The fetch itself was already a single
-   * parallel wave, so the win here is purely the removed spinner.
+   * Several call sites mutate `settings` optimistically and a realtime
+   * subscription feeds setSettings directly, so this screen keeps owning its
+   * state; the cache only supplies an instant first paint.
    */
   const SETTINGS_KEY = myId ? key("settings", myId) : null;
   const seed = SETTINGS_KEY
@@ -208,6 +154,7 @@ export default function SettingsScreen() {
         settings: UserSettings | null;
         profileName: string;
         bizName: string;
+        phone: string;
         avatarUrl?: string;
       }>(SETTINGS_KEY)
     : undefined;
@@ -218,18 +165,14 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState<string | null>(null);
   const [profileName, setProfileName] = useState(seed?.profileName ?? "");
   const [bizName, setBizName] = useState(seed?.bizName ?? "");
+  const [phone, setPhone] = useState(seed?.phone ?? "");
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(seed?.avatarUrl);
 
-  // Keep settings.locale in sync when app language changes elsewhere
   useEffect(() => {
     setSettings((prev) =>
       prev && prev.locale !== appLocale ? { ...prev, locale: appLocale } : prev,
     );
   }, [appLocale]);
-
-  useEffect(() => {
-    setTab(tabFromParam(params.tab));
-  }, [params.tab]);
 
   const load = useCallback(async () => {
     if (!myId) {
@@ -237,7 +180,6 @@ export default function SettingsScreen() {
       setLoading(false);
       return;
     }
-    // Never blank a screen that already has content.
     if (!hasContentRef.current) setLoading(true);
     const [st, prof] = await Promise.all([
       loadUserSettings(myId),
@@ -252,6 +194,7 @@ export default function SettingsScreen() {
     });
     setProfileName(prof?.name || "");
     setBizName(prof?.company || "");
+    setPhone(prof?.phone || "");
     setAvatarUrl(prof?.avatarUrl || undefined);
     setLoading(false);
     hasContentRef.current = true;
@@ -262,6 +205,7 @@ export default function SettingsScreen() {
           settings: st,
           profileName: prof?.name || "",
           bizName: prof?.company || "",
+          phone: prof?.phone || "",
           avatarUrl: prof?.avatarUrl || undefined,
         },
         { persist: true },
@@ -278,12 +222,12 @@ export default function SettingsScreen() {
     return subscribeUserSettings(myId, setSettings);
   }, [myId]);
 
-  async function toggle(key: keyof UserSettings, next: boolean) {
+  async function toggle(k: keyof UserSettings, next: boolean) {
     if (!settings || !myId) return;
     const prev = settings;
-    setSettings({ ...settings, [key]: next });
-    setSaving(String(key));
-    const res = await patchUserSettings({ [key]: next }, myId);
+    setSettings({ ...settings, [k]: next });
+    setSaving(String(k));
+    const res = await patchUserSettings({ [k]: next }, myId);
     setSaving(null);
     if (!res.ok) {
       setSettings(prev);
@@ -298,44 +242,34 @@ export default function SettingsScreen() {
     const prev = settings;
     setSettings({ ...settings, ...patch });
     setSaving("patch");
-
-    // Apply language / region to live app chrome immediately
-    if (patch.locale) {
-      await applyLocale(patch.locale, { persistCloud: false });
-    }
-    if (patch.nativeLang) {
-      await applyNativeLang(patch.nativeLang, { persistCloud: false });
-    }
-    if (patch.currency) {
-      await applyCurrency(patch.currency, { persistCloud: false });
-    }
-    if (patch.timezone) {
-      await applyTimezone(patch.timezone, { persistCloud: false });
-    }
-
+    if (patch.locale) await applyLocale(patch.locale, { persistCloud: false });
     const res = await patchUserSettings(patch, myId);
     setSaving(null);
     if (!res.ok) {
       setSettings(prev);
-      // roll back locale if cloud failed
       if (patch.locale) await applyLocale(prev.locale, { persistCloud: false });
       toastError("Could not save", res.error || "Try again.");
       return;
     }
     if (res.settings) setSettings(res.settings);
-    if (patch.locale) {
-      toastSuccess(t("App language updated"), langName(patch.locale));
-    }
+    if (patch.locale) toastSuccess(t("App language updated"), langLabel(patch.locale));
   }
 
-  const segments = useMemo(
-    () =>
-      SEGMENTS.map((seg) => ({
-        ...seg,
-        label: t(seg.label),
-      })),
-    [t],
-  );
+  async function savePhone(next: string) {
+    if (!myId) return;
+    const prevPhone = phone;
+    const trimmed = next.trim();
+    setPhone(trimmed);
+    setSaving("phone");
+    const { error } = await updateMyProfile(myId, { phone: trimmed });
+    setSaving(null);
+    if (error) {
+      setPhone(prevPhone);
+      toastError("Could not update phone", error);
+      return;
+    }
+    toastSuccess(trimmed ? "Phone updated" : "Phone removed");
+  }
 
   const displayName =
     profileName ||
@@ -351,7 +285,6 @@ export default function SettingsScreen() {
       })
     : 0;
   const band = securityBand(score);
-  const meta = TAB_META[tab];
 
   if (!myId) {
     return (
@@ -364,10 +297,7 @@ export default function SettingsScreen() {
           <Text style={s.gateCopy}>
             Preferences sync live to your Uniklife account across devices.
           </Text>
-          <Touchable
-            style={s.cta}
-            onPress={() => router.push("/(auth)/login" as never)}
-          >
+          <Touchable style={s.cta} onPress={() => router.push("/(auth)/login" as never)}>
             <Text style={s.ctaText}>Sign in</Text>
           </Touchable>
         </View>
@@ -394,54 +324,33 @@ export default function SettingsScreen() {
           email={email}
           score={score}
           scoreLabel={band.label}
-          avatar={
-            <Avatar name={displayName} uri={avatarUrl} size={58} />
-          }
+          avatar={<Avatar name={displayName} uri={avatarUrl} size={58} />}
           onPressProfile={() => router.push("/(tabs)/profile" as never)}
         />
 
-        <SegmentRail items={segments} value={tab} onChange={setTab} />
-
         <View style={s.content}>
-          <SectionIntro
-            eyebrow={t(meta.eyebrow)}
-            title={t(meta.title)}
-            body={meta.body}
-            accent={meta.accent}
-          />
-
           {loading || !settings ? (
             <View style={s.loadingBlock}>
               <ActivityIndicator color={colors.blue} size="large" />
               <Text style={s.loadingCopy}>{t("Loading your preferences…")}</Text>
             </View>
           ) : (
-            <>
-              {tab === "general" && (
-                <GeneralPanel
-                  settings={settings}
-                  saving={saving}
-                  profileName={displayName}
-                  email={email}
-                  bizName={bizName}
-                  isDark={isDark}
-                  mode={mode}
-                  setMode={setMode}
-                  onToggle={toggle}
-                  onSave={savePatch}
-                  activeLocale={appLocale}
-                />
-              )}
-              {tab === "security" && (
-                <SecurityPanel
-                  settings={settings}
-                  email={email}
-                  saving={saving}
-                  onToggle={toggle}
-                  userId={myId}
-                />
-              )}
-            </>
+            <SettingsPanel
+              settings={settings}
+              saving={saving}
+              displayName={displayName}
+              email={email}
+              bizName={bizName}
+              phone={phone}
+              isDark={isDark}
+              mode={mode}
+              setMode={setMode}
+              onToggle={toggle}
+              onSave={savePatch}
+              onSavePhone={savePhone}
+              activeLocale={appLocale}
+              userId={myId}
+            />
           )}
         </View>
       </Animated.ScrollView>
@@ -459,6 +368,10 @@ export default function SettingsScreen() {
       />
     </View>
   );
+}
+
+function langLabel(id: LocaleId): string {
+  return APP_LANGUAGES.find((l) => l.id === id)?.en ?? "English";
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -522,39 +435,134 @@ function AppUpdateGroup() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   GENERAL (Profile, Theme, Language, Currency, Notifications, Legal)
+   PHONE — an inline editable row, not a read-only fact
 ═══════════════════════════════════════════════════════════════════════ */
 
-function GeneralPanel({
+function PhoneRow({
+  phone,
+  busy,
+  onSave,
+}: {
+  phone: string;
+  busy: boolean;
+  onSave: (next: string) => void;
+}) {
+  const s = useStyles();
+  const { colors } = useTheme();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(phone);
+
+  useEffect(() => {
+    if (!editing) setDraft(phone);
+  }, [phone, editing]);
+
+  if (editing) {
+    return (
+      <View style={s.phoneEditRow}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="e.g. +91 98765 43210"
+          placeholderTextColor={colors.muted3}
+          keyboardType="phone-pad"
+          autoFocus
+          style={s.phoneInput}
+        />
+        <Touchable
+          style={s.phoneSaveBtn}
+          disabled={busy}
+          onPress={() => {
+            setEditing(false);
+            onSave(draft);
+          }}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={onColor(colors.blue)} />
+          ) : (
+            <Check size={16} color={onColor(colors.blue)} strokeWidth={2.6} />
+          )}
+        </Touchable>
+      </View>
+    );
+  }
+
+  return (
+    <Touchable style={s.phoneRow} onPress={() => setEditing(true)}>
+      <View style={s.phoneIconWrap}>
+        <SettingsGlyph icon="call-outline" size={18} color={colors.blue as string} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.phoneLabel}>Phone</Text>
+        <Text style={s.phoneValue}>{phone || "Add your phone number"}</Text>
+      </View>
+      <Pencil size={15} color={colors.muted3} strokeWidth={2.2} />
+    </Touchable>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   ONE SETTINGS SECTION
+═══════════════════════════════════════════════════════════════════════ */
+
+function SettingsPanel({
   settings,
   saving,
-  profileName,
+  displayName,
   email,
   bizName,
+  phone,
   isDark,
   mode,
   setMode,
   onToggle,
   onSave,
+  onSavePhone,
   activeLocale,
+  userId,
 }: {
   settings: UserSettings;
   saving: string | null;
-  profileName: string;
+  displayName: string;
   email: string;
   bizName: string;
+  phone: string;
   isDark: boolean;
   mode: "light" | "dark";
   setMode: (m: "light" | "dark") => void;
-  onToggle: (key: keyof UserSettings, next: boolean) => void;
+  onToggle: (k: keyof UserSettings, next: boolean) => void;
   onSave: (patch: Partial<UserSettings>) => void | Promise<void>;
+  onSavePhone: (next: string) => void | Promise<void>;
   activeLocale: LocaleId;
+  userId: string;
 }) {
   const { colors } = useTheme();
   const t = useT();
   const s = useStyles();
   const locale = activeLocale || settings.locale;
-  const currency = settings.currency;
+
+  const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
+  const [sessions, setSessions] = useState<DeviceSession[]>([]);
+  const [sessionBusy, setSessionBusy] = useState<string | null>(null);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [delBusy, setDelBusy] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      setAuthLoading(true);
+      const [a, sess] = await Promise.all([loadAuthSessionInfo(), listAuthSessions()]);
+      if (!alive) return;
+      setAuthInfo(a);
+      setSessions(sess);
+      setAuthLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
 
   async function doSignOut() {
     const ok = await confirm({
@@ -571,294 +579,10 @@ function GeneralPanel({
     router.replace("/(auth)/login" as never);
   }
 
-  return (
-    <View style={s.stack}>
-      {/* Account & Profile */}
-      <SettingsGroup title={t("Account & Presence")} accent="brand">
-        <SettingsNavRow
-          icon="person-outline"
-          label={t("Profile details")}
-          value={profileName}
-          onPress={() => router.push("/(tabs)/profile" as never)}
-        />
-        <SettingsNavRow
-          icon="business-outline"
-          label={t("Your businesses")}
-          value={bizName || "Manage"}
-          accent="events"
-          onPress={() => router.push("/businesses" as never)}
-        />
-        <SettingsNavRow
-          icon="mail-outline"
-          label="Email"
-          value={email}
-          accent="muted"
-        />
-        <SettingsNavRow
-          icon="gift-outline"
-          label={t("Invite members")}
-          description={t("Share your link and earn rewards")}
-          accent="gold"
-          onPress={() => router.push("/refer" as never)}
-          last
-        />
-      </SettingsGroup>
-
-      {/* Appearance */}
-      <SettingsGroup title={t("Appearance & Theme")} hint="Instant switch" accent="brand">
-        <View style={s.themePick}>
-          <ThemeCard
-            mode="light"
-            active={mode === "light"}
-            label={t("Light")}
-            onPress={() => setMode("light")}
-          />
-          <ThemeCard
-            mode="dark"
-            active={mode === "dark"}
-            label={t("Dark")}
-            onPress={() => setMode("dark")}
-          />
-        </View>
-        <Text style={s.themeHint}>
-          {isDark
-            ? "OLED Deep Space · Midnight navy surfaces with high contrast"
-            : "Porcelain Slate · Clean light wash with royal blue accents"}
-        </Text>
-      </SettingsGroup>
-
-      {/* Language & Regional Formats */}
-      <SettingsGroup title={t("App Language")} accent="learn">
-        <View style={s.chipGrid}>
-          {LANGUAGES.map((l) => (
-            <ChoiceChip
-              key={l.id}
-              label={l.native}
-              sub={l.en}
-              selected={locale === l.id}
-              accent="learn"
-              onPress={() => void onSave({ locale: l.id as LocaleId })}
-            />
-          ))}
-        </View>
-      </SettingsGroup>
-
-      <SettingsGroup title={t("Preferred Currency")} accent="learn">
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.hChips}
-        >
-          {CURRENCIES.map((c) => (
-            <ChoiceChip
-              key={c.code}
-              label={c.code}
-              sub={c.label.split(" ")[0]}
-              selected={currency === c.code}
-              accent="learn"
-              onPress={() => onSave({ currency: c.code })}
-            />
-          ))}
-        </ScrollView>
-      </SettingsGroup>
-
-      {/* Preferences & Alerts */}
-      <SettingsGroup title={t("Alerts & Privacy")} accent="brand">
-        <SettingsToggleRow
-          icon="notifications-outline"
-          label={t("Notifications")}
-          description="Push, in-app and quotation alerts"
-          on={settings.notificationsEnabled}
-          busy={saving === "notificationsEnabled"}
-          onToggle={() =>
-            onToggle("notificationsEnabled", !settings.notificationsEnabled)
-          }
-        />
-        <SettingsToggleRow
-          icon="volume-medium-outline"
-          label="Alert sound"
-          description="Soft sound chime when toasts appear"
-          on={settings.toastSound}
-          busy={saving === "toastSound"}
-          onToggle={() => onToggle("toastSound", !settings.toastSound)}
-        />
-        <SettingsToggleRow
-          icon="lock-closed-outline"
-          label={t("Private profile")}
-          description="Only connections see your full profile"
-          on={settings.privateProfile}
-          busy={saving === "privateProfile"}
-          accent="green"
-          onToggle={() => onToggle("privateProfile", !settings.privateProfile)}
-          last
-        />
-      </SettingsGroup>
-
-      {/* App & Updates */}
-      <AppUpdateGroup />
-
-      {/* Legal & Policies */}
-      <SettingsGroup title={t("Legal & Policies")} accent="muted">
-        <SettingsNavRow
-          icon="help-circle-outline"
-          label="FAQ & Help"
-          onPress={() => router.push("/legal/faq" as never)}
-        />
-        <SettingsNavRow
-          icon="document-text-outline"
-          label={t("Terms of Service")}
-          onPress={() => router.push("/legal/terms" as never)}
-        />
-        <SettingsNavRow
-          icon="shield-checkmark-outline"
-          label={t("Privacy Policy")}
-          onPress={() => router.push("/legal/privacy" as never)}
-        />
-        <SettingsNavRow
-          icon="cash-outline"
-          label={t("Refund Policy")}
-          onPress={() => router.push("/legal/refund" as never)}
-          last
-        />
-      </SettingsGroup>
-
-      {/* Sign Out */}
-      <Touchable
-        style={s.signOut}
-        onPress={doSignOut}
-      >
-        <View style={s.signOutIcon}>
-          <Logout size={18} color={colors.danger as string} weight="Outline" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.signOutLabel}>{t("Sign out")}</Text>
-          <Text style={s.signOutSub}>Ends your active session on this device</Text>
-        </View>
-      </Touchable>
-
-      {settings.updatedAt ? (
-        <Text style={s.footerMeta}>
-          Cloud synced ·{" "}
-          {new Date(settings.updatedAt).toLocaleString("en-IN", {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function ThemeCard({
-  mode,
-  active,
-  label,
-  onPress,
-}: {
-  mode: "light" | "dark";
-  active: boolean;
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const dark = mode === "dark";
-  return (
-    <Touchable
-      onPress={onPress}
-      style={[
-        s.themeCard,
-        dark ? s.themeCardDark : s.themeCardLight,
-        active && {
-          borderColor: colors.blue,
-          borderWidth: 2,
-        },
-      ]}
-    >
-      <View style={s.themeChrome}>
-        <View
-          style={[
-            s.themeDot,
-            { backgroundColor: colors.blue },
-          ]}
-        />
-        <View
-          style={[
-            s.themeBar,
-            { backgroundColor: dark ? "#2F3336" : "#E8E8ED" },
-          ]}
-        />
-      </View>
-      <View
-        style={[
-          s.themeBody,
-          { backgroundColor: dark ? "#16181C" : "#FFFFFF" },
-        ]}
-      >
-        <View
-          style={[
-            s.themeLine,
-            { backgroundColor: dark ? "#FAFAFA" : "#0A0A0B", width: "55%" },
-          ]}
-        />
-        <View
-          style={[
-            s.themeLine,
-            {
-              backgroundColor: dark ? "#63636B" : "#A1A1AA",
-              width: "80%",
-              marginTop: 6,
-            },
-          ]}
-        />
-      </View>
-      <View style={s.themeFoot}>
-        <Text style={[s.themeName, { color: dark ? "#FAFAFA" : "#0A0A0B" }]}>
-          {label}
-        </Text>
-        {active ? (
-          <AppIcon name="checkmark-circle" size={16} color={colors.blue} weight="Filled" />
-        ) : (
-          <View style={[s.themeRadio, { borderColor: dark ? "#3A3A42" : "#D2D2D7" }]} />
-        )}
-      </View>
-    </Touchable>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
-   SECURITY
-═══════════════════════════════════════════════════════════════════════ */
-
-function SecurityPanel({
-  settings,
-  email,
-  saving,
-  onToggle,
-  userId,
-}: {
-  settings: UserSettings;
-  email: string;
-  saving: string | null;
-  onToggle: (key: keyof UserSettings, next: boolean) => void;
-  userId: string;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
-  const [sessions, setSessions] = useState<DeviceSession[]>([]);
-  const [sessionBusy, setSessionBusy] = useState<string | null>(null);
-  const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
-  const [pwBusy, setPwBusy] = useState(false);
-  const [delBusy, setDelBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-
   async function doDeleteAccount() {
     const ok = await confirm({
       title: "Delete your account?",
-      message:
-        "This permanently deletes your account and data within 30 days. It cannot be undone.",
+      message: "This permanently deletes your account and data within 30 days. It cannot be undone.",
       confirmLabel: "Delete account",
       cancelLabel: "Keep account",
       tone: "danger",
@@ -872,37 +596,11 @@ function SecurityPanel({
       toastError("Could not request deletion", res.error || "Try again.");
       return;
     }
-    toastSuccess(
-      "Deletion requested",
-      "Your account will be removed within 30 days.",
-    );
-    // Account is being deleted → sign out every device, and leave nothing of
-    // it behind on this one.
+    toastSuccess("Deletion requested", "Your account will be removed within 30 days.");
     await supabase?.auth.signOut({ scope: "global" });
     clearUserScopedData();
     router.replace("/(auth)/login" as never);
   }
-
-  useEffect(() => {
-    // Guarded because this keys on userId: without it, a request in flight for
-    // the previous account could resolve after the new one and render that
-    // account's email and device sessions.
-    let alive = true;
-    void (async () => {
-      setLoading(true);
-      const [a, sess] = await Promise.all([
-        loadAuthSessionInfo(),
-        listAuthSessions(),
-      ]);
-      if (!alive) return;
-      setAuthInfo(a);
-      setSessions(sess);
-      setLoading(false);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [userId]);
 
   async function endOneDevice(sessionId: string) {
     const ok = await confirm({
@@ -944,23 +642,9 @@ function SecurityPanel({
     }
     setSessions((prev) => prev.filter((x) => x.current));
     toastSuccess(
-      res.count
-        ? `Signed out ${res.count} other device${res.count === 1 ? "" : "s"}`
-        : "Other devices signed out",
+      res.count ? `Signed out ${res.count} other device${res.count === 1 ? "" : "s"}` : "Other devices signed out",
     );
   }
-
-  const score = securityScore(settings, {
-    hasTotp: settings.twofaEnabled,
-    passkeyCount: settings.passkeyEnabled ? 1 : 0,
-  });
-  const band = securityBand(score);
-  const bandColor =
-    band.tone === "success"
-      ? colors.green
-      : band.tone === "warning"
-        ? colors.gold
-        : colors.blue;
 
   async function savePassword() {
     if (pw !== pw2) {
@@ -979,71 +663,69 @@ function SecurityPanel({
     toastSuccess("Password updated");
   }
 
-  if (loading) {
-    return (
-      <View style={s.loadingBlock}>
-        <ActivityIndicator color={colors.green} />
-        <Text style={s.loadingCopy}>Loading security…</Text>
-      </View>
-    );
-  }
-
   return (
     <View style={s.stack}>
-      <View style={s.scoreCard}>
-        <View style={[s.scoreRing, { borderColor: bandColor }]}>
-          <Text style={[s.scoreNum, { color: bandColor }]}>{score}</Text>
-          <Text style={s.scoreOf}>/100</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={s.scoreHead}>
-            <Text style={s.scoreTitle}>Security score</Text>
-            <StatusChip label={band.label} tone="green" />
-          </View>
-          <Text style={s.scoreDesc}>
-            Based on 2FA, passkeys, login alerts and recovery — live from your
-            account.
-          </Text>
-          <View style={s.scoreTrack}>
-            <View
-              style={[
-                s.scoreFill,
-                { width: `${score}%`, backgroundColor: bandColor },
-              ]}
-            />
-          </View>
-        </View>
-      </View>
-
-      <SettingsGroup title="Identity" accent="green">
-        <SettingsInfoRow
-          icon="mail-outline"
-          label="Email"
-          value={authInfo?.email || email || "—"}
-          hint={authInfo?.emailConfirmed ? "Verified" : "Not verified"}
-          accent="green"
+      {/* Account & Contact */}
+      <SettingsGroup title={t("Account")} accent="brand">
+        <SettingsNavRow
+          icon="person-outline"
+          label={t("Profile details")}
+          value={displayName}
+          onPress={() => router.push("/(tabs)/profile" as never)}
         />
-        <SettingsInfoRow
-          icon="call-outline"
-          label="Phone"
-          value={
-            authInfo?.phone || (settings.phoneLinked ? "Linked" : "Not linked")
-          }
-          hint={settings.phoneLinked ? "Linked" : "Optional"}
+        <SettingsNavRow
+          icon="business-outline"
+          label={t("Your businesses")}
+          value={bizName || "Manage"}
+          accent="events"
+          onPress={() => router.push("/businesses" as never)}
         />
-        <SettingsInfoRow
-          icon="time-outline"
-          label="Last sign-in"
-          value={
-            authInfo?.lastSignIn
-              ? new Date(authInfo.lastSignIn).toLocaleString("en-IN")
-              : "—"
-          }
+        <SettingsInfoRow icon="mail-outline" label="Email" value={email} accent="muted" />
+        <PhoneRow phone={phone} busy={saving === "phone"} onSave={(next) => void onSavePhone(next)} />
+        <SettingsNavRow
+          icon="gift-outline"
+          label={t("Apply")}
+          description={t("Share your link and earn rewards")}
+          accent="gold"
+          onPress={() => router.push("/refer" as never)}
           last
         />
       </SettingsGroup>
 
-      <SettingsGroup title="Login & MFA" accent="green">
+      {/* Appearance */}
+      <SettingsGroup title={t("Appearance & Theme")} hint="Instant switch" accent="brand">
+        <View style={s.themePick}>
+          <ThemeCard mode="light" active={mode === "light"} label={t("Light")} onPress={() => setMode("light")} />
+          <ThemeCard mode="dark" active={mode === "dark"} label={t("Dark")} onPress={() => setMode("dark")} />
+        </View>
+        <Text style={s.themeHint}>
+          {isDark
+            ? "OLED Deep Space · Midnight navy surfaces with high contrast"
+            : "Porcelain Slate · Clean light wash with royal blue accents"}
+        </Text>
+      </SettingsGroup>
+
+      {/* Language */}
+      <SettingsGroup title={t("App Language")} accent="learn">
+        <View style={s.chipGrid}>
+          {APP_LANGUAGES.map((l) => (
+            <ChoiceChip
+              key={l.id}
+              label={l.native}
+              sub={l.en}
+              selected={locale === l.id}
+              accent="learn"
+              onPress={() => void onSave({ locale: l.id as LocaleId })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      {/* App & Updates */}
+      <AppUpdateGroup />
+
+      {/* Login & password */}
+      <SettingsGroup title="Login" accent="green">
         <SettingsToggleRow
           icon="notifications-outline"
           label="Login alerts"
@@ -1052,30 +734,6 @@ function SecurityPanel({
           busy={saving === "loginAlerts"}
           accent="green"
           onToggle={() => onToggle("loginAlerts", !settings.loginAlerts)}
-        />
-        <SettingsToggleRow
-          icon="shield-checkmark-outline"
-          label="Authenticator 2FA"
-          description="Flag 2FA (enroll QR on web)"
-          on={settings.twofaEnabled}
-          busy={saving === "twofaEnabled"}
-          accent="green"
-          onToggle={() => onToggle("twofaEnabled", !settings.twofaEnabled)}
-        />
-        <SettingsToggleRow
-          icon="finger-print-outline"
-          label="Passkey ready"
-          description="Passkey enrollment on web"
-          on={settings.passkeyEnabled}
-          busy={saving === "passkeyEnabled"}
-          onToggle={() => onToggle("passkeyEnabled", !settings.passkeyEnabled)}
-        />
-        <SettingsToggleRow
-          icon="key-outline"
-          label="Recovery codes saved"
-          on={settings.recoverySaved}
-          busy={saving === "recoverySaved"}
-          onToggle={() => onToggle("recoverySaved", !settings.recoverySaved)}
           last
         />
       </SettingsGroup>
@@ -1112,190 +770,112 @@ function SecurityPanel({
         </View>
       </SettingsGroup>
 
-      <SettingsGroup title="Profile privacy" accent="green">
-        <SettingsToggleRow
-          icon="eye-outline"
-          label="Show email"
-          on={settings.showEmail}
-          busy={saving === "showEmail"}
-          onToggle={() => onToggle("showEmail", !settings.showEmail)}
-        />
-        <SettingsToggleRow
-          icon="call-outline"
-          label="Show phone"
-          on={settings.showPhone}
-          busy={saving === "showPhone"}
-          onToggle={() => onToggle("showPhone", !settings.showPhone)}
-        />
-        <SettingsToggleRow
-          icon="location-outline"
-          label="Show location"
-          on={settings.showLocation}
-          busy={saving === "showLocation"}
-          onToggle={() => onToggle("showLocation", !settings.showLocation)}
-        />
-        <SettingsToggleRow
-          icon="search-outline"
-          label="Searchable"
-          description="Appear in directory and search"
-          on={settings.searchable}
-          busy={saving === "searchable"}
-          onToggle={() => onToggle("searchable", !settings.searchable)}
-        />
-        <SettingsToggleRow
-          icon="pulse-outline"
-          label="Activity visible"
-          on={settings.activityVisible}
-          busy={saving === "activityVisible"}
-          onToggle={() =>
-            onToggle("activityVisible", !settings.activityVisible)
-          }
-        />
-        <SettingsToggleRow
-          icon="chatbubble-ellipses-outline"
-          label="Read receipts"
-          on={settings.readReceipts}
-          busy={saving === "readReceipts"}
-          onToggle={() => onToggle("readReceipts", !settings.readReceipts)}
-          last
-        />
-      </SettingsGroup>
-
-      <SettingsGroup title="Consent" accent="learn">
-        <SettingsToggleRow
-          icon="megaphone-outline"
-          label="Marketing emails"
-          accent="learn"
-          on={settings.marketingConsent}
-          busy={saving === "marketingConsent"}
-          onToggle={() =>
-            onToggle("marketingConsent", !settings.marketingConsent)
-          }
-        />
-        <SettingsToggleRow
-          icon="analytics-outline"
-          label="Product analytics"
-          accent="learn"
-          on={settings.analyticsConsent}
-          busy={saving === "analyticsConsent"}
-          onToggle={() =>
-            onToggle("analyticsConsent", !settings.analyticsConsent)
-          }
-        />
-        <SettingsToggleRow
-          icon="sparkles"
-          label="AI training"
-          description="Anonymized usage improves Unik AI"
-          accent="learn"
-          on={settings.aiTrainingConsent}
-          busy={saving === "aiTrainingConsent"}
-          onToggle={() =>
-            onToggle("aiTrainingConsent", !settings.aiTrainingConsent)
-          }
-        />
-        <SettingsToggleRow
-          icon="hardware-chip-outline"
-          label="AI history"
-          accent="learn"
-          on={settings.aiHistory}
-          busy={saving === "aiHistory"}
-          onToggle={() => onToggle("aiHistory", !settings.aiHistory)}
-          last
-        />
-      </SettingsGroup>
-
-      <SettingsGroup
-        title={`Devices${sessions.length ? ` (${sessions.length})` : ""}`}
-        hint="Where you're signed in"
-        accent="green"
-      >
-        {sessions.map((sess, i) => {
-          const dev = mobileDeviceLabel(sess);
-          const meta = [
-            dev.osLine,
-            sess.current
-              ? "Active now"
-              : sess.lastSeen
-                ? `Active ${new Date(sess.lastSeen).toLocaleDateString("en-IN")}`
-                : "Signed in",
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <View
-              key={sess.id}
-              style={[s.sessionRow, i < sessions.length - 1 && s.rowLine]}
-            >
-              <View style={s.sessionIcon}>
-                {dev.mobile ? (
-                  <Smartphone size={18} color={colors.green} strokeWidth={2} />
+      {/* Devices */}
+      {authLoading ? (
+        <View style={s.loadingBlock}>
+          <ActivityIndicator color={colors.green} />
+          <Text style={s.loadingCopy}>Loading devices…</Text>
+        </View>
+      ) : (
+        <SettingsGroup
+          title={`Devices${sessions.length ? ` (${sessions.length})` : ""}`}
+          hint="Where you're signed in"
+          accent="green"
+        >
+          {authInfo?.lastSignIn ? (
+            <SettingsInfoRow
+              icon="time-outline"
+              label="Last sign-in"
+              value={new Date(authInfo.lastSignIn).toLocaleString("en-IN")}
+              accent="green"
+            />
+          ) : null}
+          {sessions.map((sess, i) => {
+            const dev = mobileDeviceLabel(sess);
+            const meta = [
+              dev.osLine,
+              sess.current
+                ? "Active now"
+                : sess.lastSeen
+                  ? `Active ${new Date(sess.lastSeen).toLocaleDateString("en-IN")}`
+                  : "Signed in",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <View key={sess.id} style={[s.sessionRow, i < sessions.length - 1 && s.rowLine]}>
+                <View style={s.sessionIcon}>
+                  {dev.mobile ? (
+                    <Smartphone size={18} color={colors.green} strokeWidth={2} />
+                  ) : (
+                    <Laptop size={18} color={colors.green} strokeWidth={2} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.payTitle}>{dev.title}</Text>
+                  <Text style={s.payMeta} numberOfLines={2}>
+                    {meta}
+                  </Text>
+                </View>
+                {sess.current ? (
+                  <StatusChip label="This device" tone="green" />
                 ) : (
-                  <Laptop size={18} color={colors.green} strokeWidth={2} />
+                  <Touchable
+                    hitSlop={8}
+                    disabled={sessionBusy === sess.id}
+                    onPress={() => endOneDevice(sess.id)}
+                    haptics="warning"
+                    scaleTo={0.94}
+                    accessibilityLabel={`Sign out ${sess.deviceName ?? "this device"}`}
+                    style={[s.sessRevoke, sessionBusy === sess.id && { opacity: 0.6 }]}
+                  >
+                    {sessionBusy === sess.id ? (
+                      <ActivityIndicator size="small" color={colors.danger} />
+                    ) : (
+                      <Text style={s.sessRevokeText}>Sign out</Text>
+                    )}
+                  </Touchable>
                 )}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.payTitle}>{dev.title}</Text>
-                <Text style={s.payMeta} numberOfLines={2}>
-                  {meta}
-                </Text>
-              </View>
-              {sess.current ? (
-                <StatusChip label="This device" tone="green" />
+            );
+          })}
+          {sessions.some((x) => !x.current) ? (
+            <Touchable
+              disabled={sessionBusy === "others"}
+              onPress={endOtherDevices}
+              haptics="warning"
+              scaleTo={0.96}
+              accessibilityLabel="Log out all other devices"
+              style={[s.sessAllBtn, sessionBusy === "others" && { opacity: 0.7 }]}
+            >
+              {sessionBusy === "others" ? (
+                <ActivityIndicator size="small" color={colors.danger} />
               ) : (
-                <Touchable
-                  hitSlop={8}
-                  disabled={sessionBusy === sess.id}
-                  onPress={() => endOneDevice(sess.id)}
-                  haptics="warning"
-                  scaleTo={0.94}
-                  accessibilityLabel={`Sign out ${sess.deviceName ?? "this device"}`}
-                  style={[
-                    s.sessRevoke,
-                    sessionBusy === sess.id && { opacity: 0.6 },
-                  ]}
-                >
-                  {sessionBusy === sess.id ? (
-                    <ActivityIndicator size="small" color={colors.danger} />
-                  ) : (
-                    <Text style={s.sessRevokeText}>Sign out</Text>
-                  )}
-                </Touchable>
+                <LogOut size={16} color={colors.danger} strokeWidth={2} />
               )}
-            </View>
-          );
-        })}
-        {sessions.some((x) => !x.current) ? (
-          <Touchable
-            disabled={sessionBusy === "others"}
-            onPress={endOtherDevices}
-            haptics="warning"
-            scaleTo={0.96}
-            accessibilityLabel="Log out all other devices"
-            style={[
-              s.sessAllBtn,
-              sessionBusy === "others" && { opacity: 0.7 },
-            ]}
-          >
-            {sessionBusy === "others" ? (
-              <ActivityIndicator size="small" color={colors.danger} />
-            ) : (
-              <LogOut size={16} color={colors.danger} strokeWidth={2} />
-            )}
-            <Text style={s.sessAllText}>Log out all other devices</Text>
-          </Touchable>
-        ) : null}
-        <Text style={s.sessHint}>
-          You stay signed in until 30 days of inactivity. Signing out a device
-          takes effect within about an hour.
-        </Text>
+              <Text style={s.sessAllText}>Log out all other devices</Text>
+            </Touchable>
+          ) : null}
+          <Text style={s.sessHint}>
+            You stay signed in until 30 days of inactivity. Signing out a device takes effect within about an hour.
+          </Text>
+        </SettingsGroup>
+      )}
+
+      {/* Legal & Policies */}
+      <SettingsGroup title={t("Legal & Policies")} accent="muted">
+        <SettingsNavRow icon="help-circle-outline" label="FAQ & Help" onPress={() => router.push("/legal/faq" as never)} />
+        <SettingsNavRow icon="document-text-outline" label={t("Terms of Service")} onPress={() => router.push("/legal/terms" as never)} />
+        <SettingsNavRow icon="shield-checkmark-outline" label={t("Privacy Policy")} onPress={() => router.push("/legal/privacy" as never)} />
+        <SettingsNavRow icon="cash-outline" label={t("Refund Policy")} onPress={() => router.push("/legal/refund" as never)} last />
       </SettingsGroup>
 
+      {/* Danger zone */}
       <SettingsGroup title="Danger zone" accent="danger">
         <View style={s.pwBlock}>
           <Text style={s.dangerCopy}>
-            Deleting your account removes your profile, content, and data
-            within 30 days, as described in our Privacy Policy. This cannot be
-            undone.
+            Deleting your account removes your profile, content, and data within 30 days, as described in our
+            Privacy Policy. This cannot be undone.
           </Text>
           <Touchable
             style={[s.deleteBtn, delBusy && { opacity: 0.7 }]}
@@ -1314,10 +894,66 @@ function SecurityPanel({
           </Touchable>
         </View>
       </SettingsGroup>
+
+      {/* Sign Out */}
+      <Touchable style={s.signOut} onPress={doSignOut}>
+        <View style={s.signOutIcon}>
+          <Logout size={18} color={colors.danger as string} weight="Outline" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.signOutLabel}>{t("Sign out")}</Text>
+          <Text style={s.signOutSub}>Ends your active session on this device</Text>
+        </View>
+      </Touchable>
+
+      {settings.updatedAt ? (
+        <Text style={s.footerMeta}>
+          Cloud synced ·{" "}
+          {new Date(settings.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
+function ThemeCard({
+  mode,
+  active,
+  label,
+  onPress,
+}: {
+  mode: "light" | "dark";
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const dark = mode === "dark";
+  return (
+    <Touchable
+      onPress={onPress}
+      style={[s.themeCard, dark ? s.themeCardDark : s.themeCardLight, active && { borderColor: colors.blue, borderWidth: 2 }]}
+    >
+      <View style={s.themeChrome}>
+        <View style={[s.themeDot, { backgroundColor: colors.blue }]} />
+        <View style={[s.themeBar, { backgroundColor: dark ? "#2F3336" : "#E8E8ED" }]} />
+      </View>
+      <View style={[s.themeBody, { backgroundColor: dark ? "#16181C" : "#FFFFFF" }]}>
+        <View style={[s.themeLine, { backgroundColor: dark ? "#FAFAFA" : "#0A0A0B", width: "55%" }]} />
+        <View style={[s.themeLine, { backgroundColor: dark ? "#63636B" : "#A1A1AA", width: "80%", marginTop: 6 }]} />
+      </View>
+      <View style={s.themeFoot}>
+        <Text style={[s.themeName, { color: dark ? "#FAFAFA" : "#0A0A0B" }]}>{label}</Text>
+        {active ? (
+          <AppIcon name="checkmark-circle" size={16} color={colors.blue} weight="Filled" />
+        ) : (
+          <View style={[s.themeRadio, { borderColor: dark ? "#3A3A42" : "#D2D2D7" }]} />
+        )}
+      </View>
+    </Touchable>
+  );
+}
 
 /* ═══════════════════════════════════════════════════════════════════════
    STYLES
@@ -1325,29 +961,12 @@ function SecurityPanel({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  centered: {
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    padding: 32,
-    gap: 10,
-  },
+  centered: { alignItems: "center" as const, justifyContent: "center" as const, padding: 32, gap: 10 },
   gate: { flex: 1 },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 18,
-    gap: 18,
-  },
+  content: { paddingHorizontal: 14, paddingTop: 18, gap: 18 },
   stack: { gap: 18 },
-  loadingBlock: {
-    alignItems: "center" as const,
-    paddingVertical: 48,
-    gap: 10,
-  },
-  loadingCopy: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
+  loadingBlock: { alignItems: "center" as const, paddingVertical: 48, gap: 10 },
+  loadingCopy: { fontSize: 14, fontWeight: "600" as const, color: c.muted },
   gateIcon: {
     width: 64,
     height: 64,
@@ -1357,72 +976,56 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
     marginBottom: 8,
   },
-  gateTitle: {
-    fontSize: 20,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.4,
-    textAlign: "center" as const,
-  },
-  gateCopy: {
-    fontSize: 14,
-    color: c.muted,
-    textAlign: "center" as const,
-    lineHeight: 20,
-    maxWidth: 280,
-  },
-  cta: {
-    marginTop: 12,
-    backgroundColor: c.blue,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
+  gateTitle: { fontSize: 20, fontWeight: "900" as const, color: c.text, letterSpacing: -0.4, textAlign: "center" as const },
+  gateCopy: { fontSize: 14, color: c.muted, textAlign: "center" as const, lineHeight: 20, maxWidth: 280 },
+  cta: { marginTop: 12, backgroundColor: c.blue, paddingHorizontal: 22, paddingVertical: 14, borderRadius: 14 },
   ctaText: { color: onColor(c.blue), fontWeight: "800" as const, fontSize: 14 },
 
-  themePick: {
-    flexDirection: "row" as const,
-    gap: 10,
-    padding: 12,
-  },
-  themeCard: {
-    flex: 1,
-    borderRadius: 16,
-    overflow: "hidden" as const,
-    borderWidth: 1.5,
-    borderColor: c.border,
-  },
+  themePick: { flexDirection: "row" as const, gap: 10, padding: 12 },
+  themeCard: { flex: 1, borderRadius: 16, overflow: "hidden" as const, borderWidth: 1.5, borderColor: c.border },
   themeCardLight: { backgroundColor: "#F5F5F7" },
   themeCardDark: { backgroundColor: "#000000" },
-  themeChrome: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    padding: 10,
-  },
+  themeChrome: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, padding: 10 },
   themeDot: { width: 8, height: 8, borderRadius: 4 },
   themeBar: { flex: 1, height: 6, borderRadius: 3 },
   themeBody: { marginHorizontal: 8, borderRadius: 10, padding: 10 },
   themeLine: { height: 5, borderRadius: 2.5 },
-  themeFoot: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    padding: 10,
-  },
+  themeFoot: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, padding: 10 },
   themeName: { fontSize: 14, fontWeight: "800" as const },
-  themeRadio: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 1.5,
+  themeRadio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5 },
+  themeHint: { paddingHorizontal: 14, paddingBottom: 12, fontSize: 12, fontWeight: "500" as const, color: c.muted3 },
+
+  phoneRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  phoneIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: c.blueSoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
-  themeHint: {
-    paddingHorizontal: 14,
-    paddingBottom: 12,
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted3,
+  phoneLabel: { fontSize: 12, fontWeight: "600" as const, color: c.muted },
+  phoneValue: { marginTop: 1, fontSize: 14, fontWeight: "700" as const, color: c.text },
+  phoneEditRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
+  phoneInput: {
+    flex: 1,
+    backgroundColor: c.inputBg,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: c.text,
+  },
+  phoneSaveBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: c.blue,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
 
   signOut: {
@@ -1444,88 +1047,10 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  signOutLabel: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.danger,
-  },
-  signOutSub: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  footerMeta: {
-    textAlign: "center" as const,
-    fontSize: 11,
-    fontWeight: "500" as const,
-    color: c.muted3,
-  },
+  signOutLabel: { fontSize: 14, fontWeight: "700" as const, color: c.danger },
+  signOutSub: { marginTop: 2, fontSize: 12, fontWeight: "500" as const, color: c.muted },
+  footerMeta: { textAlign: "center" as const, fontSize: 11, fontWeight: "500" as const, color: c.muted3 },
 
-  planHero: {
-    borderRadius: 22,
-    padding: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    gap: 14,
-    boxShadow: shadow(0, 4, 14, c.gold, 0.1),
-  },
-  planTop: { flexDirection: "row" as const, gap: 12 },
-  planEyebrow: {
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.9,
-    color: c.gold,
-    marginBottom: 4,
-  },
-  planName: {
-    fontSize: 26,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.6,
-  },
-  planTag: {
-    marginTop: 4,
-    fontSize: 14,
-    fontWeight: "500" as const,
-    color: c.muted,
-    lineHeight: 18,
-  },
-  planPills: {
-    flexDirection: "row" as const,
-    gap: 6,
-    marginTop: 10,
-  },
-  planPriceBlock: { alignItems: "flex-end" as const },
-  planPrice: {
-    fontSize: 24,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.5,
-  },
-  planPer: {
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  planSub: {
-    marginTop: 2,
-    fontSize: 11,
-    color: c.muted3,
-    fontWeight: "500" as const,
-    textAlign: "right" as const,
-    maxWidth: 100,
-  },
-  renews: {
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  planActions: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-  },
   btnPrimary: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1537,169 +1062,14 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 13,
     minHeight: 44,
   },
-  btnCompact: { paddingHorizontal: 12, paddingVertical: 10, minHeight: 40 },
-  btnPrimaryText: {
-    // Derived, not assumed white — an admin can publish a light brand colour,
-    // and white-on-light is unreadable.
-    color: onColor(c.blue),
-    fontWeight: "800" as const,
-    fontSize: 14,
-  },
-  btnSoft: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 13,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    justifyContent: "center" as const,
-  },
-  btnSoftText: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.text,
-  },
+  btnPrimaryText: { color: onColor(c.blue), fontWeight: "800" as const, fontSize: 14 },
 
-  meterRow: { flexDirection: "row" as const, gap: 8 },
-  meter: {
-    flex: 1,
-    backgroundColor: c.card,
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  meterLabel: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: c.muted,
-    letterSpacing: 0.3,
-  },
-  meterVal: {
-    marginTop: 4,
-    fontSize: 14,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-  meterLim: {
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted3,
-  },
-  meterTrack: {
-    marginTop: 8,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: c.card2,
-    overflow: "hidden" as const,
-  },
-  meterFill: { height: "100%", borderRadius: 3 },
-
-  highlight: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  highlightText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: c.text,
-  },
-  rowLine: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  payRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  payTitle: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.text,
-    textTransform: "capitalize" as const,
-  },
-  payMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  payAmt: {
-    fontSize: 14,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-
-  scoreCard: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 14,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  scoreRing: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 3.5,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  scoreNum: {
-    fontSize: 22,
-    fontWeight: "900" as const,
-    letterSpacing: -0.5,
-  },
-  scoreOf: {
-    fontSize: 9,
-    fontWeight: "700" as const,
-    color: c.muted3,
-    marginTop: -2,
-  },
-  scoreHead: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    marginBottom: 4,
-  },
-  scoreTitle: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  scoreDesc: {
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-    lineHeight: 16,
-  },
-  scoreTrack: {
-    marginTop: 10,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: c.card2,
-    overflow: "hidden" as const,
-  },
-  scoreFill: { height: "100%", borderRadius: 3 },
+  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  payTitle: { fontSize: 14, fontWeight: "700" as const, color: c.text, textTransform: "capitalize" as const },
+  payMeta: { marginTop: 2, fontSize: 12, fontWeight: "500" as const, color: c.muted },
 
   pwBlock: { padding: 14, gap: 10 },
-  dangerCopy: {
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-    lineHeight: 17,
-  },
+  dangerCopy: { fontSize: 12, fontWeight: "500" as const, color: c.muted, lineHeight: 17 },
   deleteBtn: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1710,11 +1080,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.softRed,
     minHeight: 44,
   },
-  deleteBtnText: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.danger,
-  },
+  deleteBtnText: { fontSize: 14, fontWeight: "800" as const, color: c.danger },
   input: {
     backgroundColor: c.inputBg,
     borderRadius: 13,
@@ -1726,13 +1092,7 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "600" as const,
     color: c.text,
   },
-  sessionRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
+  sessionRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
   sessionIcon: {
     width: 40,
     height: 40,
@@ -1750,11 +1110,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  sessRevokeText: {
-    fontSize: 12,
-    fontWeight: "800" as const,
-    color: c.danger,
-  },
+  sessRevokeText: { fontSize: 12, fontWeight: "800" as const, color: c.danger },
   sessAllBtn: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1766,120 +1122,8 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 12,
     backgroundColor: c.softRed,
   },
-  sessAllText: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.danger,
-  },
-  sessHint: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 2,
-    fontSize: 11,
-    fontWeight: "500" as const,
-    color: c.muted3,
-    lineHeight: 16,
-  },
+  sessAllText: { fontSize: 14, fontWeight: "800" as const, color: c.danger },
+  sessHint: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2, fontSize: 11, fontWeight: "500" as const, color: c.muted3, lineHeight: 16 },
 
-  chipGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-    padding: 12,
-  },
-  hChips: { gap: 8, padding: 12 },
-  hChipsWrap: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-  },
-  vChips: { gap: 8, padding: 12 },
-  fieldLab: {
-    marginTop: 8,
-    marginHorizontal: 14,
-    marginBottom: 6,
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: c.muted3,
-    letterSpacing: 0.5,
-    textTransform: "uppercase" as const,
-  },
-  preview: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: c.softPurple,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.learn + "33",
-    gap: 4,
-  },
-  previewEye: {
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.8,
-    color: c.learn,
-    marginBottom: 4,
-  },
-  previewMain: {
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  previewSub: {
-    fontSize: 14,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-
-  syncCard: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    padding: 14,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  syncOn: {
-    backgroundColor: c.softMint,
-    borderColor: c.green + "33",
-  },
-  syncOff: {
-    backgroundColor: c.card,
-    borderColor: c.border,
-  },
-  syncIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  syncTitle: {
-    fontSize: 16,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-  syncSub: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  syncTime: {
-    marginTop: 4,
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted3,
-  },
-  conflictHint: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 4,
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-    lineHeight: 17,
-  },
-
+  chipGrid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8, padding: 12 },
 }));

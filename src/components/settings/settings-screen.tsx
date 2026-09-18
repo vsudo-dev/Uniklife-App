@@ -5,26 +5,21 @@ import { useRouter } from "next/navigation";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
   BadgeCheck,
-  Bell,
   Building2,
   ChevronRight,
   LifeBuoy,
   Loader2,
-  Lock,
   LogOut,
   Palette,
-  Volume2,
   UserRound,
 } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { Switch } from "@/components/ui/switch";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { playToastSound, setToastSoundEnabled } from "@/lib/toast-sound";
+import { setToastSoundEnabled } from "@/lib/toast-sound";
 import {
   loadUserSettings,
-  patchUserSettings,
   subscribeUserSettings,
   type UserSettings,
 } from "@/lib/user-settings";
@@ -39,7 +34,6 @@ export function SettingsScreen() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [signOut, setSignOut] = useState(false);
-  const [saving, setSaving] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!authUser?.id) {
@@ -66,31 +60,6 @@ export function SettingsScreen() {
       setToastSoundEnabled(s.toastSound);
     });
   }, [authUser?.id]);
-
-  async function toggle(
-    key: keyof UserSettings,
-    next: boolean,
-    successOn: string,
-    successOff: string,
-  ) {
-    if (!settings || !authUser?.id) return;
-    const prev = settings;
-    setSettings({ ...settings, [key]: next });
-    setSaving(String(key));
-    const res = await patchUserSettings({ [key]: next }, authUser.id);
-    setSaving(null);
-    if (!res.ok) {
-      setSettings(prev);
-      toast(res.error || "Could not save setting", "danger");
-      return;
-    }
-    if (res.settings) setSettings(res.settings);
-    if (key === "toastSound") {
-      setToastSoundEnabled(next);
-      if (next) playToastSound("success");
-    }
-    toast(next ? successOn : successOff, next ? "success" : "info");
-  }
 
   if (!authUser) {
     return (
@@ -127,55 +96,14 @@ export function SettingsScreen() {
           value={business.name?.trim() || "Manage"}
           onClick={() => router.push("/businesses")}
         />
-        <NavRow
-          icon={BadgeCheck}
-          label="Email"
-          value={authUser.email || profile.email || "—"}
-          onClick={() => router.push("/settings/security")}
-        />
+        <RowShell icon={BadgeCheck} label="Email">
+          <Chip className="max-w-[9rem] truncate border border-line bg-card-2 font-semibold text-ink-3">
+            {authUser.email || profile.email || "—"}
+          </Chip>
+        </RowShell>
       </Group>
 
       <Group title="Preferences">
-        <ToggleRow
-          icon={Bell}
-          label="Notifications"
-          description="Push, email and in-app alerts"
-          on={settings.notificationsEnabled}
-          busy={saving === "notificationsEnabled"}
-          onToggle={() =>
-            void toggle(
-              "notificationsEnabled",
-              !settings.notificationsEnabled,
-              "Notifications on",
-              "Notifications paused",
-            )
-          }
-        />
-        <ToggleRow
-          icon={Volume2}
-          label="Toast sound"
-          description="Soft chime when notifications appear"
-          on={settings.toastSound}
-          busy={saving === "toastSound"}
-          onToggle={() =>
-            void toggle("toastSound", !settings.toastSound, "Toast sound on", "Toast sound off")
-          }
-        />
-        <ToggleRow
-          icon={Lock}
-          label="Private profile"
-          description="Only connections can view full profile"
-          on={settings.privateProfile}
-          busy={saving === "privateProfile"}
-          onToggle={() =>
-            void toggle(
-              "privateProfile",
-              !settings.privateProfile,
-              "Profile is private",
-              "Profile is public",
-            )
-          }
-        />
         <ThemeRow />
       </Group>
 
@@ -293,32 +221,6 @@ function NavRow({
         <ChevronRight className="size-4 shrink-0 text-ink-3" />
       </RowShell>
     </button>
-  );
-}
-
-function ToggleRow({
-  icon,
-  label,
-  description,
-  on,
-  onToggle,
-  busy,
-}: {
-  icon: LucideIcon;
-  label: string;
-  description?: string;
-  on: boolean;
-  onToggle: () => void;
-  busy?: boolean;
-}) {
-  return (
-    <RowShell icon={icon} label={label} description={description}>
-      {busy ? (
-        <Loader2 className="size-4 animate-spin text-ink-3" />
-      ) : (
-        <Switch on={on} onToggle={onToggle} label={label} />
-      )}
-    </RowShell>
   );
 }
 

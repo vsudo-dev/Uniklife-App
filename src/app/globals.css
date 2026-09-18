@@ -7627,3 +7627,14 @@ html {
   .lp-mobile-hero-photo > span { position: absolute; right: .8rem; bottom: .8rem; border-radius: 999px; background: rgba(255,255,255,.9); padding: .4rem .7rem; color: #334155; font-size: .68rem; font-weight: 700; backdrop-filter: blur(10px); }
   .lp-hero-stage { width: 100%; margin-top: 2rem; }
 }
+
+/* Used on horizontally-scrolling chip/pill rows (channels, communities) —
+   the scroll still works, just without a visible track cluttering a small
+   row of pills. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

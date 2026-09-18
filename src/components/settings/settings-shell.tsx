@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
-import { Bell, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "@/components/ui/icons";
+import { Bell, Languages, RefreshCw, Settings as SettingsIcon } from "@/components/ui/icons";
 import { SettingsScreen } from "./settings-screen";
 import { SETTINGS_TABS } from "./tabs";
 import { SecurityScreen } from "@/components/security/security-screen";
@@ -11,13 +11,13 @@ import { LanguageScreen } from "@/components/i18n/language-screen";
 import { SyncScreen } from "@/components/sync/sync-screen";
 import { cn } from "@/lib/utils";
 
-/* Account surface as deep-linkable tabs — General, Security, Notifications,
+/* Account surface as deep-linkable tabs — Account (profile + password +
+   devices, formerly split across separate General/Security tabs), Notifications,
    Language, Sync. Billing went with the subscription model: nothing on this
    platform is sold to a member any more, so a tab describing their plan had
    nothing true to say. */
 const ICONS: Record<string, LucideIcon> = {
   "": SettingsIcon,
-  security: Shield,
   notifications: Bell,
   language: Languages,
   sync: RefreshCw,
@@ -25,8 +25,6 @@ const ICONS: Record<string, LucideIcon> = {
 
 function TabContent({ tab }: { tab: string }) {
   switch (tab) {
-    case "security":
-      return <SecurityScreen />;
     case "notifications":
       return <NotificationPrefsScreen />;
     case "language":
@@ -34,7 +32,12 @@ function TabContent({ tab }: { tab: string }) {
     case "sync":
       return <SyncScreen />;
     default:
-      return <SettingsScreen />;
+      return (
+        <div className="space-y-5">
+          <SettingsScreen />
+          <SecurityScreen />
+        </div>
+      );
   }
 }
 

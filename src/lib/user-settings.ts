@@ -220,7 +220,20 @@ export async function patchUserSettings(
   return { ok: true, settings: data ? mapRow(data as Row) : undefined };
 }
 
-/** Subscribe to live changes for the signed-in user. Returns unsubscribe. */
+let subscribeUserSettingsSeq = 0;
+
+/**
+ * Subscribe to live changes for the signed-in user. Returns unsubscribe.
+ *
+ * The channel topic includes a per-call sequence number: Settings now
+ * renders SettingsScreen and SecurityScreen together on one tab, and both
+ * call this with the same userId. Supabase's realtime client keys a
+ * channel by its topic string, so two `.channel("user-settings-<id>")`
+ * calls for the same id collide — the second `.on()` throws "cannot add
+ * postgres_changes callbacks after subscribe()" because it resolves to a
+ * channel the first call already subscribed. A unique topic per caller
+ * avoids the collision; both still filter to the same user_id row.
+ */
 export function subscribeUserSettings(
   userId: string,
   onChange: (s: UserSettings) => void,
@@ -228,7 +241,7 @@ export function subscribeUserSettings(
   if (!supabase || !userId) return () => {};
 
   const channel = supabase
-    .channel(`user-settings-${userId}`)
+    .channel(`user-settings-${userId}-${++subscribeUserSettingsSeq}`)
     .on(
       "postgres_changes",
       {

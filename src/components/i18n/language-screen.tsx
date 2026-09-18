@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CalendarDays,
   Check,
-  Coins,
   Globe,
   Languages,
   Loader2,
@@ -12,7 +11,6 @@ import {
   Type,
 } from "@/components/ui/icons";
 import {
-  CURRENCIES,
   LANGUAGES,
   NATIVE_LANGUAGES,
   TIMEZONES,
@@ -28,8 +26,11 @@ import {
   subscribeUserSettings,
   type UserSettings,
 } from "@/lib/user-settings";
-import { setCurrency, setLocale, setNativeLang, toast, useStore } from "@/lib/store";
+import { setLocale, setNativeLang, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+/** Only the two languages the app is actually translated into today. */
+const APP_LANGUAGES = LANGUAGES.filter((l) => l.id === "en" || l.id === "te");
 
 const INSTANT = new Date();
 
@@ -37,7 +38,6 @@ export function LanguageScreen() {
   const authUser = useStore((s) => s.authUser);
   const storeLocale = useStore((s) => s.locale);
   const storeNative = useStore((s) => s.nativeLang);
-  const storeCurrency = useStore((s) => s.currency);
 
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +54,6 @@ export function LanguageScreen() {
     // Sync UI store from cloud (source of truth)
     setLocale(s.locale);
     setNativeLang(s.nativeLang);
-    setCurrency(s.currency);
     setLoading(false);
   }, [authUser?.id]);
 
@@ -68,7 +67,6 @@ export function LanguageScreen() {
       setSettings(s);
       setLocale(s.locale);
       setNativeLang(s.nativeLang);
-      setCurrency(s.currency);
     });
   }, [authUser?.id]);
 
@@ -79,7 +77,6 @@ export function LanguageScreen() {
     setSettings(next);
     if (patch.locale) setLocale(patch.locale);
     if (patch.nativeLang) setNativeLang(patch.nativeLang);
-    if (patch.currency) setCurrency(patch.currency);
     setSaving(true);
     const res = await patchUserSettings(patch, authUser.id);
     setSaving(false);
@@ -87,7 +84,6 @@ export function LanguageScreen() {
       setSettings(prev);
       if (prev.locale) setLocale(prev.locale);
       if (prev.nativeLang) setNativeLang(prev.nativeLang);
-      if (prev.currency) setCurrency(prev.currency);
       toast(res.error || "Could not save language settings", "danger");
       return;
     }
@@ -113,14 +109,7 @@ export function LanguageScreen() {
 
   const locale = settings.locale || storeLocale;
   const nativeLang = settings.nativeLang || storeNative;
-  const currency = settings.currency || storeCurrency;
   const tag = langTag(locale);
-  const numLocale = settings.numberFormat === "intl" ? "en-US" : "en-IN";
-  const money = new Intl.NumberFormat(numLocale, {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(123456);
   const longDate = new Intl.DateTimeFormat(tag, {
     dateStyle: "long",
     timeZone: settings.timezone,
@@ -145,7 +134,7 @@ export function LanguageScreen() {
           <Languages className="size-4 text-analytics" /> App language
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {LANGUAGES.map((l) => {
+          {APP_LANGUAGES.map((l) => {
             const on = locale === l.id;
             return (
               <button
@@ -201,19 +190,6 @@ export function LanguageScreen() {
       </div>
 
       <div className="card grid gap-3 p-4 sm:grid-cols-2">
-        <Field label="Currency" icon={Coins}>
-          <select
-            className="input"
-            value={currency}
-            onChange={(e) => void save({ currency: e.target.value }, `Currency · ${e.target.value}`)}
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field label="Timezone" icon={Globe}>
           <select
             className="input"
@@ -283,7 +259,7 @@ export function LanguageScreen() {
       <div className="card space-y-2 p-4 text-[12px] text-ink-2">
         <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Live preview</p>
         <p>
-          <strong className="text-ink">{langName(locale)}</strong> · {money}
+          <strong className="text-ink">{langName(locale)}</strong>
         </p>
         <p>
           {longDate} · {shortTime} ({settings.timezone})
@@ -299,7 +275,7 @@ function Field({
   children,
 }: {
   label: string;
-  icon: typeof Coins;
+  icon: typeof Globe;
   children: React.ReactNode;
 }) {
   return (
