@@ -35,7 +35,7 @@ import {
  * not drag the entitlement fetch behind them. `visibleNav` / `visibleGroups`
  * below do the filtering, and callers pass the resolved flags in.
  */
-export type NavGate = "products" | "requirements" | "learning" | "tracker";
+export type NavGate = "products" | "requirements" | "learning" | "tracker" | "communities";
 
 export type NavItem = {
   href: string;
@@ -74,7 +74,14 @@ const MESSAGES: NavItem = { href: "/messages", label: "Messages", icon: MessageS
    forty unread posts buries the one message that was actually for you. The
    broadcast icon says "read this", which is what a channel is. */
 const CHANNELS: NavItem = { href: "/channels", label: "Channels", icon: Radio, accent: "text-community", tint: "bg-community/10" };
-const COMMUNITIES: NavItem = { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10" };
+/* Held back for a later public launch — gate: "communities" hides this from
+   every list that filters through visibleNav/visibleGroups (the sidebar
+   group below included) without deleting the entry, so turning
+   surface.communities back on restores it everywhere at once. The top bar
+   slot itself is handled separately below (CHANNELS stands in for it there,
+   not a gate) since a hidden slot needs to become a different destination,
+   not just disappear. */
+const COMMUNITIES: NavItem = { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10", gate: "communities" };
 const EVENTS: NavItem = { href: "/events", label: "Events", icon: CalendarDays, accent: "text-events", tint: "bg-events/10" };
 
 const BUSINESSES: NavItem = { href: "/businesses", label: "Businesses", short: "Business", icon: Building2, accent: "text-market", tint: "bg-market/10" };
@@ -168,7 +175,13 @@ export const primaryNav: NavItem[] = [HOME, EXPLORE];
  * the corner already goes there, so a third route to the same page earns
  * nothing and costs a tab's width.
  */
-export const topNav: NavItem[] = [COMMUNITIES, LEARNING, EVENTS, DIRECTORY, UNIK_AI];
+/* CHANNELS stands in the slot COMMUNITIES held. Communities is surface-gated
+   off for now (see the gate on its own definition above); this slot needs a
+   real destination in the meantime, not a gap, so it is a literal swap, not
+   something visibleNav resolves — when Communities comes back, swap it back
+   by hand rather than making this conditional on the flag, since that is
+   what was asked for and keeps this array readable as a fixed list. */
+export const topNav: NavItem[] = [CHANNELS, LEARNING, EVENTS, DIRECTORY, UNIK_AI];
 
 /** Guest sidebar — only public browse surfaces. */
 export const guestNav: NavItem[] = [EXPLORE, DIRECTORY];

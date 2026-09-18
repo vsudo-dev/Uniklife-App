@@ -7,6 +7,77 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — Release 1.2.89 (192) — Communities held back, stale client cache cleared, Channels redesigned on web
+
+### Changed
+- **Communities is hidden platform-wide, reversibly.** Added a
+  `surface.communities` kill-switch (same mechanism as `surface.tracker`,
+  `surface.learning`) — off today, on nothing else. The hub, a club's own
+  page, and its threads all gate off on both platforms; a member who still
+  has an open link is bounced back rather than left on a broken page. The
+  backend is untouched: the district auto-join triggers on `profiles`/
+  `businesses` city changes (from 0134) keep running, memberships and posts
+  stay live — verified by reading the trigger definitions directly rather
+  than assuming. Search's `community` kind is now gated too
+  (`SEARCH_KIND_GATE` on both platforms was missing an entry for it, which
+  would have let typing a community name bypass the new gate entirely).
+  Re-launch later is an admin toggle (Member levels & feature flags), no
+  code change.
+- **Mobile navbar's Communities tab now opens Directory; web's top nav slot
+  now opens Channels**, both as requested in place of the tab/link simply
+  vanishing. The mobile tab slot key stays `"clubs"` (only its title/icon/
+  screen changed) so already-published admin tab-config values aren't
+  orphaned.
+- **Web Channels page redesigned**, matching the level-grouped design
+  already shipped on mobile: rooms group into one card per member level
+  (BOSS → UBM → MSGB → SIP → VKM) with a gradient header and a "Your level"
+  pill, instead of one flat list. The desktop empty state (before a room is
+  picked) was previously a blank centred icon filling two-thirds of the
+  page — replaced with a proper landing view: a gradient hero banner plus a
+  level-grouped grid of every room as a second way in, so desktop reads as
+  a finished page rather than dead space next to the rail.
+- **Second pass on the same page for a friendlier, easier-to-approach feel**:
+  a gradient icon badge and "Find your people" headline replace the plain
+  "Channels" title; the search bar is now a full pill with a focus ring
+  instead of a flat grey box; scope filters (All/Groups/Channels/Discover)
+  gained icons and a raised active state; empty/no-results copy was
+  rewritten in plainer, warmer language with a matching icon instead of a
+  bare sentence; the room-block cards got larger radii and padding; and the
+  join button now reads "Say hi in `<room>`" instead of the generic
+  "Join group".
+
+### Fixed
+- **Stale community/member data was still showing on mobile after both the
+  Communities gate and an earlier data cleanup.** Root cause: the on-disk
+  query cache (`mobile/lib/query-cache.ts`) persists screens for up to 24h,
+  and a screen nobody can navigate to anymore never gets the chance to
+  revalidate — its stale copy just sits on the device indefinitely. Added a
+  one-time forced cache-epoch wipe that runs the existing (previously
+  sign-out-only) `invalidate()` on first launch after this release, keyed
+  off a `CACHE_EPOCH` counter so a future release can force the same wipe
+  again without waiting on a signed-out user. Web's store was already
+  content-free by design (`PERSIST_UI_KEYS` only) and needed no change.
+
+### Database
+- `supabase/migrations/0218_surface_communities.sql` — seeds
+  `platform_features` (`surface.communities`, `global_enabled = false`) and
+  its five `level_entitlements` rows (enabled, per the usual convention —
+  `global_enabled` is the real switch). Applied live via
+  `supabase db query --linked` and recorded in the migration ledger.
+
+### Key files
+- `mobile/lib/entitlements.ts`, `src/lib/entitlements.ts` — `surfaceCommunities` feature key
+- `mobile/lib/surfaces.ts`, `src/lib/surfaces.ts` — `communities` surface flag
+- `src/lib/nav.ts` — `communities` NavGate, `topNav` swapped to Channels
+- `src/components/ui/surface-gate.tsx`, `src/app/(app)/communities/page.tsx`, `src/app/(app)/community/[slug]/page.tsx`
+- `mobile/app/(tabs)/_layout.tsx`, `mobile/app/(tabs)/clubs.tsx`, `mobile/components/glass-tab-bar.tsx`, `mobile/app/directory/index.tsx`
+- `mobile/app/communities/index.tsx`, `mobile/app/community/[slug].tsx`, `mobile/app/community/thread/[id].tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/explore-panel.tsx`
+- `mobile/lib/search.ts`, `src/lib/search.ts` — `SEARCH_KIND_GATE`
+- `mobile/lib/query-cache.ts` — `CACHE_EPOCH` forced wipe
+- `src/components/channels/channels-screen.tsx` — level-grouped rail + redesigned desktop empty state
+- `supabase/migrations/0218_surface_communities.sql`
+- Mobile release 1.2.89 (192)
+
 ## 2026-09-18 — Release 1.2.88 (191) — the Business Directory browses like Communities now
 
 The directory listed every business flat, filtered by a scrolling row of

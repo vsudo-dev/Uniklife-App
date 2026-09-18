@@ -79,7 +79,7 @@ const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
 
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
 
-export default function DirectoryScreen() {
+export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
   const kindTone = (kind?: PinKind | null) =>
@@ -548,7 +548,10 @@ export default function DirectoryScreen() {
           onScroll={onScroll}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingTop: H, paddingBottom: 48 + insets.bottom }}
+          contentContainerStyle={{
+            paddingTop: H,
+            paddingBottom: (inTab ? 96 : 48) + insets.bottom,
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

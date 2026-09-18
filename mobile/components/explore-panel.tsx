@@ -447,6 +447,7 @@ export function ExplorePanel({
   const localizedTiles: Destination[] = useMemo(() => {
     return ALL_DESTINATIONS.filter((d) => {
       if (d.id === "learning" && !surfaces.learning) return false;
+      if (d.id === "communities" && !surfaces.communities) return false;
       return true;
     }).map((d) => ({
       ...d,

@@ -89,6 +89,7 @@ import {
 } from "@/lib/events";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
@@ -150,6 +151,16 @@ export default function CommunityDetail() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const myName = useMe().name;
+
+  /* Surface-gated the same way course/[slug].tsx gates Learning — a direct
+     link, notification or bookmark is the only way here now that the tab no
+     longer routes to Communities. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.communities) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home" as never);
+  }, [surfaces.ready, surfaces.communities]);
 
   /**
    * Community + its members, cached per slug.

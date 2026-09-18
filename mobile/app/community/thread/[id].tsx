@@ -11,7 +11,7 @@
  * composer stays pinned so replying never means hunting for a button. Chat is the
  * other tab and is deliberately a different thing — see the community screen.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -41,6 +41,7 @@ import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -49,6 +50,15 @@ export default function ThreadScreen() {
   const threadId = String(id ?? "");
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+
+  /* Same gate as the community screen this thread lives under. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.communities) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home" as never);
+  }, [surfaces.ready, surfaces.communities]);
+
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();

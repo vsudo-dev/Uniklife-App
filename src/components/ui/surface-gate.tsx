@@ -37,7 +37,7 @@ export function SurfaceGate({
   title,
   children,
 }: {
-  surface: Extract<keyof Surfaces, "products" | "requirements" | "learning">;
+  surface: Extract<keyof Surfaces, "products" | "requirements" | "learning" | "communities">;
   /** What is unavailable, in the member's words — "Learning", "This product". */
   title: string;
   children: React.ReactNode;

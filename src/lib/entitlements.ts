@@ -92,6 +92,7 @@ export const FEATURE = {
   surfaceRequirements: "surface.requirements",
   surfaceLearning: "surface.learning",
   surfaceTracker: "surface.tracker",
+  surfaceCommunities: "surface.communities",
   productCreate: "product.create",
 } as const;
 

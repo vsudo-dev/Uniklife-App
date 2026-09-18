@@ -37,6 +37,11 @@ export type Surfaces = {
   learning: boolean;
   /** VKM tracker — habits, weekly progress and proof submissions. */
   tracker: boolean;
+  /** District/interest communities — off 2026-09-18 while the section is
+      held back for a later public launch. Off does not touch the data:
+      memberships, posts and the auto-join triggers on profile/business
+      city all keep running: see the migration that added this flag. */
+  communities: boolean;
   /** Catalogue posting — the Create tile and the home prompts. */
   productCreate: boolean;
   /** False until the first resolve lands; the flags above are usable either way. */
@@ -61,6 +66,7 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
     requirements: sectionOn(access, FEATURE.surfaceRequirements),
     learning: sectionOn(access, FEATURE.surfaceLearning),
     tracker: sectionOn(access, FEATURE.surfaceTracker),
+    communities: sectionOn(access, FEATURE.surfaceCommunities),
     /**
      * Posting is a child of the section it fills.
      *

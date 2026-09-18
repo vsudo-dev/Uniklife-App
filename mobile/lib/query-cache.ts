@@ -73,6 +73,40 @@ function schedulePersist(k: string, entry: Entry): void {
 export const DEFAULT_TTL = 60_000;
 
 /**
+ * A one-time forced wipe of every persisted cache entry, the moment this
+ * module first loads on a device that hasn't seen this epoch before.
+ *
+ * WHY THIS EXISTS
+ *
+ * `invalidate()` below already does a full wipe — it just had no caller
+ * except sign-out. A screen cached with `persist: true` before Communities
+ * was surface-gated off, or before the businesses wipe, keeps showing on
+ * disk regardless: its TTL only governs whether a background revalidation
+ * *fires*, not whether the stale data is *shown* first, and a screen nobody
+ * can navigate to anymore (Communities, gated off 2026-09-18) never gets the
+ * chance to revalidate at all — its persisted copy would sit there
+ * indefinitely. Reported 2026-09-18: old community/member data still
+ * visible platform-wide despite both changes being live.
+ *
+ * Bump CACHE_EPOCH on any future release that needs the same guarantee —
+ * a schema change, another wipe, anything where "eventually consistent
+ * within a minute" (the normal TTL) isn't good enough and every device
+ * needs to drop what it has on next launch, not next revalidation.
+ */
+const CACHE_EPOCH = 1;
+const EPOCH_KEY = "ub-cache-epoch"; // deliberately outside PERSIST_PREFIX — invalidate() must not sweep its own marker
+(function forceEpochWipe() {
+  try {
+    const seen = storage.get<number>(EPOCH_KEY, 0);
+    if (seen >= CACHE_EPOCH) return;
+    invalidate();
+    storage.set(EPOCH_KEY, CACHE_EPOCH);
+  } catch {
+    /* storage unavailable at boot — nothing persisted yet to be stale */
+  }
+})();
+
+/**
  * Bumped by every full wipe. A request that was already in flight when the cache
  * was cleared belongs to an era that no longer exists — on sign-out, that means
  * the previous account's data, or an empty result from a request whose token was

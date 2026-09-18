@@ -3,6 +3,7 @@ import { CommunityPageClient } from "@/components/communities/community-page-cli
 import { getCommunityBySlug, allCommunitySlugs } from "@/lib/data";
 import { fetchSeoSettings } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
+import { SurfaceGate } from "@/components/ui/surface-gate";
 
 export async function generateStaticParams() {
   return (await allCommunitySlugs()).map((slug) => ({ slug }));
@@ -43,5 +44,9 @@ export default async function CommunityEntityPage({ params }: { params: Promise<
   const { slug } = await params;
   const community = await getCommunityBySlug(slug);
   // Never blank the shell — client falls back to store / soft slug match.
-  return <CommunityPageClient slug={slug} initial={community} />;
+  return (
+    <SurfaceGate surface="communities" title="Communities">
+      <CommunityPageClient slug={slug} initial={community} />
+    </SurfaceGate>
+  );
 }

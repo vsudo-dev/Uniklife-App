@@ -298,8 +298,9 @@ export const SEARCH_GROUP_ORDER: SearchKind[] = [
  * enough on its own — typing a course name would still list courses and open a
  * course page. Kinds with no entry here are always searchable.
  */
-export const SEARCH_KIND_GATE: Partial<Record<SearchKind, "learning">> = {
+export const SEARCH_KIND_GATE: Partial<Record<SearchKind, "learning" | "communities">> = {
   course: "learning",
+  community: "communities",
 };
 
 export const SEARCH_GROUP_LABEL: Record<SearchKind, string> = {

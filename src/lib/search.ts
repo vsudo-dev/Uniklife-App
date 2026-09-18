@@ -319,9 +319,10 @@ export async function liveSearch(
  * open a lesson. Kinds with no entry here are always searchable.
  */
 export const SEARCH_KIND_GATE: Partial<
-  Record<SearchKind, "requirements" | "learning">
+  Record<SearchKind, "requirements" | "learning" | "communities">
 > = {
   course: "learning",
+  community: "communities",
 };
 
 /** Map palette group labels to search kinds */

@@ -50,8 +50,14 @@ export default function TabLayout() {
           /communities, reached from Explore and from every link already
           pointing there. */}
       <Tabs.Screen name="learning" options={{ title: "Learning", href: href("learning") }} />
-      {/* Communities hub: District & Category channels */}
-      <Tabs.Screen name="clubs" options={{ title: "Communities", href: href("clubs") }} />
+      {/* This slot held Communities; it now holds the Business Directory —
+          Communities is surface-gated off for now (see communities-hub.tsx
+          and lib/surfaces.ts), and re-enabling it later is a flag flip, not
+          a tab change. Same "clubs" key on purpose: it is the admin's
+          remote-config toggle for this slot, and renaming it would orphan
+          whatever value is already published — see mobile-config.ts's own
+          note on this exact pattern. */}
+      <Tabs.Screen name="clubs" options={{ title: "Directory", href: href("clubs") }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", href: href("profile") }} />
     </Tabs>
   );

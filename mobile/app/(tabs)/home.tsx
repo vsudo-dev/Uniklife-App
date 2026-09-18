@@ -483,7 +483,10 @@ export default function Home() {
         onIndexChange={(i) => switchPane(i === 0 ? "feed" : "explore")}
         progress={paneProgress}
         onOverscroll={(dir) => {
-          if (dir === 1) {
+          // Communities is surface-gated off for now — see lib/surfaces.ts.
+          // A swipe into a page that immediately bounces you back is worse
+          // than the gesture doing nothing.
+          if (dir === 1 && surfaces.communities) {
             haptic("page");
             router.navigate("/communities" as never);
           }
@@ -656,8 +659,11 @@ export default function Home() {
       </PanePager>
 
       {/* Right-edge tap target for Communities — makes the overscroll swipe
-          discoverable without interfering with the gesture itself. */}
-      <SwipeAffordance onPress={() => router.navigate("/communities" as never)} />
+          discoverable without interfering with the gesture itself. Hidden
+          along with the gesture above while surface.communities is off. */}
+      {surfaces.communities ? (
+        <SwipeAffordance onPress={() => router.navigate("/communities" as never)} />
+      ) : null}
 
       {/* X-style collapsing top bar — menu · wordmark · search + bell · capsule */}
       <XTopBar
