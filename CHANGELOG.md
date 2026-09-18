@@ -7,6 +7,104 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-18 — Platform-wide security pass: 4 real vulnerabilities found and fixed
+
+Ran `supabase db advisors --type security` against the live database plus a
+manual read of every `SECURITY DEFINER` function reachable by `anon` or
+`authenticated`, and a sweep of every `dangerouslySetInnerHTML` in the web
+app. Found and fixed four real, independently-verified issues; confirmed a
+wide range of other things safe rather than assuming (documented below so
+the "why" isn't re-litigated next time). All four were confirmed exploitable
+against the live system before the fix and confirmed closed after.
+
+### Security
+- **Two tables readable by anyone, no login required** —
+  `platform_features_retired` and `archived_district_rooms` were created
+  without RLS (the first via `LIKE ... INCLUDING ALL`, which doesn't copy
+  row-level security; the second with no RLS statement at all), and this
+  project's default privileges grant `SELECT` on every new `public` table to
+  `anon` — the same trap 0193 already fixed once for `affiliate_balances`.
+  Verified with a real anonymous request before and after. Now staff-only.
+- **Critical — anyone signed in could approve or reject any pending
+  approval request.** `decide_approval`'s fallback permission check used
+  `role_key NOT IN (...)`, which evaluates to `NULL`, not `TRUE`, when the
+  caller holds no staff role — and PL/pgSQL's `if NULL then` never fires.
+  Any authenticated member (zero staff privileges) could decide a pending
+  `community_created`, `business_verification`, `refund_issued` or
+  `role_changed` request. There was also no guard against approving your
+  own submitted request. Rewritten with explicit boolean logic and an
+  unconditional staff check, plus a self-approval guard.
+- **`write_audit_log` had no staff check**, only "is signed in" — any member
+  could write arbitrary entries into the audit trail under their own id.
+  Now requires an active `platform_staff` row, matching every other write
+  path in that file.
+- **Stored XSS via JSON-LD structured data.** `JsonLd` built its `<script>`
+  tag with raw `JSON.stringify` inside `dangerouslySetInnerHTML`, which
+  does not escape `<` — a business name or blurb (or a post body) containing
+  `</script>` would close the tag early and run arbitrary script for every
+  visitor to that business or post page. One shared component, five call
+  sites fixed at once by escaping `<` to `<` before injection.
+- Also closed a gap in `mcp-admin` (this repo's own new MCP server, see
+  2026-09-18 further below): a comma-separated `order` parameter only had
+  its first clause checked against the column allowlist, letting a caller
+  sort (not read, but still an inference channel) by an unlisted column.
+
+### Checked and confirmed safe (not touched)
+- The two `SECURITY DEFINER` public views (`ai_personas_public`,
+  `payment_gateways_public`) — re-verified column-by-column live, still
+  expose only intentionally-public fields.
+- Wildcard CORS (`Access-Control-Allow-Origin: *`) on every edge function —
+  not exploitable, since none of them use cookie-based auth (bearer JWT
+  only), so there's no ambient credential for a third-party page to ride on.
+- ~40 staff-gated admin/affiliate/tracker RPCs, hand-checked one by one for
+  a real `is_platform_staff()`/`has_platform_permission()` guard rather than
+  trusting the function name.
+- The locker PIN functions (all gated on `owns_business()`), the CMS
+  markdown renderer (`cmsBodyToHtml` escapes before formatting — no raw-HTML
+  passthrough), the two admin HTML-preview panels (already using a
+  zero-permission sandboxed `<iframe>`, not `dangerouslySetInnerHTML`), and
+  the mobile WebView embed bridge (video id is regex-constrained to
+  `[A-Za-z0-9_-]` before it ever reaches the generated HTML).
+- 36 functions flagged `search_path_mutable` by the advisor — real hardening
+  gap, but confirmed NOT exploitable today: neither `anon` nor
+  `authenticated` holds `CREATE` on the `public` schema, so there is nowhere
+  for an attacker to plant a shadowing object. Left as a backlog item, not
+  urgent.
+
+### Noted, not fixed this pass (lower priority / needs its own work)
+- Mobile persists the Supabase auth session via an `expo-sqlite`
+  `localStorage` polyfill, not `expo-secure-store` (OS Keychain/Keystore).
+  Local/physical-device-only risk, not network-exploitable; migrating it
+  safely needs its own testing pass (session persistence regressions would
+  lock out users).
+- `src/app/admin/layout.tsx`'s `AdminGate` is a client component — the admin
+  shell's HTML/labels render before the client-side check redirects a
+  non-staff visitor away. Confirmed low severity: every actual admin data
+  fetch goes through the DB-gated RPCs above, not a server-side service-role
+  fetch, so no data is exposed by this — a middleware-level check would still
+  be tidier.
+- "Leaked password protection" (HaveIBeenPwned check on signup/reset) is off
+  in Supabase Auth settings — a dashboard toggle, not something reachable
+  from this session's tooling.
+
+### Deployed
+- `supabase/migrations/0216_lock_down_unrls_tables.sql`,
+  `0217_fix_approval_bypass_and_audit_log_gate.sql` — applied live via
+  `supabase db query --linked`, ledger reconciled with `migration repair`.
+- Web app rebuilt and redeployed (`npm run cf:deploy`) — first attempt
+  failed because Next's own build type-check walks the whole repo tree and
+  tripped on the separate `mcp-admin`/`lms-proxy` Cloudflare subprojects;
+  added both to the root `tsconfig.json` `exclude` (matching the existing
+  `mobile`/`supabase`/`scripts` entries) and redeployed clean. Verified the
+  fix live at unikbiz.com.
+- `mcp-admin` redeployed with the `order`-clause fix.
+
+### Key files
+- `supabase/migrations/0216_lock_down_unrls_tables.sql` (new),
+  `supabase/migrations/0217_fix_approval_bypass_and_audit_log_gate.sql` (new),
+  `src/components/seo/json-ld.tsx`, `mcp-admin/src/supabase.ts`,
+  `tsconfig.json`
+
 ## 2026-09-18 — lms.uniklife.com is live, without touching uniklife.com's DNS
 
 Wanted: the platform reachable at `lms.uniklife.com`. Blocker: `uniklife.com`

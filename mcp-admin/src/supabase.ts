@@ -61,8 +61,15 @@ export async function listRows(
   const offset = Math.max(opts.offset ?? 0, 0);
   const order = opts.order ?? cfg.defaultOrder;
   if (order) {
-    const orderCol = order.split(".")[0] ?? "";
-    assertColumn(table, orderCol);
+    // `order` can be a comma-separated list ("created_at.desc,name.asc") —
+    // checking only the first clause let every clause after the first
+    // comma reach PostgREST unvalidated, which could sort (not return, but
+    // still leak something via inference) by a column outside the
+    // allowlist. Every clause is checked now, not just the first.
+    for (const clause of order.split(",")) {
+      const orderCol = clause.split(".")[0]?.trim() ?? "";
+      assertColumn(table, orderCol);
+    }
   }
 
   const params = new URLSearchParams();

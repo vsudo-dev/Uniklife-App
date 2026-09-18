@@ -44,7 +44,9 @@
     "mobile",
     "scripts",
     "dist",
-    "packages/tracker-ui-native"
+    "packages/tracker-ui-native",
+    "mcp-admin",
+    "lms-proxy"
   ],
   "extends": "expo/tsconfig.base"
 }
