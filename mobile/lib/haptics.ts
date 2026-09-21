@@ -1,16 +1,39 @@
 /**
- * Haptic feedback for delightful micro-interactions.
+ * Haptic feedback for micro-interactions.
  *
- * Both platforms use the standard expo-haptics generators
- * (impact / notification / selection). On Android these drive the Vibrator
- * with predefined VibrationEffects, which fire reliably on API 26+ regardless
- * of the system "touch feedback" toggle. We deliberately do NOT use
- * `performAndroidHapticsAsync` — several of its HapticFeedbackConstants
- * (Segment_Tick, Confirm, Reject…) need Android 14+ and honour the touch-
- * feedback system setting, so they silently do nothing on many devices.
- * Requires the VIBRATE permission (added by expo-haptics). Web is a no-op.
+ * WHY ANDROID DOES NOT USE expo-haptics
+ *
+ * It did, and on Android that meant nothing was felt. expo-haptics maps its
+ * impact styles onto `VibrationEffect.createWaveform(timings, amplitudes)`
+ * with amplitudes out of 255, and the values it ships are tiny
+ * (expo-haptics/android/.../HapticsImpactType.kt):
+ *
+ *     light / soft   50ms @ amplitude 30   (~12%)
+ *     selection      50ms @ amplitude 30   (~12%)
+ *     medium / rigid 43ms @ amplitude 50   (~20%)
+ *     heavy          60ms @ amplitude 70   (~27%)
+ *
+ * `Touchable` defaults to `haptics="light"`, so effectively every tap in the
+ * app was asking the motor for 12% strength. On an LRA that is a faint
+ * flutter; on the ERM motors in most mid-range Android phones — which is what
+ * this app's members carry — it is nothing at all, and nothing at all through
+ * a case. iOS renders the same calls properly on the Taptic Engine, which is
+ * why this only ever read as "haptics are broken" on Android.
+ *
+ * So: iOS keeps expo-haptics, because the Taptic Engine is the whole point of
+ * those APIs. Android drives the Vibrator directly through React Native's
+ * `Vibration`, which fires at the device's DEFAULT amplitude — full strength —
+ * and gets its character from duration and rhythm instead. A 12ms pulse at
+ * full amplitude is a crisp tick you can actually feel; 50ms at 12% is not.
+ *
+ * We still do not use `performAndroidHapticsAsync`: several of its
+ * HapticFeedbackConstants need Android 14+ and honour the system touch-feedback
+ * toggle, so they silently do nothing on many devices.
+ *
+ * Requires the VIBRATE permission, which is present in AndroidManifest.xml.
+ * Web is a no-op.
  */
-import { Platform } from "react-native";
+import { Platform, Vibration } from "react-native";
 import * as Haptics from "expo-haptics";
 
 /**
@@ -58,15 +81,54 @@ function shouldSkip(kind: HapticKind, minGapMs: number): boolean {
 }
 
 /**
- * One generator map for BOTH platforms — the standard expo-haptics calls that
- * are reliable on real Android hardware (Vibrator-backed) and iOS alike.
+ * Android durations, in milliseconds, at the device's default (full) amplitude.
+ *
+ * Tuned by feel rather than by matching iOS: the Taptic Engine can render a
+ * "soft" 50ms pulse as something distinct, a vibration motor cannot. What an
+ * ERM motor CAN express is how long and how many — so weight is carried by
+ * duration, and meaning by rhythm.
+ *
+ * A single number is one pulse. An array is an Android pattern, which alternates
+ * [wait, vibrate, wait, vibrate…] — hence the leading 0.
+ */
+const ANDROID_MS: Record<HapticKind, number | number[]> = {
+  // Taps. Short enough to feel like a tick rather than a buzz.
+  light: 12,
+  soft: 10,
+  selection: 12,
+  segment: 16,
+  medium: 20,
+  page: 20,
+  rigid: 24,
+  heavy: 32,
+  // Outcomes. Two rising pulses for yes, a long-short stutter for careful,
+  // three flat pulses for no — legible without looking at the screen.
+  success: [0, 18, 70, 26],
+  warning: [0, 30, 80, 18],
+  error: [0, 26, 60, 26, 60, 26],
+};
+
+/**
+ * One generator map for BOTH platforms — expo-haptics on iOS for the Taptic
+ * Engine, the Vibrator at full amplitude on Android. See the file header.
  */
 async function fire(kind: HapticKind): Promise<void> {
+  if (Platform.OS === "android") {
+    // Vibration.vibrate takes no amplitude, which is exactly why it is used
+    // here: no amplitude means the platform default, i.e. full strength.
+    const ms = ANDROID_MS[kind];
+    if (Array.isArray(ms)) Vibration.vibrate(ms, false);
+    else Vibration.vibrate(ms);
+    return;
+  }
+  // iOS only from here — Android returned above.
   const S = Haptics.ImpactFeedbackStyle;
   switch (kind) {
     case "light":
+      await Haptics.impactAsync(S.Light);
+      return;
     case "soft":
-      await Haptics.impactAsync(Platform.OS === "ios" && kind === "soft" ? S.Soft : S.Light);
+      await Haptics.impactAsync(S.Soft);
       return;
     case "medium":
     case "page":
@@ -76,13 +138,12 @@ async function fire(kind: HapticKind): Promise<void> {
       await Haptics.impactAsync(S.Heavy);
       return;
     case "rigid":
-      await Haptics.impactAsync(Platform.OS === "ios" ? S.Rigid : S.Heavy);
+      await Haptics.impactAsync(S.Rigid);
       return;
     case "selection":
       await Haptics.selectionAsync();
       return;
     case "segment":
-      // A light impact reads more clearly than a bare selection tick on Android.
       await Haptics.impactAsync(S.Light);
       return;
     case "success":

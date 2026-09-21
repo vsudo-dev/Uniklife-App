@@ -225,6 +225,50 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Fixed — haptics were firing all along, at 12% strength
+
+Reported as "haptics are really not working". They were: every call site was
+firing, the VIBRATE permission is in the manifest, `expo-haptics` autolinks,
+and the admin `features.haptics` flag is `true` in the published config. The
+problem was one layer down.
+
+On Android, expo-haptics maps its impact styles onto
+`VibrationEffect.createWaveform(timings, amplitudes)`, and the amplitudes it
+ships — out of a possible 255 — are tiny
+(`expo-haptics/android/.../HapticsImpactType.kt`):
+
+| kind | duration | amplitude | strength |
+|---|---|---|---|
+| **light / soft** | 50ms | **30** | **~12%** |
+| **selection** | 50ms | **30** | **~12%** |
+| medium / rigid | 43ms | 50 | ~20% |
+| heavy | 60ms | 70 | ~27% |
+
+`Touchable` defaults to `haptics="light"`, so **effectively every tap in the
+app was asking the motor for 12% strength**. On an LRA that is a faint
+flutter; on the ERM motors in most mid-range Android phones — which is what
+this app's members carry — it is nothing at all, and nothing at all through a
+case. iOS renders the same calls properly on the Taptic Engine, which is
+exactly why this only ever presented as "haptics are broken" on Android.
+
+**The fix**: iOS keeps expo-haptics, because the Taptic Engine is the entire
+point of those APIs. Android now drives the vibrator through React Native's
+`Vibration`, which calls
+`VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE)`
+— verified in `react-native/.../VibrationModule.kt`. `DEFAULT_AMPLITUDE`
+means the device's own preferred strength rather than a hardcoded fraction of
+it.
+
+Since an ERM motor cannot express "soft", weight is carried by **duration**
+and meaning by **rhythm**: 10-12ms for a tap tick, 20ms for medium, 32ms for
+heavy, and patterns for outcomes — two rising pulses for success, a
+long-short stutter for warning, three flat pulses for error, legible without
+looking at the screen.
+
+Coverage was never the issue — there are 113 haptic call sites, the tab bar
+fires on every switch, and `Touchable` has always defaulted to firing. Nothing
+needed adding; the existing calls simply needed to be felt.
+
 ### Fixed (mobile audit) — typography, layout, dark mode and cache scoping
 
 Two audits of the Expo app — one on data-loading correctness, one as a design
