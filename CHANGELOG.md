@@ -9,6 +9,51 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Removed
+- **Menu entries for features that no longer exist.** The account menu still
+  offered **Billing & plan** and **Security**, pointing at `/settings/billing`
+  and `/settings/security`. Neither route exists — the real tabs are Account,
+  Notifications, Language and Sync. They did not 404, which is why they
+  survived: `/settings/[[...tab]]` falls back to the Account tab for an unknown
+  tab, so both quietly opened the wrong page. Billing also showed a plan badge
+  ("Max") for a subscription system removed on 2026-09-11.
+
+  Also removed **My profile**, which pointed at `/profile` — the same place as
+  the View profile button directly above it — and **Primary language**, a
+  second row opening the same screen as App language. That screen still edits
+  both languages, so nothing became unreachable. With one row left per group,
+  the "Account" and "Preferences" headings went too.
+
+  The same two dead links were in the main navigation's Account group
+  (`src/lib/nav.ts`) and are gone from there as well. On mobile, the deep link
+  `/pricing → /settings?tab=billing` was dropped (the web page it came from no
+  longer exists) and `/delete-account` now points at `/settings` rather than a
+  `?tab=security` that has not existed since General and Security were merged
+  into one screen.
+
+### Fixed
+- **Level channels were filling with "was added by the Uniklife team".** Every
+  membership insert wrote a system note into the room. For a group somebody was
+  invited to that is the point — "Priya added Ravi" is real context. For the
+  level channels it is noise: a member does not *join* "BOSS announcements",
+  they are placed there by their level, so each placement wrote a line into a
+  channel that exists to carry announcements. BOSS had two members and a column
+  of these above the only real post.
+
+  It was about to get far worse. The import creates one membership per member,
+  so the **5,000-member import would have written 5,000 system messages into
+  the level channels**, burying every announcement, with no way to clear them
+  from the product.
+
+  A note is now written only when the membership was a social act. A channel
+  never gets one (every channel is `post_policy = 'admins'` — a broadcast
+  surface), and neither does an automatic `import`, `programme` or `community`
+  placement. Group chats are untouched, including "X added Y", "X left" and
+  "X rejoined". The 88 notes already written were deleted; scoped to
+  `sender_id is null and kind = 'system'`, so only machine-written notes could
+  match. Verified afterwards that no system notes remain in any channel and
+  that the 138 in group chats survived.
+
 ### Added
 - **A second Platform Owner: `uniklife01@gmail.com`.** Granted the same
   `platform_owner` role (rank 100) as the bootstrap owner, so the two resolve
@@ -718,6 +763,11 @@ a locally-owned field reports the ownership rather than "no change".
 - `supabase/migrations/0231_signup_gate_null_provider.sql` — applied live and recorded
 - `src/components/admin/user-import.tsx` — Excel support; `read-excel-file` added
   as a dependency, dynamically imported
+- `src/components/layout/account-menu.tsx`, `src/lib/nav.ts` — dead menu entries
+  removed; deployed
+- `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK
+- `supabase/migrations/0232_no_membership_notes_for_automatic_joins.sql` — applied
+  live and recorded
 
 ## 2026-09-21 — Staff permissions are actually enforced at the database
 

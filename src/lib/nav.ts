@@ -6,7 +6,6 @@ import {
   Building2,
   CalendarDays,
   Compass,
-  CreditCard,
   Gift,
   GraduationCap,
   Target,
@@ -19,7 +18,6 @@ import {
   RefreshCw,
   Rocket,
   Settings,
-  Shield,
   Sparkles,
   Store,
   Trophy,
@@ -118,8 +116,6 @@ const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent
 const LEADERBOARD: NavItem = { href: "/leaderboard", label: "Leaderboard", icon: Trophy, accent: "text-gold", tint: "bg-gold/10" };
 const REFER: NavItem = { href: "/refer", label: "Affiliate", icon: Gift, accent: "text-events", tint: "bg-events/10" };
 
-const BILLING: NavItem = { href: "/settings/billing", label: "Billing & Plan", icon: CreditCard, accent: "text-gold", tint: "bg-gold/10" };
-const SECURITY: NavItem = { href: "/settings/security", label: "Security", icon: Shield, accent: "text-success", tint: "bg-success/10" };
 const LANGUAGE: NavItem = { href: "/settings/language", label: "Language & region", icon: Languages, accent: "text-analytics", tint: "bg-analytics/10" };
 const SYNC: NavItem = { href: "/settings/sync", label: "Sync & Offline", icon: RefreshCw, accent: "text-community", tint: "bg-community/10" };
 /* Settings has no `support` tab — it falls through to the general screen, so
@@ -254,6 +250,6 @@ export const workspaceGroups: NavGroup[] = [
     id: "account",
     label: "Account",
     icon: Settings,
-    items: [BILLING, SECURITY, LANGUAGE, SYNC, SUPPORT, SETTINGS],
+    items: [LANGUAGE, SYNC, SUPPORT, SETTINGS],
   },
 ];

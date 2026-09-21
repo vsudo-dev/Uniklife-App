@@ -5,21 +5,18 @@ import { usePathname, useRouter } from "next/navigation";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
   ChevronDown,
-  CreditCard,
   Languages,
   LogIn,
   LogOut,
   Moon,
   Settings,
-  Shield,
   Sun,
-  User,
   UserPlus,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
-import { langName, nativeLangNative } from "@/lib/i18n";
+import { langName } from "@/lib/i18n";
 import { isGuestAllowedPath, pathAfterLogout, safeNextPath } from "@/lib/business-mode";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
@@ -38,9 +35,7 @@ export function AccountMenu() {
   const pathname = usePathname() || "/";
   const authUser = useStore((s) => s.authUser);
   const userProfile = useStore((s) => s.userProfile);
-  const plan = useStore((s) => s.plan);
   const locale = useStore((s) => s.locale);
-  const nativeLang = useStore((s) => s.nativeLang);
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("light");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -193,22 +188,25 @@ export function AccountMenu() {
             </FastLink>
           </div>
 
-          <div className="py-1.5">
-            <SectionLabel>Account</SectionLabel>
-            <MenuLink href="/profile" icon={User} label="My profile" onNavigate={() => setOpen(false)} />
-            <MenuLink href="/settings" icon={Settings} label="Settings & privacy" onNavigate={() => setOpen(false)} />
-            <MenuLink
-              href="/settings/billing"
-              icon={CreditCard}
-              label="Billing & plan"
-              hint={plan}
-              onNavigate={() => setOpen(false)}
-            />
-            <MenuLink href="/settings/security" icon={Shield} label="Security" onNavigate={() => setOpen(false)} />
-          </div>
+          {/* One flat list. There is no longer enough here to justify "Account"
+              and "Preferences" headings over one row each:
 
-          <div className="border-t border-line py-1.5">
-            <SectionLabel>Preferences</SectionLabel>
+              · "My profile" pointed at /profile — the same place as the View
+                profile button directly above it.
+              · "Billing & plan" pointed at /settings/billing, which does not
+                exist; subscriptions were removed on 2026-09-11, so it also
+                showed a plan badge for a plan system that is gone.
+              · "Security" pointed at /settings/security, which does not exist
+                either — two-factor and recovery codes were removed and the
+                remaining security settings were merged into the Account tab.
+              · "Primary language" opened /settings/language, exactly like the
+                row above it. That screen still edits both languages.
+
+              The two dead routes did not 404, which is why they survived this
+              long: /settings/[[...tab]] falls back to the Account tab for an
+              unknown tab, so both quietly opened the wrong page. */}
+          <div className="py-1.5">
+            <MenuLink href="/settings" icon={Settings} label="Settings & privacy" onNavigate={() => setOpen(false)} />
             <button
               type="button"
               role="menuitem"
@@ -233,13 +231,6 @@ export function AccountMenu() {
               hint={langName(locale)}
               onNavigate={() => setOpen(false)}
             />
-            <MenuLink
-              href="/settings/language"
-              icon={Languages}
-              label="Primary language"
-              hint={nativeLangNative(nativeLang)}
-              onNavigate={() => setOpen(false)}
-            />
           </div>
 
           <div className="border-t border-line py-1.5">
@@ -261,14 +252,6 @@ export function AccountMenu() {
 
 const menuRowClass =
   "flex w-full items-center gap-3 px-3.5 py-2.5 text-[13px] font-medium text-ink transition hover:bg-card-2";
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="px-3.5 pt-1.5 pb-1 text-[10px] font-bold tracking-[0.12em] text-ink-3 uppercase">
-      {children}
-    </p>
-  );
-}
 
 function MenuLink({
   href,

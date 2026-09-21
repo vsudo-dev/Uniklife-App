@@ -27,9 +27,11 @@ const PATH_MAP: Record<string, string> = {
   "/terms": "/legal/terms",
   "/refund": "/legal/refund",
   "/faq": "/legal/faq",
-  // Plans live inside settings on mobile rather than on a marketing page.
-  "/pricing": "/settings?tab=billing",
-  "/delete-account": "/settings?tab=security",
+  // `/pricing` is gone: it mapped to a billing tab, and subscriptions were
+  // removed on 2026-09-11 along with the web page that would have sent anyone
+  // here. Settings is also a single screen now rather than General/Security
+  // tabs, so the deletion link points at the screen itself.
+  "/delete-account": "/settings",
   // The web onboarding page is the mobile signup wizard's personalization steps.
   "/onboarding": "/(auth)/signup",
   "/otp": "/(auth)/login",
@@ -46,8 +48,9 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
         // Trailing slash is meaningless for route matching but would miss the map.
         const key = pathname.replace(/\/+$/, "").toLowerCase() || "/";
         const mapped = PATH_MAP[key];
-        // A mapped target carries its own query (e.g. ?tab=billing); appending the
-        // incoming search would produce two `?`.
+        // A mapped target is returned as written, without the incoming query: a
+        // target may carry its own, and appending would produce two `?`. No
+        // entry does today, but the map is where that would be decided.
         if (mapped) return mapped;
         const inApp = `${pathname}${url.search || ""}`;
         return inApp && inApp !== "" ? inApp : "/";
