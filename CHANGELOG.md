@@ -10,6 +10,28 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
 ### Added
+- **A second Platform Owner: `uniklife01@gmail.com`.** Granted the same
+  `platform_owner` role (rank 100) as the bootstrap owner, so the two resolve
+  identically — verified by comparing `has_platform_permission` for both
+  accounts across `admin.access`, `users.read/write`, `staff.read/write`,
+  `finance.read`, `billing.write`, `moderation.read`, `notifications.send`,
+  `settings.write`, `audit.read` and `entitlements.write`, then by signing in
+  for real and re-checking through that session rather than as service role.
+  Member level set to VKM to match.
+
+  Two things worth knowing. The address already had a **pending
+  `learning_manager` invitation**, which `link_platform_staff_invite` claimed
+  the moment the profile appeared — so the account briefly held that lesser
+  role, and the grant was an update, not an insert. And the account had to be
+  created with `created_by_admin`, because public signup is closed.
+
+  One deliberate difference remains: the hardcoded bootstrap-owner fallback
+  (`BOOTSTRAP_OWNER_EMAIL` on the web, `PLATFORM_ADMINS` in the Edge Functions)
+  still names only `unikbizpro@gmail.com`. That is a recovery hatch for a
+  database whose RBAC tables are empty, not a feature — every actual capability
+  comes from the staff row. Widening it would double the blast radius of a
+  compromised mailbox for no gain, so it was left alone.
+
 - **Bulk import accepts Excel workbooks, not just CSV.** The picker took
   `.csv/.txt` only, so the usual route was "export the members sheet to CSV
   first" — an extra step that is also where phone numbers get mangled. An
