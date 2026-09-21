@@ -181,6 +181,33 @@ export async function listOutboundQueue() {
   return call<{ queue: Record<string, unknown>[] }>({ action: "outbound_queue" });
 }
 
+/** Put a failed payload back on the normal queue after fixing the cause. */
+export async function replayDeadLetter(id: string) {
+  return call<{ ok: true; direction: "in" | "out" }>({ action: "replay", id });
+}
+
+/** Decide a contested field. Choosing "remote" actually writes their value. */
+export async function resolveConflict(id: string, keep: "local" | "remote") {
+  return call<{ ok: true; kept: string }>({ action: "resolve_conflict", id, keep });
+}
+
+/**
+ * A starting point for the level map, using the names this platform's team
+ * expects the partner to send. It is a DRAFT to be confirmed against the
+ * partner's real list, never a substitute for it — the whole reason unmapped
+ * values fail rather than default is that a plausible-looking guess is exactly
+ * how members get silently demoted.
+ */
+export const LEVEL_MAP_DRAFT: { external_value: string; local_value: string }[] = [
+  { external_value: "Boss BCM", local_value: "boss" },
+  { external_value: "BOSS", local_value: "boss" },
+  { external_value: "UBM", local_value: "ubm" },
+  { external_value: "MSCB", local_value: "msgb" },
+  { external_value: "MSGB", local_value: "msgb" },
+  { external_value: "SIP", local_value: "sip" },
+  { external_value: "VKM", local_value: "vkm" },
+];
+
 /** The URL a partner posts their webhooks to. */
 export function receiveUrl(connectionKey: string): string {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";

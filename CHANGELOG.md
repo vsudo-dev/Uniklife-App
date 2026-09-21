@@ -225,6 +225,51 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Fixed (gaps in my own work, found by auditing it)
+- **`replay` was documented but never implemented.** The `user-sync` header
+  comment listed it as an action; nothing handled it. Exactly the drift
+  migration 0220 warns about — a docstring promising something that does not
+  exist. Now implemented, and the header rewritten to match what is actually
+  there. A replayed dead letter goes back on the **normal** queue rather than
+  down a second apply path, so there is one implementation to keep correct
+  rather than two that diverge.
+
+- **Conflicts could be listed but not resolved.** Added `resolve_conflict`
+  with a deliberate detail: choosing *theirs* actually **writes** their value
+  rather than only marking the row settled. Marking it settled while the two
+  systems still disagree means the conflict simply reappears on the next sync.
+  The decision records who made it.
+
+- **"No change" was hiding "we refused the change".** When field ownership
+  discarded every incoming field, the skip reason read `no change` — which
+  would send an admin to look at the partner's payload when the actual cause
+  was their own ownership settings. It now names them:
+  `ignored: this platform owns uniklife_journey`. Found because a test failed
+  and the failure turned out to be **my test fixture**, not the code — the
+  fixture never set ownership, so the level defaulted to locally-owned and the
+  change was correctly discarded. The behaviour was right; the message was
+  not.
+
+### Added (admin)
+- **Conflicts and failed records panel** in the Partner sync tab, with
+  *Keep ours* / *Take theirs* per conflict and *Replay* per dead letter, plus
+  the hint that a failed record is nearly always one missing level value.
+- **"Load draft" on the level map**, pre-filling the vocabulary this team
+  expects the partner to send (`Boss BCM`, `UBM`, `MSCB`, `SIP`, `VKM`). It is
+  labelled a draft and toasts that it must be confirmed against the partner's
+  real list — a plausible-looking guess is precisely how the original demotion
+  happened, so this is a starting point to correct, never a substitute for
+  their actual list.
+
+### Tested (replay, conflicts)
+16 checks against the live deployment: an unmapped level dead-letters;
+replaying **before** fixing the map fails again (nothing is quietly guessed);
+a second replay of the same letter is refused; adding the mapping then
+replaying applies and writes the level; an invalid resolution choice is
+refused; *take theirs* writes the value and records the decider; a resolved
+conflict cannot be re-resolved; *keep ours* leaves the profile untouched; and
+a locally-owned field reports the ownership rather than "no change".
+
 ### Added (docs)
 - **`docs/PARTNER_SYNC.md` — the integration guide to hand the partner.**
   Written for their engineers rather than for us: the webhook contract in both

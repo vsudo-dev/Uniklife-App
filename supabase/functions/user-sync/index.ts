@@ -5,10 +5,12 @@
      save_mapping | save_value_map | save_ownership
      test_connection      — can we reach them, do the credentials work
      preview              — run a mapping against a sample payload, change nothing
-     suggest_mapping      — AI proposes a mapping from a sample payload
-     pull                 — fetch changed members from the partner now
+     suggest_mapping      — propose a mapping from a sample payload
+     pull | pull_all      — fetch changed members from the partner now
+     push | push_all      — send our changes to the partner now
      process_inbound      — drain queued inbound events
-     conflicts | dead_letters | replay
+     conflicts | resolve_conflict
+     dead_letters | replay | outbound_queue
 
    Partner action (no staff session, HMAC-verified):
      POST ?receive=<connection key>   — their webhook lands here
@@ -192,7 +194,17 @@ async function applyRecord(
     }
 
     if (!Object.keys(d.update).length) {
-      return { status: "skipped", reason: "no change", userId: linkedUserId };
+      /* "No change" and "we refused the change" look identical from the
+         outside and are completely different problems. An admin seeing "no
+         change" reasonably concludes the partner sent the same values again;
+         if the truth is that every incoming field is owned by this platform
+         and was discarded, they would go looking in the wrong place — at the
+         partner's payload rather than at their own ownership settings. Name
+         the fields that were ignored. */
+      const reason = d.ignored.length
+        ? `ignored: this platform owns ${d.ignored.join(", ")}`
+        : "no change";
+      return { status: "skipped", reason, userId: linkedUserId };
     }
 
     const { error } = await sb
@@ -823,6 +835,105 @@ Deno.serve(async (req) => {
           .order("created_at", { ascending: false })
           .limit(100);
         return json({ dead_letters: data ?? [] });
+      }
+
+      /* ---- replay one dead letter ---------------------------------------
+         A dead letter is a payload we could not apply — usually a level value
+         nobody had added to the map yet. The fix is to add the mapping and
+         replay, so the correct path is: put the payload back on the normal
+         queue and let the ordinary processor handle it, rather than a second
+         apply path that could drift from the first. */
+      case "replay": {
+        if (!(await needWrite())) return json({ error: "Forbidden" }, 403);
+        const { data: dlRow } = await sb
+          .from("sync_dead_letters")
+          .select("*")
+          .eq("id", s(body.id))
+          .maybeSingle();
+        const dl = dlRow as Record<string, unknown> | null;
+        if (!dl) return json({ error: "unknown dead letter" }, 404);
+        if (dl.replayed_at) return json({ error: "already replayed" }, 400);
+
+        if (s(dl.direction) === "in") {
+          const { error } = await sb.from("sync_inbound_events").insert({
+            connection_id: dl.connection_id as string,
+            // A fresh id: the original was consumed, and reusing it would be
+            // deduplicated away as a redelivery of something already handled.
+            external_event_id: `replay_${dl.id}`,
+            topic: "user.updated",
+            payload: dl.payload,
+          });
+          if (error) return json({ error: error.message }, 400);
+        } else {
+          const p = (dl.payload ?? {}) as Body;
+          const { data: linkRow } = await sb
+            .from("sync_identity_links")
+            .select("user_id")
+            .eq("connection_id", dl.connection_id as string)
+            .eq("external_id", s(p.external_id))
+            .maybeSingle();
+          const uid = (linkRow as { user_id?: string } | null)?.user_id;
+          if (!uid) return json({ error: "no identity link for that record any more" }, 400);
+          const { error } = await sb.from("sync_outbound_queue").insert({
+            connection_id: dl.connection_id as string,
+            user_id: uid,
+            domain_event_id: null,
+            topic: s(p.type) || "user.updated",
+            payload: p,
+          });
+          if (error) return json({ error: error.message }, 400);
+        }
+
+        await sb.from("sync_dead_letters")
+          .update({ replayed_at: new Date().toISOString() })
+          .eq("id", dl.id as string);
+        return json({ ok: true, direction: s(dl.direction) });
+      }
+
+      /* ---- resolve a conflict -------------------------------------------
+         A conflict is a field both sides claim and disagree about. Resolving
+         it is a decision, so it is recorded with who made it — and choosing
+         "theirs" actually writes the value, rather than only marking the row
+         resolved and leaving the two systems still disagreeing. */
+      case "resolve_conflict": {
+        if (!(await needWrite())) return json({ error: "Forbidden" }, 403);
+        const keep = s(body.keep);
+        if (keep !== "local" && keep !== "remote") {
+          return json({ error: "keep must be 'local' or 'remote'" }, 400);
+        }
+        const { data: cRow } = await sb
+          .from("sync_conflicts")
+          .select("*")
+          .eq("id", s(body.id))
+          .maybeSingle();
+        const c = cRow as Record<string, unknown> | null;
+        if (!c) return json({ error: "unknown conflict" }, 404);
+        if (s(c.resolution) !== "unresolved") return json({ error: "already resolved" }, 400);
+
+        if (keep === "remote") {
+          const allow = await syncableColumns(sb);
+          const field = s(c.canonical_field);
+          if (!allow.includes(field)) return json({ error: `${field} is not syncable` }, 400);
+          const { data: connRow } = await sb
+            .from("sync_connections").select("key").eq("id", c.connection_id as string).maybeSingle();
+          const { error } = await sb
+            .from("profiles")
+            .update({
+              [field]: c.remote_value,
+              updated_by_origin: `sync:${s((connRow as Body | null)?.key)}`,
+            })
+            .eq("id", c.user_id as string);
+          if (error) return json({ error: error.message }, 400);
+        }
+
+        await sb.from("sync_conflicts")
+          .update({
+            resolution: keep === "local" ? "kept_local" : "kept_remote",
+            resolved_at: new Date().toISOString(),
+            resolved_by: user?.id ?? null,
+          })
+          .eq("id", c.id as string);
+        return json({ ok: true, kept: keep });
       }
 
       default:

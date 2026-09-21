@@ -36,11 +36,16 @@ import { Pill } from "@/components/admin/widgets";
 import { toast } from "@/lib/store";
 import {
   COLUMN_LABELS,
+  LEVEL_MAP_DRAFT,
   MEMBER_LEVELS,
   SYNCABLE_COLUMNS,
   deleteConnection,
+  listConflicts,
   listConnections,
+  listDeadLetters,
   previewMapping,
+  replayDeadLetter,
+  resolveConflict,
   pullNow,
   pushNow,
   receiveUrl,
@@ -231,6 +236,7 @@ function ConnectionPanel({
       <MappingEditor conn={conn} onSaved={onChange} />
       <LevelMapEditor conn={conn} />
       <OwnershipEditor conn={conn} />
+      <TroublePanel />
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         <button
@@ -493,7 +499,7 @@ function LevelMapEditor({ conn }: { conn: SyncConnection }) {
           </button>
         </div>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           className={btn("soft", "sm")}
@@ -501,10 +507,147 @@ function LevelMapEditor({ conn }: { conn: SyncConnection }) {
         >
           <Plus className="size-3.5" /> Add value
         </button>
+        <button
+          type="button"
+          className={btn("soft", "sm")}
+          onClick={() => {
+            setRows(LEVEL_MAP_DRAFT);
+            toast("Draft loaded — confirm against the partner's real list before saving", "info");
+          }}
+        >
+          Load draft
+        </button>
         <button type="button" disabled={busy} className={btn("primary", "sm")} onClick={() => void save()}>
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : null} Save level map
         </button>
       </div>
+    </section>
+  );
+}
+
+/* --------------------------- conflicts + failures -------------------------- */
+
+/**
+ * The two queues that need a human.
+ *
+ * A dead letter is almost always one missing level value: add it to the map
+ * above, then replay. A conflict is a field both sides claim — resolving it
+ * "theirs" writes their value rather than merely marking the row settled,
+ * because otherwise the two systems go on disagreeing and the conflict simply
+ * reappears on the next sync.
+ */
+function TroublePanel() {
+  const [conflicts, setConflicts] = useState<Record<string, unknown>[]>([]);
+  const [dead, setDead] = useState<Record<string, unknown>[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [c, d] = await Promise.all([listConflicts(), listDeadLetters()]);
+    setConflicts(c.data?.conflicts ?? []);
+    setDead(d.data?.dead_letters ?? []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function resolve(id: string, keep: "local" | "remote") {
+    setBusy(id);
+    const { error } = await resolveConflict(id, keep);
+    setBusy(null);
+    if (error) return toast(error, "danger");
+    toast(keep === "remote" ? "Their value written" : "Ours kept", "success");
+    await load();
+  }
+
+  async function replay(id: string) {
+    setBusy(id);
+    const { error } = await replayDeadLetter(id);
+    setBusy(null);
+    if (error) return toast(error, "danger");
+    toast("Requeued — it will be retried on the next run", "success");
+    await load();
+  }
+
+  if (!conflicts.length && !dead.length) {
+    return (
+      <section className="rounded-[12px] border border-line px-3 py-2.5">
+        <p className="text-[11.5px] text-ink-3">No conflicts and nothing failed. </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-3">
+      {conflicts.length ? (
+        <div>
+          <p className="text-[12px] font-bold">Conflicts ({conflicts.length})</p>
+          <p className="mb-1.5 text-[11.5px] text-ink-3">
+            Both sides changed the same field. Choosing theirs writes their value now.
+          </p>
+          <div className="space-y-1.5">
+            {conflicts.map((c) => {
+              const id = String(c.id);
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line px-3 py-2">
+                  <span className="text-[12px] font-semibold">
+                    {COLUMN_LABELS[String(c.canonical_field)] ?? String(c.canonical_field)}
+                  </span>
+                  <span className="font-mono text-[11.5px] text-ink-3">
+                    ours: {String(c.local_value ?? "∅")} · theirs: {String(c.remote_value ?? "∅")}
+                  </span>
+                  <span className="flex-1" />
+                  <button
+                    type="button"
+                    disabled={busy === id}
+                    className={btn("soft", "sm")}
+                    onClick={() => void resolve(id, "local")}
+                  >
+                    Keep ours
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === id}
+                    className={btn("soft", "sm")}
+                    onClick={() => void resolve(id, "remote")}
+                  >
+                    Take theirs
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {dead.length ? (
+        <div>
+          <p className="text-[12px] font-bold">Failed records ({dead.length})</p>
+          <p className="mb-1.5 text-[11.5px] text-ink-3">
+            Usually a level value that is not in the map yet. Add it above, then replay.
+          </p>
+          <div className="space-y-1.5">
+            {dead.map((d) => {
+              const id = String(d.id);
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line px-3 py-2">
+                  <Pill tone={String(d.direction) === "in" ? "info" : "muted"}>{String(d.direction)}</Pill>
+                  <span className="min-w-0 flex-1 truncate text-[11.5px] text-danger">{String(d.error ?? "")}</span>
+                  <button
+                    type="button"
+                    disabled={busy === id}
+                    className={btn("soft", "sm")}
+                    onClick={() => void replay(id)}
+                  >
+                    {busy === id ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                    Replay
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
