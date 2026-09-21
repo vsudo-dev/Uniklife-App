@@ -133,9 +133,62 @@ nothing here except lockout bugs.
   suggests. That is fixed by curating the group contents, not by making
   them resolve — a deliberate design pass, separate from this hardening.
 
+### Security (reads)
+- **The reads where reading *is* the harm are now gated too.** 0219 dealt
+  with writes and deliberately left reads alone, because over-narrowing a
+  read breaks the admin console in ways only discovered by the person who
+  can no longer do their job. Migration 0221 takes the subset where staff
+  visibility itself is the risk:
+
+  - **private mail** — `conversations`, `conversation_participants` now ask
+    for `moderation.read`. Reaching into somebody else's thread is a
+    moderation act, not a consequence of having a staff row.
+  - **accusations** — `reports` (`moderation.read`).
+  - **money** — `payments`, `billing_coupons`, `coupon_redemptions`,
+    `subscription_audit_logs`, `subscription_usage`, `user_subscriptions`,
+    `complimentary_memberships`, `event_orders`, `event_tickets`,
+    `event_payment_events`, and the five affiliate ledger tables
+    (`finance.read`).
+  - **member records** — `user_settings`, `user_onboarding`,
+    `entitlement_denials` (`users.read`).
+
+  Effect: `finance.read` is held by 5 roles instead of all 30,
+  `moderation.read` by 10. The pending `learning_manager` invite resolves to
+  `learning.read` and is denied all three — it can no longer read a member's
+  private conversations, payment history or settings.
+
+- **Member self-access was preserved everywhere and verified after applying.**
+  A member still reads their own payments, settings, subscription and
+  onboarding row; a participant still reads their own thread via
+  `can_access_conversation()`; an affiliate partner still sees their own
+  conversions and payouts; an event host and event staff still read their
+  own orders and tickets; a reporter still sees the report they filed.
+  `user_settings` and `user_onboarding` were checked specifically because
+  their staff policy has no "own" clause — both carry a separate `_own`
+  policy granting the member ALL on their own row, so the settings screen is
+  unaffected.
+
+- **Operational reads were left coarse on purpose** — businesses, events,
+  courses, posts, teams and the RBAC catalogue. Staff broadly need them,
+  they are largely public already, and narrowing them buys privacy nothing
+  while risking a console that renders empty tables.
+
+- **Still outstanding**: `platform_staff_devices` / `_sessions` / `_metrics` /
+  `_permission_overrides` and `platform_security_policy` hold staff PII (IP
+  addresses, device fingerprints) and deserve the same treatment, but they
+  back the staff console's own panels. Narrowing them without exercising
+  that UI risks blanking it for the roles meant to use it — left for a pass
+  that can be tested against the console.
+
+  Running total across 0219 + 0221: policies on the coarse
+  `is_platform_staff()` gate went from **122 to 34** (33 operational reads
+  plus the one intentional `audit_logs` insert); permission-gated policies
+  from **21 to 106**.
+
 ### Key files
-- `supabase/migrations/0219_staff_permission_enforcement.sql` — applied live and recorded in the ledger
+- `supabase/migrations/0219_staff_permission_enforcement.sql` — writes; applied live and recorded in the ledger
 - `supabase/migrations/0220_permission_group_semantics.sql` — comments only; applied live and recorded
+- `supabase/migrations/0221_sensitive_read_enforcement.sql` — sensitive reads; applied live and recorded
 
 ## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
 
