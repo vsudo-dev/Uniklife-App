@@ -11,6 +11,7 @@
 
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
+import { clearSignupOpenCache } from "@/lib/signup-gate";
 import type { JourneyKey } from "@/lib/uniklife";
 
 export type AdminUserSubscription = {
@@ -211,6 +212,9 @@ export async function setSignupPolicy(enabled: boolean): Promise<{ error?: strin
   });
   const row = (data ?? {}) as { error?: string };
   if (error || row.error) return { error: row.error || error?.message || "Could not change the signup policy" };
+  // The gate is cached for the session, so without this the admin would flip the
+  // switch and still be shown "Create account" until a hard reload.
+  clearSignupOpenCache();
   return {};
 }
 

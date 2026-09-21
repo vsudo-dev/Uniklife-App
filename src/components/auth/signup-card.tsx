@@ -40,6 +40,7 @@ import { normalizeUsername, validateUsername } from "@/lib/usernames";
 import { cn } from "@/lib/utils";
 import { UsernameField } from "@/components/ui/username-field";
 import { AuthCard } from "./auth-card";
+import { useSignupOpen } from "@/lib/signup-gate";
 import {
   ObLabel,
   ObProgress,
@@ -106,6 +107,7 @@ const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
  */
 export function SignupCard() {
   const router = useRouter();
+  const signupOpen = useSignupOpen();
   const exitToApp = (target: string) => router.push(target);
   const searchParams = useSearchParams();
   const [step, setStep] = useState(0);
@@ -283,6 +285,22 @@ export function SignupCard() {
     step > 0 && step < STEPS.length - 1 ? (
       <ObProgress step={step} total={STEPS.length} phase={phase} />
     ) : null;
+
+  /* The gate, at the one place every route into signup passes through.
+     Hiding the "Create account" links is not enough on its own: the eight
+     other entry points, a bookmark and a shared link all land here, and the
+     server would otherwise refuse only at the last step — after someone had
+     filled the whole wizard in. */
+  if (signupOpen === false) return <InvitationOnly />;
+  if (signupOpen === null) {
+    return (
+      <AuthCard title="One moment" sub="Checking whether registration is open">
+        <div className="grid min-h-[8rem] place-items-center text-sm text-ink-3">
+          <Loader2 className="size-5 animate-spin" />
+        </div>
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard
@@ -582,6 +600,45 @@ export function SignupCard() {
         </ObStep>
       )}
 
+    </AuthCard>
+  );
+}
+
+/**
+ * What a closed platform shows instead of the signup wizard.
+ *
+ * It explains the two things somebody in this position needs to know — that
+ * accounts are created for them, and that once one exists they sign in with
+ * that same address — and sends them to the sign-in screen rather than leaving
+ * a dead end. Both routes named here are the ones the server actually honours:
+ * an emailed code, or Google against an address a staff member has already
+ * added.
+ */
+function InvitationOnly() {
+  return (
+    <AuthCard
+      title="Invitation only"
+      sub="New accounts are created by the Uniklife team"
+      eyebrow="Uniklife"
+    >
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-line bg-card-2/60 p-4">
+          <p className="text-[13px] leading-relaxed text-ink-2">
+            Uniklife is not open for self-registration at the moment. Ask your Uniklife
+            contact to add you, and you will be able to sign in straight away with that
+            same email address — either with a code we send you, or with Google.
+          </p>
+        </div>
+
+        <Link href="/login" className={cn(btn("primary", "md", "w-full"))}>
+          Go to sign in
+        </Link>
+
+        <p className="text-center text-[11px] text-ink-4">
+          Already added and it still will not let you in? Use the same address your
+          contact registered for you.
+        </p>
+      </div>
     </AuthCard>
   );
 }

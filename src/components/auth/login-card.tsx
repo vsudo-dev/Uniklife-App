@@ -15,6 +15,7 @@ import {
   Smartphone,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
+import { useSignupOpen } from "@/lib/signup-gate";
 import { toast } from "@/lib/store";
 import { signIn } from "@/lib/supabase/auth";
 import {
@@ -73,6 +74,7 @@ function isEmail(v: string) {
 
 export function LoginCard() {
   const router = useRouter();
+  const signupOpen = useSignupOpen();
   const searchParams = useSearchParams();
   const nextPath = safeNext(searchParams.get("next"));
   const formId = useId();
@@ -818,12 +820,24 @@ export function LoginCard() {
             </>
           )}
 
-          <p className="ub-login-signup">
-            New to Uniklife?{" "}
-            <Link href="/signup" className="ub-login-signup-link">
-              Create account
-            </Link>
-          </p>
+          {/* Only shown once we know registration is open. While the switch is
+              off this said "New to Uniklife? Create account" and sent people to
+              a form that could only fail at the last step — the server has
+              refused self-registration since 0229, but nothing here asked. */}
+          {signupOpen === true && (
+            <p className="ub-login-signup">
+              New to Uniklife?{" "}
+              <Link href="/signup" className="ub-login-signup-link">
+                Create account
+              </Link>
+            </p>
+          )}
+          {signupOpen === false && (
+            <p className="ub-login-signup">
+              Uniklife is invitation only. Ask your Uniklife contact to add you, then
+              sign in above with that same email.
+            </p>
+          )}
 
           <p className="ub-login-trust">
             <ShieldCheck className="size-3.5 shrink-0 text-success" strokeWidth={2.2} />

@@ -8,7 +8,7 @@ export default function SignupPage() {
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[40dvh place-items-center text-sm text-ink-3">Loading…</div>
+        <div className="grid min-h-[40dvh] place-items-center text-sm text-ink-3">Loading…</div>
       }
     >
       <SignupCard />

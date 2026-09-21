@@ -17,6 +17,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { langName } from "@/lib/i18n";
+import { useSignupOpen } from "@/lib/signup-gate";
 import { isGuestAllowedPath, pathAfterLogout, safeNextPath } from "@/lib/business-mode";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
@@ -36,6 +37,7 @@ export function AccountMenu() {
   const authUser = useStore((s) => s.authUser);
   const userProfile = useStore((s) => s.userProfile);
   const locale = useStore((s) => s.locale);
+  const signupOpen = useSignupOpen();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("light");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -112,14 +114,17 @@ export function AccountMenu() {
           <LogIn className="size-3.5" />
           Sign in
         </FastLink>
-        <FastLink
-          href={`/signup?next=${encodeURIComponent(safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/", "/"))}`}
-          className={cn(btn("primary", "sm"), "h-9 touch-manipulation")}
-        >
-          <UserPlus className="size-3.5" />
-          <span className="hidden sm:inline">Join</span>
-          <span className="sm:hidden">Join</span>
-        </FastLink>
+        {/* Hidden while self-registration is closed — see lib/signup-gate. */}
+        {signupOpen === true && (
+          <FastLink
+            href={`/signup?next=${encodeURIComponent(safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/", "/"))}`}
+            className={cn(btn("primary", "sm"), "h-9 touch-manipulation")}
+          >
+            <UserPlus className="size-3.5" />
+            <span className="hidden sm:inline">Join</span>
+            <span className="sm:hidden">Join</span>
+          </FastLink>
+        )}
       </div>
     );
   }

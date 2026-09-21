@@ -54,6 +54,33 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   revenue and get an empty file from RLS, which reads as success.
 
 ### Fixed
+- **"Invitation only" was only half true: the UI never asked.** The switch has
+  worked on the server since migration 0229 — `auth-otp` refuses a signup and
+  `check_oauth_signup_allowed` refuses a new Google account — but nothing in
+  either client ever called `signup_open()`. So with registration closed, "Create
+  account" stayed on the sign-in screen, "Join" stayed in the header, "Join free"
+  stayed in the sidebar, and all of them led to the full signup wizard, which
+  could only fail at the very last step, after someone had filled it all in.
+
+  The gate is now read by the UI on web and in the app. Hiding the links is not
+  the whole fix, because there are **eight** entry points into `/signup` plus
+  bookmarks and shared links, so the signup screen itself is the enforcement
+  point: with registration closed it shows an "Invitation only" panel
+  explaining that accounts are created by the team and that they then sign in
+  with that same address, and sends people to sign-in rather than leaving a dead
+  end. The prominent calls to action are hidden on top of that.
+
+  Three states, not two: while the answer is in flight the UI renders *neither*,
+  because both guesses are visibly wrong — assuming open flashes "Create
+  account" onto a closed platform, assuming closed hides it on an open one. On
+  error it reports open, matching what `signup_open()` itself does with a
+  missing config row; a wasted click is a far smaller failure than hiding the
+  only way in from everybody because one request failed. Flipping the switch in
+  the admin clears the cached answer, so it takes effect without a hard reload.
+
+  Verified that anon can call `signup_open()` without a session (the login
+  screen has to ask before one exists) and that it currently returns `false`.
+
 - **Promote and Remove on a community roster did nothing.** They were
   `toast("<name> promoted to moderator")` and `toast("<name> removed")` over
   real members loaded from `community_members`, with no write behind either —
@@ -896,6 +923,10 @@ a locally-owned field reports the ownership rather than "no change".
 - `supabase/migrations/0233_support_and_crm.sql`, `0234_support_first_reply_unknown_author.sql`,
   `0235_staff_can_manage_community_members.sql` — applied live and recorded
 - `src/components/admin/community-detail.tsx` — roster controls now write
+- `src/lib/signup-gate.ts`, `mobile/lib/signup-gate.ts` — the gate the UI reads
+- `src/components/auth/login-card.tsx`, `signup-card.tsx`,
+  `src/components/layout/account-menu.tsx`, `sidebar.tsx`,
+  `mobile/app/(auth)/login.tsx` — signup entry points gated
 - `src/components/admin/support-admin.tsx`, `crm-admin.tsx`, `reports-admin.tsx`,
   `src/lib/admin-support.ts`, `src/lib/admin-crm.ts` — the three real sections
 - `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK

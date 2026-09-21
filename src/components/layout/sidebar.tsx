@@ -26,6 +26,7 @@ import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useSignupOpen } from "@/lib/signup-gate";
 import { FastLink, useNav } from "./nav-progress";
 import { Logo, Wordmark } from "./logo";
 import { NavScrollArea } from "./nav-scroll-area";
@@ -191,6 +192,7 @@ function Group({
  */
 export function Sidebar() {
   const t = useT();
+  const signupOpen = useSignupOpen();
   const pathname = usePathname();
   const collapsed = useStore((s) => s.sidebarCollapsed);
   /* Same rule as the topbar bell — see the note there. */
@@ -331,9 +333,12 @@ export function Sidebar() {
               <FastLink href="/login?next=/" className={cn(btn("primary", "sm"), "w-full justify-center")}>
                 Sign in
               </FastLink>
-              <FastLink href="/signup" className={cn(btn("soft", "sm"), "w-full justify-center")}>
-                Join free
-              </FastLink>
+              {/* Hidden while self-registration is closed — see lib/signup-gate. */}
+              {signupOpen === true && (
+                <FastLink href="/signup" className={cn(btn("soft", "sm"), "w-full justify-center")}>
+                  Join free
+                </FastLink>
+              )}
             </div>
           )}
         </div>

@@ -46,6 +46,7 @@ import {
 } from "@/lib/feedback";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
+import { useSignupOpen } from "@/lib/signup-gate";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -63,6 +64,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type LoginMode = "otp" | "password";
 
 export default function Login() {
+  const signupOpen = useSignupOpen();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { config } = useMobileConfig();
@@ -540,14 +542,25 @@ export default function Login() {
             </>
           ) : null}
 
-          <View style={styles.signupRow}>
-            <Text style={[styles.signupPrompt, { color: colors.muted }]}>
-              New to {appName}?
+          {/* Only once we know registration is open. While the switch is off this
+              offered "Create your account" and led to a wizard the server was
+              always going to refuse. See lib/signup-gate. */}
+          {signupOpen === true ? (
+            <View style={styles.signupRow}>
+              <Text style={[styles.signupPrompt, { color: colors.muted }]}>
+                New to {appName}?
+              </Text>
+              <Link href="/(auth)/signup" style={[styles.signup, { color: colors.blue }]}>
+                Create your account
+              </Link>
+            </View>
+          ) : null}
+          {signupOpen === false ? (
+            <Text style={[styles.signupPrompt, { color: colors.muted, textAlign: "center", paddingHorizontal: 16 }]}>
+              {appName} is invitation only. Ask your contact to add you, then sign in
+              above with that same email.
             </Text>
-            <Link href="/(auth)/signup" style={[styles.signup, { color: colors.blue }]}>
-              Create your account
-            </Link>
-          </View>
+          ) : null}
           <View style={styles.trustRow}>
             <Lock size={12} color={colors.green} strokeWidth={2} />
             <Text style={[styles.trust, { color: colors.muted }]}>
