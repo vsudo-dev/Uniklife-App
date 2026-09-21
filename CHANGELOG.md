@@ -225,6 +225,65 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Added — invitation-only signup, with staff adding members by hand
+
+Public registration can now be switched off, and **is off**. Migration 0229
+adds `platform_auth_config.public_signup_enabled` (defaulting to true, so
+applying it changed nothing until it was deliberately turned off) plus a
+`signup_open()` function the login screens can call before anyone has a
+session.
+
+The switch is enforced **on the server**, in `auth-otp`, not by hiding a
+button: `mayCreateAccount()` now requires both that the purpose is `signup`
+*and* that registration is open. Verified live — a stranger attempting to
+register gets **403 "invitation only"** while a login for an unknown address
+still gets the ordinary **404**, so the reply never announces the platform's
+signup state to someone probing addresses. It fails **open** on a read error,
+because a transient glitch locking out every new member would be worse than
+the thing the gate prevents.
+
+- **Staff can add a member** (`admin-ops → create_member`): creates the auth
+  account, the profile, a collision-safe handle, and an audit row. The
+  account is marked `created_by_admin` in user metadata — the only thing that
+  distinguishes it from a self-serve signup, since both run as service_role.
+- **A settings toggle in User Management**, which is where the consequence
+  lands: once the front door is shut, that screen is the only way anyone gets
+  in. Changing it requires `security.configure`, not `users.write` — who may
+  join the platform is a security posture decision.
+- **`profiles.must_set_password`** is set on every admin-created member. They
+  arrive with no password at all, so until they choose one the only thing
+  guarding the account is access to the invite mailbox.
+
+### Fixed — "Add New Member" had never once worked
+The existing admin button inserted straight into `profiles` and never created
+an auth account. It failed twice over: `profiles.id` is a NOT NULL primary key
+**with no default**, and the insert supplied no id — so it was rejected before
+reaching the database every single time. Confirmed by running it:
+`null value in column "id" violates not-null constraint`. And had it
+succeeded, the row would have had no `auth.users` behind it, so the "member"
+could never have signed in.
+
+It now goes through `create_member`, which creates a real account. District,
+city and role are written afterwards, so a failure there leaves a usable
+member rather than losing the whole invite.
+
+### Google sign-in
+Already implemented on both platforms, and left working. The existing
+`check_oauth_signup_allowed` trigger refused **every** new Google account
+unconditionally, with no way to permit one — the flag it should have been
+reading did not exist. It now allows Google sign-up when public signup is
+open, and always allows an admin-created member, so an invited person can use
+"Continue with Google" with the address staff registered.
+
+**Not verified, and worth knowing:** I could not exercise the real Google
+OAuth path from here. Instrumenting the trigger showed that
+`auth.admin.createUser` presents `raw_app_meta_data` as
+`{"provider":"email"}` at INSERT time regardless of what is passed, so it
+cannot stand in for a genuine OAuth sign-up. The admin-exemption half *was*
+verified this way (`created_by_admin` does reach the trigger). Whether a real
+Google sign-up is refused while signup is closed needs one live attempt with
+a Google account that is not already a member.
+
 ### Fixed — haptics were firing all along, at 12% strength
 
 Reported as "haptics are really not working". They were: every call site was

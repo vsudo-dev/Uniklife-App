@@ -183,3 +183,54 @@ export async function setUserLevel(input: {
 
   return { data: { level: input.level } };
 }
+
+/* ---------------------------------------------------------------------------
+   Public signup policy, and adding a member by hand.
+
+   These two belong together: closing public signup only makes sense if staff
+   have a way to let a real person in, and adding people by hand only makes
+   sense once the front door is shut.
+--------------------------------------------------------------------------- */
+
+export type SignupPolicy = { publicSignupEnabled: boolean };
+
+export async function fetchSignupPolicy(): Promise<{ data?: SignupPolicy; error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: { action: "get_signup_policy" },
+  });
+  const row = (data ?? {}) as { error?: string; public_signup_enabled?: boolean };
+  if (error || row.error) return { error: row.error || error?.message || "Could not read the signup policy" };
+  return { data: { publicSignupEnabled: row.public_signup_enabled !== false } };
+}
+
+export async function setSignupPolicy(enabled: boolean): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: { action: "set_signup_policy", enabled },
+  });
+  const row = (data ?? {}) as { error?: string };
+  if (error || row.error) return { error: row.error || error?.message || "Could not change the signup policy" };
+  return {};
+}
+
+export async function createMember(input: {
+  email: string;
+  name: string;
+  phone?: string;
+  level?: string;
+}): Promise<{ data?: { userId: string; handle: string }; error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: {
+      action: "create_member",
+      email: input.email,
+      name: input.name,
+      phone: input.phone ?? "",
+      uniklife_journey: input.level ?? "boss",
+    },
+  });
+  const row = (data ?? {}) as { error?: string; user_id?: string; handle?: string };
+  if (error || row.error) return { error: row.error || error?.message || "Could not add the member" };
+  return { data: { userId: String(row.user_id), handle: String(row.handle) } };
+}

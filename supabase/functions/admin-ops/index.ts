@@ -34,6 +34,13 @@ Deno.serve(async (req) => {
     user_ids?: string[];
     course_ids?: string[];
     op?: "grant" | "revoke";
+    /** create_member */
+    email?: string;
+    name?: string;
+    phone?: string;
+    uniklife_journey?: string;
+    /** set_signup_policy */
+    enabled?: boolean;
   };
   try {
     body = await req.json();
@@ -43,6 +50,133 @@ Deno.serve(async (req) => {
 
   const action = body.action ?? "";
   const sb = serviceClient();
+
+  /* ---- add one member by hand -------------------------------------------
+     The counterpart to closing public signup: if nobody can register
+     themselves, staff need a way to let a real person in. Bulk CSV import
+     already existed; adding a single person did not.
+
+     The account is created with NO password and `created_by_admin` in its
+     user metadata — the marker `check_oauth_signup_allowed` looks for, and
+     the only thing that distinguishes this from a self-serve signup, since
+     both run as service_role. `must_set_password` then makes the member
+     choose their own credential on first sign-in, because until they do, the
+     only thing standing between their account and anyone else is access to
+     the invite mailbox. */
+  if (action === "create_member") {
+    const can =
+      (await hasStaffPermission(user, "users.create")) ||
+      (await hasStaffPermission(user, "users.write")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden — users.create required" }, 403);
+
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const name = String(body.name ?? "").trim();
+    const phone = String(body.phone ?? "").trim();
+    const level = String(body.uniklife_journey ?? "boss").trim().toLowerCase();
+    const LEVELS = ["boss", "ubm", "msgb", "sip", "vkm"];
+
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "A valid email is required" }, 400);
+    if (!name) return json({ error: "Name is required" }, 400);
+    if (!LEVELS.includes(level)) {
+      return json({ error: `Level must be one of ${LEVELS.join(", ").toUpperCase()}` }, 400);
+    }
+
+    // Already a member? Say so plainly rather than creating a second account.
+    const { data: existing } = await sb.from("profiles").select("id").eq("email", email).maybeSingle();
+    if (existing) return json({ error: "Someone already uses that email address" }, 409);
+
+    const { data: created, error: cErr } = await sb.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      user_metadata: { created_by_admin: "true", name },
+    });
+    if (cErr || !created?.user) {
+      return json({ error: cErr?.message || "Could not create the account" }, 500);
+    }
+    const newId = created.user.id;
+
+    // A handle must be unique and not null; fall back rather than fail a
+    // whole invite over a display name collision.
+    const base = (email.split("@")[0] || "member").toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24) || "member";
+    let handle = base;
+    for (let i = 0; i < 25; i++) {
+      const candidate = i === 0 ? base : `${base}${i}`;
+      const { data: taken } = await sb.from("profiles").select("id").eq("handle", candidate).maybeSingle();
+      if (!taken) { handle = candidate; break; }
+    }
+
+    const { error: pErr } = await sb.from("profiles").upsert(
+      {
+        id: newId,
+        email,
+        name,
+        handle,
+        phone: phone || null,
+        uniklife_journey: level,
+        uniklife_enrolled: true,
+        must_set_password: true,
+        updated_by_origin: "admin",
+      },
+      { onConflict: "id" },
+    );
+    if (pErr) {
+      // Do not leave an auth row with no profile behind.
+      await sb.auth.admin.deleteUser(newId);
+      return json({ error: pErr.message }, 500);
+    }
+
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "Member added by staff",
+      subject_type: "user",
+      subject_id: newId,
+      meta: { email, level, handle },
+    });
+
+    return json({ ok: true, user_id: newId, email, handle });
+  }
+
+  /* ---- the public-signup switch ----------------------------------------- */
+  if (action === "get_signup_policy") {
+    const can =
+      (await hasStaffPermission(user, "users.read")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden" }, 403);
+    const { data } = await sb
+      .from("platform_auth_config")
+      .select("public_signup_enabled")
+      .eq("scope", "global")
+      .maybeSingle();
+    return json({ public_signup_enabled: (data as { public_signup_enabled?: boolean } | null)?.public_signup_enabled !== false });
+  }
+
+  if (action === "set_signup_policy") {
+    /* security.configure rather than users.write: this decides whether
+       strangers can join the platform at all, which is a security posture
+       decision rather than a user-management one. */
+    const can =
+      (await hasStaffPermission(user, "security.configure")) ||
+      (await hasStaffPermission(user, "security.write")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden — security.configure required" }, 403);
+
+    const enabled = body.enabled === true;
+    const { error } = await sb
+      .from("platform_auth_config")
+      .update({ public_signup_enabled: enabled, updated_at: new Date().toISOString(), updated_by: user.id })
+      .eq("scope", "global");
+    if (error) return json({ error: error.message }, 500);
+
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: enabled ? "Public signup opened" : "Public signup closed",
+      subject_type: "platform",
+      subject_id: "auth",
+      meta: { public_signup_enabled: enabled },
+    });
+    return json({ ok: true, public_signup_enabled: enabled });
+  }
 
   if (action === "delete_user_profile") {
     const can =

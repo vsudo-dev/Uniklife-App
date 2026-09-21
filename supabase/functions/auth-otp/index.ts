@@ -35,10 +35,35 @@ type Purpose = "login" | "signup" | "link" | "verify" | "reset";
 
 const PURPOSES: Purpose[] = ["login", "signup", "link", "verify", "reset"];
 
-/** The only purpose allowed to register somebody who is not a member yet. */
-function mayCreateAccount(purpose: string): boolean {
-  return purpose === "signup";
+/**
+ * May this request register somebody who is not a member yet?
+ *
+ * Two conditions, not one. The purpose must be `signup` — a login or a
+ * password reset has never been allowed to quietly create an account — and
+ * the platform must currently be open to public registration.
+ *
+ * The second check lives here, on the server, because that is the only place
+ * it means anything: hiding the signup screen stops a person, not a request.
+ * `signup_open()` defaults to true when unset, so the closed state is only
+ * ever reached deliberately.
+ */
+async function mayCreateAccount(
+  db: ReturnType<typeof svc>,
+  purpose: string,
+): Promise<boolean> {
+  if (purpose !== "signup") return false;
+  const { data, error } = await db.rpc("signup_open");
+  // Fail OPEN on an error, matching the column default. A transient read
+  // failure locking every new member out of registration would be a worse
+  // outcome than the one this gate is protecting against.
+  if (error) return true;
+  return data !== false;
 }
+
+/** Shown when registration is closed. Says what to do next, not just "no". */
+const SIGNUP_CLOSED_MESSAGE =
+  "Uniklife is invitation only at the moment. Ask your Uniklife contact to add you, " +
+  "then sign in with the email they used.";
 
 function digitsOf(v: string | null | undefined): string {
   return String(v ?? "").replace(/\D/g, "");
@@ -458,13 +483,23 @@ Deno.serve(async (req) => {
     // Sign-in and recovery only speak to people who already have an account.
     // Checked after the throttle above, so this cannot be used as a fast
     // oracle to enumerate which addresses are registered.
-    if (!mayCreateAccount(purpose)) {
+    if (!(await mayCreateAccount(db, purpose))) {
       const lookup = await lookupAccount(db, channel, identity);
       if (!lookup.ok) {
         return json({ ok: false, error: "Could not check that account right now. Try again." }, 503);
       }
       if (!lookup.userId) {
-        return json({ ok: false, error: noAccountMessage(channel) }, 404);
+        /* An existing member always gets the ordinary "no account" wording.
+           Only somebody attempting to REGISTER while registration is closed
+           is told that it is closed — otherwise this reply would announce the
+           platform's signup state to anyone probing an address. */
+        return json(
+          {
+            ok: false,
+            error: purpose === "signup" ? SIGNUP_CLOSED_MESSAGE : noAccountMessage(channel),
+          },
+          purpose === "signup" ? 403 : 404,
+        );
       }
     }
 
@@ -531,11 +566,13 @@ Deno.serve(async (req) => {
     } else {
       // Fallback: Supabase Auth native OTP (uses Supabase email/phone config).
       // shouldCreateUser follows the same account rule as the custom path —
-      // left at `true` it would quietly re-open the signup bypass here.
+      // left at `true` it would quietly re-open the signup bypass here, and
+      // that now includes the public-registration switch.
+      const mayCreate = await mayCreateAccount(db, purpose);
       if (channel === "email") {
         const { error } = await db.auth.signInWithOtp({
           email: identity,
-          options: { shouldCreateUser: mayCreateAccount(purpose) },
+          options: { shouldCreateUser: mayCreate },
         });
         sendResult = error
           ? { ok: false, error: error.message, vendor: "supabase_auth" }
@@ -545,7 +582,7 @@ Deno.serve(async (req) => {
           phone: identity,
           options: {
             channel: channel === "whatsapp" ? "whatsapp" : "sms",
-            shouldCreateUser: mayCreateAccount(purpose),
+            shouldCreateUser: mayCreate,
           },
         });
         sendResult = error
@@ -644,8 +681,13 @@ Deno.serve(async (req) => {
       if (!lookup.ok) {
         return json({ error: "Could not check that account right now. Try again." }, 503);
       }
-      if (!lookup.userId && !mayCreateAccount(purpose)) {
-        return json({ error: noAccountMessage(channel) }, 404);
+      if (!lookup.userId && !(await mayCreateAccount(db, purpose))) {
+        // Same split as the send path: closed registration is only named to
+        // someone actually trying to register.
+        return json(
+          { error: purpose === "signup" ? SIGNUP_CLOSED_MESSAGE : noAccountMessage(channel) },
+          purpose === "signup" ? 403 : 404,
+        );
       }
 
       // Find or (signup only) create the user, then issue a real session via
@@ -721,12 +763,17 @@ Deno.serve(async (req) => {
     // Supabase Auth verify fallback. Same account rule: GoTrue's verifyOtp can
     // confirm and sign in a user, so it is not allowed to stand in for signup
     // on a flow that has no business registering anyone.
-    if (!mayCreateAccount(purpose)) {
+    if (!(await mayCreateAccount(db, purpose))) {
       const lookup = await lookupAccount(db, channel, identity);
       if (!lookup.ok) {
         return json({ error: "Could not check that account right now. Try again." }, 503);
       }
-      if (!lookup.userId) return json({ error: noAccountMessage(channel) }, 404);
+      if (!lookup.userId) {
+        return json(
+          { error: purpose === "signup" ? SIGNUP_CLOSED_MESSAGE : noAccountMessage(channel) },
+          purpose === "signup" ? 403 : 404,
+        );
+      }
     }
 
     if (channel === "email") {

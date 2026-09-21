@@ -32,6 +32,8 @@ import {
   Upload,
   UserCheck,
   UserPlus,
+  Globe2,
+  Lock as LockIcon,
   Users,
   X,
 } from "@/components/ui/icons";
@@ -41,6 +43,8 @@ import { Field, Modal } from "@/components/ui/modal";
 import { confirmDialog } from "@/lib/confirm";
 import { toCsv } from "@/lib/csv";
 import { toast } from "@/lib/store";
+import { createMember, fetchSignupPolicy, setSignupPolicy } from "@/lib/admin-user";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { JourneyTag } from "@/components/profile/journey-rail";
 import { UserDetail, download } from "./user-detail";
@@ -648,6 +652,8 @@ export function UsersAdmin() {
 
   return (
     <div className="space-y-4">
+      <SignupPolicyPanel />
+
       {/* Top Header & Fast Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1687,63 +1693,49 @@ function AddMemberModal({
     }
 
     setSaving(true);
-    try {
-      const { supabase } = await import("@/lib/supabase/client");
-      const { logAuditEvent } = await import("@/lib/platform-staff-ops");
-      if (!supabase) throw new Error("Service unavailable");
+    /* Goes through admin-ops rather than inserting a profile from here.
+       The previous version wrote straight to `profiles` and never created an
+       auth account, which failed twice over: `profiles.id` is a NOT NULL
+       primary key with no default, so the insert was rejected outright —
+       this button had never once added a member — and even had it succeeded,
+       the row would have had no `auth.users` behind it, so the "member"
+       could never have signed in.
 
-      // Check existing email
-      const { data: existing } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", email.trim().toLowerCase())
-        .maybeSingle();
-
-      if (existing?.id) {
-        toast("A member with this email already exists", "danger");
-        setSaving(false);
-        return;
-      }
-
-      // Generate handle
-      const baseHandle = name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) || "member";
-      const handle = `${baseHandle}${Date.now().toString().slice(-4)}`;
-
-      // Insert profile
-      const { data: inserted, error } = await supabase
-        .from("profiles")
-        .insert({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          phone: phone.trim() || null,
-          role,
-          district: district || null,
-          city: city.trim() || null,
-          handle,
-          account_status: "active",
-          uniklife_journey: level,
-          trust_score: 50,
-          created_at: new Date().toISOString(),
-        })
-        .select("id")
-        .single();
-
-      if (error || !inserted) throw error || new Error("Failed to insert profile");
-
-      void logAuditEvent({
-        action: "Member Created via Admin",
-        subjectType: "user",
-        subjectId: inserted.id,
-        newValue: { name, email, role, level },
-      });
-
-      toast(`Member ${name} added successfully!`, "success");
-      onCreated();
-    } catch (err: unknown) {
-      toast((err as Error).message || "Could not add member", "danger");
-    } finally {
-      setSaving(false);
+       The server path creates the account, marks it `created_by_admin` (the
+       marker that lets an invited person through while public signup is
+       closed) and sets must_set_password so they choose their own credential
+       on first sign-in. */
+    const res = await createMember({
+      email: email.trim(),
+      name: name.trim(),
+      phone: phone.trim(),
+      level,
+    });
+    setSaving(false);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
     }
+
+    /* District, city and role are not part of the account the server creates,
+       so they are written here, after it exists. A failure leaves a usable
+       member rather than losing the whole invite. */
+    if (district || city.trim() || role !== "Member") {
+      const { supabase } = await import("@/lib/supabase/client");
+      if (supabase && res.data?.userId) {
+        await supabase
+          .from("profiles")
+          .update({
+            district: district || null,
+            city: city.trim() || null,
+            role,
+          })
+          .eq("id", res.data.userId);
+      }
+    }
+
+    toast(`${name} can now sign in with ${email.trim()}`, "success");
+    onCreated();
   }
 
   return (
@@ -1858,5 +1850,76 @@ function AddMemberModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/* ===========================================================================
+   Public signup policy + adding a member by hand
+
+   These sit at the top of User Management rather than in Security, because
+   the consequence of closing signup lands here: once the front door is shut,
+   this screen is the only way anybody gets in.
+=========================================================================== */
+
+function SignupPolicyPanel() {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error } = await fetchSignupPolicy();
+    if (error) return;
+    setOpen(data?.publicSignupEnabled ?? true);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function toggle() {
+    if (open === null) return;
+    const next = !open;
+    setSaving(true);
+    const { error } = await setSignupPolicy(next);
+    setSaving(false);
+    if (error) return toast(error, "danger");
+    setOpen(next);
+    toast(
+      next ? "Anyone can now create an account" : "Public signup closed — only staff can add members",
+      next ? "info" : "success",
+    );
+  }
+
+  return (
+    <section className="card p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-[12px]",
+            open === false ? "bg-success/10 text-success" : "bg-warning/10 text-warning",
+          )}
+        >
+          {open === false ? <LockIcon className="size-5" /> : <Globe2 className="size-5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-bold">
+            {open === null ? "Checking signup…" : open ? "Anyone can sign up" : "Invitation only"}
+          </p>
+          <p className="mt-0.5 text-[11.5px] text-ink-3">
+            {open === false
+              ? "New people cannot register themselves. Add them here, and they sign in with that email — by code or with Google."
+              : "Anyone who can receive email at an address can create an account and join the platform."}
+          </p>
+        </div>
+
+        {open === null ? (
+          <Loader2 className="size-4 animate-spin text-ink-3" />
+        ) : saving ? (
+          <Loader2 className="size-4 animate-spin text-ink-3" />
+        ) : (
+          <Switch on={open} onToggle={() => void toggle()} label="Allow public signup" />
+        )}
+      </div>
+
+    </section>
   );
 }
