@@ -16,6 +16,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.unikbiz.app",
       "associatedDomains": [
+        "applinks:lms.uniklife.com",
         "applinks:unikbiz.com",
         "applinks:www.unikbiz.com"
       ],
@@ -51,6 +52,10 @@
             "DEFAULT"
           ],
           "data": [
+            {
+              "scheme": "https",
+              "host": "lms.uniklife.com"
+            },
             {
               "scheme": "https",
               "host": "unikbiz.com"

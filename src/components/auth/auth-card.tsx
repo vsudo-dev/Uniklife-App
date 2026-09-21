@@ -1,17 +1,11 @@
 import Link from "next/link";
+import { Logo } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared auth card.
- *
- * One elevated card at every size. It used to drop all of its chrome on
- * desktop (`lg:rounded-none lg:border-0 lg:bg-transparent`) because it sat on
- * a frosted panel beside a map that supplied the edges; with the surround
- * replaced by a plain centred column there is nothing left to give it shape,
- * so the card keeps its own.
- *
- * The desktop-only logo that used to live here has moved to `AuthMark` in the
- * layout, where it renders once for every route and every screen size.
+ * Shared auth card
+ * · Phone / PWA: elevated “sheet” card (rounded-3xl, soft ring, denser type)
+ * · Desktop: flat form column (no card chrome) with product-density rhythm
  */
 export function AuthCard({
   title,
@@ -21,7 +15,7 @@ export function AuthCard({
   className,
   headerExtra,
   /** Rendered inside a Modal/sheet (e.g. in-app personalization) — drop the
-      page chrome since the container supplies it. */
+      page chrome and the login Logo since the container supplies them. */
   embedded = false,
 }: {
   title: string;
@@ -38,14 +32,27 @@ export function AuthCard({
         embedded
           ? "relative flex min-h-0 flex-1 flex-col"
           : cn(
+              /* Mobile sheet */
               "ub-auth-card relative flex w-full flex-col",
-              "rounded-[26px] border border-white/60 bg-white/80 p-[1.15rem] shadow-lift backdrop-blur-[18px]",
+              "rounded-[26px] border border-white/60 bg-white/80 p-[1.15rem] shadow-soft backdrop-blur-[18px]",
               "ring-1 ring-black/[0.04] dark:border-white/[0.08] dark:bg-card/80 dark:ring-white/[0.06]",
               "sm:rounded-[28px] sm:p-6",
+              /* Desktop: sits on frosted panel wash — no separate card chrome */
+              "lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-none",
             ),
         className,
       )}
     >
+      {!embedded && (
+        <Link
+          href="/login"
+          className="ub-auth-logo mb-7 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
+          aria-label="Uniklife"
+        >
+          <Logo size={38} />
+        </Link>
+      )}
+
       {/* Embedded sheet already has sticky hero chrome — compact step title only */}
       <header
         className={cn(

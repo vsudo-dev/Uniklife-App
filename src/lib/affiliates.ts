@@ -593,7 +593,7 @@ export async function loadAffiliateStats(): Promise<AffiliateStats> {
 const SITE =
   typeof window !== "undefined" && window.location?.origin
     ? window.location.origin
-    : "https://unikbiz.com";
+    : "https://lms.uniklife.com";
 
 /**
  * Where a shared link points.

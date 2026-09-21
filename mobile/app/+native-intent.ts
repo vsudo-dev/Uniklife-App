@@ -15,7 +15,17 @@
  * content under a different path, PATH_MAP sends it there; the rest fall through
  * to their matching Expo Router path.
  */
-const WEB_HOSTS = /(^|\.)unikbiz\.com$/i;
+/**
+ * Hosts whose links belong to this app.
+ *
+ * `lms.uniklife.com` is the platform's address now, but `unikbiz.com` stays
+ * here deliberately and permanently: it is still the origin the new hostname
+ * proxies to, and every link shared before the change — in chats, in emails,
+ * in notification payloads already delivered — carries it. Dropping it would
+ * send those to the browser instead of the app, silently, with nothing to
+ * point at as the cause.
+ */
+const WEB_HOSTS = /(^|\.)(unikbiz\.com|uniklife\.com)$/i;
 
 /**
  * Web path → in-app route, for pages that exist in both places under different

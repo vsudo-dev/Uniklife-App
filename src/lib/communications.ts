@@ -323,7 +323,7 @@ export function emptyTemplate(channel: CommChannel = "email"): CommTemplate {
             header: "",
             body: "Hi {{name}}, thanks for connecting on Uniklife.",
             footer: "Uniklife",
-            buttons: [{ type: "url", text: "Open app", url: "https://unikbiz.com" }],
+            buttons: [{ type: "url", text: "Open app", url: "https://lms.uniklife.com" }],
           }
         : {},
     locale: "en",

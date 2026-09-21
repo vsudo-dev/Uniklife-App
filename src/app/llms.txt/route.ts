@@ -26,7 +26,7 @@ export async function GET() {
   const body =
     configured && MARKDOWN_LINK.test(configured)
       ? configured
-      : defaultLlmsTxt((seo.siteUrl || "https://unikbiz.com").replace(/\/$/, ""));
+      : defaultLlmsTxt((seo.siteUrl || "https://lms.uniklife.com").replace(/\/$/, ""));
 
   return new Response(body, {
     status: 200,

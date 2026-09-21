@@ -646,7 +646,7 @@ const SITE = (
   process.env.EXPO_PUBLIC_APP_URL ||
   process.env.EXPO_PUBLIC_WEB_URL ||
   process.env.EXPO_PUBLIC_SITE_URL ||
-  "https://unikbiz.com"
+  "https://lms.uniklife.com"
 ).replace(/\/$/, "");
 
 /**

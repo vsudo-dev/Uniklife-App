@@ -9,6 +9,42 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Changed
+- **`lms.uniklife.com` is the platform address.** `system_settings.seo.siteUrl`
+  now points there, which is what most of the app reads — canonical URLs, the
+  sitemap, `metadataBase`, `llms.txt`, affiliate share links and the "Open app"
+  button in campaigns all follow from it. The hardcoded fallbacks beside those
+  reads were changed to match so the two can never disagree.
+
+  **`unikbiz.com` has not gone anywhere, and must not.** `lms.uniklife.com` is a
+  Cloudflare Pages reverse proxy whose origin *is* `unikbiz.com` — the old host
+  is what serves the new one. So this is a change of the address the platform
+  presents, not a migration off anything.
+
+  Deep links now claim **both** hosts, in `+native-intent.ts`, `app.json` and the
+  native `AndroidManifest.xml` (the bare workflow ships the native file, so the
+  Expo config alone would not have reached the APK). The old host stays claimed
+  permanently: every link already shared — in chats, in emails, in notification
+  payloads already delivered — carries `unikbiz.com`, and dropping it would send
+  those to the browser instead of the app, silently. Verified that
+  `/.well-known/assetlinks.json` serves from both hosts, so App Links
+  verification works on the new one.
+
+  **Email addresses were deliberately left alone.** `support.com` and
+  `hello.com` are mailboxes, not URLs; rewriting them to
+  `.uniklife.com` would have pointed support mail at an address nobody
+  reads.
+
+### Reverted
+- **The auth redesign is undone; sign-in is back to what it was.** The previous
+  shells are restored in full — `learning-login-shell` and its CSS module for
+  `/login`, and the map backdrop, experience panel and splash for the other auth
+  routes. `auth-card` has its desktop chrome rules back, and `auth-mark` (only
+  ever used by the replacement layout) is gone.
+
+  The invitation-only gate is **kept** — it is a separate piece of behaviour, not
+  part of the look.
+
 ### Fixed
 - **The surface kill-switch never switched three of the five surfaces off.**
   Communities was turned off on 2026-09-18 and has been on screen ever since,

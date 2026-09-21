@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const seo = await fetchSeoSettings();
   const og = absoluteFromSeo(seo, seo.ogImage);
   return {
-    metadataBase: new URL(seo.siteUrl || "https://unikbiz.com"),
+    metadataBase: new URL(seo.siteUrl || "https://lms.uniklife.com"),
     title: {
       default: seo.titleDefault,
       template: seo.titleTemplate || "%s · Uniklife",
