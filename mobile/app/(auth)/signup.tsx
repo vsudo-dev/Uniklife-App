@@ -60,6 +60,7 @@ import { haptic } from "@/lib/haptics";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSignupOpen } from "@/lib/signup-gate";
 
 /* Two steps: who you are, and proof the address is yours. The nine
    personalisation steps between them asked a business-networking product's
@@ -73,6 +74,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Signup() {
   const { colors } = useTheme();
+  const signupOpen = useSignupOpen();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { patchMe, refreshMe } = useSession();
@@ -260,6 +262,42 @@ export default function Signup() {
   }
 
   const pwScore = scorePassword(password);
+
+  /*
+     The gate, at the one place every route into signup passes through.
+
+     Hiding the link on the sign-in screen is not enough on its own: a deep
+     link, a notification payload or a restored navigation state all land
+     straight here, and the server would otherwise refuse only at the very last
+     step — after the whole wizard had been filled in. Mirrors the web, where
+     the signup screen is the enforcement point for the same reason.
+  */
+  if (signupOpen === false) {
+    return (
+      <View style={[s.page, { paddingTop: insets.top, justifyContent: "center", padding: 24 }]}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.text, marginBottom: 8 }}>
+          Invitation only
+        </Text>
+        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.muted, marginBottom: 20 }}>
+          Accounts are created by the Uniklife team. Ask your contact to add your email
+          address, then sign in with that same address — using the code we email you, or
+          with Google.
+        </Text>
+        <Touchable
+          onPress={() => router.replace("/(auth)/login")}
+          style={{
+            backgroundColor: colors.blue,
+            borderRadius: 14,
+            paddingVertical: 14,
+            alignItems: "center",
+          }}
+          accessibilityLabel="Go to sign in"
+        >
+          <Text style={{ color: "#fff", fontSize: 15, fontWeight: "800" }}>Go to sign in</Text>
+        </Touchable>
+      </View>
+    );
+  }
 
   return (
     <View style={[s.page, { paddingTop: insets.top }]}>

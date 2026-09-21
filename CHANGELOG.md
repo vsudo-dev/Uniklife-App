@@ -9,6 +9,35 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Fixed
+- **The surface kill-switch never switched three of the five surfaces off.**
+  Communities was turned off on 2026-09-18 and has been on screen ever since,
+  on the website and in the app.
+
+  `resolve_user_access` builds its entitlement map by walking
+  `plan_entitlements` for the members plan, so a feature with no row there
+  never appeared in the response at all — and `surface.communities`,
+  `surface.products` and `surface.tracker` have none. Both clients read a
+  missing key as "visible unless the server said no" (`sectionOn`), which is
+  deliberate so a phone in a tunnel does not lose the app. The two behaviours
+  together meant `platform_features.global_enabled = false` changed nothing.
+
+  Confirmed against the live database before the fix: `surface.communities` was
+  `global_enabled = false`, and the resolver returned 22 entitlement keys with
+  that key absent from all of them. Migration **0237** returns every globally
+  disabled feature explicitly as `enabled: false`, whether or not a plan grants
+  it, applied last so it overrides the plan — a kill-switch a plan can outvote
+  is not a kill-switch. Verified afterwards: it now comes back
+  `{"enabled": false}` and resolves to hidden. Communities is gone from Explore
+  on both the website and the app, through the switch that was always meant to
+  do it rather than by deleting a card.
+
+- **The apps signup screen had no gate.** The sign-in link was hidden, but a
+  deep link, a notification payload or a restored navigation state landed
+  straight on the wizard, which the server would refuse only at the last step —
+  after the whole thing had been filled in. It now shows the same Invitation
+  only screen as the web, which is the enforcement point for that same reason.
+
 ### Added
 - **Sequential unlock: finish a lesson to open the next.** A per-course option
   in the Learning manager, **off by default** and off for every course that
@@ -996,7 +1025,9 @@ a locally-owned field reports the ownership rather than "no change".
   `0235_staff_can_manage_community_members.sql` — applied live and recorded
 - `src/components/admin/community-detail.tsx` — roster controls now write
 - `src/lib/signup-gate.ts`, `mobile/lib/signup-gate.ts` — the gate the UI reads
-- `supabase/migrations/0236_sequential_lesson_unlock.sql` — applied live and recorded
+- `supabase/migrations/0236_sequential_lesson_unlock.sql`,
+  `0237_kill_switch_applies_to_every_feature.sql` — applied live and recorded
+- `mobile/app/(auth)/signup.tsx` — Invitation only screen, matching the web
 - `src/lib/lms.ts`, `mobile/lib/lms.ts` — curriculum merge and lock state
 - `src/components/admin/lms-admin.tsx` — the course option
 - `src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx` — locked rows
