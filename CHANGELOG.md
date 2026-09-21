@@ -225,6 +225,21 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Added (docs)
+- **`docs/PARTNER_SYNC.md` — the integration guide to hand the partner.**
+  Written for their engineers rather than for us: the webhook contract in both
+  directions, the Standard Webhooks signing scheme with a worked example, the
+  pull API shape we expect, the field-ownership split, the DPDP position, and
+  a go-live sequence. It leads with the two things only they can supply — one
+  real sample record and the complete list of level values — because those are
+  what actually block switching this on.
+
+  It calls out the `apikey` header explicitly, with the exact error text, since
+  omitting it produces a `401` that looks like a signature problem and is not.
+  And it explains *why* an unrecognised level is rejected rather than defaulted,
+  using the demotion bug as the reason — a partner who understands the
+  consequence is far more likely to send a complete list.
+
 ### Added (security)
 - `sync_read_secret()` (migration 0225) resolves one Vault secret by name for
   the sync function. Granted to `service_role` only, with `anon` and
@@ -240,6 +255,7 @@ first reading of that result was wrong.
 - `supabase/migrations/0226_sync_outbound_queue.sql` — outbound queue + cron; applied live and recorded
 - `src/components/admin/partner-sync-admin.tsx`, `src/lib/user-sync.ts` — the admin tab
 - `supabase/config.toml` — pins `verify_jwt = false` for user-sync
+- `docs/PARTNER_SYNC.md` — integration guide for the partner's engineers
 - `supabase/functions/_shared/sync-map.ts` + `sync-map.test.ts` — mapper and its tests
 - `supabase/functions/admin-import/index.ts` — silent demotion fixed; deployed
 
