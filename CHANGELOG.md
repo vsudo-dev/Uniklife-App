@@ -98,8 +98,83 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Nothing is connected to a partner yet; `sync_connections.active` ships
   `false`. This is the foundation, not the wiring.
 
+### Added (the sync engine itself)
+- **`user-sync` edge function** — the working two-way engine on top of 0224.
+  Partner-facing: `POST ?receive=<connection key>`, HMAC-verified in the
+  Standard Webhooks shape (`sign("<id>.<timestamp>.<body>")`), which queues
+  and returns immediately so a slow write can never make the partner think
+  delivery failed and retry. Staff-facing: connection/mapping/value-map/
+  ownership CRUD plus `test_connection`, `preview`, `suggest_mapping`,
+  `pull`, `process_inbound`, `conflicts`, `dead_letters`.
+
+- **`_shared/sync-map.ts` — the mapper.** Pure, no network, no database, so
+  it can be reasoned about and tested directly. Enforces the four rules that
+  matter: target columns must be on the SQL allowlist (the mapping document
+  is user input, and a mapper that can name any column is an export tool);
+  an unmapped enum fails the row and never defaults; required fields that go
+  missing are reported rather than written as null; and values are normalised
+  before comparison, because a diff that is never empty is an infinite loop.
+
+- **`test_connection`** reports credential resolution, webhook-secret
+  presence, reachability, mapping validity and whether the connection is
+  actually live — each as a separate pass/fail with a reason, so a
+  half-configured connection says which half.
+
+- **`suggest_mapping`** proposes a mapping from a real partner payload by
+  matching leaf field names (email/mobile/tier/username...), attaches the
+  `member_level` value map automatically, and warns about exactly the failure
+  this whole feature is shaped around: any level value not in the map will
+  fail the record rather than silently becoming BOSS. Deterministic and
+  offline — it costs nothing and cannot hallucinate a column, since anything
+  it proposes is filtered back through the allowlist.
+
+### Tested
+Fifty checks, all passing — unit tests for the mapper plus three smoke suites
+run against the **live deployment**, not mocks:
+
+- **11 unit** (`deno test`): path reading, `MSCB → msgb`, unmapped level
+  refused, off-allowlist column refused, objects refused rather than
+  stringified, phone/email normalisation, ownership, conflict recording.
+- **18 end-to-end** as a genuinely minted owner session: connection listing,
+  the full `test_connection` check list, `preview` of the MSCB case,
+  allowlist guard, AI suggestion quality.
+- **8 inbound webhook**: valid signature accepted, replayed event id deduped
+  to a single row, bad signature rejected, stale timestamp rejected.
+- **13 behavioural**: identical payload is a no-op; `phone` (remote-owned)
+  applies; a formatting-only phone change still writes nothing; an attempted
+  **email hijack is ignored** because email is locally owned; a level
+  promotion applies and lands in `member_level_history` with its sync origin
+  and emits `user.level_changed`; our own write coming back is **dropped as
+  an echo**; and an unmapped level fails the record, leaves the level
+  untouched and dead-letters the payload for replay.
+
+Two findings from testing rather than reading:
+- **One early test was a false pass.** The "bad signature rejected" case was
+  getting a 401 from the Supabase gateway before ever reaching our code,
+  because the request carried no `apikey`. Re-tested with the header, it
+  genuinely exercises the signature check — and a real signature was then
+  tested too, which the first pass never did.
+- **Operational consequence**: the partner must send the Supabase anon key as
+  an `apikey` header alongside their signature, or their webhook is rejected
+  at the gateway and never reaches us. That belongs in whatever we hand them.
+
+All test data was removed afterwards — connection, member, identity link,
+queue rows and the Vault secret. Verified back to 1 profile, 0 connections,
+0 leftover secrets.
+
+### Added (security)
+- `sync_read_secret()` (migration 0225) resolves one Vault secret by name for
+  the sync function. Granted to `service_role` only, with `anon` and
+  `authenticated` revoked **by name** — "revoke from public" does not remove
+  those grants on a Supabase RPC, and a function returning arbitrary Vault
+  secrets to `authenticated` would be a credential oracle. Verified after
+  applying: anon `false`, authenticated `false`, service_role `true`.
+
 ### Key files
 - `supabase/migrations/0224_user_sync_foundation.sql` — applied live and recorded
+- `supabase/migrations/0225_sync_read_secret.sql` — applied live and recorded
+- `supabase/functions/user-sync/index.ts` — the engine; deployed
+- `supabase/functions/_shared/sync-map.ts` + `sync-map.test.ts` — mapper and its tests
 - `supabase/functions/admin-import/index.ts` — silent demotion fixed; deployed
 
 ## 2026-09-21 — Staff permissions are actually enforced at the database
