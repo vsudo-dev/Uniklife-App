@@ -205,6 +205,52 @@ nothing here except lockout bugs.
   chart) plus the one intentional `audit_logs` insert. Permission-gated
   policies went from **21 to 111**.
 
+### Changed (role builder)
+- **Permission groups no longer hand out dangerous permissions** (migration
+  0223). 0220 established that groups are authoring-time stamps — the role
+  builder's `toggleGroup()` expands one into explicit
+  `platform_role_permissions` rows — and that the design is right. The
+  problem was what the groups *contained*: built from the 23-module ×
+  19-action cross-product in 0029, a "group" was every action on a module.
+  One click labelled "Analytics" granted `analytics.delete`,
+  `reports.configure` and `dashboard.suspend` alongside the reads somebody
+  actually wanted.
+
+  `platform_permissions` now carries `is_dangerous`, set for the
+  irreversible, exfiltrating and privilege-altering verbs — `delete`,
+  `export`, `configure`, `transfer` — plus named singles:
+  `permissions.override`, `roles.write`, `users.ban`, `users.delete`, the
+  staff credential resets (`reset_password`, `reset_mfa`, `force_logout`,
+  `revoke`), money movement (`issue_refund`, `settlement`, `export_gst`) and
+  the break-glass switches (`system.critical`, `demo_data.toggle`). 107 keys
+  in total. Those keys were then removed from every group bundle.
+
+  `suspend` is deliberately **not** dangerous — suspending a member is
+  routine, reversible moderation work and belongs in a community
+  moderator's normal kit. Flagging it would make the flag noise.
+
+  Dangerous keys remain fully grantable; they are simply no longer bundled.
+  You can still give a role `analytics.delete` — you now have to mean it.
+
+  Group sizes after: analytics 64 → 52, finance 57 → 43, content 48 → 40,
+  security 43 → 35, staff 29 → 19, learning/marketplace/communities 42 → 34.
+  `read_only_pack` is unchanged at 23, since it never held a dangerous key.
+
+- **Zero blast radius, and verified as such.** Because groups are not
+  resolved at check time, editing group membership grants and revokes
+  nothing — `platform_role_permissions` was unchanged by this migration (the
+  row count moved only by the 8 rows migration 0219 added for
+  `billing.write` / `notifications.send`). Nobody signed in today gained or
+  lost a permission; only what a future click in the role builder produces
+  has changed.
+
+- **The flag is wired, not decorative.** 0220 warned about tables that look
+  wireable and are never read, so `is_dangerous` was surfaced in the same
+  change rather than left for later: `PlatformPermission.isDangerous` in
+  `src/lib/platform-rbac.ts`, and the role-builder matrix renders a
+  dangerous key in danger colours with a tooltip explaining that it is
+  excluded from every group bundle and must be granted deliberately.
+
 ### Noted, not changed
 - The client-side permission set built by `fetchMyStaffAccess` is assembled
   from role permissions only — it never reads
@@ -220,6 +266,8 @@ nothing here except lockout bugs.
 - `supabase/migrations/0220_permission_group_semantics.sql` — comments only; applied live and recorded
 - `supabase/migrations/0221_sensitive_read_enforcement.sql` — sensitive reads; applied live and recorded
 - `supabase/migrations/0222_staff_console_read_enforcement.sql` — staff console records; applied live and recorded
+- `supabase/migrations/0223_dangerous_permissions_and_safe_groups.sql` — is_dangerous + group curation; applied live and recorded
+- `src/lib/platform-rbac.ts`, `src/components/admin/staff-admin.tsx` — surface is_dangerous in the role builder
 
 ## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
 

@@ -32,6 +32,11 @@ export type PlatformPermission = {
   name: string;
   description: string;
   groupKey: string;
+  /** Irreversible, exfiltrating or privilege-altering — deletes, exports,
+      configure, ownership transfer, refunds, bans, credential resets. These
+      are deliberately excluded from permission-group bundles (migration
+      0223), so they can only be granted by ticking them one at a time. */
+  isDangerous: boolean;
 };
 
 export type PermissionGroup = {
@@ -237,6 +242,7 @@ function mapPerm(r: Record<string, unknown>): PlatformPermission {
     name: s(r.name),
     description: s(r.description),
     groupKey: s(r.group_key, "general"),
+    isDangerous: r.is_dangerous === true,
   };
 }
 

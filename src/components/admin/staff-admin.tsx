@@ -1220,8 +1220,8 @@ function RolesMatrix({
                     <td className="px-2 py-1.5 font-semibold capitalize">{cat}</td>
                     {PERMISSION_ACTIONS.map((a) => {
                       const key = `${cat}.${a}`;
-                      const exists = perms.some((p) => p.key === key);
-                      if (!exists) {
+                      const perm = perms.find((p) => p.key === key);
+                      if (!perm) {
                         return (
                           <td key={a} className="px-1 py-1.5 text-center text-ink-3">
                             ·
@@ -1229,14 +1229,26 @@ function RolesMatrix({
                         );
                       }
                       const on = keys.has(key);
+                      /* Dangerous keys are excluded from the group bundles
+                         (migration 0223), so reaching one is always a
+                         deliberate click. Colour it like one. */
+                      const risky = perm.isDangerous;
                       return (
                         <td key={a} className="px-1 py-1.5 text-center">
                           <button
                             type="button"
                             disabled={!can("roles.write") && !can("*")}
+                            title={
+                              risky
+                                ? `${key} — irreversible or privilege-altering. Not included in any group bundle; grant deliberately.`
+                                : key
+                            }
                             className={cn(
                               "inline-flex size-6 items-center justify-center rounded-md text-[10px] font-bold",
-                              on ? "bg-brand/15 text-brand" : "bg-card-2 text-ink-3",
+                              on && risky && "bg-danger/15 text-danger ring-1 ring-danger/30",
+                              on && !risky && "bg-brand/15 text-brand",
+                              !on && risky && "bg-card-2 text-danger/60",
+                              !on && !risky && "bg-card-2 text-ink-3",
                             )}
                             onClick={() => toggleKey(key)}
                           >
