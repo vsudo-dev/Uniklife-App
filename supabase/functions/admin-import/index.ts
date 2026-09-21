@@ -203,12 +203,7 @@ Deno.serve(async (req) => {
 
     /* ---- validate + de-duplicate within the chunk ----------------------- */
     const outcomes: Outcome[] = [];
-    const journeyWrites: {
-      id: string;
-      uniklife_enrolled: boolean;
-      uniklife_journey: string;
-      updated_by_origin: string;
-    }[] = [];
+    const journeyWrites: { id: string; level: string }[] = [];
     const usable: { row: Row; index: number; email: string }[] = [];
     const seen = new Set<string>();
 
@@ -343,7 +338,14 @@ Deno.serve(async (req) => {
         // Confirmed on creation: these are accounts the platform owner is vouching
         // for, and an unconfirmed account cannot sign in with an OTP.
         email_confirm: true,
-        user_metadata: { name: clean(u.row.name), imported: true },
+        // `created_by_admin` is what tells the signup gate this is not somebody
+        // registering themselves — an import is staff adding members, and must
+        // keep working while public signup is closed. See migration 0229.
+        user_metadata: {
+          name: clean(u.row.name),
+          imported: true,
+          created_by_admin: true,
+        },
       });
 
       if (error) {
@@ -443,30 +445,70 @@ Deno.serve(async (req) => {
          an unrecognised level are rejected before any account is created.
          See the guard above the dry-run block. */
       const stage = journeyOf(c.u.row.uniklife_journey) ?? "boss";
-      journeyWrites.push({
-        id: c.userId,
-        uniklife_enrolled: true,
-        uniklife_journey: stage,
-        updated_by_origin: "import",
-      });
+      journeyWrites.push({ id: c.userId, level: stage });
     }
 
     /* ---- Uniklife stage --------------------------------------------------
        Written here rather than through p_import_user_row, whose signature is
-       fixed and shared. One upsert for the whole batch, carrying only the two
-       journey columns — PostgREST's merge-duplicates updates exactly the
-       columns present, so nothing else on the profile is touched.
+       fixed and shared.
+
+       This used to be `upsert(..., { onConflict: "id" })` on `profiles`, on the
+       belief that PostgREST merges only the columns present. It does not: it
+       compiles to INSERT ... ON CONFLICT, and the INSERT is rejected for a
+       missing `handle` (NOT NULL, no default) before the conflict clause is
+       ever reached. The error was logged and swallowed, so every import
+       reported success while leaving every member on the BOSS default,
+       whatever the sheet said. See migration 0230.
+
+       `import_set_member_levels` is a plain set-based UPDATE, so it touches
+       only the journey columns and cannot trip over `handle`. One statement per
+       chunk, whatever the chunk size.
 
        A blank cell is left alone on purpose: a sheet that omits the column must
        not un-enrol everyone it mentions.
     --------------------------------------------------------------------- */
-    if (journeyWrites.length) {
-      const { error: jErr } = await sb
+    /* ---- first-sign-in password -----------------------------------------
+       An imported member's account is created with a random password nobody
+       has ever seen, so they arrive via OTP or Google and would otherwise
+       never hold a credential of their own. Flagging them puts them on the
+       set-password screen at first sign-in, exactly like a member added one at
+       a time through "Add member". See migration 0229.
+
+       Only accounts created by THIS chunk are flagged: an existing member
+       re-imported from a corrected sheet already has a password, and must not
+       be sent back to a set-password screen for it.
+
+       An UPDATE, never an upsert — see the note on the level write below.
+    --------------------------------------------------------------------- */
+    const newIds = created.filter((c) => c.isNew && c.userId).map((c) => c.userId as string);
+    if (newIds.length) {
+      const { error: pErr } = await sb
         .from("profiles")
-        .upsert(journeyWrites, { onConflict: "id" });
-      // A failed stage write must not fail the import — the accounts are real
-      // and the stage is recoverable by re-running the same sheet.
-      if (jErr) console.error("uniklife stage write failed:", jErr.message);
+        .update({ must_set_password: true })
+        .in("id", newIds);
+      if (pErr) console.error("must_set_password write failed:", pErr.message);
+    }
+
+    let levelWriteError: string | null = null;
+    if (journeyWrites.length) {
+      const { error: jErr } = await sb.rpc("import_set_member_levels", {
+        p_rows: journeyWrites,
+      });
+      if (jErr) {
+        // The accounts themselves are real, so the import still stands — but a
+        // silent failure here is exactly what produced a whole sheet of wrong
+        // levels, so it goes on the job's error list and back to the browser.
+        // Re-running the same sheet repairs the levels.
+        levelWriteError = jErr.message;
+        console.error("uniklife stage write failed:", jErr.message);
+        await sb.from("user_import_errors").insert({
+          job_id: jobId,
+          row_number: null,
+          email: null,
+          reason: `member levels not applied to ${journeyWrites.length} row(s): ${jErr.message}`,
+          raw: null,
+        });
+      }
     }
 
     /* ---- record the failures, and only the failures --------------------- */
@@ -502,7 +544,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", jobId);
 
-    return json({ results: outcomes, counts });
+    return json({ results: outcomes, counts, levelWriteError });
   }
 
   /* ============================== finish ================================= */

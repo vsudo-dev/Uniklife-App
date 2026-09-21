@@ -166,6 +166,11 @@ export function UserImportModal({
       toast("No rows found — is the first line a header?", "danger");
       return;
     }
+    loadTable(table, name);
+  }
+
+  /** Everything after parsing, shared by the CSV and Excel paths. */
+  function loadTable(table: { header: string[]; rows: string[][] }, name: string) {
     setHeader(table.header);
     setRows(table.rows);
     setMapping(guessMapping(table.header));
@@ -176,6 +181,51 @@ export function UserImportModal({
     setFinished(false);
   }
 
+  /**
+   * Read an .xlsx/.xls workbook's first sheet into the same shape `parseCsv`
+   * produces, so everything downstream — mapping, de-duplication, chunking —
+   * stays unaware of where the rows came from.
+   *
+   * The parser is imported only when an Excel file is actually chosen. Most
+   * imports are CSV, and there is no reason to put a spreadsheet parser in the
+   * bundle of everyone who opens the admin.
+   *
+   * Every cell is stringified because the rest of the pipeline works in text: a
+   * phone number Excel has helpfully stored as the number 919876543210 must not
+   * reach the server as `9.19876543e+11`, and a date cell must not arrive as a
+   * Date object. Dates are taken as their ISO day, which is what a "joined on"
+   * column means.
+   */
+  async function loadWorkbook(file: File) {
+    // The `/browser` entry point specifically: the package exports no bare root,
+    // and the default `/node` build reaches for `fs`.
+    const readXlsx = (await import("read-excel-file/browser")).default;
+    // v9 always answers `[{ sheet, data }]`, one entry per sheet, whatever the
+    // `sheet` option says — so the rows have to be unwrapped rather than asked
+    // for. Tolerant of a bare grid too, in case a future version returns one.
+    const raw = (await readXlsx(file)) as unknown;
+    const first = (raw as unknown[])[0];
+    const grid = (Array.isArray(first)
+      ? raw
+      : ((first as { data?: unknown[][] })?.data ?? [])) as unknown[][];
+    const cell = (v: unknown) =>
+      v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim();
+
+    const rowsOut = grid.map((r) => r.map(cell));
+    // Excel keeps trailing blank rows and columns from any stray formatting.
+    const body = rowsOut.filter((r) => r.some((c) => c !== ""));
+    if (!body.length) return null;
+
+    const header = body[0];
+    const width = header.length;
+    // Padded to the header's width: Excel omits trailing empty cells, and the
+    // column mapping indexes into each row by position.
+    return {
+      header,
+      rows: body.slice(1).map((r) => Array.from({ length: width }, (_, i) => r[i] ?? "")),
+    };
+  }
+
   async function onFile(file: File | null | undefined) {
     if (!file) return;
     // A 10,000-row CSV is around 1MB; reading it whole is fine. The guard is for
@@ -184,6 +234,23 @@ export function UserImportModal({
       toast("That file is over 25MB — split it before importing", "danger");
       return;
     }
+
+    if (/\.xlsx?$/i.test(file.name)) {
+      try {
+        const table = await loadWorkbook(file);
+        if (!table || !table.header.length || !table.rows.length) {
+          toast("No rows found in that workbook's first sheet", "danger");
+          return;
+        }
+        loadTable(table, file.name);
+      } catch {
+        // Usually a genuine .xls (the old binary format) renamed to .xlsx, which
+        // this parser cannot read. Saying so beats "something went wrong".
+        toast("Could not read that workbook — re-save it as .xlsx or CSV", "danger");
+      }
+      return;
+    }
+
     load(await file.text(), file.name);
   }
 
@@ -424,14 +491,15 @@ export function UserImportModal({
           <>
             <div className="rounded-xl border border-dashed border-line bg-card-2/40 p-6 text-center">
               <FileSpreadsheet className="mx-auto size-7 text-ink-3" />
-              <p className="mt-2 text-[13px] font-semibold">Choose a CSV file</p>
+              <p className="mt-2 text-[13px] font-semibold">Choose a CSV or Excel file</p>
               <p className="mt-0.5 text-[11px] text-ink-3">
-                Comma, semicolon or tab separated. Column names are matched automatically.
+                .xlsx, or CSV separated by comma, semicolon or tab. Column names are
+                matched automatically.
               </p>
               <input
                 ref={fileRef}
                 type="file"
-                accept=".csv,.txt,text/csv"
+                accept=".csv,.txt,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="hidden"
                 onChange={(e) => void onFile(e.target.files?.[0])}
               />

@@ -9,9 +9,70 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Added
+- **Bulk import accepts Excel workbooks, not just CSV.** The picker took
+  `.csv/.txt` only, so the usual route was "export the members sheet to CSV
+  first" — an extra step that is also where phone numbers get mangled. An
+  `.xlsx` now loads directly into the same mapping and dry-run flow; the parser
+  is fetched only when an Excel file is actually chosen, so it stays out of
+  everyone else's bundle.
+
+  Cells are stringified on the way in, which matters more than it sounds: Excel
+  stores a phone number as the *number* 919876543210, and without this it would
+  reach the server as `9.19876543e+11`. Verified against a real workbook that
+  phone digits survive, short rows are padded to the header width, and Excel's
+  trailing blank rows are dropped. The old binary `.xls` is not readable — the
+  error says to re-save rather than "something went wrong".
+
 ### Fixed
-- **The importer silently demoted members whose level was misspelled.** This
-  is the one to read. `admin-import` validated member-level spelling **only
+- **Bulk import has never once applied a member level.** Found while checking
+  the importer against a real 5,000-member sheet. Every bulk import ever run
+  reported complete success while putting **every member on BOSS**, whatever
+  the sheet said.
+
+  `admin-import` wrote the levels for a whole chunk with
+  `upsert(rows, { onConflict: "id" })` on `profiles`, on the belief that
+  PostgREST merges only the columns present. It does not — it compiles to
+  `INSERT … ON CONFLICT`, and the INSERT was rejected for a missing `handle`
+  (NOT NULL, no default) before the conflict clause was ever reached. The
+  failure was caught and `console.error`'d under "a failed stage write must not
+  fail the import", so nothing surfaced: the accounts were real and correct in
+  every other respect, and only the level was wrong.
+
+  Replaced with `import_set_member_levels`, a set-based `UPDATE` that touches
+  only the journey columns and so cannot trip over `handle` — one statement per
+  chunk at any chunk size. A failure now goes on the job's error list and back
+  to the browser instead of into the logs; re-running the same sheet repairs
+  the levels.
+
+  This is the *same* failure as the misspelling bug below, one layer further
+  down: that guard stops a bad level being written, this stops a good one being
+  silently dropped. Both had to be fixed for a 5,000-row import to mean
+  anything.
+
+- **Imported members skipped the mandatory first password.** Their accounts are
+  created with a random password nobody has ever seen, so they arrive by OTP or
+  Google holding no credential of their own — but `must_set_password` was left
+  at its `false` default, so they were never sent to the set-password screen
+  that a member added one at a time gets. Now set for accounts created by the
+  import; a member re-imported from a corrected sheet already has a password
+  and is deliberately left alone.
+
+- **The signup gate refused inserts it could not classify.** In
+  `check_oauth_signup_allowed`, `is_google` was NULL rather than false when a
+  row carried no provider metadata, so `if not is_google then return new` did
+  not branch and the row fell through to the closed-signup refusal — rejected
+  as a Google signup despite naming no provider. GoTrue always stamps a
+  provider, so no live path was affected, but the gate now fails open for a row
+  it cannot classify. Verified after the fix that a stranger arriving via
+  Google is still refused while signup is closed, and that an admin-added
+  member and a provider-less insert both pass.
+
+- **The importer did not identify itself to the signup gate.** It now sets
+  `created_by_admin`, like the single "Add member" path: an import is staff
+  adding members and must keep working while public signup is closed.
+
+- **The importer silently demoted members whose level was misspelled.** `admin-import` validated member-level spelling **only
   in a dry run**; a real run fell through to `journeyOf(...) ?? "boss"` and
   coerced anything it did not recognise to **BOSS — the lowest level** — with
   no error, no audit row, and afterwards no way to tell which members had
@@ -629,7 +690,12 @@ a locally-owned field reports the ownership rather than "no change".
 - `supabase/config.toml` — pins `verify_jwt = false` for user-sync
 - `docs/PARTNER_SYNC.md` — integration guide for the partner's engineers
 - `supabase/functions/_shared/sync-map.ts` + `sync-map.test.ts` — mapper and its tests
-- `supabase/functions/admin-import/index.ts` — silent demotion fixed; deployed
+- `supabase/functions/admin-import/index.ts` — silent demotion fixed, level write
+  repaired, `must_set_password` and `created_by_admin` set; deployed
+- `supabase/migrations/0230_import_set_member_levels.sql` — applied live and recorded
+- `supabase/migrations/0231_signup_gate_null_provider.sql` — applied live and recorded
+- `src/components/admin/user-import.tsx` — Excel support; `read-excel-file` added
+  as a dependency, dynamically imported
 
 ## 2026-09-21 — Staff permissions are actually enforced at the database
 
