@@ -604,39 +604,52 @@ export function SignupCard() {
   );
 }
 
+
 /**
  * What a closed platform shows instead of the signup wizard.
  *
- * It explains the two things somebody in this position needs to know — that
- * accounts are created for them, and that once one exists they sign in with
- * that same address — and sends them to the sign-in screen rather than leaving
- * a dead end. Both routes named here are the ones the server actually honours:
- * an emailed code, or Google against an address a staff member has already
- * added.
+ * This is the screen people actually reach while registration is off, so it
+ * gets the attention rather than the wizard behind it. It answers the two
+ * questions somebody in this position has — why can't I sign up, and what do I
+ * do instead — and names the two ways in that the server genuinely honours: an
+ * emailed code, or Google against an address a staff member has already added.
+ *
+ * It ends at the sign-in screen rather than a dead end, because most people who
+ * land here already have an account and simply took the wrong door.
  */
 function InvitationOnly() {
+  const steps = [
+    { n: 1, text: "Ask your Uniklife contact to add your email address." },
+    { n: 2, text: "Come back and sign in with that same address." },
+    { n: 3, text: "Use the code we email you, or continue with Google." },
+  ];
+
   return (
     <AuthCard
       title="Invitation only"
-      sub="New accounts are created by the Uniklife team"
-      eyebrow="Uniklife"
+      sub="Accounts on Uniklife are created by the team, not signed up for."
+      eyebrow="Members only"
     >
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-line bg-card-2/60 p-4">
-          <p className="text-[13px] leading-relaxed text-ink-2">
-            Uniklife is not open for self-registration at the moment. Ask your Uniklife
-            contact to add you, and you will be able to sign in straight away with that
-            same email address — either with a code we send you, or with Google.
-          </p>
-        </div>
+      <div className="space-y-5">
+        <ol className="space-y-3">
+          {steps.map((s) => (
+            <li key={s.n} className="flex gap-3">
+              <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                {s.n}
+              </span>
+              <p className="text-[13.5px] leading-relaxed text-ink-2">{s.text}</p>
+            </li>
+          ))}
+        </ol>
 
         <Link href="/login" className={cn(btn("primary", "md", "w-full"))}>
           Go to sign in
         </Link>
 
-        <p className="text-center text-[11px] text-ink-4">
-          Already added and it still will not let you in? Use the same address your
-          contact registered for you.
+        <p className="flex items-start gap-1.5 rounded-xl bg-card-2/70 px-3 py-2.5 text-[11.5px] leading-relaxed text-ink-3">
+          <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" strokeWidth={2.2} />
+          Already been added and still cannot get in? Sign in with the exact email your
+          contact registered — a different address will not find your account.
         </p>
       </div>
     </AuthCard>

@@ -53,6 +53,38 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   alone — otherwise someone allowed to see reports but not revenue would export
   revenue and get an empty file from RLS, which reads as success.
 
+### Changed
+- **One auth design instead of two.** Sign-in and sign-up looked like different
+  products because they *were* different layouts, and neither was shared.
+  `LearningLoginShell` opened with `if (pathname !== "/login") return children`,
+  so **/login rendered its own shell** — a story panel, a four-scene photo
+  collage and its own stylesheet — and never saw the auth layout at all.
+  Everything else (/signup, /forgot, /otp) got the other one: a map backdrop, an
+  "experience panel" beside the form, a mobile map watermark and a ~170px
+  atmospheric seam blending the halves.
+
+  Both are gone, replaced by a single centred column on a quiet brand-tinted
+  surface — two soft radials and a masked grid, all from theme tokens so dark
+  mode follows without a second set of images, and all `pointer-events-none`
+  under the form. The brand mark moved into the layout as `AuthMark`, so it
+  renders once for every route and every screen size instead of three different
+  ways. `AuthCard` keeps its chrome on desktop now: it used to drop its border,
+  background and shadow at `lg` because the frosted panel beside it supplied the
+  edges, and with the panel gone there was nothing left to give it shape.
+
+  Deleted: `learning-login-shell.tsx` and its CSS module, `backdrop.tsx`,
+  `experience-panel.tsx`, `auth-splash.tsx` (a 780ms boot animation ahead of a
+  screen that is already instant). Their `globals.css` rules are **left in
+  place** — about 47 lines, scattered between lines 4123 and 5634 and
+  interleaved with rules that are still live, so cutting them by pattern risked
+  breaking the stylesheet for a cosmetic saving. Worth a careful pass later.
+
+- **The Invitation only screen got the attention, not the wizard.** With
+  registration closed the wizard is unreachable, so the effort went to the
+  screen people actually land on: three numbered steps saying what to do, and a
+  note that the address has to match exactly the one their contact registered —
+  which is the thing that will otherwise generate support messages.
+
 ### Fixed
 - **"Invitation only" was only half true: the UI never asked.** The switch has
   worked on the server since migration 0229 — `auth-otp` refuses a signup and
@@ -924,6 +956,8 @@ a locally-owned field reports the ownership rather than "no change".
   `0235_staff_can_manage_community_members.sql` — applied live and recorded
 - `src/components/admin/community-detail.tsx` — roster controls now write
 - `src/lib/signup-gate.ts`, `mobile/lib/signup-gate.ts` — the gate the UI reads
+- `src/app/(auth)/layout.tsx`, `src/components/auth/auth-mark.tsx`,
+  `auth-card.tsx` — the new single auth surround
 - `src/components/auth/login-card.tsx`, `signup-card.tsx`,
   `src/components/layout/account-menu.tsx`, `sidebar.tsx`,
   `mobile/app/(auth)/login.tsx` — signup entry points gated
