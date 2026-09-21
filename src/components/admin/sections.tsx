@@ -96,8 +96,10 @@ import { TrackerAdmin } from "./tracker-admin";
 import { EventsAdmin } from "./events-admin";
 import { StaffAdmin } from "./staff-admin";
 import { SecurityAdmin } from "./security-admin";
+import { PartnerSyncAdmin } from "./partner-sync-admin";
 import { useStaffAccess } from "./staff-access";
-import { SLUG_PERMISSION } from "@/lib/platform-rbac";
+import { slugPermissions } from "@/lib/platform-rbac";
+import { visibleTabs } from "./nav";
 import { EmptyState } from "@/components/ui/empty-state";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 import { Donut, Kpi, Panel, Pill, SectionHead, Table, TrendChart, type Tone } from "./widgets";
@@ -129,7 +131,7 @@ function SectionGuard({ slug, children }: { slug: string; children: React.ReactN
     return <div className="py-16 text-center text-sm text-ink-3">Checking permissions…</div>;
   }
   if (!canSlug(slug) && !can("*")) {
-    const need = SLUG_PERMISSION[slug] ?? "admin.access";
+    const need = slugPermissions(slug).join("” or “");
     return (
       <EmptyState
         icon={ShieldAlert}
@@ -141,6 +143,61 @@ function SectionGuard({ slug, children }: { slug: string; children: React.ReactN
   return <>{children}</>;
 }
 
+/**
+ * A section that merges several former top-level screens onto one page.
+ *
+ * The tab strip is built from the nav, filtered by permission, so a viewer sees
+ * only the parts they are entitled to — merging the pages must not merge the
+ * grants. `panels` supplies the body for each tab id; a tab with no panel is
+ * dropped rather than rendering an empty shell.
+ *
+ * `urlKey="tab"` keeps the open tab in the address bar, which is also what the
+ * redirects from the old slugs land on (`/admin/logs` → `/admin/staff?tab=logs`).
+ */
+function MergedSection({
+  slug,
+  title,
+  sub,
+  panels,
+}: {
+  slug: string;
+  title: string;
+  sub: string;
+  panels: Record<string, React.ReactNode>;
+}) {
+  const { can } = useStaffAccess();
+  const items = visibleTabs(slug, can)
+    .filter((t) => panels[t.id] !== undefined)
+    .map((t) => ({ id: t.id, label: t.label, content: panels[t.id] }));
+
+  if (!items.length) {
+    return (
+      <EmptyState
+        icon={ShieldAlert}
+        title="Nothing here for you"
+        description="You can open this section, but none of its areas match your permissions."
+      />
+    );
+  }
+
+  // One remaining tab is not a choice — show the panel without a strip.
+  if (items.length === 1) {
+    return (
+      <div className="space-y-4">
+        <SectionHead title={title} sub={sub} />
+        {items[0].content}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <SectionHead title={title} sub={sub} />
+      <Tabs urlKey="section" items={items} />
+    </div>
+  );
+}
+
 /* ============================== registry ================================== */
 
 export function AdminSection({ slug }: { slug: string }) {
@@ -149,35 +206,107 @@ export function AdminSection({ slug }: { slug: string }) {
     case "": body = <Overview />; break;
     case "users": body = <UsersAdmin />; break;
     case "businesses": body = <BusinessesAdmin />; break;
-    case "communities": body = <CommunityAdmin />; break;
-    case "groups": body = <MessagingAdmin />; break;
     case "learning": body = <LmsAdmin />; break;
     case "tracker": body = <TrackerAdmin />; break;
     case "events": body = <EventsAdmin />; break;
     case "moderation": body = <ModerationAdmin />; break;
     case "crm": body = <Crm />; break;
     case "support": body = <Support />; break;
-    case "security": body = <SecurityAdmin />; break;
-    case "staff": body = <StaffAdmin />; break;
-    case "logs": body = <Logs />; break;
-    case "analytics": body = <AnalyticsAdmin />; break;
-    case "ai": body = <AiAdmin />; break;
-    case "communications": body = <CommunicationsAdmin />; break;
-    case "email-templates": body = <EmailStudio />; break;
-    case "finance": body = <Finance />; break;
-    case "referrals": body = <ReferralsAdmin />; break;
-    case "notifications": body = <NotificationsAdmin />; break;
-    case "mobile": body = <MobileConfigSection />; break;
-    case "feed-promo": body = <CmsAdmin defaultTab="feed" />; break;
-    case "flags": body = <PlanFeaturesAdmin />; break;
-    case "branding": body = <BrandingAdmin />; break;
-    case "cms": body = <CmsAdmin />; break;
-    case "seo": body = <SeoAdmin />; break;
-    case "reports": body = <Reports />; break;
-    case "integrations": body = <IntegrationsAdmin />; break;
-    case "automations": body = <AutomationsAdmin />; break;
-    case "database": body = <DatabaseSection />; break;
-    case "storage": body = <StorageSection />; break;
+
+    case "spaces":
+      body = (
+        <MergedSection
+          slug="spaces"
+          title="Spaces"
+          sub="Communities, and the groups and channels inside them"
+          panels={{ communities: <CommunityAdmin />, groups: <MessagingAdmin /> }}
+        />
+      );
+      break;
+
+    case "staff":
+      body = (
+        <MergedSection
+          slug="staff"
+          title="Staff & access"
+          sub="Who works on the platform, what they may do, and what they did"
+          panels={{ staff: <StaffAdmin />, security: <SecurityAdmin />, logs: <Logs /> }}
+        />
+      );
+      break;
+
+    case "analytics":
+      body = (
+        <MergedSection
+          slug="analytics"
+          title="Analytics & reports"
+          sub="What the platform is doing, and exports of it"
+          panels={{ analytics: <AnalyticsAdmin />, reports: <Reports /> }}
+        />
+      );
+      break;
+
+    case "messaging":
+      body = (
+        <MergedSection
+          slug="messaging"
+          title="Messaging"
+          sub="Campaigns, the email templates they send, and push notifications"
+          panels={{
+            campaigns: <CommunicationsAdmin />,
+            email: <EmailStudio />,
+            push: <NotificationsAdmin />,
+          }}
+        />
+      );
+      break;
+
+    case "money":
+      body = (
+        <MergedSection
+          slug="money"
+          title="Money"
+          sub="Payments, gateways and the affiliate programme"
+          panels={{ monetization: <Finance />, affiliate: <ReferralsAdmin /> }}
+        />
+      );
+      break;
+
+    case "settings":
+      body = (
+        <MergedSection
+          slug="settings"
+          title="Settings"
+          sub="Everything that configures the platform, in one place"
+          panels={{
+            branding: <BrandingAdmin />,
+            mobile: <MobileConfigSection />,
+            content: <CmsAdmin />,
+            seo: <SeoAdmin />,
+            levels: <PlanFeaturesAdmin />,
+            ai: <AiAdmin />,
+            storage: <StorageSection />,
+            database: <DatabaseSection />,
+          }}
+        />
+      );
+      break;
+
+    case "integrations":
+      body = (
+        <MergedSection
+          slug="integrations"
+          title="Integrations"
+          sub="Outside systems: the public API, partner sync and automations"
+          panels={{
+            api: <IntegrationsAdmin />,
+            sync: <PartnerSyncAdmin />,
+            automations: <AutomationsAdmin />,
+          }}
+        />
+      );
+      break;
+
     default: body = <Overview />;
   }
   return <SectionGuard slug={slug === "" ? "" : slug}>{body}</SectionGuard>;
@@ -476,7 +605,7 @@ function Overview() {
         <Panel
           title="Recent admin activity"
           sub="Staff audit trail"
-          action={<a href="/admin/logs" className="text-[11px] font-bold text-brand">All logs</a>}
+          action={<a href="/admin/staff?section=logs" className="text-[11px] font-bold text-brand">All logs</a>}
         >
           {errs.lists ? (
             <PanelError message={errs.lists} />
@@ -577,7 +706,7 @@ function Overview() {
         <Panel
           title="Event stream"
           sub="domain_events — the bus webhooks and connectors read"
-          action={<a href="/admin/integrations" className="text-[11px] font-bold text-brand">Integrations</a>}
+          action={<a href="/admin/integrations?section=api" className="text-[11px] font-bold text-brand">Integrations</a>}
         >
           {!lists?.events.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No platform events emitted yet.</p>
@@ -628,7 +757,7 @@ function Overview() {
         <Panel
           title="Clients in the wild"
           sub="Android ships via the in-app manifest, so an old tail means updates are not landing"
-          action={<a href="/admin/mobile" className="text-[11px] font-bold text-brand">Mobile</a>}
+          action={<a href="/admin/settings?section=mobile" className="text-[11px] font-bold text-brand">Mobile</a>}
         >
           {!lists?.clients.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No devices registered yet.</p>

@@ -9,6 +9,47 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Changed
+- **The admin console: 32 nav entries down to 15.** "Config" alone held eleven
+  top-level destinations — Branding, Mobile App, Feed showcase, Levels &
+  features, Database, Storage, CMS, SEO, Reports, API & Integrations and
+  Automations — so finding a setting meant knowing which of the eleven someone
+  had filed it under. "Feed showcase" was not even its own screen: it rendered
+  `<CmsAdmin defaultTab="feed" />`, the CMS section's own tab given a second
+  entry in the sidebar.
+
+  Related work now sits together: **Spaces** (Communities + Groups & channels),
+  **Staff & access** (Staff & roles + Security + Audit logs), **Analytics &
+  reports**, **Messaging** (Campaigns + Email templates + Notifications),
+  **Money** (Payments & gateways + Affiliate), **Settings** (Branding, Mobile
+  app, Content & CMS, SEO, Levels & features, AI, Storage, Database) and
+  **Integrations** (API & webhooks + Partner sync + Automations).
+
+  **Merging the pages did not merge the permissions,** which was the whole risk.
+  `staff.view`, `security.view` and `audit.view` are three separate grants that
+  migrations 0219–0223 exist to keep apart, so the permission stayed attached to
+  the *tab*: a section opens for anyone holding any of its tabs' permissions and
+  then shows only the tabs they actually hold. `SLUG_TAB_PERMISSIONS` in
+  `platform-rbac.ts` is the one table that both the tab strip and
+  `canAccessAdminSlug` read, so they cannot drift. Verified by test: a
+  `staff.view` holder sees only the Staff tab, an `audit.view` holder only Audit
+  logs, a `users.view` holder cannot open the page at all, and a `reports.view`
+  holder still reaches Reports now that it lives under Analytics.
+
+  One access change, in the tightening direction: **Automations** had no
+  `SLUG_PERMISSION` entry at all and fell through to the `admin.access` default,
+  so any staff member could open it. It now requires `api.view`.
+
+  The outer tab strip writes `?section=`, not `?tab=`. Twenty inner admin
+  screens already use `urlKey="tab"`, and two strips on one key fight: the inner
+  one would not recognise the outer value, fall back to its first tab and
+  rewrite the URL, losing the outer selection.
+
+  Retired slugs redirect rather than 404 — `/admin/logs`, `/admin/finance`,
+  `/admin/cms` and the rest are in bookmarks and in links people have sent each
+  other, and a 404 for `/admin/logs` would read as the audit trail having been
+  removed.
+
 ### Removed
 - **Menu entries for features that no longer exist.** The account menu still
   offered **Billing & plan** and **Security**, pointing at `/settings/billing`
@@ -765,6 +806,9 @@ a locally-owned field reports the ownership rather than "no change".
   as a dependency, dynamically imported
 - `src/components/layout/account-menu.tsx`, `src/lib/nav.ts` — dead menu entries
   removed; deployed
+- `src/components/admin/nav.ts`, `src/components/admin/sections.tsx`,
+  `src/lib/platform-rbac.ts`, `src/app/admin/[[...slug]]/page.tsx` — admin
+  restructure and per-tab permission gating
 - `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK
 - `supabase/migrations/0232_no_membership_notes_for_automatic_joins.sql` — applied
   live and recorded

@@ -117,36 +117,65 @@ export const SLUG_PERMISSION: Record<string, string> = {
   "": "overview.read",
   users: "users.view",
   businesses: "businesses.view",
-  communities: "communities.view",
-  /* Groups and channels are community management by another name — the same
-     people run both, so they share a permission rather than inventing one that
-     no existing role has been granted. */
-  groups: "communities.view",
   learning: "learning.view",
   events: "events.view",
+  tracker: "learning.view",
   moderation: "moderation.view",
   crm: "crm.view",
   support: "support.view",
-  security: "security.view",
-  logs: "audit.view",
-  analytics: "analytics.view",
-  ai: "ai.view",
-  communications: "notifications.view",
-  "email-templates": "communications.read",
-  finance: "finance.view_revenue",
-  referrals: "finance.view_revenue",
-  notifications: "notifications.view",
-  mobile: "settings.view",
-  "feed-promo": "content.view",
-  flags: "settings.view",
-  database: "settings.view",
-  storage: "settings.view",
-  cms: "content.view",
-  seo: "content.view",
-  reports: "reports.view",
-  integrations: "api.view",
-  staff: "staff.view",
 };
+
+/**
+ * Tab → permission, for the sections that merge several areas onto one page.
+ *
+ * Merging screens is a navigation change and must not become an access change.
+ * Staff & roles, Security and Audit logs now share a page, but they remain
+ * `staff.view`, `security.view` and `audit.view` — three separate grants that
+ * migrations 0219-0223 exist to keep apart. So the permission stays attached to
+ * the TAB, not the page: a section opens for anyone holding any of its tabs'
+ * permissions, and then shows only the tabs they actually hold. Somebody with
+ * `staff.view` alone gets the Staff tab and no sight of Security or the audit
+ * trail.
+ *
+ * This lives here rather than beside the labels in `components/admin/nav.ts`
+ * because it is access control, and because `canAccessAdminSlug` has to agree
+ * with the tab strip. One table, both readers.
+ */
+export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
+  /* Groups and channels are community management by another name — the same
+     people run both, so they share a permission rather than inventing one that
+     no existing role has been granted. */
+  spaces: { communities: "communities.view", groups: "communities.view" },
+  staff: { staff: "staff.view", security: "security.view", logs: "audit.view" },
+  analytics: { analytics: "analytics.view", reports: "reports.view" },
+  messaging: {
+    campaigns: "notifications.view",
+    email: "communications.read",
+    push: "notifications.view",
+  },
+  money: { monetization: "finance.view_revenue", affiliate: "finance.view_revenue" },
+  settings: {
+    branding: "settings.view",
+    mobile: "settings.view",
+    content: "content.view",
+    seo: "content.view",
+    levels: "settings.view",
+    ai: "ai.view",
+    storage: "settings.view",
+    database: "settings.view",
+  },
+  /* Automations previously had no entry at all and fell through to the
+     `admin.access` default, so any staff member could open it. It is an
+     integration surface, so it takes the integration permission. */
+  integrations: { api: "api.view", sync: "api.view", automations: "api.view" },
+};
+
+/** Every permission that can open a section: one, or one per tab. */
+export function slugPermissions(slug: string): string[] {
+  const tabs = SLUG_TAB_PERMISSIONS[slug];
+  if (tabs) return Array.from(new Set(Object.values(tabs)));
+  return [SLUG_PERMISSION[slug] ?? "overview.read"];
+}
 
 /** Permission actions shown in matrix / role builder. */
 export const PERMISSION_ACTIONS = [
@@ -314,8 +343,9 @@ export function hasPermission(perms: Set<string> | string[] | undefined, key: st
 export function canAccessAdminSlug(slug: string, perms: Set<string>): boolean {
   if (hasPermission(perms, "*")) return true;
   if (!hasPermission(perms, "admin.access")) return false;
-  const need = SLUG_PERMISSION[slug] ?? "overview.read";
-  return hasPermission(perms, need);
+  // Any one of a merged section's tab permissions opens it; the tab strip then
+  // filters to what is actually held.
+  return slugPermissions(slug).some((need) => hasPermission(perms, need));
 }
 
 export async function fetchMyStaffAccess(userId?: string | null): Promise<StaffAccess> {
