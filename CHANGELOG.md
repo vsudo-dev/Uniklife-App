@@ -225,6 +225,46 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Fixed (mobile audit) — event hosts could not manage their own events
+- **Event creation was broken for every ordinary member, and had been all
+  along.** The `events` write policies admitted `is_platform_admin()` (a
+  hardcoded check for one owner email) and staff, and nobody else — there has
+  never been a clause for the event's own host. The product is built as
+  though there is:
+
+  - `app/create/post.tsx` offers event creation to every member and calls
+    `createEventRow({ hostId: user.id })`. The insert was rejected unless that
+    member happened to be staff.
+  - `app/event/[slug].tsx` computes `isHost` and shows cover upload, logo
+    upload and delete when true. All three were refused by RLS, so a host
+    tapped controls that silently did nothing.
+  - `lib/events.ts:updateEventMedia` is documented *"RLS lets the host write
+    their event"* — an assertion the database had never implemented.
+  - `deleteEventRemote` reads "nothing matched" as "already deleted" and
+    returns **success**, which is exactly what a host hit: the event was still
+    there and they were told it worked.
+
+  Migration 0228 lets a host insert an event with themselves as host, and
+  update or delete one they host — extended to `event_ticket_types` and
+  `event_occurrences`, since an event you cannot shape is not one you manage.
+
+  The update's `with check` pins `host_id` to the caller, so a host cannot
+  hand their event to someone else and cannot claim another's by writing their
+  own id over it. Reassignment stays a staff action — it is how an event would
+  be taken *away* from its owner.
+
+  Verified with two real member accounts: a member creates, edits and deletes
+  their own event; reassignment is blocked; and Bob can neither edit nor delete
+  Alice's event, which is left byte-identical.
+
+  This predates the 0219 hardening — the previous rule was
+  `is_platform_admin() OR is_platform_staff()`, equally hostless — so 0219
+  neither caused nor fixed it, it only made the staff half precise.
+
+- **Community-hosted events were deliberately left alone.** Whether a district
+  admin should edit an event in their district is a product decision, not an
+  oversight to resolve quietly inside a bug-fix migration.
+
 ### Fixed (a bug that only a live peer could surface)
 - **Every scheduled pull would have failed for this partner.** `pull` accepted
   `path`, `list_key` and `id_path` in the request body, so a staff member
