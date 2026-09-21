@@ -39,8 +39,8 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   only screen as the web, which is the enforcement point for that same reason.
 
 ### Mobile
-- **Release 1.2.92 (195)** — built and published to R2
-  (`storage.unikbiz.com/app/android/unikbiz-1.2.92-195.apk`, verified serving)
+- **Release 1.2.93 (196)** — built and published to R2
+  (`storage.unikbiz.com/app/android/unikbiz-1.2.93-196.apk`, verified serving)
   with the `app_update` manifest bumped, so devices below versionCode 195 are
   offered it. Carries the district-first directory, sequential lesson unlock,
   the invitation-only gate on the signup screen, and the surface kill-switch
