@@ -7,6 +7,96 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-21 — Staff permissions are actually enforced at the database
+
+### Security
+- **Staff writes now require a permission, not just a staff row.** The
+  platform models 546 permission keys across 30 roles, with per-staff
+  grant/deny overrides — but 122 live RLS policies were written against
+  `is_platform_staff()`, which answers only "is there an active row in
+  `platform_staff`". No role, no rank, no permission. So at the database a
+  `read_only` auditor (rank 20, which migration 0031 deliberately strips of
+  every write, delete and export grant) and `platform_owner` (rank 100) were
+  the same principal.
+
+  62 write policies across 58 tables were affected. Any active staff member
+  could go straight past the admin console into `payments`,
+  `payment_gateways`, `billing_coupons`, `affiliate_payouts`,
+  `platform_auth_config`, `system_settings`, the whole entitlement matrix
+  (`level_entitlements`, `user_entitlement_overrides` — i.e. grant anyone
+  anything), other members' private `messages`, and `audit_logs`.
+
+  The sharpest case was approvals: migration `0217` hardened
+  `decide_approval()` so a failed permission check actually denies, but
+  `platform_approval_actions` still accepted direct inserts from any staff
+  member — the door beside the lock.
+
+  Each policy now asks for the permission that matches what it protects
+  (`finance.write` for money, `settings.configure` for the kill-switch and
+  entitlements, `security.configure` for auth config and approvals,
+  `moderation.write` for private DMs and reported content, `users.write`,
+  `businesses.write`, `communities.write`, `learning.write`, `events.write`,
+  `cms.write`, `communications.write`, `ai.write`). Coarse write policies
+  went from **62 to 1**; permission-gated write policies from 21 to 83.
+
+  Every non-staff clause was preserved verbatim — a business owner still
+  edits their own business, a member still deletes their own message, a
+  community admin still moderates their own community, a course author still
+  owns their course, an attendee still cancels their own registration.
+
+  Concrete effect: `finance.write` is now held by 4 roles instead of all 30.
+  `settings.configure` by 3. The one pending staff invite
+  (`uniklife01@gmail.com`, `learning_manager`) resolves to `learning.write`
+  and is denied finance, billing, settings, security, moderation and user
+  writes — before this, accepting that invite would have granted all of them.
+
+- **Read policies were deliberately left alone.** `is_platform_staff()` is
+  still the right question for "may this person open the admin console", and
+  63 migrations depend on it. Narrowing reads is a separate, larger exercise.
+
+- **The one remaining coarse write policy is intentional**: `audit_logs`
+  INSERT still accepts any staff member, because everyone must be able to
+  file their own audit row. It was tightened to drop the `actor_id is null`
+  escape, so an unattributed audit entry can no longer be written. There is
+  still no UPDATE or DELETE policy — rollback goes through
+  `rollback_audit_log()`.
+
+### Added
+- **Two permission keys that code checked but nobody had seeded**:
+  `billing.write` (checked by `admin-ops` for `grant_plan`) and
+  `notifications.send` (checked by `send-notification`). Because neither
+  existed in `platform_permissions`, they could only ever pass via the
+  owner/super-admin short-circuit — the fallback key beside them was doing
+  all the work. Both are now seeded and granted to the roles that already
+  hold the matching `finance.write` / `notifications.write`.
+
+### Known gap, deliberately not changed
+- `platform_role_permission_groups` is seeded but never read by
+  `has_platform_permission()`, so assigning a permission *group* to a role
+  still does nothing. Switching it on was measured first and rejected for
+  this migration: it would silently widen 20+ roles at once
+  (`subscription_manager` +50 finance keys, `analytics_manager` +54), and
+  `events_manager` is assigned the **learning** group, which looks like a
+  seeding error. The group contents need auditing before resolution is
+  enabled — that is a deliberate change, not a side effect of hardening.
+
+### Market research behind this
+Reviewed staff RBAC in Circle, Mighty Networks, Hivebrite, Bettermode,
+Discourse, Disciple, Stripe, Shopify, Slack, Zendesk, HubSpot, Moodle,
+Teachable, Thinkific, Kajabi and Alibaba. Conclusions that shaped the work:
+Uniklife already ships more roles and permissions than any of them (Stripe
+~30 roles, Shopify 19 permission categories, Zendesk caps custom roles at
+197), so adding more would have widened the gap rather than closing it.
+Moodle's stated rule — *always ask "has capability X?", never "is role Y?"* —
+is precisely what the 122 coarse policies were violating, and
+"front-end-only enforcement / hiding admin nav is not authorisation" is the
+most commonly cited anti-pattern. Seat limits were considered and rejected:
+they are a pricing lever for platforms that sell admin seats, and buy
+nothing here except lockout bugs.
+
+### Key files
+- `supabase/migrations/0219_staff_permission_enforcement.sql` — applied live and recorded in the ledger
+
 ## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
 
 ### Fixed
