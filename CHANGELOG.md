@@ -162,6 +162,69 @@ All test data was removed afterwards — connection, member, identity link,
 queue rows and the Vault secret. Verified back to 1 profile, 0 connections,
 0 leftover secrets.
 
+### Added (the rest of it — outbound, scheduling, admin UI)
+- **Outbound push closes the loop** (migration 0226 + `push`/`push_all`).
+  Member changes are drained from `domain_events` onto `sync_outbound_queue`,
+  mapped into the *partner's* field names, signed and POSTed. Written as a
+  queue rather than a trigger deliberately: a trigger that made an HTTP call
+  would hold a transaction open on `profiles` for the length of somebody
+  else's network round trip, so one slow partner would become slow writes for
+  the whole platform.
+
+  Three gates before anything leaves: the member must have an **identity
+  link** with that partner (we don't invent members on their side as a side
+  effect), must have **`sync_consent_at` set** (DPDP — sharing email and phone
+  is a distinct purpose), and the change must not be **that connection's own
+  echo**. A change caused by partner A *is* still forwarded to partner B.
+
+  `status = 'dead'` is genuinely terminal — it is excluded from the due index.
+  Worth noting because the existing `webhook_deliveries` path gets this wrong:
+  it gives up at max attempts but leaves the row selectable, so exhausted
+  deliveries are retried forever.
+
+- **Scheduled, and verified running.** Three cron jobs: inbound every minute
+  (latency a member notices — their level changed and the app still shows the
+  old one), outbound every minute, and the reconciliation pull every fifteen
+  (asking a partner's API every minute whether nothing changed is rude). The
+  URL is written out in full and the secret read at run time, matching 0078 —
+  baking it into the job body would expose it to anyone who can read
+  `cron.job`. Cron authenticates by shared secret and is allowed **only** the
+  three scheduled actions, so a leaked cron secret cannot rewrite a mapping.
+
+- **Partner sync admin tab** (`partner-sync-admin.tsx`, `lib/user-sync.ts`),
+  laid out in the order the work actually happens: create the connection,
+  paste a real payload, let it propose a mapping, translate their vocabulary,
+  decide who owns each field, test, then switch on. It shows the partner the
+  exact webhook URL and signing scheme — including the `apikey` header
+  requirement they will otherwise trip over. The level-map editor states
+  plainly that an unmapped value fails the record rather than defaulting.
+
+### Fixed (caught by verifying, not by reading)
+- **Every cron run was being rejected before it reached the function.**
+  `user-sync` deployed with `verify_jwt = true`, so the Supabase gateway
+  answered `UNAUTHORIZED_NO_AUTH_HEADER` and the handler never ran. The jobs
+  reported **"succeeded"** throughout, because pg_cron only knows whether it
+  made the call — so nothing in the scheduler surfaced this. Found by reading
+  `net._http_response` rather than trusting `cron.job_run_details`. Fixed by
+  redeploying with `--no-verify-jwt` and pinning `[functions.user-sync]` in
+  `config.toml` so a future deploy cannot regress it. Confirmed afterwards:
+  both jobs now return 200 with real bodies.
+
+### Tested (outbound)
+15 further checks against the live deployment: no identity link enqueues
+nothing; **consent gate blocks the share**; with both present it enqueues and
+attempts delivery; a failed delivery is marked `failed` with the attempt
+counted and backed off into the future; an immediate re-run respects the
+backoff; a change this connection caused is **not sent back**; a change from a
+*different* connection still is; at max attempts it goes `dead` **and stays
+dead** on the next run; and a bad cron secret is refused.
+
+One test initially looked like an echo-guard failure and was not: clearing the
+cursor made the drain re-scan older events from earlier steps, which had
+`origin: 'admin'` and correctly *should* enqueue. Re-run in isolation with a
+single event, `enqueued: 0` — the guard works. Worth recording because the
+first reading of that result was wrong.
+
 ### Added (security)
 - `sync_read_secret()` (migration 0225) resolves one Vault secret by name for
   the sync function. Granted to `service_role` only, with `anon` and
@@ -173,7 +236,10 @@ queue rows and the Vault secret. Verified back to 1 profile, 0 connections,
 ### Key files
 - `supabase/migrations/0224_user_sync_foundation.sql` — applied live and recorded
 - `supabase/migrations/0225_sync_read_secret.sql` — applied live and recorded
-- `supabase/functions/user-sync/index.ts` — the engine; deployed
+- `supabase/functions/user-sync/index.ts` — the engine (inbound, outbound, pull, test, suggest); deployed
+- `supabase/migrations/0226_sync_outbound_queue.sql` — outbound queue + cron; applied live and recorded
+- `src/components/admin/partner-sync-admin.tsx`, `src/lib/user-sync.ts` — the admin tab
+- `supabase/config.toml` — pins `verify_jwt = false` for user-sync
 - `supabase/functions/_shared/sync-map.ts` + `sync-map.test.ts` — mapper and its tests
 - `supabase/functions/admin-import/index.ts` — silent demotion fixed; deployed
 

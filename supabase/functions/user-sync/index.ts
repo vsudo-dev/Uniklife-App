@@ -331,18 +331,33 @@ Deno.serve(async (req) => {
   }
 
   /* ------------------------------ staff API ------------------------------ */
-  const user = await callerUser(req);
-  if (!user) return json({ error: "Not signed in" }, 401);
-
   const body = (await req.json().catch(() => ({}))) as Body;
   const action = s(body.action);
 
+  /* Cron authenticates with the shared secret rather than a session, the same
+     way integrations-dispatch does. It is allowed only the three scheduled
+     actions — a leaked cron secret should not be able to rewrite a mapping. */
+  const cronSecret = Deno.env.get("INTEGRATIONS_CRON_SECRET") ?? "";
+  const isCron =
+    !!cronSecret && req.headers.get("x-integrations-cron") === cronSecret;
+  const CRON_ACTIONS = new Set(["process_inbound", "push_all", "pull_all"]);
+
+  let user: Awaited<ReturnType<typeof callerUser>> = null;
+  if (!isCron) {
+    user = await callerUser(req);
+    if (!user) return json({ error: "Not signed in" }, 401);
+  } else if (!CRON_ACTIONS.has(action)) {
+    return json({ error: "cron may not call this action" }, 403);
+  }
+
   const canRead =
+    isCron ||
     (await hasStaffPermission(user, "integrations.read")) ||
     (await hasStaffPermission(user, "admin.access"));
   if (!canRead) return json({ error: "Forbidden" }, 403);
 
   const needWrite = async () =>
+    isCron ||
     (await hasStaffPermission(user, "integrations.write")) ||
     (await hasStaffPermission(user, "admin.access"));
 
@@ -369,6 +384,7 @@ Deno.serve(async (req) => {
           key: s(body.key).trim().toLowerCase().replace(/[^a-z0-9_]/g, "_"),
           name: s(body.name).trim(),
           base_url: s(body.base_url).trim() || null,
+          push_path: s(body.push_path).trim() || "/users/sync",
           direction: ["in", "out", "both"].includes(s(body.direction)) ? s(body.direction) : "both",
           active: body.active === true,
           auth_secret_ref: s(body.auth_secret_ref).trim() || null,
@@ -729,6 +745,66 @@ Deno.serve(async (req) => {
         return json(summary);
       }
 
+      /* ---- outbound: enqueue member changes, then deliver them ---------- */
+      case "push_all":
+      case "push": {
+        if (!(await needWrite())) return json({ error: "Forbidden" }, 403);
+        const { data: conns } = await sb
+          .from("sync_connections")
+          .select("*")
+          .eq("active", true)
+          .in("direction", ["out", "both"]);
+
+        const only = s(body.connection_id);
+        const targets = (conns ?? []).filter((c) => !only || (c as Body).id === only);
+        const totals = { enqueued: 0, sent: 0, failed: 0, dead: 0 };
+
+        for (const cRow of targets) {
+          const conn = cRow as Record<string, unknown>;
+          totals.enqueued += await enqueueOutbound(sb, conn);
+          const d = await deliverOutbound(sb, conn);
+          totals.sent += d.sent;
+          totals.failed += d.failed;
+          totals.dead += d.dead;
+        }
+        return json({ connections: targets.length, ...totals });
+      }
+
+      /* ---- pull every active inbound connection (what cron calls) ------- */
+      case "pull_all": {
+        if (!(await needWrite())) return json({ error: "Forbidden" }, 403);
+        const { data: conns } = await sb
+          .from("sync_connections")
+          .select("id, key")
+          .eq("active", true)
+          .in("direction", ["in", "both"])
+          .not("base_url", "is", null);
+        // Delegated to the single-connection path so there is one pull
+        // implementation, not two that drift.
+        const results: Record<string, unknown>[] = [];
+        for (const c of conns ?? []) {
+          const r = await fetch(req.url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-integrations-cron": cronSecret,
+            },
+            body: JSON.stringify({ action: "pull", connection_id: (c as Body).id }),
+          }).then((x) => x.json()).catch((e) => ({ error: String(e) }));
+          results.push({ connection: (c as Body).key, ...r });
+        }
+        return json({ connections: results.length, results });
+      }
+
+      case "outbound_queue": {
+        const { data } = await sb
+          .from("sync_outbound_queue")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        return json({ queue: data ?? [] });
+      }
+
       case "conflicts": {
         const { data } = await sb
           .from("sync_conflicts")
@@ -756,6 +832,244 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : "user-sync failed" }, 500);
   }
 });
+
+/* ------------------------------- outbound --------------------------------- */
+
+/** Member topics worth telling a partner about. */
+const OUTBOUND_TOPICS = ["user.created", "user.level_changed", "user.updated"];
+/** Six tries over roughly a day; the reconciliation pull is the backstop. */
+const OUT_MAX_ATTEMPTS = 6;
+const OUT_BATCH = 100;
+
+/**
+ * Move member changes from the event bus onto one connection's queue.
+ *
+ * The echo rule: an event caused by this very connection is skipped, so a
+ * change they sent us is never sent straight back. A change caused by a
+ * *different* connection is not skipped — partner B still needs to hear about
+ * what partner A did.
+ */
+async function enqueueOutbound(
+  sb: ReturnType<typeof serviceClient>,
+  conn: Record<string, unknown>,
+): Promise<number> {
+  const connId = conn.id as string;
+  const connKey = s(conn.key);
+
+  const { data: cur } = await sb
+    .from("sync_cursors")
+    .select("watermark")
+    .eq("connection_id", connId)
+    .eq("resource", "outbound")
+    .maybeSingle();
+  const since = (cur as { watermark?: string } | null)?.watermark ?? null;
+  const runStarted = new Date().toISOString();
+
+  let q = sb
+    .from("domain_events")
+    .select("id, topic, aggregate_id, payload, created_at")
+    .in("topic", OUTBOUND_TOPICS)
+    .order("created_at", { ascending: true })
+    .limit(OUT_BATCH);
+  if (since) q = q.gt("created_at", since);
+  const { data: events } = await q;
+
+  let enqueued = 0;
+  for (const evRow of events ?? []) {
+    const ev = evRow as Record<string, unknown>;
+    const payload = (ev.payload ?? {}) as Body;
+
+    // Our own echo — skip.
+    if (s(payload.origin) === `sync:${connKey}`) continue;
+
+    const userId = s(payload.user_id) || s(ev.aggregate_id);
+    if (!userId) continue;
+
+    // Only members this partner already knows about get updates; creating
+    // members on their side is a separate decision, not a side effect.
+    const { data: link } = await sb
+      .from("sync_identity_links")
+      .select("external_id")
+      .eq("connection_id", connId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!link) continue;
+
+    // Consent is a WHERE clause, not a policy document: no consent, no share.
+    const { data: prof } = await sb
+      .from("profiles")
+      .select("sync_consent_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (!(prof as { sync_consent_at?: string } | null)?.sync_consent_at) continue;
+
+    const { error } = await sb.from("sync_outbound_queue").insert({
+      connection_id: connId,
+      user_id: userId,
+      domain_event_id: ev.id as string,
+      topic: s(ev.topic),
+      payload: { ...payload, external_id: (link as Body).external_id },
+    });
+    if (!error) enqueued++;
+  }
+
+  await sb.from("sync_cursors").upsert(
+    {
+      connection_id: connId,
+      resource: "outbound",
+      watermark: runStarted,
+      run_started_at: runStarted,
+      last_ok: true,
+      updated_at: runStarted,
+    },
+    { onConflict: "connection_id,resource" },
+  );
+
+  return enqueued;
+}
+
+/**
+ * Deliver what is queued, mapped into the partner's own field names.
+ *
+ * A correlation row is written BEFORE the request goes out, never after: if it
+ * were written afterwards and their webhook beat our own bookkeeping back to
+ * us, we would fail to recognise our own change and start the loop.
+ */
+async function deliverOutbound(
+  sb: ReturnType<typeof serviceClient>,
+  conn: Record<string, unknown>,
+): Promise<{ sent: number; failed: number; dead: number }> {
+  const connId = conn.id as string;
+  const out = { sent: 0, failed: 0, dead: 0 };
+  const target = s(conn.base_url);
+  if (!target) return out;
+
+  const { data: due } = await sb
+    .from("sync_outbound_queue")
+    .select("*")
+    .in("status", ["pending", "failed"])
+    .eq("connection_id", connId)
+    .lte("next_attempt_at", new Date().toISOString())
+    .order("next_attempt_at", { ascending: true })
+    .limit(OUT_BATCH);
+
+  if (!(due ?? []).length) return out;
+
+  const mapping = await loadMapping(sb, connId, "out");
+  const allow = await syncableColumns(sb);
+  const token = await readSecret(sb, s(conn.auth_secret_ref) || null);
+  const hmac = await readSecret(sb, s(conn.hmac_secret_ref) || null);
+
+  for (const itemRow of due ?? []) {
+    const item = itemRow as Record<string, unknown>;
+    const attempts = (Number(item.attempts) || 0) + 1;
+
+    const { data: prof } = await sb
+      .from("profiles")
+      .select(allow.join(","))
+      .eq("id", item.user_id as string)
+      .maybeSingle();
+
+    // Outbound mapping is source=local column, target=their field name.
+    const record: Record<string, unknown> = {};
+    const p = (prof ?? {}) as unknown as Record<string, unknown>;
+    for (const f of mapping.fields ?? []) {
+      const localCol = f.source;
+      if (!allow.includes(localCol)) continue;
+      record[f.target] = p[localCol] ?? null;
+    }
+    const externalId = s((item.payload as Body)?.external_id);
+    const envelope = {
+      id: item.id as string,
+      type: s(item.topic),
+      external_id: externalId,
+      occurred_at: new Date().toISOString(),
+      data: record,
+    };
+    const bodyText = JSON.stringify(envelope);
+
+    // Written first, deliberately — see the note above.
+    await sb.from("sync_outbound_correlations").insert({
+      connection_id: connId,
+      external_id: externalId,
+      field_hash: await sha256Hex(bodyText),
+    });
+
+    const ts = Math.floor(Date.now() / 1000);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "webhook-id": item.id as string,
+      "webhook-timestamp": String(ts),
+      "User-Agent": "Uniklife-Sync/1.0",
+    };
+    if (hmac) {
+      headers["webhook-signature"] = `v1,${await hmacSha256Hex(hmac, `${item.id}.${ts}.${bodyText}`)}`;
+    }
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    let status = 0;
+    let err: string | null = null;
+    try {
+      const pushPath = s(conn.push_path) || "/users/sync";
+      const res = await fetch(target.replace(/\/$/, "") + pushPath, {
+        method: "POST",
+        headers,
+        body: bodyText,
+        signal: AbortSignal.timeout(10000),
+      });
+      status = res.status;
+      if (!res.ok) err = `HTTP ${res.status}`;
+    } catch (e) {
+      err = e instanceof Error ? e.message : "request failed";
+    }
+
+    if (!err) {
+      await sb.from("sync_outbound_queue")
+        .update({ status: "sent", attempts, response_status: status, sent_at: new Date().toISOString(), error: null })
+        .eq("id", item.id as string);
+      await sb.from("sync_identity_links")
+        .update({ last_pushed_at: new Date().toISOString() })
+        .eq("connection_id", connId)
+        .eq("external_id", externalId);
+      out.sent++;
+      continue;
+    }
+
+    /* Terminal at the limit, and terminal means terminal: status 'dead' is
+       excluded from the due index, so it stops being retried. The existing
+       webhook_deliveries path gets this wrong — it gives up but leaves the row
+       selectable, so exhausted deliveries are retried forever. */
+    if (attempts >= OUT_MAX_ATTEMPTS) {
+      await sb.from("sync_outbound_queue")
+        .update({ status: "dead", attempts, response_status: status, error: err })
+        .eq("id", item.id as string);
+      await sb.from("sync_dead_letters").insert({
+        connection_id: connId,
+        direction: "out",
+        payload: envelope,
+        error: err,
+        attempts,
+      });
+      out.dead++;
+      continue;
+    }
+
+    // attempts² minutes, matching the dispatcher's shape.
+    const delayMs = attempts * attempts * 60_000;
+    await sb.from("sync_outbound_queue")
+      .update({
+        status: "failed",
+        attempts,
+        response_status: status,
+        error: err,
+        next_attempt_at: new Date(Date.now() + delayMs).toISOString(),
+      })
+      .eq("id", item.id as string);
+    out.failed++;
+  }
+
+  return out;
+}
 
 /* ------------------------------ AI suggestion ----------------------------- */
 

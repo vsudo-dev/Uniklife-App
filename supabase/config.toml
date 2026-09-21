@@ -467,3 +467,13 @@ verify_jwt = false
 # confirm on Razorpay's side and never on ours.
 [functions.events-payment-webhook]
 verify_jwt = false
+
+# Partner member sync. Three callers, none of which can present a user JWT:
+# the partner's webhook (HMAC-signed, verified in the handler), pg_cron (shared
+# secret in x-integrations-cron), and the admin console (which DOES send a JWT,
+# and whose permissions the handler checks itself with hasStaffPermission).
+# Deployed with verify_jwt on by mistake, every cron run was rejected by the
+# platform with UNAUTHORIZED_NO_AUTH_HEADER before the handler ever ran — the
+# jobs reported "succeeded" because pg_cron only knows it made the call.
+[functions.user-sync]
+verify_jwt = false
