@@ -94,8 +94,48 @@ most commonly cited anti-pattern. Seat limits were considered and rejected:
 they are a pricing lever for platforms that sell admin seats, and buy
 nothing here except lockout bugs.
 
+### Changed
+- **Permission-group audit finished, and the answer is written into the
+  schema.** The follow-up flagged above is now closed. Three tables
+  (`platform_permission_groups`, `platform_permission_group_items`,
+  `platform_role_permission_groups`) read like a live permission-resolution
+  chain, but `has_platform_permission()` consults none of them. The
+  temptation is to "finish" it. That is wrong twice over:
+
+  1. It would widen silently and broadly — 20+ roles gaining permissions at
+     once (`subscription_manager` +50, `analytics_manager` +54,
+     `content_moderator` +41, `security_team` +35).
+  2. More fundamentally, the groups are not curated permission sets. They
+     are whole-module bundles from the 23-module × 19-action cross-product
+     in 0029: the `analytics` group is every action on `analytics` +
+     `reports` + `dashboard` (64 keys, only 7 of them reads, 9 of them
+     delete/configure/export). Granting "the analytics group" to Analytics
+     Manager would hand it `analytics.delete`, `reports.configure` and
+     `dashboard.suspend`. A bundle that coarse is not a grant unit.
+
+  What groups *are* for already works: the role builder's `toggleGroup()`
+  stamps a group's keys into the explicit permission set, saved as ordinary
+  `platform_role_permissions` rows. The group is applied at authoring time,
+  not consulted at check time — which is what keeps "what can this role do?"
+  answerable from a single table.
+
+  `platform_role_permission_groups` is dead: read by neither the permission
+  function nor the admin UI, and its rows disagree with reality
+  (`analytics_manager` is stamped with a 64-key group while holding 10 of
+  them; `events_manager` is stamped with the **learning** group, a seeding
+  error). Migration 0220 records all of this as `COMMENT ON` against the
+  three tables plus `has_platform_permission()` and `is_platform_staff()`,
+  so the warning is visible from the database itself rather than only in a
+  changelog. No data, policies or grants were changed.
+
+  One open item this surfaced, not fixed here: because the bundles are so
+  coarse, ticking a group in the role builder grants more than its name
+  suggests. That is fixed by curating the group contents, not by making
+  them resolve — a deliberate design pass, separate from this hardening.
+
 ### Key files
 - `supabase/migrations/0219_staff_permission_enforcement.sql` — applied live and recorded in the ledger
+- `supabase/migrations/0220_permission_group_semantics.sql` — comments only; applied live and recorded
 
 ## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
 
