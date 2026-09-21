@@ -1,5 +1,6 @@
 "use client";
 
+import { shareUrl } from "@/lib/site";
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -266,7 +267,7 @@ export function MapView({
   }
 
   function handleShare(slugOrId: string, name: string) {
-    const url = `${window.location.origin}/business/${slugOrId}`;
+    const url = shareUrl(`/business/${slugOrId}`);
     if (navigator.clipboard) {
       navigator.clipboard.writeText(url);
       setCopied(true);

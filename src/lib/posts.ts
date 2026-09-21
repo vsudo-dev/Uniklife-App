@@ -1,5 +1,6 @@
 "use client";
 
+import { shareUrl } from "@/lib/site";
 import type { Person, PostMediaItem } from "@/lib/mock";
 import type { FeedPost } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
@@ -17,19 +18,16 @@ const GRADS = [
 
 const POST_KINDS = new Set(["update", "question", "requirement", "achievement", "poll"]);
 
-/** Absolute URL for sharing (browser origin, else public site env). */
+/**
+ * Absolute URL for sharing.
+ *
+ * Built from the platform's published address, not from `window.location.origin`
+ * — `unikbiz.com` still serves the site as the origin `lms.uniklife.com` proxies
+ * to, so a member browsing the old host would otherwise mint links on it and
+ * keep spreading it. See lib/site.ts.
+ */
 export function absoluteUrl(path: string): string {
-  const p = path.startsWith("/") ? path : `/${path}`;
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}${p}`;
-  }
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.NEXT_PUBLIC_VERCEL_URL
-      ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
-      : "http://localhost:3000");
-  return `${base.replace(/\/$/, "")}${p}`;
+  return shareUrl(path);
 }
 
 /** Canonical public share URL for a feed post (LinkedIn / FB / X style). */

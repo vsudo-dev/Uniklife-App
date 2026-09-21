@@ -2,6 +2,7 @@
    Community operations — chat, discussions, members (Supabase).
 --------------------------------------------------------------------------- */
 
+import { shareUrl } from "@/lib/site";
 import { supabase } from "@/lib/supabase/client";
 
 export type CommunityChannel = {
@@ -502,9 +503,9 @@ export async function deleteCommunityRemote(communityId: string): Promise<{ erro
   return { error: hard.error?.message ?? soft.error.message };
 }
 
+/** Pinned to the published address — see lib/site.ts. */
 export function communityInviteUrl(slugOrId: string): string {
-  if (typeof window === "undefined") return `/community/${slugOrId}`;
-  return `${window.location.origin}/community/${slugOrId}`;
+  return shareUrl(`/community/${slugOrId}`);
 }
 
 export function relTime(iso: string): string {

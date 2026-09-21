@@ -1,5 +1,6 @@
 "use client";
 
+import { shareUrl } from "@/lib/site";
 import { supabase } from "@/lib/supabase/client";
 
 export const REFERRAL_SETTINGS_KEY = "referral_program";
@@ -128,16 +129,13 @@ export function formatInr(amount: number): string {
   }
 }
 
+/**
+ * An invite link is the most-shared URL on the platform, so it is pinned to the
+ * published address rather than whichever host the inviter is browsing.
+ * See lib/site.ts.
+ */
 export function absoluteInviteUrl(code: string): string {
-  const path = `/i/${encodeURIComponent(code)}`;
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}${path}`;
-  }
-  const base =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    "https://unikbiz.com";
-  return `${base.replace(/\/$/, "")}${path}`;
+  return shareUrl(`/i/${encodeURIComponent(code)}`);
 }
 
 export function rememberRefCode(code: string) {

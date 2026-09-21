@@ -17,13 +17,21 @@
  * copy still reads naturally where it does not.
  */
 
-/** Web origin. EXPO_PUBLIC_* is baked at build time; the fallback is production. */
+/**
+ * Web origin. EXPO_PUBLIC_* is baked at build time; the fallback is production.
+ *
+ * `lms.uniklife.com` is the address the platform publishes under. `unikbiz.com`
+ * still serves the site — it is the origin the new hostname proxies to — so a
+ * link minted on the old host works, but sharing one spreads an address the
+ * platform no longer presents itself by. The app claims both hosts for deep
+ * linking (see `+native-intent.ts`), so links already out there still open here.
+ */
 function appOrigin(): string {
   return (
     process.env.EXPO_PUBLIC_APP_URL ||
     process.env.EXPO_PUBLIC_WEB_URL ||
     process.env.EXPO_PUBLIC_SITE_URL ||
-    "https://unikbiz.com"
+    "https://lms.uniklife.com"
   ).replace(/\/$/, "");
 }
 

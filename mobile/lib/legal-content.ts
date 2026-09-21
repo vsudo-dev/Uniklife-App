@@ -19,7 +19,7 @@ export type LegalDoc = {
 export const LEGAL_CONTACT = {
   company: "Uniklife",
   email: "support@unikbiz.com",
-  website: "https://unikbiz.com",
+  website: "https://lms.uniklife.com",
   country: "India",
 } as const;
 
@@ -33,7 +33,7 @@ export const LEGAL_DOCS: Record<LegalDocId, LegalDoc> = {
     updated: UPDATED,
     icon: "document-text-outline",
     body: `## 1. Agreement
-These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (unikbiz.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy. An account is free; see section 4 for the only two things that are paid.
+These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (lms.uniklife.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy. An account is free; see section 4 for the only two things that are paid.
 
 ## 2. Eligibility
 You must be at least 18 years old and capable of entering a binding contract. If you use Uniklife on behalf of a business, you confirm you are authorised to bind that business to these Terms.
@@ -105,7 +105,7 @@ Questions about these Terms: support@unikbiz.com.`,
     updated: UPDATED,
     icon: "shield-checkmark-outline",
     body: `## 1. Who we are
-Uniklife ("we", "us") operates the Uniklife platform — the website at unikbiz.com and the Uniklife mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Uniklife on the web or in our apps.
+Uniklife ("we", "us") operates the Uniklife platform — the website at lms.uniklife.com and the Uniklife mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Uniklife on the web or in our apps.
 
 ## 2. Information we collect
 - **Account data** — name, email address, phone number, password (stored as a secure hash), and login/session records.

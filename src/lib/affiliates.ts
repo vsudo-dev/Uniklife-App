@@ -28,6 +28,7 @@
  * the "apply and activate" the programme is built around.
  */
 
+import { SITE_ORIGIN } from "@/lib/site";
 import { supabase } from "@/lib/supabase/client";
 
 export type OfferKind = "course" | "event" | "membership" | "programme" | "platform";
@@ -590,10 +591,9 @@ export async function loadAffiliateStats(): Promise<AffiliateStats> {
 
 /* ------------------------------------------------------------------ links -- */
 
-const SITE =
-  typeof window !== "undefined" && window.location?.origin
-    ? window.location.origin
-    : "https://lms.uniklife.com";
+/* The published address, not the browsing one — an affiliate link outlives the
+   session that minted it. See lib/site.ts. */
+const SITE = SITE_ORIGIN;
 
 /**
  * Where a shared link points.

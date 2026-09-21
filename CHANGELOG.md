@@ -30,6 +30,26 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   `/.well-known/assetlinks.json` serves from both hosts, so App Links
   verification works on the new one.
 
+  **Share links are pinned to the published address, not the browsing one.** A
+  new `lib/site.ts` builds every shareable URL — posts, businesses, communities,
+  events, invites, affiliate links, the admin event public URL — from
+  `SITE_ORIGIN` instead of `window.location.origin`. Without that, a member who
+  reached the site on `unikbiz.com` would mint links on it and keep spreading an
+  address the platform no longer presents itself by. The app has one such source
+  already (`mobile/lib/share-links.ts`) and its production fallback moved too.
+
+  Three callers deliberately keep `window.location.origin`, because a third
+  party checks them against the host the request really came from: the Google
+  OAuth redirect (hardcoding a different host breaks sign-in outright), the
+  `origin` handed to embedded video players, and the auth-security origin check.
+
+  Verified live: `canonical`, `og:url`, `og:image` and `twitter:image` all
+  resolve to `lms.uniklife.com` on both the home page and a course page, with no
+  occurrence of the old host left in either.
+
+  Legal copy naming the platforms website was updated in both copies of
+  `legal-content.ts` — worth a read, since it is legal text.
+
   **Email addresses were deliberately left alone.** `support.com` and
   `hello.com` are mailboxes, not URLs; rewriting them to
   `.uniklife.com` would have pointed support mail at an address nobody

@@ -18,6 +18,7 @@
  * the control.
  */
 
+import { shareUrl } from "@/lib/site";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
@@ -424,7 +425,7 @@ export function EventManager({
   }
 
   const publicHref = eventPath({ id: eventId ?? "", slug: loadedSlug, title: form.title });
-  const publicUrl = typeof window !== "undefined" && eventId ? `${window.location.origin}${publicHref}` : "";
+  const publicUrl = eventId ? shareUrl(publicHref) : "";
 
   /* ── Tabs ─────────────────────────────────────────────────────────────── */
 
