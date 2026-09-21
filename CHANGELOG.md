@@ -9,6 +9,64 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Added
+- **Support, CRM and Reports are real.** All three have been in the admin nav
+  since the console was built and none had anything behind it:
+
+  - **Support** mapped over `TICKETS: Ticket[] = []`, so the table showed its
+    empty state permanently, above four KPIs whose values were the literal
+    strings `"0"` and `"—"` and a "Live chat" button that called
+    `toast("Opening live chat queue…")` and opened nothing.
+  - **CRM** rendered four pipeline columns mapping over `[]` beneath KPIs
+    hardcoded to `0` — two of them carrying `+8%` and `+2%` trend arrows, which
+    is fabricated movement on numbers nothing had ever measured.
+  - **Reports** offered seven report cards whose PDF / Excel / CSV buttons
+    called `toast("<name> exported (PDF)")` and wrote no file. A Platform Owner
+    clicking "Revenue report → PDF" got a green success message and nothing else.
+
+  This is the same defect already recorded here against Audit Logs (an Export
+  that toasted success over `AUDIT_LOG = []`) and against the original bulk
+  import (an "Import" that pushed rows into React state and saved nothing). The
+  permission registry already carried the full `support.*`, `crm.*` and
+  `reports.*` key sets, so the intent was always there — only the storage was
+  missing.
+
+  Migration **0233** adds `support_tickets`, `support_ticket_messages`,
+  `crm_leads` and `crm_lead_activities`, with RLS: a member sees and may reply
+  on their own tickets and never sees an internal note; leads are staff-only in
+  both directions. New tables are granted `ALL` to `anon`/`authenticated` by
+  default (the trap migration 0212 documents), so the grants were cut back to
+  match the policies — verified afterwards that anon is refused outright and a
+  signed-in non-staff member reads an empty set from both `crm_leads` and
+  another person's tickets.
+
+  Numbers that cannot be known say so. **Average first reply** is null until a
+  ticket has actually been replied to, **CSAT** until one has been rated, and
+  **win rate** until a lead has actually closed — all render "—". Printing "0m"
+  or "0%" would be the same invention in a new shape.
+
+  Reports export **CSV only, and say so on the button.** The old cards offered
+  three formats and delivered none; a real `.xlsx` needs a writer in the bundle
+  and a real PDF needs a layout per report, and shipping one of three while
+  labelling it as three would repeat the original problem. Each report is gated
+  on the permission for the *data* it contains rather than on `reports.view`
+  alone — otherwise someone allowed to see reports but not revenue would export
+  revenue and get an empty file from RLS, which reads as success.
+
+### Fixed
+- **A first reply from an unknown author was not counted.** Migration 0234.
+  `tg_support_first_reply` tested `new.author_id is distinct from
+  t.requester_id`, which is false when both are null — so a ticket raised by
+  email and answered by something automated, or by a staff account since
+  deleted (`author_id` is ON DELETE SET NULL), never had `first_reply_at`
+  stamped and dropped out of the "avg first reply" average rather than
+  contributing to it. Found by testing the trigger directly instead of only
+  through the client, which always sends `author_id`; the normal path was
+  correct, so this would have stayed invisible until the first automated reply.
+  Verified all four cases afterwards: a staff reply stamps, an unknown author
+  stamps, the requester replying to themselves does not, and an internal note
+  does not.
+
 ### Changed
 - **The admin console: 32 nav entries down to 15.** "Config" alone held eleven
   top-level destinations — Branding, Mobile App, Feed showcase, Levels &
@@ -809,6 +867,10 @@ a locally-owned field reports the ownership rather than "no change".
 - `src/components/admin/nav.ts`, `src/components/admin/sections.tsx`,
   `src/lib/platform-rbac.ts`, `src/app/admin/[[...slug]]/page.tsx` — admin
   restructure and per-tab permission gating
+- `supabase/migrations/0233_support_and_crm.sql`, `0234_support_first_reply_unknown_author.sql`
+  — applied live and recorded
+- `src/components/admin/support-admin.tsx`, `crm-admin.tsx`, `reports-admin.tsx`,
+  `src/lib/admin-support.ts`, `src/lib/admin-crm.ts` — the three real sections
 - `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK
 - `supabase/migrations/0232_no_membership_notes_for_automatic_joins.sql` — applied
   live and recorded

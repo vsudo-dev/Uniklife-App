@@ -97,6 +97,9 @@ import { EventsAdmin } from "./events-admin";
 import { StaffAdmin } from "./staff-admin";
 import { SecurityAdmin } from "./security-admin";
 import { PartnerSyncAdmin } from "./partner-sync-admin";
+import { SupportAdmin } from "./support-admin";
+import { CrmAdmin } from "./crm-admin";
+import { ReportsAdmin } from "./reports-admin";
 import { useStaffAccess } from "./staff-access";
 import { slugPermissions } from "@/lib/platform-rbac";
 import { visibleTabs } from "./nav";
@@ -210,8 +213,8 @@ export function AdminSection({ slug }: { slug: string }) {
     case "tracker": body = <TrackerAdmin />; break;
     case "events": body = <EventsAdmin />; break;
     case "moderation": body = <ModerationAdmin />; break;
-    case "crm": body = <Crm />; break;
-    case "support": body = <Support />; break;
+    case "crm": body = <CrmAdmin />; break;
+    case "support": body = <SupportAdmin />; break;
 
     case "spaces":
       body = (
@@ -241,7 +244,7 @@ export function AdminSection({ slug }: { slug: string }) {
           slug="analytics"
           title="Analytics & reports"
           sub="What the platform is doing, and exports of it"
-          panels={{ analytics: <AnalyticsAdmin />, reports: <Reports /> }}
+          panels={{ analytics: <AnalyticsAdmin />, reports: <ReportsAdmin /> }}
         />
       );
       break;
@@ -929,64 +932,6 @@ function OverviewSkeleton() {
   );
 }
 
-/* ================================== CRM ================================== */
-
-function Crm() {
-  return (
-    <div className="space-y-4">
-      <SectionHead title="CRM" sub="Leads, customers, pipelines & follow-ups" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Open leads" value="0" delta="8%" up icon={Users} tone="brand" />
-        <Kpi label="Customers" value="0" icon={BadgeCheck} tone="success" />
-        <Kpi label="Win rate" value="—" delta="2%" up icon={TrendingUp} tone="info" />
-        <Kpi label="Follow-ups due" value="0" icon={Clock} tone="warning" />
-      </div>
-      <div className="grid gap-3 lg:grid-cols-4">
-        {["New", "Qualified", "Proposal", "Won"].map((stage, i) => (
-          <Panel key={stage} title={stage} sub="0 leads">
-            <div className="space-y-2">
-              {[].map((n: string) => (
-                <div key={n} className="flex items-center gap-2 rounded-lg bg-card-2 px-2.5 py-1.5 text-[12px]">
-                  <Avatar name={n} size={22} /> <span className="truncate">{n}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ================================ Support ================================ */
-
-function Support() {
-  const PRI: Record<string, Tone> = { Low: "muted", Medium: "info", High: "warning", Urgent: "danger" };
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Support" sub="Tickets, SLA, macros & knowledge base" actions={<button onClick={() => toast("Opening live chat queue…", "info")} className={btn("soft", "sm")}><MessageCircle className="size-3.5" /> Live chat</button>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Open tickets" value="0" icon={MessageCircle} tone="warning" />
-        <Kpi label="SLA met" value="—" delta="1%" up icon={CheckCircle2} tone="success" />
-        <Kpi label="Avg first reply" value="—" icon={Clock} tone="info" />
-        <Kpi label="CSAT" value="—" icon={Activity} tone="brand" />
-      </div>
-      <Table head={["Ticket", "Subject", "User", "Priority", "SLA", "Status"]}>
-        {TICKETS.map((t) => (
-          <tr key={t.id}>
-            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[12px] font-semibold">{t.id}</td>
-            <td className="px-4 py-2.5">{t.subject}</td>
-            <td className="whitespace-nowrap px-4 py-2.5 text-ink-2">{t.user}</td>
-            <td className="px-4 py-2.5"><Pill tone={PRI[t.priority]}>{t.priority}</Pill></td>
-            <td className="whitespace-nowrap px-4 py-2.5 text-ink-3">{t.sla}</td>
-            <td className="px-4 py-2.5"><Pill tone={t.status === "Resolved" ? "success" : t.status === "Pending" ? "warning" : "danger"}>{t.status}</Pill></td>
-          </tr>
-        ))}
-      </Table>
-    </div>
-  );
-}
-
 /* ================================= Logs ================================== */
 
 /**
@@ -1151,26 +1096,6 @@ function Logs() {
 
 function Finance() {
   return <MonetizationAdmin />;
-}
-
-function Reports() {
-  const reports = ["User report", "Business report", "Revenue report", "AI usage report", "Community report", "Learning report", "Security report"];
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Reports" sub="Generate and export any slice — PDF, Excel or CSV" />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {reports.map((r) => (
-          <Panel key={r} title={r} sub="Updated hourly">
-            <div className="flex gap-2">
-              {["PDF", "Excel", "CSV"].map((fmt) => (
-                <button key={fmt} onClick={() => toast(`${r} exported (${fmt})`, "success")} className={btn("soft", "sm")}><Download className="size-3.5" /> {fmt}</button>
-              ))}
-            </div>
-          </Panel>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /* =============================== Database ================================= */
