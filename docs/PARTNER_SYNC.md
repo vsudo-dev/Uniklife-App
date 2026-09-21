@@ -23,12 +23,15 @@ We map your field names onto ours from that sample. Without it we would be
 guessing at your payload shape, and a mapping built on a guess fails against
 the first real record.
 
-### b. Every value your "member level" field can hold
+### b. Confirmation of your member level values
 
-The complete list, exactly as you send it — including any legacy or retired
-values still present on old records.
+**Confirmed 2026-09-21: BOSS, UBM, MSGB, SIP, VKM** — the same five names we
+use, so no translation is needed. We recognise them as sent, in any case and
+with any surrounding whitespace.
 
-This one matters more than it looks. See §5.
+We only need to hear from you again on this if that list is incomplete, or if
+older records still carry a retired value, or when you add a sixth level. Any
+value outside those five will be rejected rather than guessed — see §5.
 
 ---
 
@@ -40,11 +43,14 @@ Uniklife stores exactly five levels, lowest to highest:
 boss  →  ubm  →  msgb  →  sip  →  vkm
 ```
 
-These are stored lowercase and enforced by a database constraint. Anything
-else is rejected at write time.
+These are stored lowercase and enforced by a database constraint.
 
-We do **not** expect your values to match ours. You send whatever you use, and
-we translate it. We just need the full list so nothing is missing.
+**Your platform uses the same five names, so nothing needs translating.** Send
+`MSGB`, `msgb` or ` Msgb ` — all three are understood as the same level.
+
+If you ever introduce a level we do not have, or rename one, tell us before you
+start sending it. We will add a translation rule. Until we do, records carrying
+that value will be rejected rather than guessed at.
 
 ---
 
@@ -178,9 +184,9 @@ but it is not required.
 
 ## 5. Member levels — the important part
 
-Every level value you can send must be registered in our translation table
-before go-live. **A value we do not recognise causes that record to be rejected
-and reported, not guessed.**
+Your five values are recognised as they are. **Anything outside them causes
+that record to be rejected and reported, not guessed** — including near-misses.
+`MSCB` does not become `MSGB`; it fails, and we come and ask you.
 
 This is deliberate, and worth explaining, because the obvious alternative is
 much worse. Our previous bulk importer defaulted anything it did not recognise
@@ -190,21 +196,20 @@ and left no trace of what they had been. Refusing a record is recoverable in
 minutes; a silent demotion is discovered weeks later by a member who has
 quietly lost access.
 
-So: give us the full list. If you add a new level later, tell us before you
-start sending it, or those records will bounce.
+So: if you add a new level later, tell us before you start sending it, or those
+records will bounce.
 
-An example mapping, which we configure on our side:
+What we accept today:
 
 | You send | We store |
 |---|---|
-| `MSCB` | `msgb` |
-| `MSGB` | `msgb` |
-| `Boss BCM` | `boss` |
+| `BOSS` | `boss` |
 | `UBM` | `ubm` |
+| `MSGB` | `msgb` |
 | `SIP` | `sip` |
 | `VKM` | `vkm` |
 
-Matching ignores case and surrounding whitespace.
+Matching ignores case and surrounding whitespace. Any other value is refused.
 
 ---
 
@@ -280,9 +285,9 @@ can keep both sides consistent.
 
 ## 9. Going live
 
-1. You send us a sample record and your full level list (§1).
-2. We configure the mapping and level translation, and test it against your
-   sample without writing anything.
+1. You send us a sample record (§1a). Levels are already confirmed (§1b).
+2. We configure the mapping and test it against your sample without writing
+   anything.
 3. We send you a connection key, a shared secret and the anon key for the
    `apikey` header.
 4. You point a **test** member's webhook at us; we confirm it arrives, verifies

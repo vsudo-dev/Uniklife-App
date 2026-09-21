@@ -225,6 +225,35 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Changed (partner level vocabulary confirmed)
+- **The partner uses the same five level names we do** — BOSS, UBM, MSGB, SIP,
+  VKM — confirmed 2026-09-21. The earlier "MSCB" and "Boss BCM" were a
+  misremembering, not real partner values.
+
+  So the mapper now recognises the five canonical names directly, case- and
+  whitespace-insensitively: `MSGB`, `msgb` and ` Msgb ` all resolve to `msgb`
+  with no value-map entry needed. Requiring five identity rows to say "these
+  words mean themselves" would have been friction that earned nothing.
+
+  **This is not a relaxation of the unmapped-value rule, and the tests pin
+  that down.** Recognition is limited to exactly those five: `MSCB` fails,
+  `Boss BCM` fails, `PLATINUM` fails. A near-miss is the dangerous case — the
+  whole demotion bug was a near-miss being quietly accepted — so `MSCB` is
+  deliberately *not* mapped to `msgb`. It is not a level; it gets rejected and
+  somebody asks the partner.
+
+  Also tightened the no-value-map path: a level mapped without any value map
+  used to be stored verbatim and rejected later by the database constraint,
+  producing an error nobody could act on. It is now normalised if recognisable
+  and failed here if not, where the message can say what was wrong.
+
+  A value map entry still takes precedence over canonical recognition, so a
+  partner who later renames a level can be handled without code.
+
+- `LEVEL_MAP_DRAFT` and `docs/PARTNER_SYNC.md` updated to the confirmed five.
+  The doc no longer asks for the level list — it states it, and asks only to
+  be told about additions or retired values.
+
 ### Fixed (gaps in my own work, found by auditing it)
 - **`replay` was documented but never implemented.** The `user-sync` header
   comment listed it as an action; nothing handled it. Exactly the drift

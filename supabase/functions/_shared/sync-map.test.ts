@@ -81,6 +81,58 @@ Deno.test("an unmapped member level fails the row instead of defaulting to boss"
   assertEquals(r.errors[0].includes("PLATINUM"), true);
 });
 
+Deno.test("canonical level names need no value map entry", () => {
+  // The partner uses BOSS/UBM/MSGB/SIP/VKM — the same words this platform
+  // uses — so identity rows would be pure friction.
+  for (const [sent, expected] of [
+    ["MSGB", "msgb"],
+    ["msgb", "msgb"],
+    [" Vkm ", "vkm"],
+    ["BOSS", "boss"],
+  ]) {
+    const r = applyMapping(
+      { username: "u", contact: { email: "u@e.com" }, membership: { tier: sent } },
+      MAPPING,
+      {},                    // deliberately empty: no value map configured
+      ALLOW,
+    );
+    assertEquals(r.errors, []);
+    assertEquals(r.values.uniklife_journey, expected);
+  }
+});
+
+Deno.test("a near-miss still fails — recognising the five is not a fallback", () => {
+  // MSCB is not a level. It must not be quietly read as MSGB.
+  for (const bad of ["MSCB", "PLATINUM", "Boss BCM", "tier-3"]) {
+    const r = applyMapping(
+      { username: "u", contact: { email: "u@e.com" }, membership: { tier: bad } },
+      MAPPING,
+      {},
+      ALLOW,
+    );
+    assertEquals(r.values.uniklife_journey, undefined);
+    assertEquals(r.errors.length, 1);
+  }
+});
+
+Deno.test("a value map still wins over canonical recognition", () => {
+  const r = applyMapping(
+    { username: "u", contact: { email: "u@e.com" }, membership: { tier: "BOSS" } },
+    MAPPING,
+    { member_level: { boss: "vkm" } }, // deliberate override
+    ALLOW,
+  );
+  assertEquals(r.values.uniklife_journey, "vkm");
+});
+
+Deno.test("level mapped with no value_map at all is still validated", () => {
+  const m: MappingDoc = { fields: [{ target: "uniklife_journey", source: "lvl" }] };
+  assertEquals(applyMapping({ lvl: "SIP" }, m, {}, ALLOW).values.uniklife_journey, "sip");
+  const bad = applyMapping({ lvl: "GOLD" }, m, {}, ALLOW);
+  assertEquals(bad.errors.length, 1);
+  assertEquals(bad.errors[0].includes("not a member level"), true);
+});
+
 Deno.test("a column off the allowlist is refused", () => {
   const r = applyMapping({ x: 1 }, { fields: [{ target: "password_hash", source: "x" }] }, {}, ALLOW);
   assertEquals(Object.keys(r.values).length, 0);

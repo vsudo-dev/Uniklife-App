@@ -192,17 +192,22 @@ export async function resolveConflict(id: string, keep: "local" | "remote") {
 }
 
 /**
- * A starting point for the level map, using the names this platform's team
- * expects the partner to send. It is a DRAFT to be confirmed against the
- * partner's real list, never a substitute for it — the whole reason unmapped
- * values fail rather than default is that a plausible-looking guess is exactly
- * how members get silently demoted.
+ * The partner's level vocabulary, confirmed 2026-09-21: BOSS, UBM, MSGB, SIP,
+ * VKM — the same five words this platform uses.
+ *
+ * Because they match, no value map is strictly needed: the mapper recognises
+ * the five canonical names directly, case- and whitespace-insensitively. This
+ * list exists for the admin screen, so the vocabulary is visible and can be
+ * extended the day the partner introduces a sixth level or renames one.
+ *
+ * Adding a row here does not relax anything. A value that is neither in the
+ * map nor one of the five still fails its record rather than defaulting —
+ * which is why "MSCB" is deliberately absent: it was a misremembering of MSGB,
+ * not a level, and mapping it would be inventing a rule nobody asked for.
  */
 export const LEVEL_MAP_DRAFT: { external_value: string; local_value: string }[] = [
-  { external_value: "Boss BCM", local_value: "boss" },
   { external_value: "BOSS", local_value: "boss" },
   { external_value: "UBM", local_value: "ubm" },
-  { external_value: "MSCB", local_value: "msgb" },
   { external_value: "MSGB", local_value: "msgb" },
   { external_value: "SIP", local_value: "sip" },
   { external_value: "VKM", local_value: "vkm" },

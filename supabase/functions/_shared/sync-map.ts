@@ -106,6 +106,29 @@ export function valueMapKey(v: string): string {
 }
 
 /**
+ * The five member levels, exactly as the database constraint allows them.
+ *
+ * A partner that already uses this vocabulary needs no translation table for
+ * levels — "MSGB", "msgb" and " Msgb " are all unambiguously the same level,
+ * and requiring somebody to type five identity rows to say so is friction
+ * that earns nothing.
+ *
+ * This is NOT a relaxation of the unmapped-value rule. It recognises the five
+ * canonical names and nothing else: "PLATINUM" still fails, and so does
+ * "MSCB", because that is not a level this platform has. Anything a partner
+ * uses that is not one of these five must still be declared in the value map,
+ * which is the point — the map exists so that a value nobody has thought
+ * about cannot quietly become BOSS.
+ */
+export const CANONICAL_LEVELS = ["boss", "ubm", "msgb", "sip", "vkm"] as const;
+
+/** The canonical level a raw value names, or null if it names none. */
+export function canonicalLevel(v: string): string | null {
+  const k = v.trim().toLowerCase();
+  return (CANONICAL_LEVELS as readonly string[]).includes(k) ? k : null;
+}
+
+/**
  * Normalise for comparison only — never for storage.
  *
  * Two systems will disagree about "+91 98765 43210" vs "+919876543210" and
@@ -183,21 +206,42 @@ export function applyMapping(
 
     // Vocabulary translation. An unmapped value is a hard failure.
     if (f.value_map) {
-      const table = valueMaps[f.value_map];
-      if (!table) {
-        errors.push(`"${target}" uses value map "${f.value_map}", which has no entries`);
-        continue;
-      }
+      const table = valueMaps[f.value_map] ?? {};
       const hit = table[valueMapKey(out!)];
-      if (!hit) {
+      if (hit) {
+        out = hit;
+      } else {
+        /* No entry. For the member level only, fall back to recognising the
+           five canonical names, so a partner already using this vocabulary
+           does not have to declare five identity rows. Everything else still
+           fails — including near-misses like "MSCB", which is not a level. */
+        const canon = target === "uniklife_journey" ? canonicalLevel(out!) : null;
+        if (canon) {
+          out = canon;
+        } else {
+          errors.push(
+            `"${target}": no mapping for value "${out}" in "${f.value_map}" — ` +
+              `add it to the value map rather than letting it fall back, ` +
+              `or this record is written with the wrong ${target}`,
+          );
+          continue;
+        }
+      }
+    } else if (target === "uniklife_journey") {
+      /* Mapped without a value map at all. The database constraint only
+         accepts the five lowercase names, so "MSGB" would be rejected at
+         write time with a constraint error nobody can act on. Normalise what
+         is recognisable and fail the rest here, where the message can say
+         what was wrong. */
+      const canon = canonicalLevel(out!);
+      if (!canon) {
         errors.push(
-          `"${target}": no mapping for value "${out}" in "${f.value_map}" — ` +
-            `add it to the value map rather than letting it fall back, ` +
-            `or this record is written with the wrong ${target}`,
+          `"${target}": "${out}" is not a member level (expected BOSS, UBM, MSGB, SIP or VKM) — ` +
+            `add a value map entry if the partner uses a different word for it`,
         );
         continue;
       }
-      out = hit;
+      out = canon;
     }
 
     values[target] = out;
@@ -246,8 +290,8 @@ export function validateMapping(
   const level = (mapping.fields ?? []).find((f) => f.target === "uniklife_journey");
   if (level && !level.value_map) {
     warnings.push(
-      "member level is mapped without a value map — it will be stored verbatim, " +
-        "and anything that is not exactly boss/ubm/msgb/sip/vkm will be rejected by the database",
+      "member level has no value map — BOSS, UBM, MSGB, SIP and VKM are recognised as they are, " +
+        "but any other word the partner uses for a level will fail the record until it is mapped",
     );
   }
   if (level?.default) {
