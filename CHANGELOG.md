@@ -173,22 +173,53 @@ nothing here except lockout bugs.
   they are largely public already, and narrowing them buys privacy nothing
   while risking a console that renders empty tables.
 
-- **Still outstanding**: `platform_staff_devices` / `_sessions` / `_metrics` /
-  `_permission_overrides` and `platform_security_policy` hold staff PII (IP
-  addresses, device fingerprints) and deserve the same treatment, but they
-  back the staff console's own panels. Narrowing them without exercising
-  that UI risks blanking it for the roles meant to use it — left for a pass
-  that can be tested against the console.
+- **The staff console's own records are gated too** (migration 0222). These
+  five tables — `platform_staff_devices`, `_sessions`, `_metrics`,
+  `_permission_overrides` and `platform_security_policy` — hold staff PII
+  rather than member PII (IP addresses, device fingerprints, session
+  histories, per-person performance figures), and every active staff row
+  could read all of it about every colleague.
 
-  Running total across 0219 + 0221: policies on the coarse
-  `is_platform_staff()` gate went from **122 to 34** (33 operational reads
-  plus the one intentional `audit_logs` insert); permission-gated policies
-  from **21 to 106**.
+  0221 held them back for fear of blanking the console. That was resolved by
+  reading the console rather than guessing: `StaffAdmin()` already refuses
+  to render unless the viewer holds `staff.view` / `staff.read`
+  (`staff-admin.tsx:156`), so gating these tables on `staff.read` matches the
+  gate already on the door — anyone who can open the panel can read what it
+  shows, and anyone who cannot open it loses nothing they could reach.
+  `has_platform_permission()` aliases `.read` to `.view`, so a role holding
+  `staff.view` satisfies it without a second row.
+
+  Two details that would have caused silent breakage, both checked first:
+  `registerCurrentDevice()` runs for **every** staff member on sign-in
+  whatever their role, and SELECTs its own device row by fingerprint to
+  choose between update and insert — so the device and session policies keep
+  a self-clause, or a staffer without `staff.read` would insert a duplicate
+  device row on every login. And the permission bootstrap
+  (`fetchMyStaffAccess`) reads only `platform_staff`, `platform_permissions`
+  and `platform_role_permissions`, so there is no circular dependency where
+  loading your permissions would itself require a permission.
+
+  **Final totals across 0219 + 0221 + 0222**: policies on the coarse
+  `is_platform_staff()` gate went from **122 to 29** — 28 operational reads
+  (directory, events, courses, feed, the RBAC catalogue, approvals, org
+  chart) plus the one intentional `audit_logs` insert. Permission-gated
+  policies went from **21 to 111**.
+
+### Noted, not changed
+- The client-side permission set built by `fetchMyStaffAccess` is assembled
+  from role permissions only — it never reads
+  `platform_staff_permission_overrides`. The database function does honour
+  overrides. So a per-staff **grant** override works server-side but the
+  console will not reveal the UI for it, and a **deny** override blocks the
+  action server-side while the button stays visible. Worth reconciling, but
+  it is a client-side gap rather than a security hole: the database remains
+  the authority in both directions.
 
 ### Key files
 - `supabase/migrations/0219_staff_permission_enforcement.sql` — writes; applied live and recorded in the ledger
 - `supabase/migrations/0220_permission_group_semantics.sql` — comments only; applied live and recorded
 - `supabase/migrations/0221_sensitive_read_enforcement.sql` — sensitive reads; applied live and recorded
+- `supabase/migrations/0222_staff_console_read_enforcement.sql` — staff console records; applied live and recorded
 
 ## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
 
