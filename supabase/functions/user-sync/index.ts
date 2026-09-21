@@ -26,6 +26,7 @@ import { hmacSha256Hex, sha256Hex } from "../_shared/integrations.ts";
 import {
   applyMapping,
   diffForUpdate,
+  readPath,
   valueMapKey,
   validateMapping,
   type MappingDoc,
@@ -397,6 +398,9 @@ Deno.serve(async (req) => {
           name: s(body.name).trim(),
           base_url: s(body.base_url).trim() || null,
           push_path: s(body.push_path).trim() || "/users/sync",
+          pull_path: s(body.pull_path).trim() || "/users",
+          list_key: s(body.list_key).trim() || "data",
+          id_path: s(body.id_path).trim() || "id",
           direction: ["in", "out", "both"].includes(s(body.direction)) ? s(body.direction) : "both",
           active: body.active === true,
           auth_secret_ref: s(body.auth_secret_ref).trim() || null,
@@ -591,7 +595,12 @@ Deno.serve(async (req) => {
         const since = (cursorRow as { watermark?: string } | null)?.watermark ?? null;
 
         const token = await readSecret(sb, s(conn.auth_secret_ref) || null);
-        const listPath = s(body.path) || "/users";
+        /* Shape comes from the connection so the SCHEDULED pull uses it too.
+           A body override is still honoured, which is handy while working out
+           what a new partner's API looks like — but it must never be the only
+           place these live, or cron silently falls back to the defaults and
+           fails for any partner not keyed on "id". See migration 0227. */
+        const listPath = s(body.path) || s(conn.pull_path) || "/users";
         const u = new URL(s(conn.base_url).replace(/\/$/, "") + listPath);
         if (since) u.searchParams.set("updated_since", since);
         u.searchParams.set("limit", String(conn.max_rows_per_run ?? 500));
@@ -608,14 +617,14 @@ Deno.serve(async (req) => {
           return json({ error: e instanceof Error ? e.message : "pull failed" }, 502);
         }
 
-        const listKey = s(body.list_key) || "data";
+        const listKey = s(body.list_key) || s(conn.list_key) || "data";
         const rows: unknown[] = Array.isArray(remote)
           ? remote
           : Array.isArray((remote as Body)[listKey])
             ? ((remote as Body)[listKey] as unknown[])
             : [];
 
-        const idPath = s(body.id_path) || "id";
+        const idPath = s(body.id_path) || s(conn.id_path) || "id";
         const mapping = await loadMapping(sb, conn.id as string, "in");
         const maps = await loadValueMaps(sb, conn.id as string);
         const owners = await loadOwnership(sb, conn.id as string);
@@ -626,8 +635,12 @@ Deno.serve(async (req) => {
         const failures: { external_id: string; reason: string }[] = [];
 
         for (const rec of rows.slice(0, conn.max_rows_per_run as number)) {
+          /* readPath, not a flat key lookup: a partner whose id sits at
+             `meta.record_id` is not unusual, and the mapper already reads
+             paths that way — two different notions of "where a field is"
+             within one feature is how configuration becomes guesswork. */
           const externalId = String(
-            (rec as Body)[idPath] ?? (rec as Body).id ?? (rec as Body).user_id ?? "",
+            readPath(rec, idPath) ?? (rec as Body).id ?? (rec as Body).user_id ?? "",
           );
           const r = await applyRecord(
             sb,

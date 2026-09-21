@@ -477,3 +477,10 @@ verify_jwt = false
 # jobs reported "succeeded" because pg_cron only knows it made the call.
 [functions.user-sync]
 verify_jwt = false
+
+# Stand-in for the partner platform, used to exercise the two user-sync paths
+# that need a live HTTP peer: the pull (their list API) and outbound delivery
+# (their receiving endpoint). No JWT, because the real partner will not send
+# one either — that is the point of it. Delete once a real partner is wired.
+[functions.mock-partner]
+verify_jwt = false

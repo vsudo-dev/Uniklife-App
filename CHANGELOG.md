@@ -225,6 +225,63 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Fixed (a bug that only a live peer could surface)
+- **Every scheduled pull would have failed for this partner.** `pull` accepted
+  `path`, `list_key` and `id_path` in the request body, so a staff member
+  triggering a pull by hand could describe the partner's API shape. But cron
+  runs `pull_all`, which iterates connections and has nowhere to read those
+  from — so every *automatic* pull silently used the defaults `/users`, `data`
+  and `id`.
+
+  For a partner keying records on anything else — `member_ref`, `user_uuid`,
+  `customer_id` — a manual pull would work perfectly and every scheduled one
+  would fail with `record has no external id`. That is the worst shape a bug
+  can take: it passes when you test it and fails when nobody is watching.
+
+  Migration 0227 moves all three onto `sync_connections`, where they belong —
+  they are properties of the partner, not of the call. A body override is
+  still honoured for one-offs while working out a new partner's API. `id_path`
+  now also reads through the same path reader the mapper uses, so a nested id
+  like `meta.record_id` works; two different notions of "where a field is"
+  inside one feature is how configuration becomes guesswork.
+
+### Added (a stand-in partner, so the untested paths could be tested)
+- **`mock-partner` edge function.** Two paths could not be exercised without
+  something on the other end — `pull` (we call their list API) and outbound
+  delivery (we POST to their endpoint) — so until now they were the only parts
+  of the system that had never run against a live HTTP peer. "Never actually
+  run" is not the same as "works", and the bug above proves it.
+
+  It implements the contract from `docs/PARTNER_SYNC.md` and deliberately uses
+  **different field names from ours** (`member_ref`, `contact.email_address`,
+  `programme.level_code`) so the mapper has real work to do, plus one member
+  carrying an undeclared level so the failure path is exercised too. It also
+  doubles as a reference implementation for the partner's engineers.
+
+  One thing it deliberately does **not** have: an in-memory log of what it
+  received. The obvious version kept an array and exposed it for tests to
+  assert against — which quietly does not work, because each invocation may
+  run in a fresh isolate, so the POST lands in one and the read happens in
+  another and the array is always empty. That produces a test failing for a
+  reason unrelated to the code under test. Delivery is observable through the
+  status code instead: a bad signature returns 401, which the sync records as
+  a failed delivery.
+
+### Tested (full round trip, 20 checks)
+`supabase/functions/user-sync/__tests__/roundtrip.mjs` — the whole system
+against a live peer: reachability; a real HTTP pull mapped from the partner's
+field names into ours; `MSGB` resolved; origin tagged; the undeclared level
+failing **without creating a member**; the watermark preventing re-application
+on a second pull; a real signed POST delivered and accepted; **a deliberately
+wrong secret rejected with 401**, so "sent" means the signature verified
+rather than merely that someone answered 200; outbound replay, the path never
+previously exercised; and an echo not returned to its originator.
+
+Two of the six initial failures were my test, not the code — one grabbed the
+oldest dead letter rather than the outbound one, and one asserted against the
+unreliable in-memory array described above. Both are recorded because the
+first reading of a red test is often wrong.
+
 ### Changed (partner level vocabulary confirmed)
 - **The partner uses the same five level names we do** — BOSS, UBM, MSGB, SIP,
   VKM — confirmed 2026-09-21. The earlier "MSCB" and "Boss BCM" were a
