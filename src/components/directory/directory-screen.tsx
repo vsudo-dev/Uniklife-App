@@ -7,8 +7,10 @@ import {
   BadgeCheck,
   Building2,
   Filter,
+  ChevronRight,
   LayoutGrid,
   Map as MapIcon,
+  MapPin,
   Search,
   Star,
   Tag,
@@ -38,6 +40,11 @@ const FILTERS = [
 ] as const;
 
 type View = "list" | "map";
+
+/* The explicit "every district" choice. A sentinel rather than null, because
+   null means "has not chosen yet" and still shows the district step — this
+   means "chosen, and the answer is all of them". */
+const ALL_DISTRICTS = "__all__";
 
 const SUBTITLE: Record<View, string> = {
   list: "Discover verified MSME businesses across India — your listing stays pinned first.",
@@ -96,6 +103,24 @@ export function DirectoryScreen() {
   );
   const writeCategoryUrl = useUrlParam("category", (value) => setCategory(value));
 
+  /* District is the first step of the drill-down and belongs in the URL for the
+     same reason category does: "Packaging suppliers in Guntur" is a thing
+     people send each other. */
+  const [district, setDistrict] = useState<string | null>(null);
+  const writeDistrictUrl = useUrlParam("district", (value) => setDistrict(value));
+
+  function selectDistrict(next: string | null) {
+    setDistrict(next);
+    writeDistrictUrl(next);
+    /* Stepping to a different district clears the trade beneath it. Keeping it
+       would land on "Packaging in Guntur" when the member picked Krishna, and
+       usually on an empty list. */
+    if (next !== district) {
+      setCategory(null);
+      writeCategoryUrl(null);
+    }
+  }
+
   function selectFilter(id: string) {
     setFilter(id);
     writeFilterUrl(id);
@@ -135,18 +160,47 @@ export function DirectoryScreen() {
     [businesses, userBusiness, authUser?.id],
   );
 
+  /* Districts that actually have a listing, biggest first.
+
+     Derived from the businesses themselves rather than from the 58-district
+     catalog the communities use, so a tile can never promise rows that
+     selecting it will not show. An empty list means no business carries a
+     district yet — which is the state today, and which the browse step reads
+     as "skip this level" rather than "show 58 empty tiles". */
+  const districtCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of directory) {
+      const name = (b.district || "").trim();
+      if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [directory]);
+
+  /* Within the chosen district, so the second step's counts match what opening
+     a tile shows. With no district chosen — or the explicit "every district" —
+     this is the whole directory, exactly as before. */
+  const inDistrict = useMemo(
+    () =>
+      !district || district === ALL_DISTRICTS
+        ? directory
+        : directory.filter((b) => (b.district || "").trim() === district),
+    [directory, district],
+  );
+
   /* Every business bucketed into one of the 13 industry categories (see
      lib/business-categories.ts) — this drives both the browsing tile grid
      and the category filter, so a tile's count and what selecting it shows
      are always the same set of rows. Empty buckets get no tile. */
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const b of directory) counts.set(bucketOf(b.category).key, (counts.get(bucketOf(b.category).key) || 0) + 1);
+    for (const b of inDistrict) counts.set(bucketOf(b.category).key, (counts.get(bucketOf(b.category).key) || 0) + 1);
     return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
       .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
       .filter((x) => x.count > 0)
       .sort((a, b) => b.count - a.count);
-  }, [directory]);
+  }, [inDistrict]);
 
   const selectedCategory = categoryByKey(category);
 
@@ -181,7 +235,16 @@ export function DirectoryScreen() {
 
       const matchesCategory = !category || bucketOf(b.category).key === category;
 
-      return matchesQuery && matchesFilter && matchesCategory;
+      /* Search deliberately cuts across the district. Somebody typing a
+         business name wants that business, not "no results in Guntur" — the
+         drill-down is for browsing, the search box is for finding. */
+      const matchesDistrict =
+        !!q ||
+        !district ||
+        district === ALL_DISTRICTS ||
+        (b.district || "").trim() === district;
+
+      return matchesQuery && matchesFilter && matchesCategory && matchesDistrict;
     });
 
     return [...filtered].sort((a, b) => {
@@ -295,10 +358,108 @@ export function DirectoryScreen() {
               ) : null}
             </div>
 
+            {/* Breadcrumb — the only thing that makes a two-level drill-down
+                navigable. It shows where you are and lets you step back one
+                level rather than clearing everything. */}
+            {(district || category) && !q ? (
+              <nav
+                aria-label="Directory location"
+                className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectDistrict(null);
+                    selectCategory(null);
+                  }}
+                  className="text-brand hover:underline"
+                >
+                  All districts
+                </button>
+                {district ? (
+                  <>
+                    <ChevronRight className="size-3 text-ink-3" aria-hidden />
+                    <button
+                      type="button"
+                      onClick={() => selectCategory(null)}
+                      className={category ? "text-brand hover:underline" : "text-ink"}
+                    >
+                      {district === ALL_DISTRICTS ? "Every district" : district}
+                    </button>
+                  </>
+                ) : null}
+                {category ? (
+                  <>
+                    <ChevronRight className="size-3 text-ink-3" aria-hidden />
+                    <span className="text-ink">{selectedCategory?.label ?? category}</span>
+                  </>
+                ) : null}
+              </nav>
+            ) : null}
+
+            {/* District browsing — the first step.
+
+                Members look for suppliers near them, and this platform is
+                already organised by district: every member is auto-joined to
+                their district community. So location comes before trade, which
+                is also what the local directories people here already use
+                (JustDial, Sulekha) do — city first, category second.
+
+                Shown only when there is something to browse. Districts arrive
+                with the bulk import; until then every business has a city and
+                no district, and a grid of empty tiles would read as a broken
+                directory rather than an empty one. When no business has a
+                district this step disappears entirely and the screen behaves
+                exactly as it did before. */}
+            {districtCounts.length > 0 && !district && !category && !q ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
+                    Browse by district
+                  </span>
+                  <span className="text-[11px] font-bold text-ink-3">{districtCounts.length}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                  {districtCounts.map(({ name, count }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => selectDistrict(name)}
+                      className="flex items-center gap-2.5 rounded-2xl border border-line bg-bg p-3 text-left transition hover:border-line-strong hover:bg-card-2"
+                      aria-label={`Open ${name}, ${count} business${count === 1 ? "" : "es"}`}
+                    >
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
+                        <MapPin className="size-4 text-brand" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12.5px] leading-tight font-extrabold text-ink">
+                          {name}
+                        </span>
+                        <span className="text-[11px] font-semibold text-ink-3">
+                          {count} business{count === 1 ? "" : "es"}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => selectDistrict(ALL_DISTRICTS)}
+                  className="text-[12px] font-bold text-brand hover:underline"
+                >
+                  Or browse every district by category →
+                </button>
+              </div>
+            ) : null}
+
             {/* Category browsing — the Communities hub's own pattern: a
                 tile grid to browse, and "opening" one is just filtering the
-                same screen to that category, not navigating away. */}
-            {!category && !q ? (
+                same screen to that category, not navigating away.
+
+                Second step now: the counts below are for the chosen district,
+                so a tile never promises businesses that selecting it will not
+                show. */}
+            {!category && !q && (district || districtCounts.length === 0) ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-0.5">
                   <span className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Categories</span>

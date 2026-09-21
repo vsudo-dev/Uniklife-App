@@ -38,6 +38,40 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   after the whole thing had been filled in. It now shows the same Invitation
   only screen as the web, which is the enforcement point for that same reason.
 
+### Changed
+- **The directory browses by district first, then by trade.** It was
+  category-only: thirteen industry tiles across the whole of India, with
+  location reduced to a word the search box happened to match. Members look for
+  suppliers *near them*, and this platform is already organised by district —
+  every member is auto-joined to their district community — so location now
+  comes first, which is also how the local directories people here already use
+  (JustDial, Sulekha) are built: city first, trade second.
+
+  District → category → listings, with a breadcrumb, on the website and in the
+  app. Both levels are in the URL on web (`?district=Guntur&category=retail`),
+  because "packaging suppliers in Guntur" is a thing people send each other.
+  Choosing a different district clears the trade beneath it rather than landing
+  on a combination with nothing in it, and there is an explicit "every district"
+  escape hatch for anyone who wants the old whole-country view.
+
+  **Counts are honest at both levels.** District tiles are derived from the
+  businesses themselves rather than from the 58-district catalog the communities
+  use, and the category counts are computed *within* the chosen district — so a
+  tile can never promise rows that opening it will not show. Search deliberately
+  cuts across the district: somebody typing a business name wants that business,
+  not "nothing in Guntur".
+
+  **It degrades rather than breaks while the data is thin.** There is one
+  business in the directory today and it has a city but no district; districts
+  arrive with the bulk import, which sets both. When no business carries a
+  district the step disappears entirely and the screen behaves exactly as it did
+  before, because a grid of empty district tiles would read as a broken
+  directory rather than an empty one.
+
+  `district` also had to be threaded through to both clients — `Business` and
+  `DirectoryBusiness` carried `city` but not `district`, and neither mapper read
+  the column, so the value existed in Postgres and reached nothing.
+
 ### Added
 - **Sequential unlock: finish a lesson to open the next.** A per-course option
   in the Learning manager, **off by default** and off for every course that
@@ -1028,6 +1062,10 @@ a locally-owned field reports the ownership rather than "no change".
 - `supabase/migrations/0236_sequential_lesson_unlock.sql`,
   `0237_kill_switch_applies_to_every_feature.sql` — applied live and recorded
 - `mobile/app/(auth)/signup.tsx` — Invitation only screen, matching the web
+- `src/components/directory/directory-screen.tsx`, `mobile/app/directory/index.tsx`
+  — district-first browsing
+- `src/lib/mock.ts`, `src/lib/supabase/live.ts`, `mobile/lib/businesses.ts` —
+  `district` threaded through to both clients
 - `src/lib/lms.ts`, `mobile/lib/lms.ts` — curriculum merge and lock state
 - `src/components/admin/lms-admin.tsx` — the course option
 - `src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx` — locked rows

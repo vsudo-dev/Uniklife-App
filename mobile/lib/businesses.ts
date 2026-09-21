@@ -9,6 +9,8 @@ export type DirectoryBusiness = {
   name: string;
   category: string;
   city: string;
+  /** Administrative district — what the directory browses by. */
+  district?: string;
   response: string;
   years: number;
   gst: boolean;
@@ -163,6 +165,7 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     industry: s(r.industry) || undefined,
     businessType: s(r.business_type) || undefined,
     city: s(r.city, "—"),
+    district: s(r.district) || undefined,
     response: s(r.response_time, "—"),
     years: n(r.years),
     gst: r.gst === true,

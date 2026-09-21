@@ -137,6 +137,9 @@ export type Business = {
   name: string;
   category: string;
   city: string;
+  /** Administrative district. Set by the bulk importer and by the business
+      settings form; the directory browses by it. */
+  district?: string;
   response: string;
   years: number;
   gst: boolean;

@@ -81,6 +81,10 @@ const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
 
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
 
+/* The explicit "every district" choice. A sentinel rather than null, because
+   null means "has not chosen yet" and still shows the district step. */
+const ALL_DISTRICTS = "__all__";
+
 export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
@@ -101,6 +105,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("All");
   const [category, setCategory] = useState<string | null>(null);
+  /* First step of the drill-down: district, then trade. Members look for
+     suppliers near them, and the platform is already organised by district. */
+  const [district, setDistrict] = useState<string | null>(null);
 
   const {
     data: rows = [],
@@ -193,13 +200,41 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     }
   }
 
+  /* Districts that actually have a listing, biggest first.
+
+     Derived from the businesses themselves rather than from the 58-district
+     catalog the communities use, so a tile can never promise rows that tapping
+     it will not show. Empty means no business carries a district yet — the
+     state today — and the browse step then skips this level entirely rather
+     than showing 58 empty tiles. Mirrors the web. */
+  const districtCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of rows) {
+      const name = (b.district || "").trim();
+      if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [rows]);
+
+  /* Within the chosen district, so the category counts match what tapping one
+     actually shows. */
+  const inDistrict = useMemo(
+    () =>
+      !district || district === ALL_DISTRICTS
+        ? rows
+        : rows.filter((b) => (b.district || "").trim() === district),
+    [rows, district],
+  );
+
   /* Every business bucketed into one of the 13 industry categories (see
      business-categories.ts) — this drives both the browsing tile grid and
      the category filter, so a tile's count and what tapping it shows are
      always the same set of rows. Empty buckets don't get a tile. */
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const b of rows) {
+    for (const b of inDistrict) {
       const k = bucketOf(b.category).key;
       counts.set(k, (counts.get(k) || 0) + 1);
     }
@@ -207,7 +242,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
       .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
       .filter((x) => x.count > 0)
       .sort((a, b) => b.count - a.count);
-  }, [rows]);
+  }, [inDistrict]);
 
   const selectedCategory = categoryByKey(category);
 
@@ -238,6 +273,12 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     // "IT services", "digital agency" etc., not just literal text matches.
     if (category) {
       list = list.filter((b) => bucketOf(b.category).key === category);
+    }
+
+    // Search cuts across the district on purpose: somebody typing a business
+    // name wants that business, not "nothing in Guntur".
+    if (district && district !== ALL_DISTRICTS && !query.trim()) {
+      list = list.filter((b) => (b.district || "").trim() === district);
     }
 
     // Secondary filters
@@ -608,11 +649,106 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             ) : null}
           </View>
 
+          {/* ── Where you are in the drill-down, and the way back up one
+              level rather than clearing everything. ───────────────────── */}
+          {(district || category) && !query.trim() ? (
+            <View style={s.crumbRow}>
+              <Touchable
+                onPress={() => {
+                  setDistrict(null);
+                  setCategory(null);
+                }}
+              >
+                <Text style={[s.crumbLink, { color: colors.blue }]}>All districts</Text>
+              </Touchable>
+              {district ? (
+                <>
+                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
+                  <Touchable onPress={() => setCategory(null)}>
+                    <Text style={[s.crumbLink, { color: category ? colors.blue : colors.text }]}>
+                      {district === ALL_DISTRICTS ? "Every district" : district}
+                    </Text>
+                  </Touchable>
+                </>
+              ) : null}
+              {category ? (
+                <>
+                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
+                  <Text style={[s.crumbLink, { color: colors.text }]}>
+                    {selectedCategory?.label ?? category}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* ── District browsing — the first step.
+
+              Members look for suppliers near them, and this platform is
+              already organised by district: every member is auto-joined to
+              their district community. Location before trade is also what the
+              local directories people here already use do.
+
+              Shown only when there is something to browse. Districts arrive
+              with the bulk import; until then every business has a city and no
+              district, and a grid of empty tiles would read as a broken
+              directory rather than an empty one. ─────────────────────── */}
+          {districtCounts.length > 0 && !district && !category && !query.trim() ? (
+            <View style={s.categorySection}>
+              <View style={s.categoryHeader}>
+                <Text style={s.categoryHeaderTitle}>Browse by district</Text>
+                <Text style={s.categoryHeaderCount}>{districtCounts.length}</Text>
+              </View>
+              <View style={s.categoryGrid}>
+                {districtCounts.map(({ name, count }, i) => (
+                  <Animated.View
+                    key={name}
+                    entering={FadeInDown.delay(Math.min(i, 8) * 28).duration(220)}
+                    style={s.categoryTileWrap}
+                  >
+                    <Touchable
+                      onPress={() => {
+                        haptic("selection");
+                        setDistrict(name);
+                        setCategory(null);
+                      }}
+                      style={s.districtTile}
+                      accessibilityLabel={`Open ${name}, ${count} business${count === 1 ? "" : "es"}`}
+                    >
+                      <View style={[s.districtPin, { backgroundColor: alpha(colors.blue, 0.12) }]}>
+                        <MapPin size={15} color={colors.blue} strokeWidth={2.2} />
+                      </View>
+                      <Text style={s.districtName} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      <Text style={s.districtCount}>
+                        {count} business{count === 1 ? "" : "es"}
+                      </Text>
+                    </Touchable>
+                  </Animated.View>
+                ))}
+              </View>
+              <Touchable
+                onPress={() => {
+                  haptic("selection");
+                  setDistrict(ALL_DISTRICTS);
+                }}
+              >
+                <Text style={[s.crumbLink, { color: colors.blue, paddingHorizontal: 4 }]}>
+                  Or browse every district by category →
+                </Text>
+              </Touchable>
+            </View>
+          ) : null}
+
           {/* ── Category browsing — the Communities hub's own pattern: a tile
               grid to browse, and "opening" one is just filtering the same
               screen to that category, the way opening a district filters
-              Communities to it rather than navigating away. ───────────── */}
-          {!category && !query.trim() ? (
+              Communities to it rather than navigating away.
+
+              Second step now: the counts are for the chosen district, so a
+              tile never promises rows that tapping it will not show. ──── */}
+          {!category && !query.trim() && (district || districtCounts.length === 0) ? (
             <View style={s.categorySection}>
               <View style={s.categoryHeader}>
                 <Text style={s.categoryHeaderTitle}>Categories</Text>
@@ -1014,6 +1150,45 @@ const useStyles = createThemedStyles((colors) => ({
   categoryTileWrap: {
     width: "31%",
     minWidth: 100,
+  },
+  /* The district step. Same tile footprint as a category so the two levels of
+     the drill-down feel like one grid moving, not two different screens. */
+  districtTile: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 6,
+  },
+  districtPin: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  districtName: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  districtCount: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  crumbRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    flexWrap: "wrap",
+  },
+  crumbLink: {
+    fontSize: 12.5,
+    fontWeight: "700",
   },
   categoryTile: {
     backgroundColor: colors.card,

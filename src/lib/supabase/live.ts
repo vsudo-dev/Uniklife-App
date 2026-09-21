@@ -135,6 +135,7 @@ function mapBusinesses(rows: Row[]): Business[] {
       name: s(r.name),
       category: s(r.category),
       city: s(r.city),
+      district: s(r.district) || undefined,
       response: s(r.response_time, "—"),
       years: n(r.years),
       gst: r.gst === true,
