@@ -251,15 +251,20 @@ nothing here except lockout bugs.
   dangerous key in danger colours with a tooltip explaining that it is
   excluded from every group bundle and must be granted deliberately.
 
-### Noted, not changed
-- The client-side permission set built by `fetchMyStaffAccess` is assembled
-  from role permissions only — it never reads
-  `platform_staff_permission_overrides`. The database function does honour
-  overrides. So a per-staff **grant** override works server-side but the
-  console will not reveal the UI for it, and a **deny** override blocks the
-  action server-side while the button stays visible. Worth reconciling, but
-  it is a client-side gap rather than a security hole: the database remains
-  the authority in both directions.
+### Fixed
+- **A deny override was cosmetic against its own alias.** Correcting an
+  earlier note in this entry, which claimed `fetchMyStaffAccess` never reads
+  `platform_staff_permission_overrides` — it does, and applies both grant
+  and deny. The real defect was narrower. `hasPermission()` treats
+  `.read`/`.view` and `.write`/`.edit` as interchangeable, and
+  `has_platform_permission()` applies the same aliasing *inside* its deny
+  check — but the client deleted only the exact key from the permission set.
+
+  So denying `users.read` on a role that also holds `users.view` left the
+  alias in the set: the console kept rendering the control, and the click
+  then failed against RLS. A dead button rather than a hole — the database
+  was denying correctly throughout — but the two now agree. The client
+  drops the alias alongside the key, mirroring the SQL.
 
 ### Key files
 - `supabase/migrations/0219_staff_permission_enforcement.sql` — writes; applied live and recorded in the ledger

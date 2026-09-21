@@ -285,6 +285,16 @@ function mapStaff(row: Record<string, unknown>, extras?: Partial<StaffMember>): 
   };
 }
 
+/** The alias `has_platform_permission()` computes for a key: read↔view,
+    write→edit. Returns "" when a key has no alias. */
+function aliasOf(key: string): string {
+  if (key.endsWith(".read")) return key.replace(/\.read$/, ".view");
+  if (key.endsWith(".view")) return key.replace(/\.view$/, ".read");
+  if (key.endsWith(".write")) return key.replace(/\.write$/, ".edit");
+  if (key.endsWith(".edit")) return key.replace(/\.edit$/, ".write");
+  return "";
+}
+
 export function hasPermission(perms: Set<string> | string[] | undefined, key: string): boolean {
   if (!perms) return false;
   const has = (k: string) => (perms instanceof Set ? perms.has(k) : perms.includes(k));
@@ -411,8 +421,18 @@ export async function fetchMyStaffAccess(userId?: string | null): Promise<StaffA
           const perm = o.permission;
           const key = Array.isArray(perm) ? perm[0]?.key : perm?.key;
           if (!key) continue;
-          if (o.effect === "deny") permissions.delete(key);
-          else if (o.effect === "grant") permissions.add(key);
+          if (o.effect === "deny") {
+            /* Drop the alias too, or the deny is cosmetic. hasPermission()
+               treats .read/.view and .write/.edit as interchangeable, and
+               has_platform_permission() applies the same aliasing inside its
+               deny check — so removing only the exact key leaves the alias
+               in the set, the console keeps rendering the control, and the
+               click fails against RLS. Mirror the SQL. */
+            permissions.delete(key);
+            permissions.delete(aliasOf(key));
+          } else if (o.effect === "grant") {
+            permissions.add(key);
+          }
         }
       }
     }
