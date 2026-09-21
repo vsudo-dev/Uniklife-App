@@ -46,6 +46,24 @@ type View = "list" | "map";
    means "chosen, and the answer is all of them". */
 const ALL_DISTRICTS = "__all__";
 
+/**
+ * Where a business sits, for browsing: its district, or its city when it has
+ * no district yet.
+ *
+ * The fallback is not a convenience. `businesses.district` is filled by the
+ * bulk importer and by the settings form, so a listing created any other way
+ * has a city and nothing else — and district-only browsing would have made
+ * those listings unreachable the moment the first business DID get a district,
+ * because they would belong to no tile at all. Falling back to city means
+ * every listing is always somewhere.
+ *
+ * For this member base the two mostly coincide: Hyderabad, Guntur, Kollam are
+ * both the city somebody types and the district they are in.
+ */
+function placeOf(b: { district?: string; city?: string }): string {
+  return (b.district || b.city || "").trim();
+}
+
 const SUBTITLE: Record<View, string> = {
   list: "Discover verified MSME businesses across India — your listing stays pinned first.",
   map: "Interactive Google Maps view — explore verified businesses and suppliers by category.",
@@ -160,17 +178,16 @@ export function DirectoryScreen() {
     [businesses, userBusiness, authUser?.id],
   );
 
-  /* Districts that actually have a listing, biggest first.
+  /* Places that actually have a listing, biggest first.
 
      Derived from the businesses themselves rather than from the 58-district
      catalog the communities use, so a tile can never promise rows that
-     selecting it will not show. An empty list means no business carries a
-     district yet — which is the state today, and which the browse step reads
-     as "skip this level" rather than "show 58 empty tiles". */
+     selecting it will not show. See `placeOf` for why a listing with no
+     district still gets a tile under its city. */
   const districtCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of directory) {
-      const name = (b.district || "").trim();
+      const name = placeOf(b);
       if (name) counts.set(name, (counts.get(name) || 0) + 1);
     }
     return [...counts.entries()]
@@ -185,7 +202,7 @@ export function DirectoryScreen() {
     () =>
       !district || district === ALL_DISTRICTS
         ? directory
-        : directory.filter((b) => (b.district || "").trim() === district),
+        : directory.filter((b) => placeOf(b) === district),
     [directory, district],
   );
 
@@ -242,7 +259,7 @@ export function DirectoryScreen() {
         !!q ||
         !district ||
         district === ALL_DISTRICTS ||
-        (b.district || "").trim() === district;
+        placeOf(b) === district;
 
       return matchesQuery && matchesFilter && matchesCategory && matchesDistrict;
     });

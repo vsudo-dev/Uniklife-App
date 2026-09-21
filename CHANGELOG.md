@@ -77,6 +77,15 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   before, because a grid of empty district tiles would read as a broken
   directory rather than an empty one.
 
+  **A listing with no district is browsed under its city.** That is not a
+  convenience for the demo: `businesses.district` is filled by the bulk importer
+  and the settings form, so a listing created any other way has a city and
+  nothing else — and district-only browsing would have made those listings
+  unreachable the moment the first business DID get a district, because they
+  would have belonged to no tile at all. It also means the step is visible now
+  rather than only after the import; the original "hide it until a district
+  exists" rule was too strict and simply showed nothing.
+
   `district` also had to be threaded through to both clients — `Business` and
   `DirectoryBusiness` carried `city` but not `district`, and neither mapper read
   the column, so the value existed in Postgres and reached nothing.

@@ -85,6 +85,20 @@ const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
    null means "has not chosen yet" and still shows the district step. */
 const ALL_DISTRICTS = "__all__";
 
+/**
+ * Where a business sits, for browsing: its district, or its city when it has
+ * no district yet.
+ *
+ * The fallback is not a convenience. `businesses.district` is filled by the
+ * bulk importer and the settings form, so a listing created any other way has
+ * a city and nothing else — and district-only browsing would have made those
+ * listings unreachable the moment the first business DID get a district,
+ * because they would belong to no tile at all. Mirrors the web.
+ */
+function placeOf(b: { district?: string; city?: string }): string {
+  return (b.district || b.city || "").trim();
+}
+
 export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
@@ -210,7 +224,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const districtCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of rows) {
-      const name = (b.district || "").trim();
+      const name = placeOf(b);
       if (name) counts.set(name, (counts.get(name) || 0) + 1);
     }
     return [...counts.entries()]
@@ -224,7 +238,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     () =>
       !district || district === ALL_DISTRICTS
         ? rows
-        : rows.filter((b) => (b.district || "").trim() === district),
+        : rows.filter((b) => placeOf(b) === district),
     [rows, district],
   );
 
@@ -278,7 +292,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     // Search cuts across the district on purpose: somebody typing a business
     // name wants that business, not "nothing in Guntur".
     if (district && district !== ALL_DISTRICTS && !query.trim()) {
-      list = list.filter((b) => (b.district || "").trim() === district);
+      list = list.filter((b) => placeOf(b) === district);
     }
 
     // Secondary filters
