@@ -38,6 +38,15 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   after the whole thing had been filled in. It now shows the same Invitation
   only screen as the web, which is the enforcement point for that same reason.
 
+### Mobile
+- **Release 1.2.92 (195)** — built and published to R2
+  (`storage.unikbiz.com/app/android/unikbiz-1.2.92-195.apk`, verified serving)
+  with the `app_update` manifest bumped, so devices below versionCode 195 are
+  offered it. Carries the district-first directory, sequential lesson unlock,
+  the invitation-only gate on the signup screen, and the surface kill-switch
+  fix. The native version lives in `mobile/android/app/build.gradle`, which is
+  gitignored, so the bump is not in the commit.
+
 ### Changed
 - **The directory browses by district first, then by trade.** It was
   category-only: thirteen industry tiles across the whole of India, with
