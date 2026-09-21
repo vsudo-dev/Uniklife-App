@@ -7,6 +7,101 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
+
+### Fixed
+- **The importer silently demoted members whose level was misspelled.** This
+  is the one to read. `admin-import` validated member-level spelling **only
+  in a dry run**; a real run fell through to `journeyOf(...) ?? "boss"` and
+  coerced anything it did not recognise to **BOSS — the lowest level** — with
+  no error, no audit row, and afterwards no way to tell which members had
+  been downgraded or from what. The import reported complete success.
+
+  The trigger case is live: the partner platform's levels were described to
+  us as "MSCB" and "Boss BCM", while this platform stores `msgb` and `boss`.
+  A sheet or payload saying `MSCB` would have demoted **every MSGB member to
+  BOSS**, silently, and the only evidence would have been members quietly
+  losing access to things they should see.
+
+  An unrecognised level now fails its row, in every run, **before any account
+  is created** — not after, so the account is left untouched and the corrected
+  sheet can simply be re-run (the import is idempotent per row). A **blank**
+  cell still means BOSS: absence is not a mistake, a misspelling is. The
+  dry-run-only copy of the check was removed as unreachable.
+
+- **Member level changes now emit an event and leave a trace.** Previously a
+  level change wrote nothing anywhere: `emit_event` is bound to `profiles`
+  **INSERT** only, so no webhook could ever learn a level had changed, and a
+  level set by the importer or by raw SQL was untraceable. Added
+  `member_level_history` (from, to, origin, actor, timestamp) and a
+  `user.level_changed` domain event. Without this, outbound sync of member
+  level was not merely unbuilt — it was impossible.
+
+### Added
+- **The two-way user-sync foundation** (migration 0224): schema for pulling
+  members (username, email, mobile, level) from a partner platform and
+  keeping both sides in step, built generically so a second partner is
+  configuration rather than a rewrite.
+
+  Three things go wrong in user sync, and each has a table:
+
+  - **Matching on email merges people irreversibly.**
+    `sync_identity_links` binds a partner record id to a profile id once, and
+    every later operation goes through that binding. This platform is
+    especially exposed — `profiles.email` is nullable with *no* unique index,
+    so an email match can return several rows and raise nothing.
+  - **Echo loops.** `profiles.updated_by_origin` records who wrote a change so
+    the dispatcher can skip what a connection wrote itself, and
+    `sync_outbound_correlations` remembers recent outbound writes so an echo
+    is still caught when the origin tag is lost in transit.
+  - **Nobody deciding who owns a field** — the failure that looks like success
+    for a month. `sync_field_ownership` forces the decision per field per
+    connection; anything unresolvable is written to `sync_conflicts` rather
+    than silently picked. Per your answer, ownership is per-field rather than
+    one platform winning everything.
+
+  Plus `sync_connections`, `sync_field_mappings` (JSON mapping document),
+  `sync_value_map`, `sync_inbound_events` (unique on
+  `(connection_id, external_event_id)` — dedupe for free), `sync_cursors`
+  (watermark advances to *run start*, not newest record, or changes made mid
+  run are dropped) and `sync_dead_letters`.
+
+- **`sync_value_map` — vocabulary translation, which is the real day-one
+  problem.** Most "generic payload mapping" is not clever expressions, it is
+  translating one system's words into another's, and the member level is the
+  case in point: `MSCB → msgb`, `Boss BCM → boss`. Matching is
+  case/whitespace-insensitive because partner exports are untidy. The rule
+  attached to it is that an **unmapped value fails the row** — never a
+  default — for exactly the reason the bug above existed.
+
+- **`sync_syncable_columns()` — an allowlist fixed in SQL.** A generic field
+  mapper is by construction a data-export tool: whatever it can name, it can
+  exfiltrate. The mapping document is user input, so the set of syncable
+  columns lives in a SQL function instead: handle, name, email, phone,
+  uniklife_journey, city, company. Nothing else, ever a credential or payment
+  column.
+
+- **`profiles.sync_consent_at` — consent as a `WHERE` clause.** Under the
+  DPDP Act, sharing a member's email and phone with another company is a
+  distinct purpose. Gating it from the first row is a filter; retrofitting it
+  across a member base later is a project.
+
+### Notes
+- Partner credentials are stored as Vault secret *references*, never as
+  plaintext in a table the app role can read.
+- All new tables follow 0077: RLS on, no writes except service-role, with
+  staff reads gated on `integrations.read` through the permission model
+  0219–0222 established. Members can read their own level history.
+- Verified on the live database that a level change writes a history row and
+  emits `user.level_changed` carrying from/to/origin — inside a transaction
+  that was rolled back, so no real data moved.
+- Nothing is connected to a partner yet; `sync_connections.active` ships
+  `false`. This is the foundation, not the wiring.
+
+### Key files
+- `supabase/migrations/0224_user_sync_foundation.sql` — applied live and recorded
+- `supabase/functions/admin-import/index.ts` — silent demotion fixed; deployed
+
 ## 2026-09-21 — Staff permissions are actually enforced at the database
 
 ### Security

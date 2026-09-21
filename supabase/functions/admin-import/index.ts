@@ -203,7 +203,12 @@ Deno.serve(async (req) => {
 
     /* ---- validate + de-duplicate within the chunk ----------------------- */
     const outcomes: Outcome[] = [];
-    const journeyWrites: { id: string; uniklife_enrolled: boolean; uniklife_journey: string }[] = [];
+    const journeyWrites: {
+      id: string;
+      uniklife_enrolled: boolean;
+      uniklife_journey: string;
+      updated_by_origin: string;
+    }[] = [];
     const usable: { row: Row; index: number; email: string }[] = [];
     const seen = new Set<string>();
 
@@ -221,6 +226,30 @@ Deno.serve(async (req) => {
       }
       if (!name) {
         outcomes.push({ row: rowNo, email, status: "failed", reason: "name is missing" });
+        return;
+      }
+      /* A misspelled member level fails the row here, before any account is
+         touched — not later, and not only in the dry run.
+
+         It used to be caught in the dry run alone. A real run fell through to
+         `journeyOf(...) ?? "boss"` and coerced anything unrecognised to BOSS,
+         the LOWEST level, silently: no error, no audit row, and afterwards no
+         way to tell which members had been downgraded from what. A sheet
+         written "MSCB" instead of "MSGB" would demote every one of those
+         members, and the import would report complete success.
+
+         Blank is still fine and still becomes BOSS — absence is not a mistake,
+         a misspelling is. Rejecting here rather than after creation keeps the
+         account untouched, so the sheet can be corrected and re-run; the
+         import is idempotent by row. */
+      const rawLevel = clean(row.uniklife_journey);
+      if (rawLevel && !journeyOf(rawLevel)) {
+        outcomes.push({
+          row: rowNo,
+          email,
+          status: "failed",
+          reason: `unknown member level "${rawLevel}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
+        });
         return;
       }
       // A duplicate inside one chunk would otherwise race itself: two concurrent
@@ -286,20 +315,10 @@ Deno.serve(async (req) => {
       }
 
       for (const u of usable) {
-        /* A typo'd level is reported in the dry run rather than silently
-           dropped — "SIPP" would otherwise fall back to BOSS and nobody would
-           know the sheet had said something else. A BLANK cell is fine and
-           becomes BOSS: absence is not a mistake, a misspelling is. */
-        const rawJourney = clean(u.row.uniklife_journey);
-        if (rawJourney && !journeyOf(rawJourney)) {
-          outcomes.push({
-            row: u.index,
-            email: u.email,
-            status: "failed",
-            reason: `unknown member level "${rawJourney}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
-          });
-          continue;
-        }
+        /* The member-level check that used to live here now runs for every
+           row, dry run or not, before any account is created — see the guard
+           in the validation loop above. A row with a bad level never reaches
+           `usable`, so repeating the check here would be unreachable. */
         const d = lower(u.row.district);
         const missedGroups = groupNamesOf(u.row.groups).filter((n) => !knownNames.has(normName(n)));
         outcomes.push({
@@ -420,12 +439,16 @@ Deno.serve(async (req) => {
         districtUnmatched: r.district_unmatched === true,
         unmatchedGroups,
       });
-      /* Every member holds a level, so a blank cell is written as BOSS rather
-         than skipped. Skipping was right when enrolment was optional; now it
-         would leave an imported member with whatever they had before, which for
-         a brand-new account is nothing the gates can read. */
+      /* Blank means BOSS; a misspelling never reaches here, because rows with
+         an unrecognised level are rejected before any account is created.
+         See the guard above the dry-run block. */
       const stage = journeyOf(c.u.row.uniklife_journey) ?? "boss";
-      journeyWrites.push({ id: c.userId, uniklife_enrolled: true, uniklife_journey: stage });
+      journeyWrites.push({
+        id: c.userId,
+        uniklife_enrolled: true,
+        uniklife_journey: stage,
+        updated_by_origin: "import",
+      });
     }
 
     /* ---- Uniklife stage --------------------------------------------------
