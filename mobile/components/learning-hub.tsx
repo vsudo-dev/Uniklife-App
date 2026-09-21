@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -364,7 +365,7 @@ export function LearningHub({
           contentContainerStyle={{
             paddingTop: H,
             // On the tab the floating glass bar sits over the bottom of the page.
-            paddingBottom: (inTab ? 96 : 40) + insets.bottom,
+            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16,
             paddingHorizontal: 14,
           }}
           refreshControl={

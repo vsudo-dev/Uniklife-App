@@ -225,6 +225,104 @@ cursor made the drain re-scan older events from earlier steps, which had
 single event, `enqueued: 0` — the guard works. Worth recording because the
 first reading of that result was wrong.
 
+### Fixed (mobile audit) — typography, layout, dark mode and cache scoping
+
+Two audits of the Expo app — one on data-loading correctness, one as a design
+review. The findings below are the ones that change what a member actually
+sees or does; the remaining items are listed at the end as known and not yet
+addressed.
+
+- **Every button label in the app was rendering in the wrong typeface.**
+  `Btn` sets its label style inline, and inline styles never pass through
+  `applyInter()` in `lib/sheet.ts`, so a bare `fontWeight` with no
+  `fontFamily` fell back to Roboto/SF. The single most prominent text on any
+  screen — "Enroll", "Join", "Pay ₹…" — was in the system font while the card
+  text directly above it was Inter. On Android the 800 weight was also being
+  synthesised into exactly the smeared fake-bold `lib/design.ts` exists to
+  avoid. Now `fontFamily: fontFor(...)`.
+
+- **Same bug on every avatar monogram**, which appears in the feed, chat,
+  member lists, the tab bar and the header — so the mis-typefaced initial was
+  on nearly every screen. Its ink was also hardcoded `#fff` over
+  `colors.blue`, which is the **admin-published brand colour**: white is
+  readable on the default navy and unreadable on a light one, so it failed
+  silently and only for some tenants. Now `onColor(colors.blue)`, which is
+  what `Btn` already did.
+
+- **The Directory map card was unusable in the tab.** Its overlays are
+  absolutely positioned at `bottom: 16`, and this screen *is* the Directory
+  tab — so the selected-business card and its entire **Directions / Call /
+  View Profile** row sat underneath the floating tab bar (~101pt on a
+  home-indicator iPhone). The list branch cleared the bar; the map branch
+  never consulted the insets at all.
+
+- **"Owner" and "Paid" club chips were invisible in dark mode.** Hardcoded
+  `#8A6A1F` on `colors.softGold` — which in dark mode is a translucent gold
+  over a near-black page — is roughly **1.8:1**, so the chip read as an empty
+  pill. The sibling "Official" chip on the same row already did it correctly
+  with a theme token.
+
+- **Four tab screens padded for the tab bar with four different magic numbers,
+  and none used the helper that exists for it.** `glassTabBarHeight()`
+  already includes the safe-area inset, but all four added `insets.bottom` on
+  top of a constant that assumed it — over-scrolling by ~30pt on notched
+  devices, with Profile's gutter 24pt deeper than the rest, so the bottom
+  whitespace visibly jumped when switching tabs.
+
+- **Tapping a room marked "Locked" tried to join it and showed an error.**
+  `canJoin` gated only the pill's colour and label, not the row handler. It
+  now explains why the room is locked. The handler also **returns** the
+  promise instead of voiding it, so `Touchable`'s single-flight guard engages
+  — `void join(...)` returned `undefined` and let rapid taps stack concurrent
+  join requests.
+
+- **"Leave club" fired instantly with no confirmation.** Delete and
+  Remove-member on the same screen are both confirmed, so the one destructive
+  action a *regular member* could reach was the only unguarded one — and it is
+  triggered from a sheet that closes underneath it, so there was no
+  acknowledgement either way. Now confirmed, and both joining and leaving
+  toast.
+
+### Fixed (mobile) — cached data was scoped to the record, not the viewer
+Five cache keys omitted the user id while their fetchers were user-dependent:
+
+- **`directory` is the serious one**, because it is the only one written to
+  disk (`persist: true`). `fetchDirectoryBusinesses()` resolves
+  `currentUserId()` and uses it for both the `isOwn` badge **and**
+  `isVisibleInDirectory()` — so it decides *which rows exist at all*. One
+  account's filtered directory was persisted under a key any other account on
+  the device would read.
+- `community` (carries `joined`, which drives the Join button, the composer
+  and the rooms gate), `community-discussions` (carries `mine`, which drives
+  the delete affordance), `business-follow` (carries `following` for the
+  current user), and `channels` (carries `isMember` per room, which decides
+  whether a tap opens or joins).
+
+The `invalidate()` on sign-out is what has been covering these, so this was
+one failed teardown away rather than actively leaking — but the persisted one
+escapes that cover entirely.
+
+### Known, not yet fixed (from the same audits)
+Recorded so they are not rediscovered as new:
+- `useCached` returns `error` and **not one of its 18 consuming screens reads
+  it** — a failed cold fetch renders the *empty state*, so "the request
+  failed" is shown as "No rooms yet" with no retry. `app/notifications.tsx`
+  has the right pattern to copy.
+- Several `lib/` fetchers swallow errors into `[]`
+  (`businesses.ts:245`, `lms.ts:606`, `community-ops.ts:124`), which is the
+  same failure wearing a different hat.
+- **No pagination anywhere in the app** — zero occurrences of `loadMore`,
+  `onEndReached` or `.range(`. Chat history is capped at the newest 100
+  messages with no way to scroll back; feed 200, directory 200, leaderboard
+  150 (which also silently redefines "top 150" as the whole population its
+  total reports).
+- The "Saved" feed filter intersects saved ids with the newest 200 posts, so
+  anything saved longer ago silently vanishes.
+- `Touchable` documents a 44pt minimum target it does not implement; six
+  measured call sites are 24-35pt.
+- 38 distinct font sizes against a 3-size scale, and sub-11px text at 40+
+  sites — a migration rather than a sweep.
+
 ### Fixed (mobile audit) — event hosts could not manage their own events
 - **Event creation was broken for every ordinary member, and had been all
   along.** The `events` write policies admitted `is_platform_admin()` (a

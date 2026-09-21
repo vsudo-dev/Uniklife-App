@@ -37,6 +37,7 @@ import {
 } from "@/components/feed-filter-sheet";
 import type { HomePane } from "@/components/home-segment";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import { useSystemUI } from "@/providers/system-ui-provider";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
@@ -604,7 +605,7 @@ export default function Home() {
         }
         contentContainerStyle={{
           paddingTop: headerH,
-          paddingBottom: 96 + insets.bottom,
+          paddingBottom: glassTabBarHeight(insets.bottom) + 16,
         }}
         refreshControl={
           features.pullToRefresh ? (
@@ -652,7 +653,7 @@ export default function Home() {
       <ExplorePanel
         style={styles.paneFill}
         paddingTop={headerH}
-        paddingBottom={96 + insets.bottom}
+        paddingBottom={glassTabBarHeight(insets.bottom) + 16}
         onScroll={onExploreScroll}
         scrollY={exploreY}
       />

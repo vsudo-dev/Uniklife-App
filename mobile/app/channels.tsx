@@ -32,12 +32,13 @@ import { Touchable } from "@/components/ui/press";
 import { alpha } from "@/lib/color";
 import { key } from "@/lib/query-cache";
 import { browseRooms, joinRoom, type Room } from "@/lib/rooms";
+import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { JOURNEY_STAGES, describeAudience, type JourneyKey } from "@/lib/uniklife";
 import { useMemberLevel } from "@/lib/use-member-level";
 import { useCached } from "@/lib/use-cached";
 import { useTheme } from "@/providers/theme-provider";
-import { toast, toastError } from "@/lib/feedback";
+import { toast, toastError, toastInfo } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 
 type Scope = "all" | "group" | "channel" | "discover";
@@ -55,12 +56,17 @@ export default function ChannelsScreen() {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const myLevel = useMemberLevel();
+/* browseRooms() returns isMember per room, which splits "your rooms" from
+     Discover and decides whether a tap opens or joins — so the key is
+     per-viewer, not global. */
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
   const [scope, setScope] = useState<Scope>("all");
   const [query, setQuery] = useState("");
   const [joining, setJoining] = useState<string | null>(null);
 
   const { data, loading, refresh, revalidating } = useCached(
-    key("channels"),
+    myId ? key("channels", myId) : null,
     useCallback(async () => {
       const { data: rows, error } = await browseRooms();
       if (error) throw new Error(error);
@@ -169,8 +175,33 @@ export default function ChannelsScreen() {
               </LinearGradient>
 
               <View style={s.blockBody}>
+                {/* canJoin gated only the pill's colour and label, not the
+                    handler — so tapping a room showing a grey "Locked" chip
+                    called joinRoom(), round-tripped, and came back as a toast
+                    error. It now says why it is locked instead.
+
+                    The promise is returned rather than voided, so Touchable's
+                    single-flight guard engages; `void join(...)` returned
+                    undefined and let rapid taps stack concurrent requests. */}
                 {b.rooms.map((room, i) => (
-                  <RoomRow key={room.id} room={room} color={b.color} last={i === b.rooms.length - 1} busy={joining === room.id} onPress={() => (room.isMember ? router.push(`/chat/${room.id}` as never) : void join(room))} />
+                  <RoomRow
+                    key={room.id}
+                    room={room}
+                    color={b.color}
+                    last={i === b.rooms.length - 1}
+                    busy={joining === room.id}
+                    onPress={() => {
+                      if (room.isMember) {
+                        router.push(`/chat/${room.id}` as never);
+                        return;
+                      }
+                      if (!room.canJoin) {
+                        toastInfo("Locked", describeAudience(room.audience));
+                        return;
+                      }
+                      return join(room);
+                    }}
+                  />
                 ))}
               </View>
             </Animated.View>
@@ -183,12 +214,18 @@ export default function ChannelsScreen() {
   );
 }
 
-function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: string; last: boolean; busy: boolean; onPress: () => void }) {
+function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: string; last: boolean; busy: boolean; onPress: () => void | Promise<unknown> }) {
   const { colors } = useTheme();
   const s = useStyles();
   const channel = room.kind === "channel";
   return (
-    <Touchable onPress={onPress} style={[s.row, !last && s.rowBorder]} accessibilityLabel={`${room.isMember ? "Open" : "Join"} ${room.title}`}>
+    <Touchable
+      onPress={onPress}
+      style={[s.row, !last && s.rowBorder]}
+      accessibilityLabel={`${
+        room.isMember ? "Open" : room.canJoin ? "Join" : "Locked —"
+      } ${room.title}`}
+    >
       <View style={[s.roomIcon, { backgroundColor: alpha(color, 0.14) }]}>
         <AppIcon name={channel ? "megaphone" : "people"} size={20} color={color} />
       </View>

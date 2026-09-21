@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -279,7 +280,7 @@ export default function Profile() {
          * point of a glass header: real content passes under it.
          */
         contentContainerStyle={{
-          paddingBottom: 120 + insets.bottom,
+          paddingBottom: glassTabBarHeight(insets.bottom) + 16,
         }}
       >
         {loading ? (

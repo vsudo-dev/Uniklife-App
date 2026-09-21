@@ -152,7 +152,9 @@ export default function BusinessProfileScreen() {
    * has existed since migration 0032 and no code had ever touched it.
    */
   const { data: followState, refresh: refreshFollow } = useCached(
-    business?.id ? key("business-follow", business.id) : null,
+    /* fetchFollowState resolves currentUserId() and returns following for THAT
+       user — a business-only key serves one account's follow state to the next. */
+    business?.id && myId ? key("business-follow", business.id, myId) : null,
     () => fetchFollowState(business!.id),
     { ttl: 30_000 },
   );

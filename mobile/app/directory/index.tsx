@@ -38,6 +38,8 @@ import Animated, {
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
+import { useSession } from "@/providers/session-provider";
 import { PromoBanner } from "@/components/promo-banner";
 import {
   buildMapHtml,
@@ -86,6 +88,15 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg);
 
   const insets = useSafeAreaInsets();
+  /* The cache key must carry the viewer. fetchDirectoryBusinesses resolves
+     currentUserId() and uses it for BOTH the isOwn badge and
+     isVisibleInDirectory() — so it decides which rows exist at all, not just
+     how they are decorated. Cached globally AND with persist: true, one
+     account's filtered directory was being written to disk under a key any
+     other account on the device would read. The invalidate() on sign-out is
+     what has been covering this; a crash mid-sign-out would not. */
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
   const [view, setView] = useState<ViewMode>("list");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("All");
@@ -95,7 +106,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     data: rows = [],
     loading,
     refresh: load,
-  } = useCached(qkey("directory"), fetchDirectoryBusinesses, {
+  } = useCached(myId ? qkey("directory", myId) : null, fetchDirectoryBusinesses, {
     ttl: 60_000,
     persist: true,
   });
@@ -118,6 +129,14 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     },
   });
   const H = glassHeaderHeight(insets.top, { tabs: true });
+
+  /* The map overlays are absolutely positioned, and this screen is the
+     Directory TAB — so `bottom: 16` put the selected-business card, and its
+     whole Directions / Call / View Profile row, underneath the floating tab
+     bar. The list branch already cleared the bar; the map branch never did.
+     glassTabBarHeight() already includes the safe-area inset, so it must not
+     be added again on top. */
+  const overlayBottom = (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 12;
 
   useFocusEffect(
     useCallback(() => {
@@ -440,7 +459,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               />
 
               {/* Floating Controls: Layers & Recenter */}
-              <View style={s.mapControls}>
+              <View style={[s.mapControls, { bottom: overlayBottom + 74 }]}>
                 <View style={s.modeToggle}>
                   {(["standard", "satellite", "dark"] as const).map((m) => (
                     <Touchable
@@ -472,7 +491,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
 
               {/* Place Preview Bottom Card */}
               {selected ? (
-                <View style={s.selCard}>
+                <View style={[s.selCard, { bottom: overlayBottom }]}>
                   <View style={s.selTop}>
                     <Avatar name={selected.name} uri={selected.logoUrl} size={44} />
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -550,7 +569,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingTop: H,
-            paddingBottom: (inTab ? 96 : 48) + insets.bottom,
+            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16,
           }}
           refreshControl={
             <RefreshControl

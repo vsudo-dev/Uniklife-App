@@ -170,7 +170,10 @@ export default function CommunityDetail() {
    * id, so this stays two waves — but a revisit now paints from cache instead of
    * re-running both.
    */
-  const COMMUNITY_KEY = slug ? key("community", String(slug)) : null;
+  /* The viewer belongs in the key: fetchCommunityBySlug stamps joined:
+     joinedIds.has(id) onto the record, and the Join button, the composer and
+     the rooms gate all read that flag. */
+  const COMMUNITY_KEY = slug && myId ? key("community", String(slug), myId) : null;
   const {
     data: detail,
     loading,
@@ -318,10 +321,26 @@ export default function CommunityDetail() {
 
   async function onJoinToggle() {
     if (!community) return;
+    /* Leaving is confirmed; joining is not. Delete and Remove-member on this
+       same screen both confirm, so the one destructive action a regular member
+       can actually reach was the only one that fired instantly — and it is
+       reached from a sheet that closes underneath it, so there was no
+       acknowledgement either way. */
+    if (community.joined) {
+      const ok = await confirm({
+        title: t("Leave this club?"),
+        message: t("You will stop seeing its posts and chat. You can join again later."),
+        confirmLabel: t("Leave"),
+        cancelLabel: t("Stay"),
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
     setJoining(true);
     const res = await toggleJoinCommunity(community.id, !!community.joined);
     setJoining(false);
     if (res.error) return toastError(t("Could not update"), res.error);
+    toastSuccess(res.joined ? t("Joined") : t("Left the club"));
     setCommunity({ ...community, joined: res.joined });
     const m = await fetchCommunityMembers(community.id);
     setMembers(m);
@@ -811,7 +830,9 @@ function HomeTab({
   const { me } = useSession();
 
   const { data: threads = [] } = useCached(
-    isUuid ? key("community-discussions", community.id) : null,
+    /* myId is an argument to the fetcher and produces mine:, which drives the
+       delete affordance — so it has to be in the key too. */
+    isUuid && myId ? key("community-discussions", community.id, myId) : null,
     () => listDiscussions(community.id, myId),
     { ttl: 30_000 },
   );
@@ -1236,7 +1257,7 @@ function DiscussionsTab({
     loading,
     refresh: load,
   } = useCached(
-    isUuid ? key("community-discussions", communityId) : null,
+    isUuid && myId ? key("community-discussions", communityId, myId) : null,
     () => listDiscussions(communityId, myId),
     { ttl: 30_000 },
   );
@@ -1771,7 +1792,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  ownerChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
+  /* colors.gold, not a fixed dark brown: the fill is colors.softGold, which
+     in dark mode is a translucent gold over a near-black page — #8A6A1F on
+     that is about 1.8:1, so the chip read as an empty pill. The sibling
+     officialChipText gets this right with colors.blue. */
+  ownerChipText: { color: colors.gold, fontWeight: "800", fontSize: 11 },
   officialChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -1788,7 +1813,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  paidChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
+  paidChipText: { color: colors.gold, fontWeight: "800", fontSize: 11 },
   heroCtas: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   heroPrimary: {
     flex: 1,
