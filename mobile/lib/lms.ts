@@ -39,6 +39,14 @@ export type LmsLesson = {
   isPreview: boolean;
   position: number;
   resources: LmsResource[];
+  /**
+   * Sequential unlock: the lesson before this one is not finished yet.
+   * A locked lesson still carries its title, type, duration and position, but
+   * `contentUrl`, `bodyMd` and its resources are empty — the database does not
+   * return them, which is what makes this a lock rather than a hidden button.
+   */
+  locked: boolean;
+  lockReason: string | null;
 };
 
 export type LmsModule = {
@@ -79,6 +87,8 @@ export type LmsCourseShell = {
   category: string;
   price: number;
   isFree: boolean;
+  /** Finish a lesson to open the next. Off by default. See migration 0236. */
+  sequentialUnlock: boolean;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
   audience: Audience;
   learnerCount: number;
@@ -204,6 +214,9 @@ function mapLesson(r: Record<string, unknown>, resources: LmsResource[] = []): L
     isPreview: r.is_preview === true,
     position: n(r.position),
     resources: resources.sort((a, b) => a.position - b.position),
+    // Mapped from a row the database returned, so by definition readable.
+    locked: false,
+    lockReason: null,
   };
 }
 
@@ -219,6 +232,7 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
+    sequentialUnlock: r.sequential_unlock === true,
     audience: readAudience(r),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
@@ -314,12 +328,62 @@ async function fetchCourseTree(
     resByLesson.set(lid, list);
   }
 
+  /*
+    The curriculum comes from `course_curriculum`, not from the rows above.
+
+    With sequential unlock on, the `lessons` read policy returns only the
+    lessons this learner has reached, so building the list from it alone would
+    make the rest of the course disappear rather than appear locked. Structure
+    and lock state come from the function (it answers for every lesson and
+    carries no content); content is merged in from the rows the database was
+    willing to return. A lesson the function lists but the table withheld is
+    exactly a locked one. Mirrors the web path in src/lib/lms.ts.
+  */
+  const { data: curriculumRows } = await sb.rpc("course_curriculum", { p_course: courseId });
+  const byId = new Map(lessons.map((l) => [s(l.id), l]));
+
   const lessonsByMod = new Map<string, LmsLesson[]>();
-  for (const l of lessons) {
-    const mid = s(l.module_id);
+  const pushLesson = (mid: string, lesson: LmsLesson) => {
     const list = lessonsByMod.get(mid) ?? [];
-    list.push(mapLesson(l, resByLesson.get(s(l.id)) ?? []));
+    list.push(lesson);
     lessonsByMod.set(mid, list);
+  };
+
+  if (Array.isArray(curriculumRows) && curriculumRows.length) {
+    for (const raw of curriculumRows as Record<string, unknown>[]) {
+      const id = s(raw.lesson_id);
+      const mid = s(raw.module_id);
+      const full = byId.get(id);
+      if (full && raw.unlocked === true) {
+        pushLesson(mid, { ...mapLesson(full, resByLesson.get(id) ?? []), locked: false, lockReason: null });
+        continue;
+      }
+      pushLesson(mid, {
+        id,
+        moduleId: mid,
+        title: s(raw.lesson_title),
+        type: (s(raw.lesson_type) || "video") as LessonType,
+        description: "",
+        durationLabel: s(raw.duration_label),
+        contentUrl: "",
+        videoProvider: null,
+        posterUrl: "",
+        bodyMd: "",
+        isPreview: raw.is_preview === true,
+        position: n(raw.lesson_position),
+        resources: [],
+        locked: true,
+        lockReason: s(raw.lock_reason) || "Locked",
+      });
+    }
+  } else {
+    for (const l of lessons) {
+      pushLesson(s(l.module_id), {
+        ...mapLesson(l, resByLesson.get(s(l.id)) ?? []),
+        locked: false,
+        lockReason: null,
+      });
+    }
   }
 
   return {

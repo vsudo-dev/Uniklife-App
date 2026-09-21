@@ -10,6 +10,46 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
 ### Added
+- **Sequential unlock: finish a lesson to open the next.** A per-course option
+  in the Learning manager, **off by default** and off for every course that
+  already exists, so nothing changes until it is deliberately turned on. With it
+  on, a learner works through the course in order; free preview lessons are
+  never locked, and the first lesson is always open or nobody could start.
+
+  **It is enforced in the database, not in the clients.** `lessons` had
+  `using (true)` for SELECT, so every lesson row — including `content_url` and
+  `body_md` — was readable by anyone holding the anon key, enrolled or not, and
+  regardless of the member-level audience gate. A lock applied only in the app
+  and the website would have been decoration: the next lesson would still come
+  back from the API to anyone who asked for it directly. The read policy is
+  tightened, and `lesson_access_state()` is the single thing that decides — RLS,
+  the curriculum, the website and the app all ask it, so what the UI shows and
+  what the API allows cannot drift apart.
+
+  Proven on a real 34-lesson course: with the option on, **one** lesson row is
+  returned by the API; completing it returns exactly two. With it off, all 34,
+  as before.
+
+  A locked course still has to be legible, so the curriculum comes from
+  `course_curriculum()` — titles, order, duration, progress and which lesson is
+  holding things up, with **no content column** — and the clients merge content
+  in only for the lessons the database was willing to return. Without that, a
+  dripped course would appear to lose its later lessons rather than show them
+  locked, which is worse than no locking at all. A `lesson_cards` view keeps the
+  catalogue and poster reads working for anyone; it deliberately bypasses RLS,
+  which is safe only because it selects no content column.
+
+  Both clients refetch the course after completing a lesson that was holding
+  the next one back — otherwise the learner would finish a lesson and sit
+  looking at a locked one until they reloaded. Only on a sequential course: a
+  refetch after every lesson elsewhere would be a wasted round trip.
+
+  Date-based release (open section 2 in week 2, everything opens on 1 March) was
+  considered and deliberately left out. It is a separate feature with its own
+  timezone and cohort questions, and half-building it alongside would leave two
+  overlapping ways to lock a lesson.
+
+### Added
 - **Support, CRM and Reports are real.** All three have been in the admin nav
   since the console was built and none had anything behind it:
 
@@ -956,6 +996,10 @@ a locally-owned field reports the ownership rather than "no change".
   `0235_staff_can_manage_community_members.sql` — applied live and recorded
 - `src/components/admin/community-detail.tsx` — roster controls now write
 - `src/lib/signup-gate.ts`, `mobile/lib/signup-gate.ts` — the gate the UI reads
+- `supabase/migrations/0236_sequential_lesson_unlock.sql` — applied live and recorded
+- `src/lib/lms.ts`, `mobile/lib/lms.ts` — curriculum merge and lock state
+- `src/components/admin/lms-admin.tsx` — the course option
+- `src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx` — locked rows
 - `src/app/(auth)/layout.tsx`, `src/components/auth/auth-mark.tsx`,
   `auth-card.tsx` — the new single auth surround
 - `src/components/auth/login-card.tsx`, `signup-card.tsx`,

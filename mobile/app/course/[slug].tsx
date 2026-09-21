@@ -109,6 +109,7 @@ export default function CourseDetailScreen() {
   const {
     data: bundle,
     loading,
+    refresh: refreshCourse,
   } = useCached(
     slug ? key("course", String(slug), userId) : null,
     async () => {
@@ -180,7 +181,7 @@ export default function CourseDetailScreen() {
   const nextLesson = activeIndex >= 0 ? lessonsFlat[activeIndex + 1] : null;
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
-  const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+  const canPlay = (l: LmsLesson) => (enrolled || l.isPreview) && !l.locked;
   const canWatch = !!(active && canPlay(active));
   const isReader = !!active && (active.type === "article" || !active.contentUrl?.trim());
 
@@ -403,7 +404,14 @@ export default function CourseDetailScreen() {
       });
       toastSuccess("Lesson complete", "Great job! Keep progressing.");
 
-      if (nextLesson && canPlay(nextLesson)) {
+      /* On a sequential course, finishing this lesson is what opens the next
+         one — but only in the database. The cached tree still has it locked and
+         `canPlay` would refuse to advance, stranding the learner on a finished
+         lesson until they pulled to refresh. Re-read only when the next lesson
+         is actually being held back; on an ordinary course nothing changed. */
+      if (nextLesson && !canPlay(nextLesson) && tree.sequentialUnlock) {
+        await refreshCourse();
+      } else if (nextLesson && canPlay(nextLesson)) {
         setActiveLessonId(nextLesson.id);
       }
     } else {
@@ -1143,7 +1151,10 @@ function ModuleBlock({
       </Touchable>
       {open &&
         module.lessons.map((l, li) => {
-          const locked = !enrolled && !l.isPreview;
+          // Two locks: not enrolled at all, or enrolled on a sequential course
+          // with the previous lesson unfinished. `l.locked` comes from the
+          // database, so it matches what the API would actually return.
+          const locked = (!enrolled && !l.isPreview) || l.locked;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
           const ytMatch = l.contentUrl

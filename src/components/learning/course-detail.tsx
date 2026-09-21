@@ -349,7 +349,17 @@ export function CourseDetail({
   const nextLesson = activeIndex >= 0 ? lessonsFlat[activeIndex + 1] : null;
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
-  const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+  /*
+     Two locks, and they read differently to a learner.
+
+     `!enrolled` means "this is not yours yet" — the answer is to enrol.
+     `l.locked` is sequential unlock: it IS theirs, and the answer is to finish
+     the lesson before it. `lockReason` carries that wording from the database,
+     so what the row says and what the API would actually allow cannot differ.
+  */
+  const canPlay = (l: LmsLesson) => (enrolled || l.isPreview) && !l.locked;
+  const lockNote = (l: LmsLesson) =>
+    l.locked ? (l.lockReason || "Locked") : "Enroll to unlock";
   const resumed = useRef(false);
   useEffect(() => {
     if (loading || !enrolled || resumed.current || new URLSearchParams(window.location.search).get("watch") !== "1") return;
@@ -507,8 +517,28 @@ export function CourseDetail({
       Array.from(nextDone),
     );
 
-    if (nextLesson && canPlay(nextLesson)) {
-      selectLesson(nextLesson.id);
+    /*
+       On a course with sequential unlock, finishing this lesson is what opens
+       the next one — but only in the database. The tree in memory still has it
+       locked, and `canPlay` would refuse to advance, leaving the learner on a
+       finished lesson looking at a locked next one until they reloaded.
+
+       So re-read the course when the lesson we just finished was holding
+       something back. Only then: on an ordinary course nothing changed, and a
+       refetch after every lesson would be a pointless round trip.
+    */
+    let advanceTo = nextLesson;
+    if (tree.sequentialUnlock && nextLesson && !canPlay(nextLesson)) {
+      const { fetchCourseById } = await import("@/lib/lms");
+      const fresh = await fetchCourseById(tree.id);
+      if (fresh) {
+        setTree(fresh);
+        advanceTo = fresh.modules.flatMap((m) => m.lessons).find((l) => l.id === nextLesson.id) ?? null;
+      }
+    }
+
+    if (advanceTo && canPlay(advanceTo)) {
+      selectLesson(advanceTo.id);
     }
   }
 
@@ -984,7 +1014,7 @@ export function CourseDetail({
                                           </span>
                                         ) : !allowed ? (
                                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-3">
-                                            <Lock className="size-3" /> Enroll to unlock
+                                            <Lock className="size-3" /> {lockNote(l)}
                                           </span>
                                         ) : null}
                                       </div>

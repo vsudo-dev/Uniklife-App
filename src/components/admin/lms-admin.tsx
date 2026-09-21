@@ -3140,6 +3140,7 @@ function CourseDetailsForm({
   const [duration, setDuration] = useState(course.duration);
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
+  const [sequentialUnlock, setSequentialUnlock] = useState(course.sequentialUnlock);
   const [audience, setAudience] = useState<Audience>(course.audience);
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
@@ -3156,6 +3157,7 @@ function CourseDetailsForm({
     setDuration(course.duration);
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
+    setSequentialUnlock(course.sequentialUnlock);
     setAudience(course.audience);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
@@ -3366,6 +3368,30 @@ function CourseDetailsForm({
         )}
       </div>
 
+      <Field
+        label="Lesson order"
+        hint="Off by default. Existing learners are unaffected until you turn it on."
+      >
+        <label className="flex items-start gap-2.5 rounded-xl border border-line bg-card-2/50 p-3">
+          <Switch
+            on={sequentialUnlock}
+            onToggle={() => setSequentialUnlock((v) => !v)}
+            label="Unlock lessons in order"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-semibold text-ink">
+              Unlock lessons in order
+            </span>
+            <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-3">
+              A lesson opens only once the one before it is marked complete. Learners still
+              see the whole curriculum and what to finish next, but cannot skip ahead —
+              enforced by the database, so it holds on the website and in the app alike.
+              Free preview lessons are never locked.
+            </span>
+          </span>
+        </label>
+      </Field>
+
       <Field label="Who can enrol">
         <AudiencePicker value={audience} onChange={setAudience} noun="course" />
         {course.legacyMinPlan && (
@@ -3402,6 +3428,7 @@ function CourseDetailsForm({
               category,
               duration,
               isFree,
+              sequentialUnlock,
               price: Number(price) || 0,
               audience,
               learnPoints: learnText.split("\n"),

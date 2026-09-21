@@ -45,6 +45,18 @@ export type LmsLesson = {
   isPreview: boolean;
   position: number;
   resources: LmsResource[];
+  /**
+   * Sequential unlock: true when the course has the option on and the lesson
+   * before this one is not finished yet.
+   *
+   * A locked lesson still arrives with its title, type, duration and position,
+   * so the curriculum reads normally — but `contentUrl`, `bodyMd` and its
+   * resources are empty, because the database does not return them. That is
+   * the lock: not a disabled button over content the client already holds.
+   */
+  locked: boolean;
+  /** Why, in words a learner can act on. Null when open. */
+  lockReason: string | null;
 };
 
 export type LmsModule = {
@@ -88,6 +100,12 @@ export type LmsCourse = {
   category: string;
   price: number;
   isFree: boolean;
+  /**
+   * Finish a lesson to open the next one. Off by default, and off for every
+   * course that existed before it was added — turning it on changes the order
+   * people may work through the course, not what they may enrol in.
+   */
+  sequentialUnlock: boolean;
   /** Who may enrol: everyone, or an explicit set of member levels. */
   audience: Audience;
   /** What this course used to charge for before subscriptions went. History only. */
@@ -222,6 +240,11 @@ function mapLesson(r: Record<string, unknown>, resources: LmsResource[] = []): L
     isPreview: r.is_preview === true,
     position: n(r.position),
     resources: resources.sort((a, b) => a.position - b.position),
+    // A lesson mapped straight from a row the database returned is, by
+    // definition, one this reader is allowed to open. `fetchCourseTree`
+    // overrides this for the ones it has to synthesise as locked.
+    locked: false,
+    lockReason: null,
   };
 }
 
@@ -264,6 +287,7 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
+    sequentialUnlock: r.sequential_unlock === true,
     audience: readAudience(r),
     legacyMinPlan: s(r.legacy_min_plan) || null,
     learnerCount: n(r.learner_count),
@@ -337,12 +361,74 @@ async function fetchCourseTree(
     resByLesson.set(lid, list);
   }
 
+  /*
+    The curriculum comes from `course_curriculum`, not from the rows above.
+
+    With sequential unlock on, the `lessons` read policy returns only the
+    lessons this learner has reached — so building the tree from it alone would
+    make the rest of the course vanish from the page rather than appear locked,
+    which is a worse experience than no locking at all.
+
+    So: structure and lock state from the function (it answers for every lesson
+    and carries no content), content merged in from the rows the database was
+    willing to hand over. A lesson the function lists but the table withheld is
+    exactly a locked one, and it renders with its title and a reason.
+  */
+  const { data: curriculumRows } = await sb.rpc("course_curriculum", { p_course: courseId });
+  const byId = new Map(lessons.map((l) => [s(l.id), l]));
+
   const lessonsByMod = new Map<string, LmsLesson[]>();
-  for (const l of lessons) {
-    const mid = s(l.module_id);
+  const pushLesson = (mid: string, lesson: LmsLesson) => {
     const list = lessonsByMod.get(mid) ?? [];
-    list.push(mapLesson(l, resByLesson.get(s(l.id)) ?? []));
+    list.push(lesson);
     lessonsByMod.set(mid, list);
+  };
+
+  if (Array.isArray(curriculumRows) && curriculumRows.length) {
+    for (const raw of curriculumRows as Record<string, unknown>[]) {
+      const id = s(raw.lesson_id);
+      const mid = s(raw.module_id);
+      const full = byId.get(id);
+      const unlocked = raw.unlocked === true;
+
+      if (full && unlocked) {
+        pushLesson(mid, {
+          ...mapLesson(full, resByLesson.get(id) ?? []),
+          locked: false,
+          lockReason: null,
+        });
+        continue;
+      }
+
+      // Locked: everything the learner may see, and nothing they may not.
+      pushLesson(mid, {
+        id,
+        moduleId: mid,
+        title: s(raw.lesson_title),
+        type: (s(raw.lesson_type) || "video") as LessonType,
+        description: "",
+        durationLabel: s(raw.duration_label),
+        contentUrl: "",
+        videoProvider: null,
+        posterUrl: "",
+        bodyMd: "",
+        isPreview: raw.is_preview === true,
+        position: n(raw.lesson_position),
+        resources: [],
+        locked: true,
+        lockReason: s(raw.lock_reason) || "Locked",
+      });
+    }
+  } else {
+    // The function returned nothing — an unpublished course being edited, or an
+    // older database. Fall back to the rows, all unlocked, as before.
+    for (const l of lessons) {
+      pushLesson(s(l.module_id), {
+        ...mapLesson(l, resByLesson.get(s(l.id)) ?? []),
+        locked: false,
+        lockReason: null,
+      });
+    }
   }
 
   return {
@@ -439,6 +525,7 @@ export async function updateCourse(
     duration: string;
     price: number;
     isFree: boolean;
+    sequentialUnlock: boolean;
     audience: Audience;
     status: CourseStatus;
     coverUrl: string;
@@ -463,6 +550,7 @@ export async function updateCourse(
     fields.is_free = patch.isFree;
     if (patch.isFree) fields.price = 0;
   }
+  if (patch.sequentialUnlock != null) fields.sequential_unlock = patch.sequentialUnlock;
   if (patch.audience != null) Object.assign(fields, writeAudience(patch.audience));
   if (patch.status != null) {
     fields.status = patch.status;
