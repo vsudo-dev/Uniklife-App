@@ -24,7 +24,13 @@ import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import type { Community } from "@/lib/mock";
-import { listCommunityMembers, type CommunityMemberRow } from "@/lib/community-ops";
+import {
+  listCommunityMembers,
+  removeCommunityMember,
+  setCommunityMemberRole,
+  type CommunityMemberRow,
+} from "@/lib/community-ops";
+import { confirmDialog } from "@/lib/confirm";
 import { listEnrichedAudit, type EnrichedAudit } from "@/lib/platform-staff-ops";
 import {
   fetchModerationReports,
@@ -55,9 +61,11 @@ function roleTitle(role: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1).replace(/_/g, " ");
 }
 
-/** Real roster for this community, loaded once per community id. */
+/** Real roster for this community. Reloadable, because promoting or removing
+    a member has to be reflected in the table it was done from. */
 function useCommunityRoster(communityId: string) {
   const [rows, setRows] = useState<CommunityMemberRow[] | null>(null);
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let live = true;
     setRows(null);
@@ -67,13 +75,13 @@ function useCommunityRoster(communityId: string) {
     return () => {
       live = false;
     };
-  }, [communityId]);
-  return rows;
+  }, [communityId, nonce]);
+  return { rows, reload: useCallback(() => setNonce((n) => n + 1), []) };
 }
 
 export function CommunityDetail({ community, onBack }: { community: Community; onBack: () => void }) {
   const { type, health } = communityMeta(community);
-  const roster = useCommunityRoster(community.id);
+  const { rows: roster, reload: reloadRoster } = useCommunityRoster(community.id);
   const leaders = (roster ?? []).filter((m) => LEAD_ROLES.has(m.role.toLowerCase()));
   const [status, setStatus] = useState<CommunityStatus>(communityMeta(community).status);
   const healthTone: Tone = health >= 85 ? "success" : health >= 70 ? "info" : "warning";
@@ -193,7 +201,7 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
               </div>
             ),
           },
-          { id: "members", label: "Members", content: <MembersTab roster={roster} /> },
+          { id: "members", label: "Members", content: <MembersTab communityId={community.id} roster={roster} onChanged={reloadRoster} /> },
           { id: "reports", label: "Reports", content: <ReportsTab communityName={community.name} /> },
           { id: "audit", label: "Audit", content: <AuditTab communityId={community.id} /> },
           { id: "settings", label: "Settings", content: <SettingsTab /> },
@@ -203,7 +211,57 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
   );
 }
 
-function MembersTab({ roster }: { roster: CommunityMemberRow[] | null }) {
+/**
+ * The roster, with controls that do what they say.
+ *
+ * Promote and Remove used to be `toast("<name> promoted to moderator")` and
+ * `toast("<name> removed")` — a success message over real members loaded from
+ * `community_members`, with no write behind either. `setCommunityMemberRole`
+ * and `removeCommunityMember` already existed and were simply never called.
+ */
+function MembersTab({
+  communityId,
+  roster,
+  onChanged,
+}: {
+  communityId: string;
+  roster: CommunityMemberRow[] | null;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function promote(m: CommunityMemberRow) {
+    const next = m.role === "moderator" || m.role === "admin" ? "member" : "moderator";
+    setBusy(m.userId);
+    const { error } = await setCommunityMemberRole(communityId, m.userId, next);
+    setBusy(null);
+    if (error) {
+      toast(error, "danger");
+      return;
+    }
+    toast(next === "moderator" ? `${m.name} is now a moderator` : `${m.name} is now a member`, "success");
+    onChanged();
+  }
+
+  async function remove(m: CommunityMemberRow) {
+    const ok = await confirmDialog({
+      title: `Remove ${m.name}?`,
+      description: "They lose access to this community's channels and discussions. They can be added again.",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(m.userId);
+    const { error } = await removeCommunityMember(communityId, m.userId);
+    setBusy(null);
+    if (error) {
+      toast(error, "danger");
+      return;
+    }
+    toast(`${m.name} removed`, "success");
+    onChanged();
+  }
+
   if (roster === null) {
     return <div className="card p-6 text-center text-sm text-ink-3">Loading members…</div>;
   }
@@ -235,9 +293,21 @@ function MembersTab({ roster }: { roster: CommunityMemberRow[] | null }) {
           <td className="px-4 py-2.5 font-semibold">{m.badge || "—"}</td>
           <td className="px-4 py-2.5">
             <div className="flex justify-end gap-1.5">
-              <button onClick={() => toast("Message opened", "info")} className={btn("soft", "sm")}>Message</button>
-              <button onClick={() => toast(`${m.name} promoted to moderator`, "success")} className={btn("soft", "sm")}>Promote</button>
-              <button onClick={() => toast(`${m.name} removed`, "danger")} aria-label="Remove" className={btn("soft", "sm")}><Ban className="size-3.5 text-danger" /></button>
+              <button
+                onClick={() => void promote(m)}
+                disabled={busy === m.userId}
+                className={btn("soft", "sm")}
+              >
+                {m.role === "moderator" || m.role === "admin" ? "Make member" : "Promote"}
+              </button>
+              <button
+                onClick={() => void remove(m)}
+                disabled={busy === m.userId}
+                aria-label={`Remove ${m.name}`}
+                className={btn("soft", "sm")}
+              >
+                <Ban className="size-3.5 text-danger" />
+              </button>
             </div>
           </td>
         </tr>

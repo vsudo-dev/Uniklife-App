@@ -54,6 +54,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   revenue and get an empty file from RLS, which reads as success.
 
 ### Fixed
+- **Promote and Remove on a community roster did nothing.** They were
+  `toast("<name> promoted to moderator")` and `toast("<name> removed")` over
+  real members loaded from `community_members`, with no write behind either —
+  and `setCommunityMemberRole` / `removeCommunityMember` already existed and
+  were simply never called.
+
+  Wiring them up was not enough, which only testing showed. The UPDATE policy
+  was `is_community_admin(community_id)` and the DELETE policy
+  `user_id = auth.uid() or is_community_admin(...)` — both ask whether the
+  caller runs *that community*. A Platform Owner does not, so the update
+  matched zero rows, and PostgREST answers **204 for an UPDATE that changed
+  nothing**, exactly as for one that worked. The helper returned
+  `{ error: null }` and the console would have said "promoted". Signed in as
+  the owner, a role PATCH returned 204 and the role stayed `member`; the DELETE
+  appeared to work only because the probe removed its own row, which
+  `user_id = auth.uid()` allows.
+
+  Same shape as the `deleteEventRemote` bug already recorded here, and as
+  migration 0228 where the events policies had no host clause though the UI
+  assumed one. Migration **0235** adds a staff clause beside the community-admin
+  one, keeping every power a community admin already had: role changes need
+  `communities.write`, removals `communities.delete`, since removing somebody is
+  the destructive half and is not implied by being able to edit. Verified
+  afterwards on the case that was failing — staff promoting and removing
+  *another* member now lands.
+
 - **A first reply from an unknown author was not counted.** Migration 0234.
   `tg_support_first_reply` tested `new.author_id is distinct from
   t.requester_id`, which is false when both are null — so a ticket raised by
@@ -867,8 +893,9 @@ a locally-owned field reports the ownership rather than "no change".
 - `src/components/admin/nav.ts`, `src/components/admin/sections.tsx`,
   `src/lib/platform-rbac.ts`, `src/app/admin/[[...slug]]/page.tsx` — admin
   restructure and per-tab permission gating
-- `supabase/migrations/0233_support_and_crm.sql`, `0234_support_first_reply_unknown_author.sql`
-  — applied live and recorded
+- `supabase/migrations/0233_support_and_crm.sql`, `0234_support_first_reply_unknown_author.sql`,
+  `0235_staff_can_manage_community_members.sql` — applied live and recorded
+- `src/components/admin/community-detail.tsx` — roster controls now write
 - `src/components/admin/support-admin.tsx`, `crm-admin.tsx`, `reports-admin.tsx`,
   `src/lib/admin-support.ts`, `src/lib/admin-crm.ts` — the three real sections
 - `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK
