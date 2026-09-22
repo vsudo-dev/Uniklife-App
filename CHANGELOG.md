@@ -70,6 +70,21 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   serves it next.
 
 ### Fixed
+- **A clean Android build ran out of heap.** `org.gradle.jvmargs` was
+  `-Xmx2048m`, which every incremental build was fine with because only the
+  changed dex is re-merged. Wiping the Gradle caches to clear the old package
+  name forced a **full** merge and D8 died with `OutOfMemoryError` on
+  `mergeExtDexRelease`. Raised to 6g on a 31.5 GB machine; the old daemon has to
+  be stopped for a new value to take effect.
+
+  That was the third of three different failures in a row on this build, and
+  the first two were the same stale-package error: Expos autolinking
+  regenerates `ReactNativeApplicationEntryPoint.java` with the application
+  package, and it kept coming back as `com.unikbiz.app` from Gradles cached
+  execution state. Deleting the generated sources was not enough — the caches
+  had to go. **A package rename needs `.gradle` and `build` removed, not a
+  `clean` task.**
+
 - **The light and dark wordmarks were swapped, so both were invisible.** I paired
   them by the colour of their ink; the convention in this codebase is the
   *theme the file is shown in*, which is the opposite pairing:
@@ -173,36 +188,6 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   replaced when the release keystore is created, or App Links stop verifying and
   shared links open in a browser instead of the app.
 
-### Added
-- **A real 404 page** (`src/app/not-found.tsx`). There was no `not-found.tsx`
-  anywhere in the tree, so every mistyped URL, expired share link and deleted
-  post fell through to Next's built-in page — unstyled, unbranded, with no way
-  back into the app. On a platform whose links get forwarded around WhatsApp,
-  that was the first page a fair number of visitors saw. Server-rendered with
-  no data fetching on purpose: a not-found page that needs the database is one
-  that can also 500.
-
-- **Error boundaries** (`src/app/error.tsx`, `src/app/global-error.tsx`). There
-  were none, so any exception thrown while rendering took out the route with
-  Next's production default — "Application error: a client-side exception has
-  occurred" and nothing more. Both new boundaries deliberately print the
-  `digest` and never `error.message`: a thrown Postgres or Supabase error
-  carries table names, column names and sometimes the offending value, and
-  these boundaries catch those as readily as a null dereference. The digest is
-  what support can match to a server log and reveals nothing on its own.
-  `global-error.tsx` styles itself inline, because the stylesheet it would
-  otherwise need may be exactly what failed.
-
-- **`public/og-default.png`** and `scripts/generate-og-image.mjs`.
-  `defaultSeoSettings().ogImage` has pointed at `/og-default.png` since the SEO
-  settings were introduced and the file never existed — so every Open Graph and
-  Twitter card the platform has ever emitted named a 404, and WhatsApp,
-  LinkedIn and X all rendered Uniklife links bare. `organizationJsonLd`'s
-  `image` pointed at the same missing file. The new 1200×630 card is built from
-  the brand assets already in `public/brand/`, on the real `--brand` navy
-  (`#14406e`) the app renders in.
-
-### Changed
 - **The login panel was mostly words.** Before the first field it carried an
   eyebrow ("YOUR MEMBER SPACE"), a heading, and a full sentence of sub-copy;
   after the Google button it carried a helper line, two lines of prose about
@@ -263,7 +248,77 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - The About page's "Website" fact is derived from `SITE_ORIGIN` instead of the
   literal `unikbiz.com`, so it cannot go stale the next time the address moves.
 
+### Added
+- **`docs/STORE_SUBMISSION.md` extended from 430 to 615 lines** with the Play
+  Console side it was missing. The existing document covered identity, assets,
+  listing copy, Data Safety and the four blockers well; what it did not cover
+  was everything Play asks for *between* uploading a bundle and being allowed
+  to publish. Added:
+
+  - **§7 Google Play Console — every question it asks.** The *App content*
+    page: ads, target audience, news, COVID, government, financial features,
+    health apps, the broad photo/video permission declaration, advertising ID,
+    data deletion. Each with the answer this repository's behaviour supports
+    and the reason. Two are not obvious — target audience must stay **18+**
+    (ticking 13–17 pulls the app into the Families policy), and
+    `READ_MEDIA_IMAGES`/`_VIDEO` may be droppable entirely, since
+    `expo-image-picker` already uses the system picker that those permissions
+    exist to avoid.
+  - **§8 Payments.** Worked out from the code rather than assumed: courses are
+    **free** in the app (`enrollInCourse()` has no price; access is gated by
+    member level), `mobile/lib/plans.ts` is dead — nothing imports it — and the
+    one real payment path is event tickets opening an external Razorpay link.
+    That matters because a ticket to a live event is explicitly exempt from
+    both Play Billing and Apple IAP, so the app is in much better shape here
+    than a "we sell things in-app" reading would suggest. The sharp edge is
+    `event.mode === "Online"`: a paid online-only event looks like digital
+    content to both reviewers, and the external link makes it an Apple 3.1.1
+    problem. Recommendation is to ship paid tickets for in-person events only.
+  - **§9 The timeline.** The 12-testers-for-14-consecutive-days closed-test
+    requirement for personal Play accounts, which gates production access and
+    is usually the difference between a launch in one week and one in four.
+  - **§10 After you publish.** The annual target-API deadline (miss it and you
+    cannot ship updates), Data Safety as a standing declaration, Android
+    vitals thresholds, staged rollout, keeping the reviewer account alive, and
+    re-pointing `assetlinks.json` at Play's signing key after enrolling in Play
+    App Signing.
+
+  Corrected while in there: the document recorded version **1.2.95 (198)**;
+  `build.gradle` now says **1.3.0 (199)**. Also flagged that `mobile/app.json`
+  still reads `1.2.91` / versionCode `192` and is *not* the number that ships —
+  the native project carries its own, and Play rejects a re-used versionCode.
+
+
+- **A real 404 page** (`src/app/not-found.tsx`). There was no `not-found.tsx`
+  anywhere in the tree, so every mistyped URL, expired share link and deleted
+  post fell through to Next's built-in page — unstyled, unbranded, with no way
+  back into the app. On a platform whose links get forwarded around WhatsApp,
+  that was the first page a fair number of visitors saw. Server-rendered with
+  no data fetching on purpose: a not-found page that needs the database is one
+  that can also 500.
+
+- **Error boundaries** (`src/app/error.tsx`, `src/app/global-error.tsx`). There
+  were none, so any exception thrown while rendering took out the route with
+  Next's production default — "Application error: a client-side exception has
+  occurred" and nothing more. Both new boundaries deliberately print the
+  `digest` and never `error.message`: a thrown Postgres or Supabase error
+  carries table names, column names and sometimes the offending value, and
+  these boundaries catch those as readily as a null dereference. The digest is
+  what support can match to a server log and reveals nothing on its own.
+  `global-error.tsx` styles itself inline, because the stylesheet it would
+  otherwise need may be exactly what failed.
+
+- **`public/og-default.png`** and `scripts/generate-og-image.mjs`.
+  `defaultSeoSettings().ogImage` has pointed at `/og-default.png` since the SEO
+  settings were introduced and the file never existed — so every Open Graph and
+  Twitter card the platform has ever emitted named a 404, and WhatsApp,
+  LinkedIn and X all rendered Uniklife links bare. `organizationJsonLd`'s
+  `image` pointed at the same missing file. The new 1200×630 card is built from
+  the brand assets already in `public/brand/`, on the real `--brand` navy
+  (`#14406e`) the app renders in.
+
 ### Key files
+- `docs/STORE_SUBMISSION.md`
 - `supabase/migrations/0238_views_are_not_write_surfaces.sql` (**not pushed**)
 - `supabase/functions/storage/index.ts` (**needs redeploy**)
 - `src/app/not-found.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`
@@ -417,8 +472,9 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   only screen as the web, which is the enforcement point for that same reason.
 
 ### Mobile
-- **Release 1.2.95 (198)** — built and published to R2
-  (`storage.unikbiz.com/app/android/unikbiz-1.2.95-198.apk`, verified serving)
+- **Release 1.3.0 (199)** — the rebrand and the `com.uniklife.app` rename, built
+  and published to R2
+  (`storage.unikbiz.com/app/android/unikbiz-1.3.0-199.apk`, verified serving)
   with the `app_update` manifest bumped, so devices below versionCode 195 are
   offered it. Carries the district-first directory, sequential lesson unlock,
   the invitation-only gate on the signup screen, and the surface kill-switch
