@@ -62,7 +62,7 @@ first-class support for twelve Indian languages.
 | Surface | What it is |
 |---|---|
 | **Web app** — `unikbiz.com` | Next.js app; desktop three-column shell, mobile-web five-tab bar, **installable PWA** (standalone display, app shortcuts, offline page) |
-| **Android app** | Expo/React Native, package `com.unikbiz.app`, current release **1.2.12 (versionCode 114)**; distributed as a direct APK with a built-in in-app updater |
+| **Android app** | Expo/React Native, package `com.uniklife.app`, current release **1.2.12 (versionCode 114)**; distributed as a direct APK with a built-in in-app updater |
 | **One account, one data set** | Post from the phone, it is on the web a second later. Plans, limits, language and settings follow the account, not the device |
 
 `unikbiz.com` links **open directly in the Android app** when it is installed

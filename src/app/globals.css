@@ -5291,16 +5291,6 @@ select.ub-auth-input.ub-auth-dial {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.ub-login-trust {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  margin: 0;
-  font-size: 0.68rem;
-  font-weight: 550;
-  color: var(--ink-3);
-}
 
 /* ---------------------------------------------------------------------------
    Auth · premium continuous canvas (Linear / Stripe / Arc / Framer / Apple)

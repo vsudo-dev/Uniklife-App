@@ -20,8 +20,6 @@
 .signature { color: #95a8c3; font-size: 11px; margin-top: 20px; }
 .main { min-width: 0; padding: 56px clamp(24px, 4vw, 72px); display: flex; align-items: center; justify-content: center; background: var(--bg); }
 .form { width: 100%; max-width: 430px; }
-.member { display: flex; gap: 8px; align-items: center; color: var(--ink-3); font-size: 10px; letter-spacing: .14em; margin-bottom: 32px; }
-.member span { width: 6px; height: 6px; background: var(--brand); border-radius: 50%; }
 .form :global(.ub-auth-card) { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; backdrop-filter: none; --tw-ring-shadow: 0 0 #0000; }
 .form :global(.ub-auth-logo), .form :global(.ub-auth-eyebrow) { display: none; }
 .form :global(.ub-auth-title) { font-size: 32px; line-height: 1.2; letter-spacing: -.025em; }
@@ -39,7 +37,6 @@
   .scene { aspect-ratio: 1; border-radius: 14px; }
   .scene figcaption { font-size: 10px; left: 8px; bottom: 10px; gap: 5px; flex-wrap: wrap; }
   .main { padding: 32px 24px max(32px, env(safe-area-inset-bottom)); }
-  .member { margin-bottom: 20px; }
 }
 @media (max-width: 420px) { .scene figcaption span { display: none; } .story h2 { font-size: 26px; } .eyebrow { font-size: 9px; } .form :global(.ub-auth-title) { font-size: 28px; } }
 @media (max-height: 600px) and (max-width: 1023px) { .storyBody { display: none; } }
@@ -54,7 +51,6 @@
 .scene:nth-child(n) { transform: none; }
 .signature { margin-top: 0; }
 .main { padding: 24px clamp(24px, 4vw, 56px); }
-.member { margin-bottom: 16px; }
 .form :global(.ub-auth-title) { font-size: 28px; }
 @media (min-width: 1024px) and (min-height: 680px) {
   .shell { height: 100dvh; }
@@ -68,7 +64,6 @@
   .mark { color: var(--brand); border-color: var(--line); width: 36px; height: 36px; }
   .storyBody, .signature { display: none; }
   .main { flex: 1; padding: 16px 24px max(18px, env(safe-area-inset-bottom)); }
-  .member { display: none; }
 }
 @media (max-height: 760px) {
   .description, .signature { display: none; }

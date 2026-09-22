@@ -5,11 +5,12 @@
 --------------------------------------------------------------------------- */
 
 import { supabase } from "@/lib/supabase/client";
+import { SITE_ORIGIN } from "@/lib/site";
 
 export const SEO_SETTINGS_KEY = "seo";
 
 export type SeoSettings = {
-  /** Public site origin, e.g. https://unikbiz.com */
+  /** Public site origin, e.g. https://lms.uniklife.com */
   siteUrl: string;
   siteName: string;
   titleDefault: string;
@@ -71,7 +72,7 @@ export function defaultSeoSettings(): SeoSettings {
         (process.env.NEXT_PUBLIC_VERCEL_URL
           ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
           : ""))) ||
-    "https://unikbiz.com";
+    SITE_ORIGIN;
 
   return {
     siteUrl: site.replace(/\/$/, ""),

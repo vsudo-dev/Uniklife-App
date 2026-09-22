@@ -434,7 +434,7 @@ export function MediaViewer() {
       a.download =
         cur.kind === "doc" && /\.\w{2,5}$/.test(cur.label || "")
           ? cur.label
-          : `unikbiz-${cur.id || safeIndex}.${ext}`;
+          : `uniklife-${cur.id || safeIndex}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -446,7 +446,7 @@ export function MediaViewer() {
         a.href = cur.url;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
-        a.download = "unikbiz-media";
+        a.download = "uniklife-media";
         document.body.appendChild(a);
         a.click();
         a.remove();

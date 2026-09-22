@@ -214,7 +214,7 @@ Organized by domain (~35 folders):
   `system_settings` remote config, and feature parity with web. Path alias `@/*` → `mobile/*`.
 - **Config:** [mobile/app.json](../mobile/app.json), [mobile/eas.json](../mobile/eas.json),
   [mobile/package.json](../mobile/package.json).
-  - App name **Uniklife**, slug `unikbiz`, scheme `unikbiz`, iOS/Android package `com.unikbiz.app`.
+  - App name **Uniklife**, slug `uniklife`, scheme `uniklife`, iOS/Android package `com.uniklife.app`.
   - Portrait-locked at root; `typedRoutes` enabled; splash `#09111F`.
   - Android permission `REQUEST_INSTALL_PACKAGES` (for in-app APK updates); iOS `UIBackgroundModes: audio`.
 - **EAS profiles:** `development` (dev client), `preview` (Android APK / internal),

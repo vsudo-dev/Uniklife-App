@@ -3,7 +3,7 @@
     "name": "Uniklife",
     "slug": "uniklife",
     "owner": "uniklife01",
-    "scheme": "unikbiz",
+    "scheme": "uniklife",
     "version": "1.2.91",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.unikbiz.app",
+      "bundleIdentifier": "com.uniklife.app",
       "associatedDomains": [
         "applinks:lms.uniklife.com",
         "applinks:unikbiz.com",
@@ -31,7 +31,7 @@
       }
     },
     "android": {
-      "package": "com.unikbiz.app",
+      "package": "com.uniklife.app",
       "versionCode": 192,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

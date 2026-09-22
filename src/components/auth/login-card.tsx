@@ -432,7 +432,7 @@ export function LoginCard() {
     return {
       eyebrow: "Sign in",
       title: "Welcome back",
-      sub: "Continue to your courses, live sessions and community.",
+      sub: "Sign in to continue.",
     };
   }, [mode, otpSent, id, phoneChannelLabel]);
 
@@ -815,7 +815,7 @@ export function LoginCard() {
                 Sign in with Google
               </button>
               <p className="text-center text-[11px] text-ink-4 mt-1.5 mb-1">
-                For existing accounts registered with Google email
+                For accounts registered with Google
               </p>
             </>
           )}
@@ -832,17 +832,18 @@ export function LoginCard() {
               </Link>
             </p>
           )}
+          {/* Two lines of prose explaining the invite policy, plus a decorative
+              "Encrypted · Your learning community" badge, used to sit under the
+              Google button. Between them and the sub-heading the panel had more
+              explanatory text than form. The policy still has to be stated —
+              someone who cannot get in needs to know why — so it stays, in one
+              line. The trust badge claimed nothing the padlock in the address
+              bar does not, and is gone. */}
           {signupOpen === false && (
             <p className="ub-login-signup">
-              Uniklife is invitation only. Ask your Uniklife contact to add you, then
-              sign in above with that same email.
+              Invite only — sign in with the email you were added with.
             </p>
           )}
-
-          <p className="ub-login-trust">
-            <ShieldCheck className="size-3.5 shrink-0 text-success" strokeWidth={2.2} />
-            Encrypted · Your learning community
-          </p>
         </div>
         {loading ? <LoginProgress mode={mode} otpSent={otpSent} /> : null}
       </form>

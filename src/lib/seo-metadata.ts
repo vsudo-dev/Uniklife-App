@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_ORIGIN } from "@/lib/site";
 import {
   absoluteFromSeo,
   fetchSeoSettings,
@@ -40,7 +41,7 @@ export function pageMetadataFromSeo(
     title,
     description,
     keywords: opts.keywords || seo.keywords,
-    metadataBase: new URL(seo.siteUrl || "https://unikbiz.com"),
+    metadataBase: new URL(seo.siteUrl || SITE_ORIGIN),
     alternates: { canonical: url },
     robots: index
       ? { index: true, follow: true, googleBot: { index: true, follow: true } }

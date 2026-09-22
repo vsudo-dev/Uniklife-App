@@ -441,7 +441,7 @@ function Overview() {
                   toast("Nothing loaded to export", "info");
                   return;
                 }
-                downloadCsv(`unikbiz-overview-${days}d-${new Date().toISOString().slice(0, 10)}.csv`,
+                downloadCsv(`uniklife-overview-${days}d-${new Date().toISOString().slice(0, 10)}.csv`,
                   overviewCsv(kpis, series));
                 toast("Overview exported", "success");
               }}
@@ -1006,7 +1006,7 @@ function Logs() {
                   toast("Nothing to export on this page", "info");
                   return;
                 }
-                downloadCsv(`unikbiz-audit-p${page + 1}-${new Date().toISOString().slice(0, 10)}.csv`,
+                downloadCsv(`uniklife-audit-p${page + 1}-${new Date().toISOString().slice(0, 10)}.csv`,
                   auditCsv(rows));
                 toast(`Exported ${rows.length} rows`, "success");
               }}

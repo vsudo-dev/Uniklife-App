@@ -562,7 +562,7 @@ export function UsersAdmin() {
         r.created_at ? String(r.created_at).slice(0, 10) : "",
       ]);
       download(
-        `unikbiz-users-${all.length}.csv`,
+        `uniklife-users-${all.length}.csv`,
         toCsv(
           ["name", "email", "phone", "business_name", "business_type", "city", "district", "level", "status", "trust", "joined"],
           rows,

@@ -119,16 +119,18 @@ export function AuthFooter() {
   ] as const;
 
   return (
-    <div className="ub-auth-footer mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-1 text-[11px] text-ink-3 sm:mt-5 sm:text-[12px] lg:mt-8">
-      <span className="font-medium">© 2026 Uniklife</span>
-      <span className="hidden text-line sm:inline" aria-hidden>
-        ·
-      </span>
+    /* Quieter than it was: 11px throughout instead of growing to 12px on
+       desktop, ink-4 instead of ink-3, normal weight instead of medium, and
+       the copyright reduced to the year and name without the separator dot.
+       It is the least important row on the page and used to read like the
+       most crowded one. */
+    <div className="ub-auth-footer mt-4 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 px-1 text-[11px] text-ink-4 sm:mt-5 lg:mt-8">
+      <span>© 2026 Uniklife</span>
       {links.map((l) => (
         <Link
           key={l.label}
           href={l.href}
-          className="cursor-pointer font-medium transition hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:underline"
+          className="cursor-pointer transition hover:text-ink-2 focus-visible:text-ink-2 focus-visible:underline focus-visible:outline-none"
         >
           {l.label}
         </Link>

@@ -300,7 +300,7 @@ function CommunitySheet() {
       <div>
         <h3 className="text-base font-extrabold text-ink">Official Platform Channels</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
-          To maintain verified directory quality, strict fraud prevention, and trustworthy cluster networking across Indian business hubs, community channels are exclusively created and verified by Unikbiz administrators.
+          To maintain verified directory quality, strict fraud prevention, and trustworthy cluster networking across Indian business hubs, community channels are exclusively created and verified by Uniklife administrators.
         </p>
         <p className="mt-2 text-xs font-semibold text-brand">
           You can freely browse, search, and 1-tap join any official district or industry channel.

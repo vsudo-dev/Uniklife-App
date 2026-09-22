@@ -173,7 +173,7 @@ export function AnalyticsAdmin() {
                     [x.day, x.reach, x.impressions, x.engagements, x.follows, x.signups, x.total_users].join(","),
                   ),
                 ].join("\n");
-                downloadCsv(`unikbiz-analytics-${days}d-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+                downloadCsv(`uniklife-analytics-${days}d-${new Date().toISOString().slice(0, 10)}.csv`, csv);
                 toast("Analytics exported", "success");
               }}
             >

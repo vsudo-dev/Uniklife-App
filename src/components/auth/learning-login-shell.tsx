@@ -40,7 +40,9 @@ export function LearningLoginShell({ children, loginContent }: { children: React
     </section>
     <main className={styles.main} id="sign-in">
       <div className={styles.form}>
-        <p className={styles.member}><span /> YOUR MEMBER SPACE</p>
+        {/* No "YOUR MEMBER SPACE" eyebrow: the left panel already says where
+            you are, and the right panel was carrying four stacked lines of
+            chrome before the first field. */}
         {loginContent}
         <AuthFooter />
       </div>

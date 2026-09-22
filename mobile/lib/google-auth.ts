@@ -8,7 +8,7 @@
  *   1. ask Supabase for the provider URL, with skipBrowserRedirect so it hands
  *      the URL back instead of navigating
  *   2. open it in the system auth session, telling it which URL means "done"
- *   3. Google returns to unikbiz://auth-callback with the result in the URL
+ *   3. Google returns to uniklife://auth-callback with the result in the URL
  *   4. turn that into a session
  *
  * WHY BOTH CODE AND TOKEN ARE HANDLED
@@ -27,10 +27,10 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * Must be matched by an entry in Supabase's redirect allow list —
- * `unikbiz://*` covers it. Without that the callback is rejected and the user
+ * `uniklife://*` covers it. Without that the callback is rejected and the user
  * lands back on the login screen with no explanation.
  */
-export const GOOGLE_REDIRECT = "unikbiz://auth-callback";
+export const GOOGLE_REDIRECT = "uniklife://auth-callback";
 
 type Result = { error?: string; cancelled?: boolean; noAccount?: boolean };
 

@@ -523,7 +523,7 @@ export function CommunityAdmin() {
                 {/* Owner */}
                 <td className="px-4 py-2.5 text-[12px] text-ink-2">
                   {c.verified && !c.ownerName ? (
-                    <span className="text-brand font-medium">Unikbiz Official</span>
+                    <span className="text-brand font-medium">Uniklife Official</span>
                   ) : (
                     c.ownerName ?? "—"
                   )}
@@ -814,7 +814,7 @@ function AdminCommunityDetail({
             </p>
             <p className="mt-1 text-[12px] text-ink-3">
               {community.category} · {community.memberCountNum.toLocaleString("en-IN")} subscribers · {community.location || "Multi-city"} · Owner:{" "}
-              {community.ownerName || (official ? "Unikbiz Official" : "—")}
+              {community.ownerName || (official ? "Uniklife Official" : "—")}
               {districtValue ? ` · District: ${districtValue}` : ""}
             </p>
           </div>

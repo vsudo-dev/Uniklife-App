@@ -509,7 +509,7 @@ export function UserImportModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => download("unikbiz-import-template.csv", toCsv(TEMPLATE_HEADER, TEMPLATE_ROWS))}
+                  onClick={() => download("uniklife-import-template.csv", toCsv(TEMPLATE_HEADER, TEMPLATE_ROWS))}
                   className={btn("soft", "sm")}
                 >
                   <Download className="size-3.5" /> Template

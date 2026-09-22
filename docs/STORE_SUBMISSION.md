@@ -32,6 +32,12 @@ Google Play will reject this outright. It also matters beyond the rejection:
 that keystore ships inside React Native and its password is public, so anyone
 could sign an "update" to this package.
 
+The `sha256_cert_fingerprints` in `public/.well-known/assetlinks.json` is the
+debug keys. **It must be replaced with the new keys fingerprint** when the
+keystore changes, or Android App Links stop verifying and shared links open in
+the browser instead of the app. With Play App Signing, use the fingerprint Play
+shows you, not your upload keys.
+
 **What has to happen:** generate a private upload keystore, sign release builds
 with it, and keep it backed up somewhere you will still have in five years —
 lose it and you cannot update the app without Play's key-reset process.
@@ -100,9 +106,9 @@ registered to it, and the certificates are.
 | Field | Value |
 |---|---|
 | App name | **Uniklife** |
-| Android package | `com.unikbiz.app` |
-| iOS bundle ID | `com.unikbiz.app` |
-| URL scheme | `unikbiz` |
+| Android package | `com.uniklife.app` |
+| iOS bundle ID | `com.uniklife.app` |
+| URL scheme | `uniklife` |
 | Current version | `1.2.95`, versionCode `198` |
 | Min Android | API 24 — Android 7.0 |
 | Target Android | API 36 — Android 16 |
@@ -111,10 +117,19 @@ registered to it, and the certificates are.
 | Website | `https://lms.uniklife.com` |
 | Support email | `support@unikbiz.com` |
 
-> The package name says `unikbiz` while the product is called Uniklife. That is
-> fine and invisible to users, and it **cannot be changed after first
-> publication** — a package name is permanent. If you would rather ship as
-> `com.uniklife.app`, decide now.
+> **Renamed from `com.unikbiz.app` on 2026-09-22, before any store release** —
+> a package name is permanent once published, so this was the last moment it
+> could be done. The URL scheme moved from `unikbiz://` to `uniklife://` with
+> it, and Supabases redirect allow list now carries both so Google sign-in
+> keeps working either way.
+>
+> **Consequence for existing APK users.** `com.uniklife.app` is a
+> *different app* to Android. It installs alongside the old one rather than
+> updating it, and the in-app updater compares `versionCode` within a single
+> package, so a device holding `com.unikbiz.app` will never be offered this
+> build. Everyone on the direct APK has to install the new app once and remove
+> the old one. Since the keystore fix in §1.1 forces a reinstall too, **do both
+> in the same release** and ask people to reinstall once, not twice.
 
 **Google Play requires an `.aab` (Android App Bundle), not an `.apk`,** for new
 apps. `./gradlew bundleRelease` produces it at

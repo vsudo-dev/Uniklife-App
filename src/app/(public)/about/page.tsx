@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
 import { breadcrumbJsonLd, fetchSeoSettings, ORG_ID } from "@/lib/seo";
+import { SITE_ORIGIN } from "@/lib/site";
 
 /**
  * The entity anchor.
@@ -48,7 +49,7 @@ const FACTS: { k: string; v: React.ReactNode }[] = [
     k: "Website",
     v: (
       <Link href="/" className="font-semibold text-brand hover:underline">
-        unikbiz.com
+        {SITE_ORIGIN.replace(/^https?:\/\//, "")}
       </Link>
     ),
   },

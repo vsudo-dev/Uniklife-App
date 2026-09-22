@@ -7,6 +7,235 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-22 — Production-readiness pass: anon could write to the payment gateways
+
+### Security
+- **Anyone on the internet could rewrite the live payment-gateway
+  configuration.** This project's default privileges grant `SELECT/INSERT/
+  UPDATE/DELETE` on every new relation in `public` to `anon` and
+  `authenticated` — the trap migrations 0193 and 0216 already documented for
+  tables. On a table that is harmless: RLS is what actually decides. On a
+  *view* it is not, because the view is owned by `postgres`, which owns the
+  underlying tables, none of those tables set `force row level security`, and a
+  view without `security_invoker` therefore executes as the owner with RLS
+  skipped. A single-table view with no join is also auto-updatable, so the
+  inherited write grants were live.
+
+  `payment_gateways_public` and `ai_personas_public` hit all four conditions.
+  Proven on the live database in a rolled-back transaction as the `anon` role —
+  an unauthenticated request carrying nothing but the publishable key —
+  `update payment_gateways_public set name = name || '_pentest'` returned
+  `Razorpay_pentest`. That is enough to disable every gateway, flip
+  `is_default`, or point checkout's `public_key`/`merchant_id` somewhere else.
+
+  The 2026-09-18 audit looked at these two views and recorded them as safe
+  because their columns carry no secrets. That read was right and is unchanged;
+  what nobody asked was whether the view could be written *through*.
+
+  Migration `0238` revokes every write privilege on every view in `public` from
+  both roles, and leaves each view's `SELECT` exactly as it was, so no read path
+  moves and nothing in the web or mobile client changes.
+  **Not yet pushed** — see *Manual actions*.
+
+- **The storage gateway never checked what was being uploaded.** It checked who
+  was asking and how big the file was, and nothing else: the declared `kind`
+  was never compared against the file, no media type or extension was
+  validated, and `file.type` — a string the client picks — was written straight
+  through as the stored object's `Content-Type`. Any signed-in member could
+  therefore PUT an `.html` file declared as `text/html` and have the media
+  domain serve it back as a live page under the platform's own branding. The
+  browser file pickers only offer real media, but the picker is the client, and
+  the client is not a control.
+
+  `supabase/functions/storage/index.ts` now vets every upload server-side
+  against a per-`kind` allowlist that mirrors what `src/lib/media-upload.ts`
+  already tells the browser, so nothing a real user can do through the UI is
+  newly rejected. Three things happen that the client cannot do for us: the
+  stored extension comes from the allowlist rather than the uploaded filename,
+  the stored `Content-Type` is the one the server picked, and formats with a
+  reliable signature are sniffed from the first 16 bytes so a renamed
+  executable does not become a `.jpg` because it says so. Rejections return
+  415. Applies to the public R2 path and the private Locker path alike.
+
+  Verified against 17 cases covering real JPEG/PNG/WebP/HEIC/SVG/GIF/MP4/WebM/
+  PDF/XLSX-with-empty-mime/CSV uploads and HTML-as-image, HTML-renamed-to-jpg,
+  EXE-as-doc, EXE-renamed-to-pdf, video-in-an-image-slot and SVG-in-a-doc-slot
+  rejections — all 17 behave correctly. **Needs redeploy** — see *Manual
+  actions*.
+
+- Stored object names now carry exactly one extension, and it is the server's:
+  `shell.php.jpg` lands as `{uuid}-shell-php.jpg`. Neither form could traverse
+  (the key is always `{category}/{id}/…` and `sanitizeName` drops slashes), but
+  a double extension is the kind of thing that goes wrong later, on whatever
+  serves it next.
+
+### Changed
+- **The app is `com.uniklife.app`, not `com.unikbiz.app`.** Done now because a
+  package name is **permanent once published** — this was the last moment it
+  could change without abandoning a store listing. The URL scheme moved with it,
+  `unikbiz://` → `uniklife://`.
+
+  Touched everything that carries the identity, not just `app.json`: the native
+  `namespace` and `applicationId`, the Kotlin `package` declarations and the
+  directories holding them (`java/com/unikbiz/app` → `java/com/uniklife/app`),
+  the manifests scheme, the OAuth redirect, and `package_name` in
+  `public/.well-known/assetlinks.json`. Verified with a **clean** Gradle build,
+  since a half-done package rename fails at compile time rather than quietly.
+
+  **A live bug surfaced while checking the scheme.** Supabases redirect allow
+  list held `https://unikbiz.com/**` and `unikbiz://*` and had **no entry for
+  `lms.uniklife.com` at all** — and the login screen builds its Google redirect
+  from the current origin. So **Google sign-in was broken on the new domain**
+  from the moment it became the published address: Supabase rejected the
+  callback and the member landed back on the login screen with no explanation.
+  The allow list and `site_url` now point at `lms.uniklife.com`, with both the
+  old hosts and **both** URL schemes kept so nothing breaks mid-transition.
+
+  **Existing APK users are not carried across.** `com.uniklife.app` is a
+  different app to Android: it installs alongside the old one instead of
+  updating it, and the in-app updater compares `versionCode` within one package,
+  so a device holding `com.unikbiz.app` will never be offered this build. This
+  APK was therefore **not published to the R2 update channel** — doing so would
+  hand every current user a duplicate app. The changed signing key (§1.1 of the
+  submission doc) forces a reinstall anyway, so both should land in one release
+  with one "please reinstall" message.
+
+  `assetlinks.json` still carries the **debug** keys fingerprint. It has to be
+  replaced when the release keystore is created, or App Links stop verifying and
+  shared links open in a browser instead of the app.
+
+### Added
+- **A real 404 page** (`src/app/not-found.tsx`). There was no `not-found.tsx`
+  anywhere in the tree, so every mistyped URL, expired share link and deleted
+  post fell through to Next's built-in page — unstyled, unbranded, with no way
+  back into the app. On a platform whose links get forwarded around WhatsApp,
+  that was the first page a fair number of visitors saw. Server-rendered with
+  no data fetching on purpose: a not-found page that needs the database is one
+  that can also 500.
+
+- **Error boundaries** (`src/app/error.tsx`, `src/app/global-error.tsx`). There
+  were none, so any exception thrown while rendering took out the route with
+  Next's production default — "Application error: a client-side exception has
+  occurred" and nothing more. Both new boundaries deliberately print the
+  `digest` and never `error.message`: a thrown Postgres or Supabase error
+  carries table names, column names and sometimes the offending value, and
+  these boundaries catch those as readily as a null dereference. The digest is
+  what support can match to a server log and reveals nothing on its own.
+  `global-error.tsx` styles itself inline, because the stylesheet it would
+  otherwise need may be exactly what failed.
+
+- **`public/og-default.png`** and `scripts/generate-og-image.mjs`.
+  `defaultSeoSettings().ogImage` has pointed at `/og-default.png` since the SEO
+  settings were introduced and the file never existed — so every Open Graph and
+  Twitter card the platform has ever emitted named a 404, and WhatsApp,
+  LinkedIn and X all rendered Uniklife links bare. `organizationJsonLd`'s
+  `image` pointed at the same missing file. The new 1200×630 card is built from
+  the brand assets already in `public/brand/`, on the real `--brand` navy
+  (`#14406e`) the app renders in.
+
+### Changed
+- **The login panel was mostly words.** Before the first field it carried an
+  eyebrow ("YOUR MEMBER SPACE"), a heading, and a full sentence of sub-copy;
+  after the Google button it carried a helper line, two lines of prose about
+  the invite policy, a trust badge, and a four-link footer. Seven blocks of
+  text around one email field and one password field. Simplified:
+
+  - The **"YOUR MEMBER SPACE"** eyebrow is gone. The left panel already says
+    where you are, and the dot-plus-tracking-uppercase treatment was the
+    loudest thing above the fold on that side.
+  - The sub-heading is **"Sign in to continue."** instead of "Continue to your
+    courses, live sessions and community." — the left panel lists what is
+    inside; the right panel does not need to list it again.
+  - The invite notice is one line — **"Invite only — sign in with the email you
+    were added with."** — rather than two sentences. The policy still has to be
+    stated, because somebody who cannot get in needs to know why, but it does
+    not need a paragraph.
+  - **"Encrypted · Your learning community"** is removed. It claimed nothing
+    the padlock in the address bar does not.
+  - The Google helper is **"For accounts registered with Google"**.
+  - The footer is quieter: 11px everywhere instead of growing on desktop,
+    `--ink-4` instead of `--ink-3`, normal weight instead of medium, and the
+    separator dot dropped. Same links, same copyright — it is the least
+    important row on the page and read like the busiest.
+
+  Nothing was removed from the form itself: both sign-in modes, remember-email,
+  forgot-password and Google all behave exactly as before. Dead CSS for the
+  removed elements (`.member` and its three breakpoint overrides,
+  `.ub-login-trust`) was deleted rather than left orphaned.
+
+  Verified against the rendered page on the dev server: all five removed
+  strings return zero matches, the new copy is present, and the footer appears
+  once in the DOM (the second match is the RSC flight payload). Build and type
+  check clean.
+
+- Remaining user-visible **"Unikbiz"** product-name strings are now
+  **"Uniklife"**: the admin "Official" owner label, the community-creation
+  notice members read, the LMS AI prompts (which were teaching the model the
+  old name, so generated course copy carried it), the media-viewer download
+  filename and five CSV export filenames.
+
+  Everything else matching `unikbiz` was left alone deliberately, because it is
+  infrastructure identity rather than branding and changing it breaks
+  production: `unikbiz.com` is still the origin `lms.uniklife.com` proxies to,
+  `com.unikbiz.app` is the published Play Store package, `unikbiz://` is the
+  OAuth redirect scheme registered with Google, `support@unikbiz.com` is a real
+  mailbox, and `unikbiz` is the deployed Worker's name. The two surviving
+  *prose* mentions — the About page's "sometimes written as Unik Biz" and
+  `seo.ts`'s `alternateName` — are the deliberate search-disambiguation
+  wording that page exists for.
+
+- The SEO fallbacks no longer hardcode the old domain. `defaultSeoSettings()`
+  and `buildMetadata()` fell back to `https://unikbiz.com` when the
+  `system_settings.seo` read failed; both now use `SITE_ORIGIN`
+  (`lms.uniklife.com`), so a transient settings failure can no longer emit
+  canonicals, OG URLs and a sitemap host pointing at the old address. The live
+  setting itself was already correct.
+
+- The About page's "Website" fact is derived from `SITE_ORIGIN` instead of the
+  literal `unikbiz.com`, so it cannot go stale the next time the address moves.
+
+### Key files
+- `supabase/migrations/0238_views_are_not_write_surfaces.sql` (**not pushed**)
+- `supabase/functions/storage/index.ts` (**needs redeploy**)
+- `src/app/not-found.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`
+- `scripts/generate-og-image.mjs`, `public/og-default.png`
+- `src/lib/seo.ts`, `src/lib/seo-metadata.ts`, `src/app/(public)/about/page.tsx`
+- `src/lib/lms-ai.ts`, `src/components/create/create-sheets.tsx`,
+  `src/components/admin/community-admin.tsx`, `src/components/media/media-viewer.tsx`,
+  and the five admin CSV-export call sites
+- `src/components/auth/login-card.tsx`,
+  `src/components/auth/learning-login-shell.tsx`,
+  `src/components/auth/learning-login-shell.module.css`,
+  `src/components/auth/auth-card.tsx` (`AuthFooter`, shared with the other auth
+  screens, so they get the lighter footer too), `src/app/globals.css`
+
+### Manual actions
+- **Push migration 0238.** The live-database write was refused by this
+  session's permission classifier, so the fix is written but not applied — the
+  `payment_gateways_public` hole is still open until it is.
+- **Redeploy the `storage` edge function.** The upload validation only takes
+  effect once deployed.
+- **Turn on leaked-password protection** in the Supabase dashboard
+  (Authentication → Policies). Still outstanding from 2026-09-18; it is a
+  dashboard-only setting.
+
+### Known, not fixed
+- 38 `function_search_path_mutable` advisor findings — re-confirmed not
+  exploitable (neither `anon` nor `authenticated` holds `CREATE` on `public`,
+  so there is nowhere to plant a shadowing object). Backlog.
+- 421 `multiple_permissive_policies` and 115 `unindexed_foreign_keys`
+  performance findings. Real, but each needs its own query-plan check; a blanket
+  index sweep would add write cost across the board for unmeasured gain.
+- The brand blue is `#14406e` in `globals.css` but `#1d4ed8` in the PWA icon
+  generator and `offline.html`. Cosmetic, but they should agree.
+- `lesson_cards` is flagged by the advisor as an RLS-bypassing view readable by
+  `anon`. That is 0236's deliberate design — the catalogue must show lesson
+  titles to signed-out visitors, which is safe precisely because the view
+  carries no `content_url`, `body_md` or `meta`. Turning on `security_invoker`
+  there would blank the curriculum for every locked lesson. Left as is.
+
+---
+
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
 ### Added

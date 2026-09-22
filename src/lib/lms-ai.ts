@@ -126,7 +126,7 @@ export async function generateLmsDescription(
         ? "course chapter/module"
         : "video episode / lesson";
 
-  const prompt = `Create a professional, highly engaging, and structured description for a ${kindLabel} on an Indian business and entrepreneurship learning platform (Unikbiz LMS).
+  const prompt = `Create a professional, highly engaging, and structured description for a ${kindLabel} on an Indian business and entrepreneurship learning platform (Uniklife LMS).
 
 Title: "${input.title}"
 ${input.courseTitle ? `Course Title: "${input.courseTitle}"` : ""}
@@ -178,7 +178,7 @@ export async function generateLmsAssessment(
   const count = Math.min(Math.max(input.questionCount || 3, 1), 10);
   const difficulty = input.difficulty || "intermediate";
 
-  const prompt = `Generate a ${count}-question multiple-choice assessment for an educational lesson on Unikbiz LMS.
+  const prompt = `Generate a ${count}-question multiple-choice assessment for an educational lesson on Uniklife LMS.
 
 Lesson Title: "${input.title}"
 ${input.courseTitle ? `Course: "${input.courseTitle}"` : ""}

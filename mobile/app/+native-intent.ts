@@ -1,13 +1,15 @@
 /**
  * Deep-link URL rewriting for Android App Links / iOS Universal Links.
  *
- * When a user taps a https://unikbiz.com/… link, Android/iOS hand the FULL url
- * to the app. expo-router only knows the custom `unikbiz://` scheme, so it can't
- * strip the web origin by itself — we do it here, turning
- * `https://unikbiz.com/event/abc?x=1` into the in-app route `/event/abc?x=1`.
+ * When a user taps a https://lms.uniklife.com/… link (or an older
+ * https://unikbiz.com/… one), Android/iOS hand the FULL url to the app.
+ * expo-router only knows the custom `uniklife://` scheme, so it cannot strip the
+ * web origin by itself — we do it here, turning
+ * `https://lms.uniklife.com/event/abc?x=1` into the in-app route
+ * `/event/abc?x=1`.
  *
- * Anything that isn't a unikbiz.com host is returned untouched (so the
- * `unikbiz://` scheme and internal navigation keep working normally).
+ * Anything on neither host is returned untouched (so the `uniklife://` scheme
+ * and internal navigation keep working normally).
  *
  * The Android intent filter declares no pathPrefix, so it claims EVERY path on
  * the domain — including web pages the app doesn't implement. Those used to land

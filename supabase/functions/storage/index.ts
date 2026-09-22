@@ -158,6 +158,153 @@ function sanitizeName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "file";
 }
 
+/* ---------------------------------------------------------------------------
+   What may actually be uploaded.
+
+   Until the 2026-09-22 production-readiness pass this gateway checked who was
+   asking and how big the file was, and nothing else. The declared `kind` was
+   never compared against the file, no extension or media type was checked, and
+   `file.type` — a string the client chooses — was written straight through as
+   the object's stored Content-Type. So any signed-in member could PUT an
+   `.html` file with `Content-Type: text/html` and have the media domain serve
+   it back as a live page under the platform's own brand. Nothing in the app
+   does that; the browser file pickers only offer real media. But the pickers
+   are the client, and the client is not a control.
+
+   The rules below are the server's copy of what `src/lib/media-upload.ts`
+   already tells the browser, so nothing a real user can do through the UI is
+   newly rejected. Three things happen here that the client cannot do for us:
+
+     · the extension is taken from THIS table, not from the uploaded filename,
+     · the stored Content-Type is the one we picked, never the one sent, and
+     · formats with a reliable signature are sniffed, so a renamed executable
+       does not become a `.jpg` just because it says so.
+--------------------------------------------------------------------------- */
+
+type MediaRule = { ext: string; sniff?: (b: Uint8Array) => boolean };
+
+const startsWith = (b: Uint8Array, sig: number[], at = 0) =>
+  b.length >= at + sig.length && sig.every((v, i) => b[at + i] === v);
+
+const ascii = (b: Uint8Array, s: string, at = 0) =>
+  startsWith(b, [...s].map((c) => c.charCodeAt(0)), at);
+
+/* ISO base media (mp4/mov/m4v/3gp) all carry "ftyp" at byte 4. */
+const isIsoBmff = (b: Uint8Array) => ascii(b, "ftyp", 4);
+
+const ALLOWED: Record<Kind, Record<string, MediaRule>> = {
+  image: {
+    "image/jpeg": { ext: "jpg", sniff: (b) => startsWith(b, [0xff, 0xd8, 0xff]) },
+    "image/png": { ext: "png", sniff: (b) => startsWith(b, [0x89, 0x50, 0x4e, 0x47]) },
+    "image/webp": { ext: "webp", sniff: (b) => ascii(b, "RIFF") && ascii(b, "WEBP", 8) },
+    "image/avif": { ext: "avif", sniff: isIsoBmff },
+    /* HEIC/HEIF come off iPhones; also ISO base media. */
+    "image/heic": { ext: "heic", sniff: isIsoBmff },
+    "image/heif": { ext: "heif", sniff: isIsoBmff },
+    /* SVG is markup, so it is deliberately NOT sniffed by signature. It stays
+       allowed because logo and brand uploads use it and it renders safely
+       inside an <img>; the media domain is a separate, cookie-less origin, so
+       opening one directly cannot reach a session. */
+    "image/svg+xml": { ext: "svg" },
+  },
+  gif: {
+    "image/gif": { ext: "gif", sniff: (b) => ascii(b, "GIF8") },
+  },
+  video: {
+    "video/mp4": { ext: "mp4", sniff: isIsoBmff },
+    "video/quicktime": { ext: "mov", sniff: isIsoBmff },
+    "video/x-m4v": { ext: "m4v", sniff: isIsoBmff },
+    "video/3gpp": { ext: "3gp", sniff: isIsoBmff },
+    "video/webm": { ext: "webm", sniff: (b) => startsWith(b, [0x1a, 0x45, 0xdf, 0xa3]) },
+  },
+  doc: {
+    "application/pdf": { ext: "pdf", sniff: (b) => ascii(b, "%PDF-") },
+    /* The OOXML family is a zip container — "PK\x03\x04". The legacy .doc/.xls
+       /.ppt family is an OLE compound file. Both are checked by container, not
+       by part, which is as far as a gateway should reasonably go. */
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+      { ext: "docx", sniff: (b) => ascii(b, "PK") },
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+      { ext: "xlsx", sniff: (b) => ascii(b, "PK") },
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+      { ext: "pptx", sniff: (b) => ascii(b, "PK") },
+    "application/msword": { ext: "doc" },
+    "application/vnd.ms-excel": { ext: "xls" },
+    "application/vnd.ms-powerpoint": { ext: "ppt" },
+    "text/csv": { ext: "csv" },
+    "text/plain": { ext: "txt" },
+    "text/markdown": { ext: "md" },
+  },
+};
+
+/* Office files routinely arrive with an empty or wrong `type` (Windows does
+   this), so a small extension fallback keeps real uploads working. It maps to
+   the SAME table above — it does not widen what is accepted. */
+const EXT_FALLBACK: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  avif: "image/avif", heic: "image/heic", heif: "image/heif", svg: "image/svg+xml",
+  gif: "image/gif",
+  mp4: "video/mp4", mov: "video/quicktime", m4v: "video/x-m4v", "3gp": "video/3gpp",
+  webm: "video/webm",
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  doc: "application/msword", xls: "application/vnd.ms-excel", ppt: "application/vnd.ms-powerpoint",
+  csv: "text/csv", txt: "text/plain", md: "text/markdown",
+};
+
+type Verdict =
+  | { ok: true; contentType: string; ext: string }
+  | { ok: false; error: string };
+
+/**
+ * Decides whether `file` may be stored under `kind`, and on what terms.
+ *
+ * `head` is the first few bytes of the body — enough for every signature in
+ * the table, and cheap to take from the buffer we already have to read.
+ */
+function vetUpload(kind: Kind, file: File, head: Uint8Array): Verdict {
+  const table = ALLOWED[kind];
+  const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+
+  let mime = (file.type || "").toLowerCase().split(";")[0].trim();
+  if (!table[mime] && EXT_FALLBACK[ext]) mime = EXT_FALLBACK[ext];
+
+  const rule = table[mime];
+  if (!rule) {
+    return {
+      ok: false,
+      error: `This kind of file can't be uploaded here (${file.type || ext || "unknown type"}).`,
+    };
+  }
+
+  if (rule.sniff && !rule.sniff(head)) {
+    return {
+      ok: false,
+      error: "That file's contents don't match its type. Re-save it and try again.",
+    };
+  }
+
+  return { ok: true, contentType: mime, ext: rule.ext };
+}
+
+/**
+ * `{uuid}-{safe-stem}.{ext}` with the extension the server chose.
+ *
+ * Every dot is stripped out of the stem, so the stored key carries exactly one
+ * extension and it is ours. Without that, `shell.php.jpg` keeps both and
+ * `../../etc/passwd` keeps its dots — neither can traverse (the key is always
+ * `{category}/{id}/{uuid}-…` and sanitizeName drops slashes), but a name with
+ * two extensions is the sort of thing that goes wrong later, on whatever
+ * serves it next.
+ */
+function storedName(original: string, ext: string) {
+  const stem =
+    sanitizeName(original.replace(/\.[^.]*$/, "").replace(/\./g, "-")).slice(0, 60) || "file";
+  return `${crypto.randomUUID()}-${stem}.${ext}`;
+}
+
 function r2Ready(cfg: Record<string, unknown>): boolean {
   return Boolean(
     cfg.r2_account_id && cfg.r2_bucket && cfg.r2_public_base_url &&
@@ -596,6 +743,13 @@ Deno.serve(async (req) => {
 
     const buf = await file.arrayBuffer();
 
+    // ---- What it actually is ----------------------------------------------
+    // Runs after the quota check (which is cheaper and needs no body) and
+    // before anything is written. See vetUpload() for why the client's own
+    // `file.type` is not trusted past this line.
+    const vet = vetUpload(kind, file, new Uint8Array(buf.slice(0, 16)));
+    if (!vet.ok) return json({ error: vet.error }, 415);
+
     const loaded = await loadConfig();
     if (!loaded.ok) return json({ error: loaded.error }, 500);
     const cfg = loaded.data;
@@ -608,9 +762,9 @@ Deno.serve(async (req) => {
     if (String(form.get("visibility") ?? "public") === "private") {
       if (!privateReady(cfg)) return json({ error: "Private storage not configured", fallback: true }, 400);
       const scope = sanitizeName(String(form.get("scope") ?? user.id));
-      const privKey = `${category}/${scope}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
+      const privKey = `${category}/${scope}/${storedName(file.name, vet.ext)}`;
       try {
-        await r2PutTo(cfg, String(cfg.r2_private_bucket), privKey, buf, file.type || "application/octet-stream");
+        await r2PutTo(cfg, String(cfg.r2_private_bucket), privKey, buf, vet.contentType);
         return json({ key: privKey, provider: "r2-private" });
       } catch (e) {
         return json({ error: `Upload failed: ${(e as Error).message}` }, 502);
@@ -625,10 +779,10 @@ Deno.serve(async (req) => {
     if (!r2Ready(cfg)) {
       return json({ error: "Cloudflare R2 is not fully configured" }, 400);
     }
-    const key = `${category}/${user.id}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
+    const key = `${category}/${user.id}/${storedName(file.name, vet.ext)}`;
 
     try {
-      const url = await putR2(cfg, key, buf, file.type || "application/octet-stream");
+      const url = await putR2(cfg, key, buf, vet.contentType);
       return json({ url, provider: "r2", key });
     } catch (e) {
       return json({ error: `Upload failed: ${(e as Error).message}` }, 502);
