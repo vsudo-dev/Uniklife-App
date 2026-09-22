@@ -70,6 +70,53 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   serves it next.
 
 ### Changed
+- **New brand mark and wordmark, everywhere.** Generated from the three supplied
+  files by `scripts/build-brand-assets.mjs`, so every size comes from one source
+  and they cannot drift.
+
+  The two wordmarks arrived matted onto magenta: the alpha channel was already
+  correct, but the RGB underneath was magenta, which left ~15,600
+  semi-transparent magenta pixels around the lettering in each. That is a pink
+  halo on any background that is not magenta. Un-matted with
+  `C = (observed - M(1-a)) / a`, which brought the residue to **zero** in both.
+  The mark itself was matted on black, not magenta, so it is used untouched —
+  un-matting it against magenta would have corrupted the glow around the gold
+  ring, which I did once and reverted.
+
+  Two rules that reject store uploads, both checked afterwards rather than
+  assumed: the **iOS icon has no alpha channel** (PNG colour type 2 — Apple
+  refuses one that does), and the **Android adaptive foreground sits inside the
+  66% safe zone**. At the first size the marks outer glow reached 394px from
+  centre against a 338px safe radius, so a circular launcher mask would have
+  clipped it; at 524px it reaches 333px and nothing is cropped.
+
+  Replaced in **32 places**, including three that are easy to miss:
+  `src/app/icon.png` and `src/app/apple-icon.png` are Nexts file convention and
+  **override** the same names in `public/`, so the browser tab would have kept
+  the old mark however many other files changed; the ten-icon PWA set under
+  `public/icons/`; and the native `res/mipmap-*` and `res/drawable-*` resources,
+  which the bare workflow ships directly — `app.json` only feeds `prebuild`,
+  which this project does not run, so changing the Expo config alone leaves the
+  phone showing the old icon. `favicon.ico` was rebuilt as a PNG-in-ICO, since
+  browsers still request it by convention.
+
+  The login story panel showed a **stock `BookOpen` glyph** beside "Uniklife"
+  rather than the mark. It now uses the bundled artwork — bundled rather than
+  the R2 copy, because that panel renders before a session exists and a logo
+  waiting on a network request shows an empty box on a cold load.
+
+- **Brand assets are served from R2.** `scripts/publish-brand-assets.mjs`
+  uploads the mark, both wordmarks, the OG card and the three store graphics to
+  `storage.unikbiz.com/brand/<date>/…` and points `system_settings.branding` at
+  them, so the runtime logo can be changed by upload rather than deploy. Keys
+  carry the date and are served `immutable`, so a replacement is never masked by
+  a stale cache.
+
+  **App icons deliberately stay in the repo.** A launcher icon is compiled into
+  the binary — Android reads it from `res/mipmap-*` at install time, iOS from
+  the asset catalog — so an icon fetched from R2 would simply be missing on a
+  phone that is offline at first launch. Same for the splash image and the
+  favicon. One generator writes both sets so they cannot diverge.
 - **The app is `com.uniklife.app`, not `com.unikbiz.app`.** Done now because a
   package name is **permanent once published** — this was the last moment it
   could change without abandoning a store listing. The URL scheme moved with it,

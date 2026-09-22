@@ -24,7 +24,14 @@ export function LearningLoginShell({ children, loginContent }: { children: React
   return <div className={styles.shell}>
     <StoreHydrator />
     <section className={styles.story} aria-label="Learning with Venu Kalyan">
-      <Link href="/" className={styles.brand} aria-label="Uniklife home"><span className={styles.mark}><BookOpen size={24} /></span><span>Uniklife</span></Link>
+      <Link href="/" className={styles.brand} aria-label="Uniklife home">
+      {/* The real mark, not a stock book glyph. The bundled file rather than the
+         R2 copy: this renders before a session exists, on the slowest screen in
+         the product, and a logo that waits on a network request shows an empty
+         box on a cold load. */}
+      <img src="/brand/uniklife-mark-transparent.png" alt="" width={44} height={44} className={styles.mark} />
+      <span>Uniklife</span>
+    </Link>
       <div className={styles.storyBody}>
         <p className={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</p>
         <h2>Learn with guidance.<br /><span>Grow with community.</span></h2>

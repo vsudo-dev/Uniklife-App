@@ -1,7 +1,9 @@
 .shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(400px, .9fr); background: var(--bg); }
 .story { padding: clamp(28px, 4vw, 64px); background: radial-gradient(ellipse at 65% 45%, #172b4b, #071122 75%); color: #fff; display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 12px; width: fit-content; color: #fff; text-decoration: none; font-size: 27px; font-weight: 700; letter-spacing: 0; padding-right: 8px; }
-.mark { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #52627d; border-radius: 14px; color: #e3c492; background: #ffffff08; }
+/* The mark is artwork on transparency — no border or plate, which would box
+   in a logo that already has its own gold ring. */
+.mark { width: 44px; height: 44px; object-fit: contain; display: block; }
 .storyBody { margin: auto 0; max-width: 680px; }
 .eyebrow { color: #e3c492; font-size: 10px; letter-spacing: .18em; font-weight: 600; margin-bottom: 16px; }
 .story h2 { font-size: clamp(30px, 3.1vw, 48px); font-weight: 600; line-height: 1.14; letter-spacing: -.035em; }
