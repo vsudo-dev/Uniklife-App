@@ -9,6 +9,30 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
 
+### Added
+- **`docs/STORE_SUBMISSION.md`** — what is needed to publish the app to the App
+  Store and Google Play: every icon and screenshot size for both stores, the
+  listing copy (name, subtitle, short and full description, keywords,
+  category), the Data Safety and privacy-label answers derived from the
+  permissions the app actually declares, and the required URLs (all five
+  verified reachable).
+
+  It opens with four blockers rather than the asset list, because three of them
+  stop a submission outright: release builds are signed with React Natives
+  **public debug keystore** (Play rejects it, and fixing it forces every current
+  user to reinstall once); the in-app APK updater and its
+  `REQUEST_INSTALL_PACKAGES` permission **breach Play policy**, so the store
+  build must not contain them; and the platform is **invitation-only**, so a
+  reviewer cannot sign up and both stores need a live demo account. There is
+  also no `ios/` project in the repo, so iOS has to go through EAS.
+
+  Two things were checked rather than asserted: `icon.png` has no alpha channel
+  (colour type 2) so it passes Apples validation as-is, and the contacts
+  permission traces to one feature — "save this business to your phone
+  contacts" calling `Contacts.presentFormAsync`, which hands off to the system
+  editor and never reads the address book. That distinction makes the Play
+  justification much easier and is worth stating in it.
+
 ### Changed
 - **`lms.uniklife.com` is the platform address.** `system_settings.seo.siteUrl`
   now points there, which is what most of the app reads — canonical URLs, the
