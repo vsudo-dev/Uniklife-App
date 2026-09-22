@@ -1,9 +1,21 @@
 /**
  * Generate every icon and logo the platform ships, from the three brand files.
  *
- *   mark.png            the gold-ring mark on transparency, square
- *   wordmark-dark.png   mark + "UNIK LIFE" in black, for light backgrounds
- *   wordmark-light.png  mark + "UNIK LIFE" in white, for dark backgrounds
+ *   mark.png                 the gold-ring mark on transparency, square
+ *   wordmark-ink-black.png   mark + "UNIK LIFE" lettered in BLACK
+ *   wordmark-ink-white.png   mark + "UNIK LIFE" lettered in WHITE
+ *
+ * The sources are named for the colour of their ink. The OUTPUTS are named for
+ * the theme they are shown in, which is the opposite pairing and the thing to
+ * get right:
+ *
+ *   uniklife-wordmark-light.png  rendered in LIGHT mode  -> takes the BLACK ink
+ *   uniklife-wordmark-dark.png   rendered in DARK mode   -> takes the WHITE ink
+ *
+ * src/components/layout/logo.tsx shows the first with `dark:hidden` and the
+ * second with `dark:block`; mobile/components/x-top-bar.tsx picks on `isDark`.
+ * Pair them by ink colour instead of by theme and both come out invisible —
+ * white lettering on a white page, black lettering on the navy one.
  *
  * Run: node scripts/build-brand-assets.mjs <source-dir>
  *
@@ -106,8 +118,8 @@ tasks.push([
 
 // Wordmarks the app renders on light and dark surfaces.
 for (const [src, dst] of [
-  ["wordmark-light.png", "mobile/assets/uniklife-wordmark-light.png"],
-  ["wordmark-dark.png", "mobile/assets/uniklife-wordmark-dark.png"],
+  ["wordmark-ink-black.png", "mobile/assets/uniklife-wordmark-light.png"],
+  ["wordmark-ink-white.png", "mobile/assets/uniklife-wordmark-dark.png"],
 ]) {
   tasks.push([
     dst,
@@ -145,8 +157,8 @@ tasks.push([
 ]);
 
 for (const [src, dst] of [
-  ["wordmark-dark.png", "public/brand/uniklife-wordmark-dark.png"],
-  ["wordmark-light.png", "public/brand/uniklife-wordmark-light.png"],
+  ["wordmark-ink-white.png", "public/brand/uniklife-wordmark-dark.png"],
+  ["wordmark-ink-black.png", "public/brand/uniklife-wordmark-light.png"],
 ]) {
   tasks.push([
     dst,
@@ -208,7 +220,7 @@ for (const [name, size] of WEB_ICONS) {
 tasks.push([
   "public/og-default.png (1200x630)",
   async () => {
-    const art = await sharp(mark("wordmark-light.png"))
+    const art = await sharp(mark("wordmark-ink-white.png"))
       .trim({ threshold: 1 })
       .resize({ width: 880, fit: "inside" })
       .toBuffer();
@@ -234,7 +246,7 @@ tasks.push([
 tasks.push([
   "store/play-feature-1024x500.png",
   async () => {
-    const art = await sharp(mark("wordmark-light.png"))
+    const art = await sharp(mark("wordmark-ink-white.png"))
       .trim({ threshold: 1 })
       .resize({ width: 760, fit: "inside" })
       .toBuffer();

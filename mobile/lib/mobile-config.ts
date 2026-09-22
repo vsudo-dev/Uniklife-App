@@ -95,7 +95,7 @@ export function defaultMobileConfig(): MobileConfig {
     supportEmail: "support@unikbiz.com",
     supportPhone: "",
     storeUrlIos: "https://apps.apple.com/app/unikbiz",
-    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.unikbiz.app",
+    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.uniklife.app",
   };
 }
 

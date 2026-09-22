@@ -69,6 +69,28 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   a double extension is the kind of thing that goes wrong later, on whatever
   serves it next.
 
+### Fixed
+- **The light and dark wordmarks were swapped, so both were invisible.** I paired
+  them by the colour of their ink; the convention in this codebase is the
+  *theme the file is shown in*, which is the opposite pairing:
+  `uniklife-wordmark-light.png` renders under `dark:hidden` / `!isDark` and so
+  needs BLACK lettering, and `uniklife-wordmark-dark.png` renders under
+  `dark:block` / `isDark` and needs WHITE. I had shipped white lettering to the
+  white page and black lettering to the navy one.
+
+  The intermediate files are now named for their ink (`wordmark-ink-black.png`,
+  `wordmark-ink-white.png`) and the generator documents the crossover, so the
+  two namings cannot be confused again. Verified by measuring the average
+  luminance of the opaque lettering in each output rather than by reading the
+  mapping: all four files, web and app, now match the theme they serve, and the
+  two live on `lms.uniklife.com` were re-checked after deploy.
+
+  The OG card and Play feature graphic keep the white lettering — they sit on
+  navy, so that was right either way.
+
+- **`storeUrlAndroid` still pointed at `com.unikbiz.app`**, which would have sent
+  anyone tapping "rate the app" to a Play listing that will not exist.
+
 ### Changed
 - **New brand mark and wordmark, everywhere.** Generated from the three supplied
   files by `scripts/build-brand-assets.mjs`, so every size comes from one source
