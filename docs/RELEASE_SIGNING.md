@@ -137,7 +137,27 @@ FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66
 ```
 
 Once you enrol in Play App Signing, the fingerprint that matters is the one
-**Play shows you** (App signing → App signing key certificate), not this one
-and not your upload key's. Replace it and redeploy the web app, or Android App
-Links stop verifying and every shared `app.uniklife.com` link opens in a
-browser instead of the app — silently, with nothing to point at as the cause.
+**Play shows you** (Test and release → Setup → App signing → *App signing key
+certificate*), not this one and not your upload key's. With Play App Signing
+Google re-signs the bundle, so the certificate on a Play-installed device is
+Google's — adding the upload key here achieves nothing.
+
+It is **not** available through the Play Developer API: `edits.bundles.list`
+returns the SHA-256 of the uploaded *file*, which is a different value and will
+not verify. The console is the only source.
+
+Do not hand-edit the JSON. The array holds several keys on purpose — the debug
+key signs the sideloaded R2 APKs and has to stay — so add to it:
+
+```bash
+node scripts/set-applink-fingerprint.mjs add <SHA-256 from Play Console>
+npm run cf:deploy
+node scripts/set-applink-fingerprint.mjs check   # asks Google directly
+```
+
+The failure mode is what makes this worth a script: a missing or malformed
+fingerprint throws no error anywhere. App Links simply stop opening in the app
+and every shared `app.uniklife.com` link quietly opens in a browser, with
+nothing in the app, the build or the listing to point at afterwards. `check`
+asks Google's Digital Asset Links API whether it actually verifies, rather
+than assuming.

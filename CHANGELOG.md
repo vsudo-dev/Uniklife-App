@@ -9,6 +9,30 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-23 — Google sign-in broken by the custom-domain move
 
+### Added — `scripts/set-applink-fingerprint.mjs`
+- Adds, removes, lists and **verifies** the signing fingerprints in
+  `public/.well-known/assetlinks.json`.
+- Worth a script because the failure is silent: a missing or malformed
+  fingerprint throws nothing anywhere. Android App Links just stop opening in
+  the app and every shared `app.uniklife.com` link quietly opens in a browser,
+  with nothing in the app, the build or the store listing to point at. The
+  script validates the format, refuses duplicates, refuses to remove the last
+  key, and `check` asks Google's Digital Asset Links API whether it really
+  verifies rather than assuming.
+- **Current state, confirmed against Google:** the debug key
+  (`FA:C6:17:45:…`) **verifies today**, so App Links work for the sideloaded
+  R2 builds. Nothing is broken right now.
+- **Still needed: Play's app signing certificate.** With Play App Signing
+  Google re-signs the bundle, so the certificate on a Play-installed device is
+  Google's, not the upload key's — adding the EAS upload key would achieve
+  nothing. The array holds several keys on purpose and the debug key must stay
+  for sideloads.
+- **It cannot be fetched programmatically.** Confirmed by querying the Play
+  Developer API with the service account: `edits.bundles.list` authenticates
+  and returns 208/209/211, but its `sha256` is the digest of the uploaded
+  *file*, not a certificate fingerprint. Play Console → Test and release →
+  Setup → App signing is the only source.
+
 ### AI providers — latest models, four new vendors, and a list that updates itself (0250)
 
 
