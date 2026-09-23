@@ -21,14 +21,19 @@
  * The browser sets cookies against whatever host it actually talked to
  * (`lms.uniklife.com`), independent of what host the origin thinks it
  * received — so login should keep working without any origin-side change,
- * as long as the origin never hardcodes a `Domain=unikbiz.com` attribute
+ * as long as the origin never hardcodes a `Domain=uniklife.dev` attribute
  * on its cookies (it doesn't, as of this file's writing). What CAN still
  * break: anything that checks `Origin`/`Referer` against an allowlist
  * (CSRF-style checks, CORS) will see `lms.uniklife.com` and needs that
  * host added wherever `unikbiz.com` is allowlisted today.
  */
 
-export const ORIGIN = "https://unikbiz.com";
+/* Was https://unikbiz.com. The Worker now also answers on uniklife.dev — the
+   same script, a second custom domain — so the proxy points at the new one and
+   the old hostname is no longer on the serving path. unikbiz.com stays
+   attached to the Worker for now so anything still calling it keeps working;
+   detach it once nothing does. */
+export const ORIGIN = "https://uniklife.dev";
 
 export const onRequest: PagesFunction = async (context) => {
   const url = new URL(context.request.url);

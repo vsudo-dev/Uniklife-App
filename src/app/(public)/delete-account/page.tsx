@@ -26,7 +26,7 @@ export default function DeleteAccountPage() {
         <section className="rounded-2xl border border-line bg-card p-4">
           <h2 className="text-base font-bold text-ink">Option 1 — In the app or on the web</h2>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>Sign in to Uniklife (mobile app or unikbiz.com).</li>
+            <li>Sign in to Uniklife (mobile app or app.uniklife.com).</li>
             <li>
               Open <strong className="text-ink">Settings → Security &amp; privacy</strong>.
             </li>

@@ -223,7 +223,14 @@ export function PromoBannerFace({
     className,
   );
 
-  const style = { height: SHOWCASE_BANNER.h };
+  /* Shape by ratio, not by a fixed height — see SHOWCASE_BANNER for why.
+     The clamp keeps it sane at both extremes without letting either decide
+     the crop at normal widths. */
+  const style = {
+    aspectRatio: SHOWCASE_BANNER.aspect,
+    minHeight: SHOWCASE_BANNER.minH,
+    maxHeight: SHOWCASE_BANNER.maxH,
+  };
 
   if (external) {
     return (

@@ -345,18 +345,64 @@ export function SeoAdmin() {
                 <input className="input" value={form.orgPhone} onChange={(e) => patch("orgPhone", e.target.value)} />
               </Field>
             </div>
-            <Field label="Address">
-              <input
-                className="input"
+            <Field label="Address" hint="One line per address line — street, area, city, PIN">
+              <textarea
+                className="input min-h-20 resize-y"
                 value={form.orgAddress}
                 onChange={(e) => patch("orgAddress", e.target.value)}
               />
             </Field>
-            <Field label="sameAs social profiles" hint="One URL per line (LinkedIn, X, YouTube…)">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Google Maps link" hint="The share URL of the real listing, not a search">
+                <input
+                  className="input font-mono text-[12px]"
+                  value={form.orgMapUrl}
+                  onChange={(e) => patch("orgMapUrl", e.target.value)}
+                />
+              </Field>
+              <Field label="Coordinates" hint="lat,lng — the embedded map uses these in preference to the address">
+                <input
+                  className="input font-mono text-[12px]"
+                  placeholder="17.4126,78.4489"
+                  value={form.orgGeo}
+                  onChange={(e) => patch("orgGeo", e.target.value)}
+                />
+              </Field>
+            </div>
+            <Field
+              label="sameAs social profiles"
+              hint="One URL per line. The organisation's own accounts only — the founder's go below."
+            >
               <textarea
                 className="input min-h-20 resize-y font-mono text-[12px]"
                 value={form.orgSameAs}
                 onChange={(e) => patch("orgSameAs", e.target.value)}
+              />
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Founder name" hint="Leave blank to drop the founder from the schema entirely">
+                <input
+                  className="input"
+                  value={form.orgFounderName}
+                  onChange={(e) => patch("orgFounderName", e.target.value)}
+                />
+              </Field>
+              <Field label="Founder job title">
+                <input
+                  className="input"
+                  value={form.orgFounderJobTitle}
+                  onChange={(e) => patch("orgFounderJobTitle", e.target.value)}
+                />
+              </Field>
+            </div>
+            <Field
+              label="Founder sameAs profiles"
+              hint="One URL per line. His personal accounts — kept apart so Google does not read the person and the company as one entity."
+            >
+              <textarea
+                className="input min-h-20 resize-y font-mono text-[12px]"
+                value={form.orgFounderSameAs}
+                onChange={(e) => patch("orgFounderSameAs", e.target.value)}
               />
             </Field>
           </div>

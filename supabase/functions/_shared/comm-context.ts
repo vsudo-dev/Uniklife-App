@@ -64,7 +64,7 @@ export async function writeCommLog(row: Record<string, unknown>): Promise<void> 
 }
 
 export function appUrl(): string {
-  return (Deno.env.get("APP_URL") ?? "https://unikbiz.com").replace(/\/+$/, "");
+  return (Deno.env.get("APP_URL") ?? "https://app.uniklife.com").replace(/\/+$/, "");
 }
 
 /**
@@ -94,8 +94,17 @@ export async function baseVars(
     app_name: appName,
     app_url: base,
     login_url: `${base}/login`,
-    logo_url: Deno.env.get("EMAIL_LOGO_URL") ?? `${base}/icons/icon-192.png`,
-    support_email: Deno.env.get("SUPPORT_EMAIL") ?? "support@unikbiz.com",
+    /* The wordmark, not the square app icon: the templates render this at
+       116px wide in a 600px email, where a lettered mark reads as branding and
+       a cropped square reads as a favicon.
+
+       `-light` is the DARK-lettered file — the suffix means "for light
+       backgrounds", which is the opposite of how it looks in a file listing,
+       and this repo has picked the wrong one before. The email card is white
+       and every template declares `color-scheme: light`, so clients will not
+       force a dark background behind it. */
+    logo_url: Deno.env.get("EMAIL_LOGO_URL") ?? `${base}/brand/uniklife-wordmark-light.png`,
+    support_email: Deno.env.get("SUPPORT_EMAIL") ?? "info@uniklife.com",
     preferences_url: prefsUrl,
     unsubscribe_url: oneClick || prefsUrl,
     year: String(new Date().getUTCFullYear()),

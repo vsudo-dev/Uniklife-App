@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { dateOfDay, groupHabits } from "@uniklife/tracker-core";
+import { useMemo, useState } from "react";
+import { currentWeek, dateOfDay, groupHabits, isoDate, todayDayNo } from "@uniklife/tracker-core";
 import { useHabitDay, useHabitGrid, useParticipants, useProfile, useTracker, useWeeklyProgress } from "@uniklife/tracker-data";
 import { Avatar, Button, Empty, HabitGrid, HabitIcon, StatusBadge, TrackerTheme, WeekFiles, Check } from "@uniklife/tracker-ui-web";
 
@@ -10,24 +10,47 @@ export function ParticipantsList() {
   const { isStaff, config } = useTracker();
   const { rows, profiles, loading, error } = useParticipants();
   const nav = config.ports.nav;
-  if (!isStaff) return <TrackerTheme><Empty>Staff only.</Empty></TrackerTheme>;
+  const [query, setQuery] = useState("");
+  const today = isoDate(new Date());
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => (profiles[r.user_id]?.name ?? "member").toLowerCase().includes(q));
+  }, [rows, profiles, query]);
+
+  if (!isStaff) return <TrackerTheme><Empty>You need the tracker review permission to see members.</Empty></TrackerTheme>;
   return (
     <TrackerTheme>
+      <header className="tk-pagehead">
+        <h2 className="tk-h2">Members</h2>
+        <p className="tk-muted">
+          {loading ? "Loading…" : `${rows.length} started. Open someone to see their days and the weeks they have sent.`}
+        </p>
+      </header>
+      <input
+        className="tk-input tk-search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search by name"
+        aria-label="Search members"
+      />
       {error && <div className="tk-error">{error}</div>}
-      {!loading && rows.length === 0 && <Empty>No one has started yet.</Empty>}
+      {!loading && shown.length === 0 && <Empty>{rows.length === 0 ? "No one has started yet." : "No member matches that name."}</Empty>}
       <div className="tk-card" style={{ padding: "0 16px" }}>
-        {rows.map((r) => {
+        {shown.map((r) => {
           const p = profiles[r.user_id];
+          const day = todayDayNo(config.program, r.start_date, today);
+          const week = currentWeek(config.program, r.start_date, today);
           return (
             <div key={r.user_id} className="tk-list-item" style={{ alignItems: "center" }}>
               <Avatar url={p?.avatarUrl} name={p?.name ?? "Member"} />
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <strong>
                   <nav.Link route="admin.participant" params={{ id: r.user_id }}>
                     {p?.name ?? "Member"}
                   </nav.Link>
                 </strong>
-                <div className="tk-muted">Started {r.start_date}</div>
+                <div className="tk-muted">Day {day} · week {week} · started {r.start_date}</div>
               </div>
             </div>
           );

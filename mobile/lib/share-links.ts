@@ -20,7 +20,7 @@
 /**
  * Web origin. EXPO_PUBLIC_* is baked at build time; the fallback is production.
  *
- * `lms.uniklife.com` is the address the platform publishes under. `unikbiz.com`
+ * `app.uniklife.com` is the address the platform publishes under. `unikbiz.com`
  * still serves the site — it is the origin the new hostname proxies to — so a
  * link minted on the old host works, but sharing one spreads an address the
  * platform no longer presents itself by. The app claims both hosts for deep
@@ -31,7 +31,7 @@ function appOrigin(): string {
     process.env.EXPO_PUBLIC_APP_URL ||
     process.env.EXPO_PUBLIC_WEB_URL ||
     process.env.EXPO_PUBLIC_SITE_URL ||
-    "https://lms.uniklife.com"
+    "https://app.uniklife.com"
   ).replace(/\/$/, "");
 }
 

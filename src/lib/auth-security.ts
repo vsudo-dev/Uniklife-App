@@ -6,6 +6,7 @@
  */
 
 import { supabase } from "@/lib/supabase/client";
+import { authReturnUrl } from "@/lib/site";
 
 export type AuthMethodKey =
   | "emailPassword"
@@ -169,13 +170,20 @@ export function subscribePlatformAuthConfig(
 
 /* ----------------------------- Auth actions ------------------------------ */
 
+/**
+ * Start Google sign-in.
+ *
+ * The return URL is the *published* origin, not whichever host the member
+ * happens to be on — see `authReturnUrl()`. Google does not validate this
+ * value at all; Supabase does, against its redirect allow list, so
+ * `https://app.uniklife.com/**` has to be on that list.
+ */
 export async function signInWithGoogle(redirectTo?: string): Promise<string | null> {
   if (!supabase) return "Service unavailable";
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: redirectTo || `${origin}/`,
+      redirectTo: redirectTo || authReturnUrl("/"),
     },
   });
   return error ? error.message : null;

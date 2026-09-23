@@ -10,7 +10,7 @@ import { SITE_ORIGIN } from "@/lib/site";
 export const SEO_SETTINGS_KEY = "seo";
 
 export type SeoSettings = {
-  /** Public site origin, e.g. https://lms.uniklife.com */
+  /** Public site origin, e.g. https://app.uniklife.com */
   siteUrl: string;
   siteName: string;
   titleDefault: string;
@@ -54,7 +54,22 @@ export type SeoSettings = {
   orgEmail: string;
   orgPhone: string;
   orgAddress: string;
+  /** Canonical Google Maps link for the office — the share URL of the real
+      listing, not a search. Used for "Open in Google Maps". */
+  orgMapUrl: string;
+  /** "lat,lng" for the office. An embedded map built from a text search can
+      land on the wrong building; coordinates cannot. Also feeds the
+      Organization schema, which is what a local knowledge panel reads. */
+  orgGeo: string;
   orgSameAs: string; // social URLs, one per line
+  /** The founder's name, title, and his own profiles one per line. Kept apart
+      from `orgSameAs` because schema.org wants the Person's accounts on the
+      Person and the brand's on the Organization — merging them tells Google
+      the company and the man are one entity, which is the confusion this
+      markup exists to clear up. Blank name disables the founder node. */
+  orgFounderName: string;
+  orgFounderJobTitle: string;
+  orgFounderSameAs: string;
   /** llms.txt body (Markdown for AI assistants) */
   llmsTxt: string;
   /** Optional GA4 / GTM */
@@ -85,7 +100,13 @@ export function defaultSeoSettings(): SeoSettings {
       "Uniklife, MSME, business network, India businesses, verified business directory, business communities, business events, entrepreneurs",
     locale: "en_IN",
     ogImage: "/og-default.png",
-    twitterHandle: "@unikbiz",
+    /* Blank rather than `@unikbiz`. `twitter:site` is an attribution claim —
+       it tells X which account a shared card belongs to — and the old-brand
+       handle may not be ours at all after the rename. Pointing cards at
+       somebody else's account is worse than omitting the tag, which X simply
+       ignores. Set the real handle in the admin SEO settings when there is
+       one; the layout already drops the meta when this is empty. */
+    twitterHandle: "",
     facebookAppId: "",
     googleSiteVerification: "",
     bingSiteVerification: "",
@@ -106,14 +127,29 @@ export function defaultSeoSettings(): SeoSettings {
        Google's logo guidance wants a logo; a wide OG image will not render as
        one, so the field was effectively unset. */
     orgLogo: "/brand/uniklife-mark-transparent.png",
-    orgEmail: "hello@unikbiz.com",
+    orgEmail: "info@uniklife.com",
     orgPhone: "",
+    orgMapUrl: "",
+    orgGeo: "",
     /* Left blank on purpose — see postalAddressFrom(). Fill in from the admin
        SEO settings with the real registered address; a knowledge panel needs a
        verifiable one, and the placeholder that used to live here ("India" as a
        street) was worse than nothing. */
     orgAddress: "",
-    orgSameAs: "",
+    orgSameAs: [
+      "https://uniklife.com",
+      "https://www.facebook.com/uniklife01",
+      "https://t.me/UnikLife",
+    ].join("\n"),
+    orgFounderName: "Venu Kalyan",
+    orgFounderJobTitle: "Business Growth Strategist",
+    orgFounderSameAs: [
+      "https://venukalyan.com",
+      "https://in.linkedin.com/in/venukalyan01",
+      "https://www.youtube.com/@venukalyan",
+      "https://www.instagram.com/venukalyan01/",
+      "https://www.facebook.com/venukalyan01",
+    ].join("\n"),
     llmsTxt: defaultLlmsTxt(site.replace(/\/$/, "")),
     ga4Id: "",
     gtmId: "",
@@ -216,8 +252,13 @@ export function mergeSeoSettings(raw: unknown): SeoSettings {
     orgLogo: str("orgLogo", base.orgLogo),
     orgEmail: str("orgEmail", base.orgEmail),
     orgPhone: str("orgPhone", base.orgPhone),
+    orgMapUrl: str("orgMapUrl", base.orgMapUrl),
+    orgGeo: str("orgGeo", base.orgGeo),
     orgAddress: str("orgAddress", base.orgAddress),
     orgSameAs: str("orgSameAs", base.orgSameAs),
+    orgFounderName: str("orgFounderName", base.orgFounderName),
+    orgFounderJobTitle: str("orgFounderJobTitle", base.orgFounderJobTitle),
+    orgFounderSameAs: str("orgFounderSameAs", base.orgFounderSameAs),
     llmsTxt: str("llmsTxt", base.llmsTxt),
     ga4Id: str("ga4Id", base.ga4Id),
     gtmId: str("gtmId", base.gtmId),
@@ -348,6 +389,7 @@ export function organizationJsonLd(seo: SeoSettings) {
     description: seo.description,
     email: seo.orgEmail || undefined,
     telephone: seo.orgPhone || undefined,
+    ...geoFrom(seo.orgGeo),
     address,
     /* The About page is the canonical "who we are" URL. Without one there is
        nothing for the entity to be *about*, which is half of why the name was
@@ -365,9 +407,40 @@ export function organizationJsonLd(seo: SeoSettings) {
           },
         ]
       : undefined,
-    /* Empty until the real profiles are confirmed. Deliberately not guessed:
-       a sameAs pointing at an account somebody else owns is worse than none,
-       because it hands Google a confident wrong answer instead of no answer. */
+    /* Only profiles that were fetched and found to be the right account. A
+       sameAs pointing at somebody else's handle is worse than none, because it
+       hands Google a confident wrong answer instead of no answer. */
+    sameAs: sameAs.length ? sameAs : undefined,
+    /* The strongest disambiguation signal available: a named person whose own
+       profiles Google already resolves. Half the reason the brand kept
+       colliding with an unrelated French company is that no human was
+       attached to it.
+
+       Deliberately NOT a legalName. "Kalyans Unik Life (OPC) Private Limited"
+       (CIN U74999TG2017OPC116269) turns up on the MCA register but is struck
+       off, so naming it would assert a company that no longer trades — a
+       claim a store reviewer can check. Fill orgLegalName from the admin SEO
+       settings once the currently registered entity is confirmed. */
+    founder: founderJsonLd(seo),
+  };
+}
+
+/**
+ * The founder as a Person node, or nothing when the name is unset.
+ *
+ * `worksFor` points back at ORG_ID rather than repeating the organization, so
+ * the two form one graph instead of two strangers.
+ */
+function founderJsonLd(seo: SeoSettings) {
+  const name = seo.orgFounderName?.trim();
+  if (!name) return undefined;
+  const sameAs = lines(seo.orgFounderSameAs);
+  return {
+    "@type": "Person",
+    "@id": `${seo.siteUrl}/#founder`,
+    name,
+    jobTitle: seo.orgFounderJobTitle || undefined,
+    worksFor: { "@id": ORG_ID(seo.siteUrl) },
     sameAs: sameAs.length ? sameAs : undefined,
   };
 }
@@ -381,6 +454,23 @@ export function organizationJsonLd(seo: SeoSettings) {
  * knowledge panel forming. Free text is split on commas, last part treated as
  * the region, and a trailing 6-digit PIN is lifted out.
  */
+/**
+ * "17.41,78.45" → a GeoCoordinates node, or nothing.
+ *
+ * Spread into the Organization rather than set unconditionally: an empty or
+ * malformed `geo` is worse than none, because a validator flags it and a
+ * knowledge panel drops the whole block rather than the one bad field.
+ */
+function geoFrom(raw: string): { geo?: Record<string, unknown> } {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(raw ?? "");
+  if (!m) return {};
+  const lat = Number(m[1]);
+  const lng = Number(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return {};
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return {};
+  return { geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng } };
+}
+
 function postalAddressFrom(raw: string) {
   const text = (raw || "").trim();
   if (!text || /^india$/i.test(text)) return { "@type": "PostalAddress", addressCountry: "IN" };

@@ -403,3 +403,29 @@ export async function listMyPayments(limit = 20): Promise<
     createdAt: s(r.created_at),
   }));
 }
+
+/* ---------------------------------------------------------------------------
+   Member code — the UNIK-XXXXXX identifier a person can actually quote.
+
+   `profiles.id` is a uuid nobody reads out, and `handle` is user-editable, so
+   neither works as "which account is this?" on a support call. Migration 0239
+   added `profiles.member_code` and a trigger that fills it on insert;
+   `ensure_member_code()` covers any row that predates the trigger or somehow
+   slipped past it, so a caller never has to care which case it is in.
+--------------------------------------------------------------------------- */
+
+export async function loadMemberCode(userId?: string | null): Promise<string> {
+  if (!userId || !supabase) return "";
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("member_code")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!error && data?.member_code) return data.member_code as string;
+
+  // No code on the row — allocate one. Safe to call repeatedly: the function
+  // returns the existing code when there already is one.
+  const { data: made } = await supabase.rpc("ensure_member_code", { uid: userId });
+  return typeof made === "string" ? made : "";
+}

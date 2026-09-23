@@ -151,7 +151,11 @@ export function TrackerHost({ children }: { children: ReactNode }) {
 export function TrackerGate({ children, level = "vkm" }: { children: ReactNode; level?: JourneyKey }) {
   const surfaces = useSurfaces();
   const mine = useMemberLevel();
-  if (surfaces.ready && !surfaces.tracker) {
+  /* No `surfaces.ready &&` guard: the tracker is opt-in now, so `false` is
+     the correct answer before the resolve lands as well as after it. Gating on
+     `ready` meant the section rendered for a beat on every load and only then
+     disappeared — a flash of a feature that is supposed to be switched off. */
+  if (!surfaces.tracker) {
     return <EmptyState icon={Lock} title="Tracker isn't available" description="This section has been switched off. Try again later." />;
   }
   if (mine && !hasReached(mine, level)) {

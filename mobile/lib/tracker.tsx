@@ -9,7 +9,8 @@
  */
 
 import { useMemo, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { VKM_HABITS, VKM_PRESET, type NavPort, type TrackerConfig, type TrackerRole, type TrackerRoute } from "@uniklife/tracker-core";
@@ -23,6 +24,7 @@ import { toast } from "@/lib/feedback";
 import { backOr } from "@/lib/navigation";
 import { hasReached, type JourneyKey } from "@/lib/uniklife";
 import { useMemberLevel } from "@/lib/use-member-level";
+import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 import { TEXT } from "@/lib/design";
@@ -118,26 +120,66 @@ export function TrackerHost({ children }: { children: ReactNode }) {
     () => (supabase ? buildConfig(supabase, colors as unknown as Record<string, string>) : null),
     [colors],
   );
-  if (!config) return <Message text="Cloud is not configured on this build." />;
+  if (!config) return <GateMessage title="Tracker is offline" body="Cloud is not configured on this build." />;
   return <TrackerProvider config={config}>{children}</TrackerProvider>;
 }
 
-/** The VKM door, mirroring the web gate. */
+/**
+ * The VKM door.
+ *
+ * The tracker is a member-level tool, not a general tab. While the session is
+ * still resolving we wait, rather than opening the programme and then slamming
+ * it shut. Once the level is known, anyone below VKM — including a profile
+ * with no level recorded — sees the lock. A missing level is not VKM.
+ */
 export function TrackerGate({ children, level = "vkm" as JourneyKey }: { children: ReactNode; level?: JourneyKey }) {
   const surfaces = useSurfaces();
+  const { loading, session, me } = useSession();
   const mine = useMemberLevel();
-  if (surfaces.ready && !surfaces.tracker) return <Message text="The tracker has been switched off. Try again later." />;
-  if (mine && !hasReached(mine, level)) {
-    return <Message text="The habit tracker and weekly program open when you reach the VKM level." />;
+  /* `loading` flips off before the profile row arrives. Treating that gap as
+     "not VKM" flashed the lock at members who are VKM. Wait until `me` exists. */
+  const resolving = loading || (!!session && me == null);
+  /* No `surfaces.ready &&` guard: the tracker is opt-in now, so `false` is
+     the correct answer before the resolve lands as well as after it. Gating on
+     `ready` meant the section rendered for a beat on every load and only then
+     disappeared — a flash of a feature that is supposed to be switched off. */
+  if (!surfaces.tracker) {
+    return <GateMessage title="Tracker is off" body="This section has been switched off. Try again later." />;
+  }
+  if (resolving) {
+    return <GateMessage title="Opening the tracker" body="Checking your member level." />;
+  }
+  if (!hasReached(mine, level)) {
+    return (
+      <GateMessage
+        title="The tracker opens at VKM"
+        body="Daily habits, coached weeks and cohort ranks are for members who have reached VKM. Keep going on the journey and this unlocks."
+      />
+    );
   }
   return <TrackerHost>{children}</TrackerHost>;
 }
 
-function Message({ text }: { text: string }) {
+function GateMessage({ title, body }: { title: string; body: string }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 32 }}>
-      <Text style={[TEXT.body, { color: colors.muted, textAlign: "center" }]}>{text}</Text>
+    <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: "center", paddingHorizontal: 28, paddingVertical: 48, gap: 12 }}>
+      <View
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: 16,
+          backgroundColor: colors.card,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Ionicons name="lock-closed" size={24} color={colors.blue} />
+      </View>
+      <Text style={[TEXT.title, { color: colors.text }]}>{title}</Text>
+      <Text style={[TEXT.body, { color: colors.muted }]}>{body}</Text>
     </View>
   );
 }

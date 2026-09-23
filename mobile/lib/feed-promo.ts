@@ -58,6 +58,9 @@ export const SHOWCASE_CARD = {
 
 export const SHOWCASE_BANNER = {
   h: 160,
+  aspect: 3,
+  minH: 120,
+  maxH: 200,
   artW: 1500,
   artH: 500,
 } as const;

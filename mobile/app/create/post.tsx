@@ -346,10 +346,11 @@ export default function Create() {
 
   const pickMedia = useCallback(async (modePick: "image" | "video" | "mixed" = "mixed") => {
     haptic("light");
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      return toastWarn("Photos permission needed", "Allow access to attach media.");
-    }
+    /* No permission request: launchImageLibraryAsync uses the Android photo
+       picker, which grants access to the chosen items only. Asking for
+       READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+       permission is no longer in the manifest the request would just deny and
+       block the picker. */
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes:
         modePick === "image" ? ["images"] : modePick === "video" ? ["videos"] : ["images", "videos"],

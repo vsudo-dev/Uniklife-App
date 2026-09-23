@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
 import { countFromNote, dateOfDay, groupHabits } from "@uniklife/tracker-core";
 import {
   useEnrollment,
@@ -12,13 +13,13 @@ import {
   useWater,
   useWorkouts,
 } from "@uniklife/tracker-data";
-import { Button, Card, ChunkyButton, Eyebrow, GAME, Mascot, SectionLabel, StatusBadge, useStyles, useTheme } from "./primitives";
+import { Button, Card, ChunkyButton, Eyebrow, GAME, SPACE, SectionLabel, StatusBadge, useStyles, useTheme } from "./primitives";
 import { SubmitSheet } from "./submit-sheet";
 import { DailyMission } from "./mission";
 import { Confetti, XpPop } from "./celebrate";
 import { useTrackerCues } from "./fx";
 import {
-  CheckOrb,
+  DoneButton,
   HabitCard,
   JournalPad,
   ReadPages,
@@ -28,25 +29,39 @@ import {
   accentFor,
 } from "./widgets";
 
+function EnrollLine({ icon, text }: { icon: "checkmark-circle" | "calendar" | "people"; text: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <Ionicons name={icon} size={18} color={t.primary} />
+      <Text style={{ color: t.text, fontSize: 14 }}>{text}</Text>
+    </View>
+  );
+}
+
 function EnrollGate({ children }: { children: React.ReactNode }) {
   const en = useEnrollment();
   const s = useStyles();
+  const t = useTheme();
   const { play } = useTrackerCues();
   const [busy, setBusy] = useState(false);
-  if (en.loading) return <View style={s.empty}><Mascot size={56} mood="sleepy" /><Text style={s.muted}>Loading…</Text></View>;
+  if (en.loading) return <View style={s.empty}><ActivityIndicator color={t.primary} /><Text style={s.muted}>Opening your programme…</Text></View>;
   if (en.enrolled) return <>{children}</>;
   return (
     <Animated.View entering={FadeIn.duration(300)} style={{ paddingTop: 8 }}>
-      <Card style={{ alignItems: "center", gap: 14, padding: 24 }}>
-        <Mascot size={96} mood="happy" />
-        <Eyebrow>90-day programme</Eyebrow>
-        <Text style={[s.title, { textAlign: "center" }]}>{en.program.title}</Text>
-        <Text style={[s.muted, { textAlign: "center" }]}>
-          {en.program.habitDays} days of habits and {en.program.weeks} weeks of build tasks, reviewed by your coach. Day 1 starts when you tap.
+      <Card style={{ gap: 14 }}>
+        <Eyebrow>VKM members</Eyebrow>
+        <Text style={s.title}>{en.program.title}</Text>
+        <Text style={s.muted}>
+          A daily habit log, a coached week, and a rank in your cohort. Day 1 starts when you join.
         </Text>
-        <View style={{ alignSelf: "stretch" }}>
+        <View style={{ gap: 8 }}>
+          <EnrollLine icon="checkmark-circle" text={`${en.program.habitDays} days of habits`} />
+          <EnrollLine icon="calendar" text={`${en.program.weeks} coached weeks`} />
+          <EnrollLine icon="people" text="Proofs reviewed by your coach" />
+        </View>
         <ChunkyButton
-          title={busy ? "Starting…" : "Start the programme"}
+          title={busy ? "Starting…" : "Start day 1"}
           color={GAME.green}
           busy={busy}
           onPress={async () => {
@@ -59,7 +74,6 @@ function EnrollGate({ children }: { children: React.ReactNode }) {
             }
           }}
         />
-        </View>
       </Card>
     </Animated.View>
   );
@@ -155,12 +169,18 @@ function HabitBody({
 
   const done = dayView.status?.done ?? 0;
   const applicable = dayView.status?.applicable ?? 0;
-  const left = Math.max(0, applicable - done);
   const date = start ? dateOfDay(start, dayNo) : "";
   let cardIndex = 0;
-  if (dayView.loading && !dayView.status) return <View style={s.empty}><Mascot size={56} mood="sleepy" /><Text style={s.muted}>Getting your day ready…</Text></View>;
+  if (dayView.loading && !dayView.status) {
+    return (
+      <View style={s.empty}>
+        <ActivityIndicator color={t.primary} />
+        <Text style={s.muted}>Getting your day ready…</Text>
+      </View>
+    );
+  }
 
-  const next = dayView.items.find((i) => !i.done) ?? null;
+  const nextKey = dayView.items.find((i) => !i.done)?.habit.key ?? null;
 
   return (
     <>
@@ -174,39 +194,10 @@ function HabitBody({
         date={date} onDay={setDay}
       />
 
-      {dayView.error ? <Text accessibilityRole="alert" style={s.error}>Couldn't load your habits. <Text onPress={() => dayView.refetch()}>Tap to retry</Text></Text> : null}
-
-      {next ? (
-        <>
-          <SectionLabel title="Up next" />
-          <Card style={{ borderColor: t.primary, borderBottomWidth: 5, borderBottomColor: t.primary }}>
-            <View style={s.between}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Eyebrow>{next.habit.category}</Eyebrow>
-                <Text style={s.h2}>{next.habit.title}</Text>
-                {next.habit.description ? <Text style={s.muted} numberOfLines={2}>{next.habit.description}</Text> : null}
-              </View>
-            </View>
-            {next.habit.completion === "check" && !(next.habit.countTarget ?? 0) && next.habit.key !== "journal" ? (
-              <CheckOrb
-                done={next.done}
-                accent={accentFor(next.habit.key, t.primary)}
-                label={next.habit.title}
-                onToggle={() => {
-                  const was = next.done;
-                  /* The cache already shows the tick; the write runs behind it
-                     and a failure reverts. Awaiting here put the whole network
-                     round-trip between the finger and the confetti. */
-                  void dayView.toggle(next.habit.key).catch(() => {});
-                  if (!was) celebrate();
-                  else play("tick");
-                }}
-              />
-            ) : (
-              <Text style={s.muted}>Continue below — your progress saves as you go.</Text>
-            )}
-          </Card>
-        </>
+      {dayView.error ? (
+        <Pressable accessibilityRole="button" onPress={() => dayView.refetch()}>
+          <Text accessibilityRole="alert" style={s.error}>Couldn't load your habits. Tap to retry.</Text>
+        </Pressable>
       ) : null}
 
       {groupHabits(habits).map((g) => {
@@ -214,14 +205,21 @@ function HabitBody({
         if (rows.length === 0) return null;
         const doneCount = rows.filter((i) => i.done).length;
         return (
-          <View key={g.key}>
+          <View key={g.key} style={{ gap: SPACE.md }}>
             <SectionLabel title={g.title} count={`${doneCount}/${rows.length}`} />
-            <View style={{ gap: 10, paddingTop: 12 }}>
+            <View style={{ gap: SPACE.md }}>
               {rows.map((i) => {
                 const accent = accentFor(i.habit.key, t.primary);
                 const idx = cardIndex++;
                 const target = i.habit.countTarget ?? 0;
                 const pages = target ? countFromNote(i.note) : 0;
+                const simple = i.habit.completion === "check" && !target && i.habit.key !== "journal";
+                const toggle = () => {
+                  const was = i.done;
+                  void dayView.toggle(i.habit.key).catch(() => {});
+                  if (!was) celebrate();
+                  else play("tick");
+                };
                 const trailing =
                   i.habit.completion === "steps" ? `${steps.count.toLocaleString()}` :
                   i.habit.completion === "water" ? `${water.glasses}/${water.goal}` :
@@ -237,6 +235,10 @@ function HabitBody({
                     done={i.done}
                     icon={i.habit.icon}
                     trailing={trailing}
+                    emphasize={i.habit.key === nextKey}
+                    action={simple ? (
+                      <DoneButton compact done={i.done} accent={accent} label={i.habit.title} onToggle={toggle} />
+                    ) : undefined}
                   >
                     {i.habit.completion === "steps" && (
                       <StepsBoard
@@ -282,19 +284,6 @@ function HabitBody({
                         }}
                       />
                     )}
-                    {i.habit.completion === "check" && !target && i.habit.key !== "journal" && (
-                      <CheckOrb
-                        done={i.done}
-                        accent={accent}
-                        label={i.habit.title}
-                        onToggle={() => {
-                          const was = i.done;
-                          void dayView.toggle(i.habit.key).catch(() => {});
-                          if (!was) celebrate();
-                          else play("tick");
-                        }}
-                      />
-                    )}
                     {features.dailyProof && i.habit.optionalProof && (
                       <Button title="Attach proof" compact onPress={() => setProofFor({ habitKey: i.habit.key })} />
                     )}
@@ -307,9 +296,10 @@ function HabitBody({
       })}
 
       {features.dailyProof && (
-        <View style={{ paddingTop: 14 }}>
-          <ChunkyButton title={`Send day ${dayNo} proof`} color={GAME.sky} onPress={() => setProofFor({ habitKey: null })} />
-        </View>
+        <Button
+          title={dayNo === today ? "Submit today's proof" : `Submit day ${dayNo} proof`}
+          onPress={() => setProofFor({ habitKey: null })}
+        />
       )}
 
       {features.exemptions && <ExemptionsCard />}
@@ -344,20 +334,29 @@ function ExemptionsCard() {
 
   return (
     <Card>
-      <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} style={s.between}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} style={s.between}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={s.h2}>Streak freeze</Text>
-          <Text style={s.muted}>Sick or travelling? Approved days skip the streak.</Text>
+          <Text style={s.h2}>Request a day off</Text>
+          <Text style={s.muted}>Sick or travelling. An approved day does not break the streak.</Text>
         </View>
-        <Text style={{ color: t.primary, fontWeight: "600", fontSize: 13 }}>{open ? "Close" : rows.length ? `View (${rows.length})` : "Request"}</Text>
+        <Text style={{ color: t.primary, fontWeight: "600", fontSize: 14 }}>{open ? "Close" : rows.length ? `${rows.length} request${rows.length === 1 ? "" : "s"}` : "Request"}</Text>
       </Pressable>
       {open && (
         <View style={{ gap: 8, paddingTop: 4 }}>
           <View style={s.row}>
-            <TextInput style={[s.input, { flex: 1 }]} value={from} onChangeText={setFrom} keyboardType="number-pad" placeholder="From day" placeholderTextColor={t.textMuted} />
-            <TextInput style={[s.input, { flex: 1 }]} value={to} onChangeText={setTo} keyboardType="number-pad" placeholder="To day" placeholderTextColor={t.textMuted} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={s.label}>From day</Text>
+              <TextInput accessibilityLabel="From day" style={s.input} value={from} onChangeText={setFrom} keyboardType="number-pad" placeholder="1" placeholderTextColor={t.textMuted} />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={s.label}>To day</Text>
+              <TextInput accessibilityLabel="To day" style={s.input} value={to} onChangeText={setTo} keyboardType="number-pad" placeholder="1" placeholderTextColor={t.textMuted} />
+            </View>
           </View>
-          <TextInput style={s.input} value={reason} onChangeText={setReason} placeholder="Reason" placeholderTextColor={t.textMuted} />
+          <View style={{ gap: 4 }}>
+            <Text style={s.label}>Reason</Text>
+            <TextInput accessibilityLabel="Reason" style={s.input} value={reason} onChangeText={setReason} placeholder="What should your coach know?" placeholderTextColor={t.textMuted} />
+          </View>
           {error && <Text style={s.error}>{error}</Text>}
           <Button
             title="Send request"

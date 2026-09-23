@@ -1,11 +1,11 @@
 /**
  * Deep-link URL rewriting for Android App Links / iOS Universal Links.
  *
- * When a user taps a https://lms.uniklife.com/… link (or an older
- * https://unikbiz.com/… one), Android/iOS hand the FULL url to the app.
- * expo-router only knows the custom `uniklife://` scheme, so it cannot strip the
- * web origin by itself — we do it here, turning
- * `https://lms.uniklife.com/event/abc?x=1` into the in-app route
+ * When a user taps a https://app.uniklife.com/… link (or an older
+ * https://lms.uniklife.com/… or https://unikbiz.com/… one), Android/iOS hand
+ * the FULL url to the app. expo-router only knows the custom `uniklife://`
+ * scheme, so it cannot strip the web origin by itself — we do it here, turning
+ * `https://app.uniklife.com/event/abc?x=1` into the in-app route
  * `/event/abc?x=1`.
  *
  * Anything on neither host is returned untouched (so the `uniklife://` scheme
@@ -20,12 +20,17 @@
 /**
  * Hosts whose links belong to this app.
  *
- * `lms.uniklife.com` is the platform's address now, but `unikbiz.com` stays
- * here deliberately and permanently: it is still the origin the new hostname
- * proxies to, and every link shared before the change — in chats, in emails,
- * in notification payloads already delivered — carries it. Dropping it would
- * send those to the browser instead of the app, silently, with nothing to
- * point at as the cause.
+ * `app.uniklife.com` is the platform's published address as of 2026-09-22.
+ * `lms.uniklife.com` and `unikbiz.com` stay here deliberately and permanently:
+ * `unikbiz.com` is still the origin the others proxy to, and every link shared
+ * before each change — in chats, in emails, in notification payloads already
+ * delivered — carries whichever host was current at the time. Dropping one
+ * would send those to the browser instead of the app, silently, with nothing
+ * to point at as the cause.
+ *
+ * The pattern matches any subdomain of either domain, so `app.uniklife.com`
+ * needed no change here — but the Android intent filter and the iOS
+ * `associatedDomains` in `app.json` name hosts one by one, and those did.
  */
 const WEB_HOSTS = /(^|\.)(unikbiz\.com|uniklife\.com)$/i;
 

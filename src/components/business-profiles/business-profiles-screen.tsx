@@ -185,7 +185,7 @@ export function BusinessProfilesScreen() {
           {/* At the cap the destination is support, not a checkout: slots are
               set per account and only a person can raise one. */}
           <Link
-            href={canCreate ? "/businesses/new" : "mailto:support@unikbiz.com?subject=Business%20slots"}
+            href={canCreate ? "/businesses/new" : "mailto:info@uniklife.com?subject=Business%20slots"}
             className={cn(
               btn("primary", "md"),
               "ub-biz-cta min-h-10 w-full justify-center sm:w-auto",
@@ -249,7 +249,7 @@ export function BusinessProfilesScreen() {
               {!canCreate ? (
                 <>
                   Need another business profile?{" "}
-                  <a href="mailto:support@unikbiz.com?subject=Business%20slots" className="font-semibold text-brand hover:underline">
+                  <a href="mailto:info@uniklife.com?subject=Business%20slots" className="font-semibold text-brand hover:underline">
                     Ask us
                   </a>
                 </>
@@ -300,7 +300,7 @@ export function BusinessProfilesScreen() {
             />
           ))}
           <Link
-            href={canCreate ? "/businesses/new" : "mailto:support@unikbiz.com?subject=Business%20slots"}
+            href={canCreate ? "/businesses/new" : "mailto:info@uniklife.com?subject=Business%20slots"}
             className="ub-biz-create-tile"
           >
             <span className="ub-biz-create-icon" aria-hidden>
@@ -331,7 +331,7 @@ export function BusinessProfilesScreen() {
               </p>
             </div>
             <a
-              href="mailto:support@unikbiz.com?subject=Business%20slots"
+              href="mailto:info@uniklife.com?subject=Business%20slots"
               className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-bold text-brand hover:bg-brand/5 hover:underline"
             >
               Ask us <ArrowUpRight className="size-3.5" />

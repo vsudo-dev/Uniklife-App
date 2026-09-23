@@ -73,7 +73,7 @@ export async function sendWebPush(
   if (!webpush) return { sent: 0, expired: [], error: "web-push unavailable in this runtime" };
 
   const subject = Deno.env.get("VAPID_SUBJECT") ??
-    `mailto:${Deno.env.get("SUPPORT_EMAIL") ?? "support@unikbiz.com"}`;
+    `mailto:${Deno.env.get("SUPPORT_EMAIL") ?? "info@uniklife.com"}`;
 
   try {
     webpush.setVapidDetails(subject, publicKey, privateKey);

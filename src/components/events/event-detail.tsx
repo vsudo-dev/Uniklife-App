@@ -181,7 +181,11 @@ export function EventDetail({ event: eventProp, canonicalPath }: { event: EventI
       <div className="grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
         {/* ── Left: cover, host, who's going ─────────────────────────────── */}
         <aside className="space-y-4 lg:sticky lg:top-[calc(var(--topbar-h)+1rem)]">
-          <div className="relative aspect-[16/10] overflow-hidden rounded-[20px] border border-line bg-card-2 shadow-soft lg:aspect-square">
+          {/* Was 16:10, and `lg:aspect-square` on desktop — a 16:9 banner in
+              a 1:1 box loses about 44% of its width, so anything composed near
+              the left or right edge simply vanished on the page the banner is
+              most likely to be seen on. */}
+          <div className="relative aspect-[16/9] overflow-hidden rounded-[20px] border border-line bg-card-2 shadow-soft">
             {event.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={event.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />

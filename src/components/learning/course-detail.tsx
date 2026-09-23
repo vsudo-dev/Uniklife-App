@@ -388,8 +388,8 @@ export function CourseDetail({
      they can see it is a SIP course and ask about SIP, rather than wondering
      whether the button is broken. */
   const lockedMessage = tree
-    ? `This course is for ${courseAudienceLabel(tree)} — email support@unikbiz.com`
-    : "This course isn't open to your account yet — email support@unikbiz.com";
+    ? `This course is for ${courseAudienceLabel(tree)} — email info@uniklife.com`
+    : "This course isn't open to your account yet — email info@uniklife.com";
 
   function pushXpBurst(next: XpBurst) {
     if (xpBurst) {

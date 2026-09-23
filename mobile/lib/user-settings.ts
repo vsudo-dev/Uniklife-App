@@ -518,3 +518,29 @@ export async function requestAccountDeletion(
   });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+/* ---------------------------------------------------------------------------
+   Member code — mirror of the web helper in `src/lib/user-settings.ts`.
+
+   `profiles.id` is a uuid nobody reads out and `handle` is user-editable, so
+   neither answers "which account is this?" on a support call. Migration 0239
+   added `profiles.member_code` plus a trigger that fills it on insert;
+   `ensure_member_code()` covers any row older than the trigger, so the caller
+   never has to know which case it is in.
+--------------------------------------------------------------------------- */
+
+export async function loadMemberCode(userId?: string | null): Promise<string> {
+  const uid = userId ?? currentUserId();
+  if (!uid || !supabase) return "";
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("member_code")
+    .eq("id", uid)
+    .maybeSingle();
+
+  if (!error && data?.member_code) return String(data.member_code);
+
+  const { data: made } = await supabase.rpc("ensure_member_code", { uid });
+  return typeof made === "string" ? made : "";
+}

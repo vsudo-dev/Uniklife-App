@@ -18,8 +18,8 @@ export type LegalDoc = {
 
 export const LEGAL_CONTACT = {
   company: "Uniklife",
-  email: "support@unikbiz.com",
-  website: "https://lms.uniklife.com",
+  email: "info@uniklife.com",
+  website: "https://app.uniklife.com",
   country: "India",
 } as const;
 
@@ -33,7 +33,7 @@ export const LEGAL_DOCS: Record<LegalDocId, LegalDoc> = {
     updated: UPDATED,
     icon: "document-text-outline",
     body: `## 1. Agreement
-These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (lms.uniklife.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy. An account is free; see section 4 for the only two things that are paid.
+These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (app.uniklife.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy. An account is free; see section 4 for the only two things that are paid.
 
 ## 2. Eligibility
 You must be at least 18 years old and capable of entering a binding contract. If you use Uniklife on behalf of a business, you confirm you are authorised to bind that business to these Terms.
@@ -41,7 +41,7 @@ You must be at least 18 years old and capable of entering a binding contract. If
 ## 3. Your account
 - You are responsible for all activity under your account and for keeping your credentials secure.
 - Provide accurate information and keep it up to date, including business and GST details where applicable.
-- Notify us immediately at support@unikbiz.com if you suspect unauthorised use of your account.
+- Notify us immediately at info@uniklife.com if you suspect unauthorised use of your account.
 
 ## 4. What is free, and what is paid
 - **An account on Uniklife is free.** There is no paid membership or subscription, and we will not charge you for using the Platform.
@@ -95,7 +95,7 @@ These Terms are governed by the laws of India. Subject to applicable law, the co
 We may update these Terms from time to time. Material changes will be announced in the app or by email before they take effect. Continued use after the effective date means you accept the revised Terms.
 
 ## 16. Contact
-Questions about these Terms: support@unikbiz.com.`,
+Questions about these Terms: info@uniklife.com.`,
   },
 
   privacy: {
@@ -105,7 +105,7 @@ Questions about these Terms: support@unikbiz.com.`,
     updated: UPDATED,
     icon: "shield-checkmark-outline",
     body: `## 1. Who we are
-Uniklife ("we", "us") operates the Uniklife platform — the website at lms.uniklife.com and the Uniklife mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Uniklife on the web or in our apps.
+Uniklife ("we", "us") operates the Uniklife platform — the website at app.uniklife.com and the Uniklife mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Uniklife on the web or in our apps.
 
 ## 2. Information we collect
 - **Account data** — name, email address, phone number, password (stored as a secure hash), and login/session records.
@@ -138,12 +138,12 @@ We do not sell your personal data. We share data only with:
 We keep your data for as long as your account is active. When you delete your account we delete or anonymise your personal data within 30 days, except for records we must keep for legal, tax, or dispute-resolution purposes (kept only as long as required by law).
 
 ## 7. Your rights
-Depending on applicable law (including India's Digital Personal Data Protection Act, 2023), you have the right to access, correct, update, export, or delete your personal data, and to withdraw consent. You can exercise most of these directly in the app under Settings, or by writing to us at support@unikbiz.com. We respond to verified requests within the timelines required by law.
+Depending on applicable law (including India's Digital Personal Data Protection Act, 2023), you have the right to access, correct, update, export, or delete your personal data, and to withdraw consent. You can exercise most of these directly in the app under Settings, or by writing to us at info@uniklife.com. We respond to verified requests within the timelines required by law.
 
 ## 8. Deleting your account
 You can request deletion of your account and associated data at any time:
 - In the app: Settings → Security & privacy → request account deletion, or
-- By email: write to support@unikbiz.com from your registered email with the subject "Delete my account".
+- By email: write to info@uniklife.com from your registered email with the subject "Delete my account".
 Once verified, deletion is completed within 30 days as described in the Data retention section above.
 
 ## 9. Children
@@ -159,7 +159,7 @@ Our infrastructure providers may process data in data centres outside your count
 We may update this policy from time to time. Material changes will be announced in the app or by email, and the "Last updated" date above will always reflect the current version. Continued use after changes take effect means you accept the updated policy.
 
 ## 13. Contact and grievances
-For any privacy question, complaint, or grievance, contact our Grievance Officer at support@unikbiz.com. We acknowledge complaints within 48 hours and aim to resolve them within 15 days, in line with applicable Indian law.`,
+For any privacy question, complaint, or grievance, contact our Grievance Officer at info@uniklife.com. We acknowledge complaints within 48 hours and aim to resolve them within 15 days, in line with applicable Indian law.`,
   },
 
   refund: {
@@ -198,7 +198,7 @@ Event tickets hold a seat, so the rules follow the event rather than the calenda
 Where GST was charged on a purchase, an approved refund returns it in the same proportion as the amount refunded. Any convenience or payment-gateway fee shown separately at checkout is returned with a full refund and retained on a partial one.
 
 ## 5. How to request a refund
-- Email support@unikbiz.com from your registered email with the subject "Refund request", including the course name or the event and ticket ID, and your payment reference.
+- Email info@uniklife.com from your registered email with the subject "Refund request", including the course name or the event and ticket ID, and your payment reference.
 - Your ticket ID is on the ticket itself, under Tickets in the app.
 - We acknowledge refund requests within 48 hours and process approved refunds within 5–7 business days.
 - Refunds are issued to the original payment method. Depending on your bank or card issuer, the amount may take additional time to appear on your statement.
@@ -210,7 +210,7 @@ If a purchase was made through the Apple App Store or Google Play, the payment i
 Refunds may be declined where we see the policy being abused — repeated buy-and-refund cycles on courses, or repeated late event cancellations — or where our Terms & Conditions have been broken.
 
 ## 8. Contact
-For anything related to refunds: support@unikbiz.com.`,
+For anything related to refunds: info@uniklife.com.`,
   },
 
   faq: {
@@ -235,7 +235,7 @@ Paid courses are refundable within **14 days** of purchase, unless you have alre
 Approved refunds are processed within 5–7 business days to your original payment method. Your bank may take a few extra days to show the credit.
 
 ## How do I delete my account?
-Go to Settings → Security & privacy and request account deletion, or email support@unikbiz.com from your registered email with the subject "Delete my account". Deletion completes within 30 days; see the Privacy Policy for what is retained and why.
+Go to Settings → Security & privacy and request account deletion, or email info@uniklife.com from your registered email with the subject "Delete my account". Deletion completes within 30 days; see the Privacy Policy for what is retained and why.
 
 ## Is my data safe? Do you sell my data?
 We never sell personal data. Data is encrypted in transit, passwords are hashed, and database access is restricted by row-level security. Read the Privacy Policy for the full picture, including the consent toggles you control in Settings.
@@ -252,8 +252,32 @@ Yes — completing eligible courses in Learning issues a certificate you can sha
 ## Which languages does Uniklife support?
 The app supports multiple Indian languages. Set your app language and translation preferences in Settings → Locale.
 
+## Who runs Uniklife?
+Uniklife is built around the training work of **Venu Kalyan**, a business growth strategist based in Hyderabad and a full-time business and life trainer with more than twelve years' experience. He studied at Osmania University and works through the Unik Life Group, teaching in Telugu and English. He has been named Best Leading Business Coach of Andhra Pradesh and Telangana by the World Association for Small and Medium Enterprises, Best Emerging Life Coach by the Government of Telangana (2019), and Social Media Star by the Government of Andhra Pradesh (2019).
+
+## What are the live programmes?
+Three, and they run alongside the platform rather than inside it: the **B.O.S.S workshop** (one full day, in person), **Ultimate Business Mastery** (three days, in person), and a **three-hour online workshop** on Zoom. Dates, venues and booking are on [venukalyan.com](https://venukalyan.com).
+
+## What happens at the B.O.S.S workshop?
+A full day, roughly 9:30am to 5pm, in person — Hyderabad dates are usually at KLN Auditorium, Lakdikapul, with other dates in Tirupathi, Guntur and Vijayawada. It runs in Telugu and English. The day covers the seven-step framework for a stable business, the "4C" obstacles to growth, the seven departments that decide whether a business can scale, automation and systems, lead generation and sales, and cash-flow basics. A workbook, lunch and high tea are included.
+
+## What happens at Ultimate Business Mastery?
+Three days, 9:30am to 8:30pm, in person in Hyderabad, in Telugu. Day one is profitable and scalable foundations — profit models and the growth pillars of marketing, sales and delivery. Day two is building the team: hiring, leadership, and a culture where people take ownership. Day three is culture, automating repetitive work, and the systems that let a business run without the owner in the room. It includes a workbook and templates, lunch, and time with the other owners in the room.
+
+## Is there an option if I cannot travel?
+Yes — a three-hour live workshop on Zoom, in Telugu. It is live rather than recorded, and covers business fundamentals, the "4C" formula, the seven departments, a growth assessment for your own business, and six principles for leading it.
+
+## How do the programmes relate to my level on Uniklife?
+Your member level follows the programmes you have attended — BOSS, then UBM, then MSGB, SIP and VKM. That level travels with your account and decides which courses, events and communities open up for you.
+
+## How much do the programmes cost?
+Fees vary by programme, by city and by the seat type you choose, so we do not publish them here — the current price for a given date is on its page at [venukalyan.com](https://venukalyan.com), and you can ask us at info@uniklife.com.
+
+## Where can I follow Uniklife?
+The official accounts are [uniklife.com](https://uniklife.com), [facebook.com/uniklife01](https://www.facebook.com/uniklife01) and the [Telegram channel](https://t.me/UnikLife). Venu Kalyan posts on [YouTube](https://www.youtube.com/@venukalyan), [Instagram](https://www.instagram.com/venukalyan01/), [LinkedIn](https://in.linkedin.com/in/venukalyan01) and [Facebook](https://www.facebook.com/venukalyan01). Anything else using the name is not us — if in doubt, ask at info@uniklife.com.
+
 ## I found a bug or need help. Where do I go?
-Email support@unikbiz.com, or use the Help Center at unikbiz.com/content/help/getting-started. We usually respond within 48 hours.`,
+Email info@uniklife.com, or use the Help Center at app.uniklife.com/content/help/getting-started. We usually respond within 48 hours.`,
   },
 };
 

@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const seo = await fetchSeoSettings();
   const og = absoluteFromSeo(seo, seo.ogImage);
   return {
-    metadataBase: new URL(seo.siteUrl || "https://lms.uniklife.com"),
+    metadataBase: new URL(seo.siteUrl || "https://app.uniklife.com"),
     title: {
       default: seo.titleDefault,
       template: seo.titleTemplate || "%s · Uniklife",
@@ -130,7 +130,7 @@ export default async function RootLayout({
         {process.env.NEXT_PUBLIC_SUPABASE_URL ? (
           <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="" />
         ) : null}
-        <link rel="preconnect" href="https://storage.unikbiz.com" crossOrigin="" />
+        <link rel="preconnect" href="https://storage.uniklife.dev" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
         <JsonLd data={[org, web]} />
         {seo.ga4Id ? (

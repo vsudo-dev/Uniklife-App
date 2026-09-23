@@ -42,11 +42,17 @@ export type EmailBlock = {
   size?: number;
   variant?: "solid" | "outline";
   items?: string[];
-  tone?: "brand" | "muted" | "success" | "warning" | "danger";
+  tone?: "brand" | "gold" | "muted" | "success" | "warning" | "danger";
 };
 
 export type EmailTheme = {
   brand: string;
+  /**
+   * The champagne-gold accent, used the way the site uses it: eyebrows, rules,
+   * the edge of a highlighted panel. Never as a large fill and never as body
+   * text — gold on white is around 3:1 at best, which fails for paragraphs.
+   */
+  gold: string;
   bg: string;
   card: string;
   ink: string;
@@ -70,9 +76,20 @@ export type EmailDesign = {
   blocks: EmailBlock[];
 };
 
+/**
+ * Navy and gold, taken from `src/app/globals.css` (`--brand`, `--gold`) so
+ * mail and site cannot drift into two different blues.
+ *
+ * `gold` is the light-theme value `#8a6a1f` rather than the brighter
+ * `#d9be86`: email is composed on a light card, and the bright gold is the
+ * dark-theme variant. `#8a6a1f` holds contrast on white where the other does
+ * not — Gmail and Outlook do not honour `prefers-color-scheme` reliably, so
+ * there is only one shot at legibility.
+ */
 export const DEFAULT_THEME: EmailTheme = {
-  brand: "#3159c8",
-  bg: "#f3f5fa",
+  brand: "#14406e",
+  gold: "#8a6a1f",
+  bg: "#f5f3ee",
   card: "#ffffff",
   ink: "#151a23",
   muted: "#6b7280",
@@ -90,7 +107,8 @@ export const DEFAULT_THEME: EmailTheme = {
 };
 
 const TONE_BG: Record<NonNullable<EmailBlock["tone"]>, { bg: string; border: string; ink: string }> = {
-  brand: { bg: "#eef2fd", border: "#c9d6f8", ink: "#22377c" },
+  brand: { bg: "#eef3f9", border: "#c3d4e6", ink: "#14406e" },
+  gold: { bg: "#fbf6ea", border: "#e6d4a8", ink: "#6f5416" },
   muted: { bg: "#f6f7f9", border: "#e5e7eb", ink: "#374151" },
   success: { bg: "#ecfdf3", border: "#bbf0d2", ink: "#1c6b45" },
   warning: { bg: "#fffaeb", border: "#fde9b5", ink: "#8a5a08" },
@@ -161,7 +179,7 @@ function renderBlock(b: EmailBlock, t: EmailTheme): string {
       const solid = (b.variant ?? "solid") === "solid";
       const bg = solid ? t.brand : t.card;
       const fg = solid ? "#ffffff" : t.brand;
-      const border = solid ? t.brand : "#d3dbe8";
+      const border = solid ? t.brand : t.gold;
       return `<tr><td align="${align}" style="padding:6px 0 20px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>
 <td align="center" bgcolor="${bg}" style="border-radius:${t.buttonRadius}px;border:1px solid ${border};">
@@ -203,7 +221,7 @@ function renderBlock(b: EmailBlock, t: EmailTheme): string {
     case "otp":
       return `<tr><td align="center" style="padding:4px 0 20px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr>
-<td align="center" style="background:#f4f6fb;border:1px solid #dde3ee;border-radius:14px;padding:18px 30px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:0.32em;color:${t.ink};">${escapeHtml(b.text ?? "{{otp}}")}</td>
+<td align="center" style="background:#fbf8f1;border:1px solid ${t.gold};border-radius:14px;padding:18px 30px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:700;letter-spacing:0.32em;color:${t.ink};">${escapeHtml(b.text ?? "{{otp}}")}</td>
 </tr></table></td></tr>`;
 
     case "code":

@@ -1,8 +1,8 @@
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
-import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { useEnrollment, useLeaderboard, useTrackerConfig, type LeaderboardEntry } from "@uniklife/tracker-data";
-import { GAME, Mascot, ScreenHeader, UnitBanner, shade, tint, useStyles, useTheme } from "./primitives";
+import { GAME, ScreenHeader, tint, useEnter, useStyles, useTheme } from "./primitives";
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -19,64 +19,66 @@ const MEDAL: Record<number, string> = { 1: GAME.gold, 2: "#B8C4D6", 3: "#D48A3F"
 export function LeaderboardScreen() {
   const s = useStyles();
   const t = useTheme();
-  const reduced = useReducedMotion();
+  const enter = useEnter();
   const { features } = useTrackerConfig();
   const en = useEnrollment();
   const board = useLeaderboard();
 
   if (!features.leaderboard) return <View style={s.empty}><Text style={s.muted}>The board is switched off.</Text></View>;
   if (en.loading || (board.loading && board.entries.length === 0)) {
-    return <View style={s.empty}><Mascot size={56} mood="sleepy" /><Text style={s.muted}>Ranking the cohort…</Text></View>;
+    return <View style={s.empty}><Text style={s.muted}>Ranking the cohort…</Text></View>;
   }
-  if (!en.enrolled) return <View style={[s.screen, s.empty]}><Text style={s.muted}>Start the programme from Today to join the board.</Text></View>;
+  if (!en.enrolled) return <View style={[s.screen, s.empty]}><Text style={s.muted}>Start the programme from Today to join the ranks.</Text></View>;
   if (board.error && board.entries.length === 0) {
     return (
       <View style={s.empty}>
         <Text style={s.error}>The board couldn't load.</Text>
         <Pressable onPress={() => void board.refetch()} style={{ padding: 12 }}>
-          <Text style={{ color: t.primary, fontWeight: "800" }}>Tap to retry</Text>
+          <Text style={{ color: t.primary, fontWeight: "600" }}>Tap to retry</Text>
         </Pressable>
       </View>
     );
   }
 
-  const podium = board.entries.slice(0, 3);
-  const rest = board.entries.slice(3);
+  const you = board.you;
+  const ahead = you ? board.entries.filter((e) => e.rank < you.rank).sort((a, b) => b.rank - a.rank)[0] : null;
+  const gap = ahead && you ? Math.max(0, ahead.score - you.score) : 0;
+  const standing = !you
+    ? "Log a habit or get a week approved to appear here."
+    : you.rank === 1
+      ? "You're leading the cohort."
+      : gap > 0 && ahead
+        ? `${gap} pts behind #${ahead.rank}.`
+        : `You're #${you.rank}.`;
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="automatic">
-      <ScreenHeader eyebrow="Cohort league" title="Ranks" sub={`${board.entries.length} member${board.entries.length === 1 ? "" : "s"} · points + habits`} />
+      <ScreenHeader
+        eyebrow="Your cohort"
+        title={you ? `You're #${you.rank}` : "Ranks"}
+        sub={`${board.entries.length} member${board.entries.length === 1 ? "" : "s"}`}
+      />
 
-      {board.you ? (
-        <UnitBanner
-          color={t.primary}
-          eyebrow="Your standing"
-          title={`#${board.you.rank} · ${board.you.score} pts`}
-          right={<Mascot size={48} mood={board.you.rank <= 3 ? "proud" : "happy"} />}
-        />
-      ) : (
-        <UnitBanner color={t.primary} eyebrow="Your standing" title="Not on the board yet" right={<Mascot size={48} mood="sleepy" />} />
-      )}
-
-      {podium.length > 0 ? (
-        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 10, paddingTop: 12 }}>
-          {[podium[1], podium[0], podium[2]].map((e, i) =>
-            e ? <Podium key={e.user_id} entry={e} tall={i === 1} /> : <View key={`empty-${i}`} style={{ flex: 1 }} />,
-          )}
-        </View>
-      ) : null}
+      <View style={[s.card, { gap: 6 }]}>
+        <Text style={s.h2}>{standing}</Text>
+        {you ? (
+          <Text style={s.muted}>
+            {you.score} pts · {you.weeks_approved} weeks approved · {you.habit_done} habits done
+          </Text>
+        ) : null}
+      </View>
 
       <View style={{ gap: 8 }}>
-        {rest.map((e, i) => (
-          <Animated.View key={e.user_id} entering={reduced ? undefined : FadeInDown.delay(Math.min(i * 24, 200)).duration(220)}>
+        {board.entries.map((e, i) => (
+          <Animated.View key={e.user_id} entering={enter(i)}>
             <RankRow entry={e} />
           </Animated.View>
         ))}
       </View>
       {board.entries.length === 0 ? <Text style={s.muted}>No rankings yet. Be the first to score.</Text> : null}
 
-      <Text style={[s.muted, { paddingHorizontal: 4, paddingTop: 4 }]}>
-        Score = approved week points + done habits × the programme's habit points.
+      <Text style={s.muted}>
+        Points come from approved weeks and completed habits.
       </Text>
     </ScrollView>
   );
@@ -91,24 +93,9 @@ function Avatar({ entry, size }: { entry: LeaderboardEntry; size: number }) {
         <Image source={{ uri: entry.avatarUrl }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.surfaceAlt }} />
       ) : (
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint(ring, 0.25), alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: t.text, fontWeight: "800", fontSize: size * 0.36 }}>{initials(entry.name)}</Text>
+          <Text style={{ color: t.text, fontWeight: "600", fontSize: size * 0.36 }}>{initials(entry.name)}</Text>
         </View>
       )}
-    </View>
-  );
-}
-
-function Podium({ entry, tall }: { entry: LeaderboardEntry; tall: boolean }) {
-  const t = useTheme();
-  const medal = MEDAL[entry.rank] ?? t.border;
-  return (
-    <View style={{ flex: 1, alignItems: "center", gap: 8 }}>
-      <Avatar entry={entry} size={tall ? 64 : 52} />
-      <Text numberOfLines={1} style={{ color: t.text, fontWeight: "800", fontSize: 13 }}>{entry.you ? "You" : entry.name}</Text>
-      <View style={{ alignSelf: "stretch", height: tall ? 92 : 64, backgroundColor: medal, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderBottomWidth: 6, borderBottomColor: shade(medal, 0.25), alignItems: "center", justifyContent: "center", gap: 2 }}>
-        <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: tall ? 26 : 20 }}>{entry.rank}</Text>
-        <Text style={{ color: "rgba(255,255,255,0.9)", fontWeight: "800", fontSize: 12 }}>{entry.score} pts</Text>
-      </View>
     </View>
   );
 }
@@ -118,7 +105,7 @@ function RankRow({ entry }: { entry: LeaderboardEntry }) {
   const t = useTheme();
   return (
     <View style={[s.card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, backgroundColor: entry.you ? tint(t.primary, 0.1) : t.surface, borderColor: entry.you ? t.primary : t.border }]}>
-      <Text style={{ width: 28, textAlign: "center", color: t.textMuted, fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{entry.rank}</Text>
+      <Text style={{ width: 28, textAlign: "center", color: MEDAL[entry.rank] ?? t.textMuted, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{entry.rank}</Text>
       <Avatar entry={entry} size={36} />
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <Text style={{ color: t.text, fontSize: 15, fontWeight: "700" }} numberOfLines={1}>{entry.you ? "You" : entry.name}</Text>
@@ -126,7 +113,7 @@ function RankRow({ entry }: { entry: LeaderboardEntry }) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
         <Ionicons name="sparkles" size={14} color={GAME.gold} />
-        <Text style={{ color: t.text, fontSize: 16, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{entry.score}</Text>
+        <Text style={{ color: t.text, fontSize: 16, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{entry.score}</Text>
       </View>
     </View>
   );

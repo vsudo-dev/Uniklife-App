@@ -10,7 +10,7 @@
  */
 
 const BASE = "https://nominatim.openstreetmap.org";
-const UA = "Uniklife-Mobile/1.0 (https://lms.uniklife.com)";
+const UA = "Uniklife-Mobile/1.0 (https://app.uniklife.com)";
 
 export type GeoPlace = {
   lat: number;

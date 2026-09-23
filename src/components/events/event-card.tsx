@@ -155,7 +155,10 @@ export function EventCard({
         ended && "opacity-80",
       )}
     >
-      <div className="relative aspect-[16/10] shrink-0 overflow-hidden bg-gradient-to-br from-events/20 via-card-2 to-card">
+      {/* 16:9, matching the banner spec the event admin states
+          (1600x900). This was 16:10, so every correctly-sized banner lost a
+          strip off the top and bottom on the card it exists for. */}
+      <div className="relative aspect-[16/9] shrink-0 overflow-hidden bg-gradient-to-br from-events/20 via-card-2 to-card">
         {live.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={live.coverUrl} alt="" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-[1.04]" />

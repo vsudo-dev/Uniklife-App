@@ -23,7 +23,7 @@ export async function saveMediaToLibrary(
       return { ok: false, error: "Allow photo access in Settings to save." };
     }
     const ext = extFromUrl(url, kind === "video" ? "mp4" : "jpg");
-    const local = `${FileSystem.cacheDirectory}unikbiz-${Date.now()}.${ext}`;
+    const local = `${FileSystem.cacheDirectory}uniklife-${Date.now()}.${ext}`;
     const dl = await FileSystem.downloadAsync(url, local);
     if (!dl?.uri) return { ok: false, error: "Download failed" };
     await MediaLibrary.saveToLibraryAsync(dl.uri);

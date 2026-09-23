@@ -18,12 +18,22 @@
  *
  * WHAT IT DOES NOT DO
  *
- * It sends nothing. No invite, no welcome, no notification. Ten thousand unsolicited
- * emails from a domain with no sending history is how a domain gets blocked, and it
- * is not a decision an import tool should make on its own. Accounts are created
- * ready to use; people sign in with the normal email OTP flow, which needs no
- * password. A password is set (random, never returned) only because the accounts
- * should not sit password-less.
+ * It sends nothing UNLESS the caller passes `send_welcome: true`. The default is
+ * silence on purpose: ten thousand unsolicited emails from a domain with no
+ * sending history is how a domain gets blocked, and it is far easier to run an
+ * import again than to recover a burned sending reputation.
+ *
+ * With `send_welcome`, each newly created member is emailed their username, a
+ * readable temporary password and the sign-in link, one at a time with a gap
+ * (WELCOME_SEND_GAP_MS). The password survives exactly one sign-in, because
+ * `must_set_password` puts them on the set-password screen immediately — the
+ * flag is written BEFORE any mail goes out, so the email never promises
+ * something that is not already true.
+ *
+ * Without `send_welcome` the old behaviour is unchanged: accounts are ready to
+ * use, people sign in with the normal email OTP flow, and the password is
+ * random and never returned, only because the accounts should not sit
+ * password-less.
  */
 
 import { corsHeaders, json } from "../_shared/cors.ts";
@@ -102,11 +112,88 @@ function groupNamesOf(v: unknown): string[] {
  */
 const normName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+/**
+ * Pause between welcome emails, in milliseconds.
+ *
+ * 1.2s is roughly 50/minute — slow enough that a new domain looks like a
+ * product rather than a blast, and slow enough to stay inside provider rate
+ * limits without special-casing them. Raise it for the first few large
+ * imports; there is no hurry that is worth the domain's reputation.
+ */
+const WELCOME_SEND_GAP_MS = 1200;
+
 /** A password nobody needs to know: sign-in is by email OTP. */
 function randomPassword(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A temporary password a human has to read off a screen and type.
+ *
+ * Deliberately not `randomPassword()`: that is 48 hex characters, which is
+ * unreadable and unusable by someone typing it on a phone. This is short,
+ * unambiguous and grouped.
+ *
+ * It does not need to resist offline attack, because it cannot survive first
+ * use: `must_set_password` puts the member straight on the set-password screen
+ * (migration 0229), so the window is one sign-in. What it does need is to
+ * resist being guessed from another one in the same import — hence
+ * `crypto.getRandomValues` rather than anything seeded per run.
+ *
+ * The alphabet omits O/0, I/l/1 and similar: a password that is read aloud or
+ * copied by hand and fails is a support ticket, not security.
+ */
+const TEMP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+function temporaryPassword(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const chars = Array.from(bytes, (b) => TEMP_ALPHABET[b % TEMP_ALPHABET.length]);
+  return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8, 12).join("")}`;
+}
+
+/**
+ * Send one welcome-with-credentials email through comm-gateway.
+ *
+ * Server-to-server with the internal secret, because this runs with no member
+ * session. Failure is swallowed on purpose — see the call site.
+ */
+async function sendWelcomeCredentials(input: {
+  to: string;
+  firstName: string;
+  username: string;
+  tempPassword: string;
+}): Promise<boolean> {
+  const secret = Deno.env.get("INTERNAL_FUNCTION_SECRET") ??
+    Deno.env.get("SEND_NOTIFICATION_SECRET") ?? "";
+  if (!secret) return false;
+  try {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/comm-gateway`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-secret": secret,
+        apikey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      },
+      body: JSON.stringify({
+        action: "send-event",
+        event: "welcome_credentials",
+        to: input.to,
+        vars: {
+          user_first_name: input.firstName,
+          user_username: input.username,
+          user_email: input.to,
+          temp_password: input.tempPassword,
+          login_url: "https://app.uniklife.com/login",
+        },
+      }),
+    });
+    const j = await res.json().catch(() => ({}));
+    return res.ok && (j as { ok?: boolean }).ok === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Runs tasks with a fixed number in flight, preserving result order. */
@@ -149,6 +236,9 @@ Deno.serve(async (req) => {
     status?: string;
     options?: Record<string, unknown>;
     rows?: Row[];
+  /** Opt-in: email each newly created member their sign-in details. Off unless
+      explicitly true — see the note at the send site about sending reputation. */
+  send_welcome?: boolean;
   };
   try {
     body = await req.json();
@@ -328,13 +418,36 @@ Deno.serve(async (req) => {
     }
 
     /* ---- create the accounts that do not exist yet ---------------------- */
+    /* Opt-in, and off unless the caller says otherwise.
+
+       The default matters more than the feature: ten thousand unsolicited
+       emails from a domain with no sending history is how a domain gets
+       blocked, which is why this function sent nothing at all until now. An
+       operator who wants the mail asks for it; nobody gets it by forgetting a
+       flag. */
+    const sendWelcome = body.send_welcome === true;
+
     const created = await pooled(usable, CREATE_CONCURRENCY, async (u) => {
       const known = existing.get(u.email);
-      if (known) return { u, userId: known, isNew: false as boolean, error: null as string | null };
+      if (known) {
+        return {
+          u,
+          userId: known,
+          isNew: false as boolean,
+          error: null as string | null,
+          tempPassword: null as string | null,
+        };
+      }
+
+      /* A password that can be emailed only when it is going to be emailed.
+         When the operator did not ask for mail, the old unknowable random one
+         is still the right answer: a readable credential nobody is ever told
+         is strictly worse than an unreadable one. */
+      const tempPassword = sendWelcome ? temporaryPassword() : null;
 
       const { data, error } = await sb.auth.admin.createUser({
         email: u.email,
-        password: randomPassword(),
+        password: tempPassword ?? randomPassword(),
         // Confirmed on creation: these are accounts the platform owner is vouching
         // for, and an unconfirmed account cannot sign in with an OTP.
         email_confirm: true,
@@ -358,13 +471,33 @@ Deno.serve(async (req) => {
             .select("id")
             .eq("email", u.email)
             .maybeSingle();
-          if (again) return { u, userId: String((again as { id: string }).id), isNew: false, error: null };
-          return { u, userId: null, isNew: false, error: "email already registered to another account" };
+          if (again) {
+            return {
+              u,
+              userId: String((again as { id: string }).id),
+              isNew: false,
+              error: null,
+              tempPassword: null,
+            };
+          }
+          return {
+            u,
+            userId: null,
+            isNew: false,
+            error: "email already registered to another account",
+            tempPassword: null,
+          };
         }
-        return { u, userId: null, isNew: false, error: error.message };
+        return { u, userId: null, isNew: false, error: error.message, tempPassword: null };
       }
       const id = data?.user?.id ? String(data.user.id) : null;
-      return { u, userId: id, isNew: true, error: id ? null : "account was not created" };
+      return {
+        u,
+        userId: id,
+        isNew: true,
+        error: id ? null : "account was not created",
+        tempPassword: id ? tempPassword : null,
+      };
     });
 
     /* ---- fill in profile, business, level and community ----------------- */
@@ -489,6 +622,42 @@ Deno.serve(async (req) => {
       if (pErr) console.error("must_set_password write failed:", pErr.message);
     }
 
+    /* ---- the welcome email ----------------------------------------------
+       AFTER the must_set_password write, never before. The email says the
+       password is temporary and will have to be replaced at first sign-in;
+       if the flag write failed and the mail had already gone, that sentence
+       would be false and the emailed password would be permanent.
+
+       THROTTLED, and slowly. A new sending domain has no reputation, and
+       nothing destroys one faster than a burst: providers read ten thousand
+       messages in an hour from an unknown domain as a compromised account.
+       One at a time with a gap is the point, not a limitation — an import of
+       ten thousand is meant to take hours of background sending.
+
+       FAILURES ARE SWALLOWED, DELIBERATELY. The import already succeeded by
+       the time this runs; the accounts exist and work. Failing the chunk
+       because a mail provider was briefly down would roll a successful
+       import back into a confusing partial one. Counted and reported
+       instead, so an operator can see it and resend.
+    --------------------------------------------------------------------- */
+    let welcomeSent = 0;
+    let welcomeFailed = 0;
+    if (sendWelcome) {
+      const recipients = created.filter((c) => c.isNew && c.userId && c.tempPassword);
+      for (const c of recipients) {
+        const name = clean(c.u.row.name);
+        const ok = await sendWelcomeCredentials({
+          to: c.u.email,
+          firstName: name.split(/\s+/)[0] || "there",
+          username: c.u.email,
+          tempPassword: c.tempPassword as string,
+        });
+        if (ok) welcomeSent++;
+        else welcomeFailed++;
+        await new Promise((r) => setTimeout(r, WELCOME_SEND_GAP_MS));
+      }
+    }
+
     let levelWriteError: string | null = null;
     if (journeyWrites.length) {
       const { error: jErr } = await sb.rpc("import_set_member_levels", {
@@ -544,7 +713,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", jobId);
 
-    return json({ results: outcomes, counts, levelWriteError });
+    return json({ results: outcomes, counts, levelWriteError, welcomeSent, welcomeFailed });
   }
 
   /* ============================== finish ================================= */

@@ -24,7 +24,9 @@ export type Surfaces = {
   products: boolean;
   requirements: boolean;
   learning: boolean;
-  /** VKM tracker — habits, weekly progress and proof submissions. */
+  /** VKM tracker — habits, weekly progress and proof submissions.
+      OPT-IN: off unless `surface.tracker` is positively enabled, unlike the
+      sections above. Held back until staff release it. */
   tracker: boolean;
   /** District/interest communities — off 2026-09-18 while the section is
       held back for a later public launch. Off does not touch the data:
@@ -53,7 +55,17 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
     products,
     requirements: sectionOn(access, FEATURE.surfaceRequirements),
     learning: sectionOn(access, FEATURE.surfaceLearning),
-    tracker: sectionOn(access, FEATURE.surfaceTracker),
+    /* TRACKER IS OPT-IN, NOT OPT-OUT.
+       Every other section here follows "absent reads as on", which is right
+       for a shipped feature: a phone in a tunnel should not lose the
+       marketplace. The tracker is the opposite case — it is held back until
+       staff switch it on, so "we could not ask the server" must resolve to
+       HIDDEN, not shown. With sectionOn it would appear on every offline
+       launch and on any failed entitlement resolve, which is precisely when
+       nobody is around to notice it leaked.
+       Flip `surface.tracker` in Admin → Plan features to release it; the
+       switch governs web and the app together. */
+    tracker: actionOn(access, FEATURE.surfaceTracker),
     communities: sectionOn(access, FEATURE.surfaceCommunities),
     /* Posting is a child of the section it fills — with Products hidden, a new
        listing lands where nobody can reach it. Mirrors web `src/lib/surfaces.ts`

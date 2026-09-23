@@ -91,6 +91,7 @@ import {
   whenExact,
 } from "./affiliate-bits";
 import { blankOffer, OfferModal, type OfferDraft } from "./affiliate-offer-modal";
+import { AffiliatePlanner } from "./affiliate-planner";
 import { LegacyReferralsPanel } from "./legacy-referrals";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
@@ -247,6 +248,21 @@ export function ReferralsAdmin() {
         activeId={tab}
         onChange={setTab}
         items={[
+          {
+            id: "planner",
+            label: "Plan with AI",
+            content: (
+              /* Its own tab rather than a button on the Offers list: planning a
+                 programme is a different job from maintaining the ones that
+                 exist, and the panel is too tall to sit above the table. */
+              <AffiliatePlanner
+                onUseDraft={(draft) => {
+                  setOfferDraft({ draft, isNew: true });
+                  setTab("offers");
+                }}
+              />
+            ),
+          },
           {
             id: "offers",
             label: "Offers",

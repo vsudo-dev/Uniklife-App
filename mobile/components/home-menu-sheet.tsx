@@ -38,6 +38,8 @@ import {
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useSurfaces, type Surfaces } from "@/lib/surfaces";
+import { hasReached } from "@/lib/uniklife";
+import { useMemberLevel } from "@/lib/use-member-level";
 
 type NavItem = {
   key: string;
@@ -95,7 +97,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     key: "tracker",
     label: "Tracker",
-    sub: "Habits and the weekly program",
+    sub: "VKM habits and coached weeks",
     icon: "checkmark-done-outline",
     tint: "green",
     to: "/tracker",
@@ -142,6 +144,7 @@ export function HomeMenuSheet({
 }) {
   const { colors, isDark, toggle } = useTheme();
   const surfaces = useSurfaces();
+  const level = useMemberLevel();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -363,7 +366,10 @@ export function HomeMenuSheet({
 
             {/* Navigation rows */}
             <View style={s.navGroup}>
-              {NAV_ITEMS.filter((item) => !item.surface || surfaces[item.surface]).map((item) => (
+              {NAV_ITEMS.filter((item) => {
+                if (item.key === "tracker") return surfaces.tracker && hasReached(level, "vkm");
+                return !item.surface || surfaces[item.surface];
+              }).map((item) => (
                 <Touchable
                   key={item.key}
                   onPress={() => go(item.to)}

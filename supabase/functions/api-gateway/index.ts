@@ -481,7 +481,7 @@ function shapePlatform(bag: Record<string, Record<string, unknown>>) {
     secondary_color: branding.secondaryColor ?? null,
     support_email: app.supportEmail ?? null,
     support_mobile: app.supportPhone ?? app.supportMobile ?? null,
-    website: "https://unikbiz.com",
+    website: "https://app.uniklife.com",
     mobile_app: {
       config_version: app.version ?? null,
       min_version: app.minAppVersion ?? null,

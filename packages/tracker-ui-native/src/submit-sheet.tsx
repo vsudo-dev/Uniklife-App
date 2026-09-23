@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import type { SubmissionScope } from "@uniklife/tracker-core";
 import { useSubmit, useTrackerConfig } from "@uniklife/tracker-data";
-import { Button, useStyles, useTheme } from "./primitives";
+import { Button, RADIUS, useStyles, useTheme } from "./primitives";
 
 type Draft = { uri: string; name: string; type: string };
 
@@ -97,13 +97,13 @@ export function SubmitSheet(props: {
             <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
               {drafts.map((d, i) => (
                 <Pressable key={d.uri} onPress={() => setDrafts((all) => all.filter((_, j) => j !== i))} accessibilityLabel={`Remove ${d.name}`}>
-                  <Image source={{ uri: d.uri }} style={{ width: 84, height: 84, borderRadius: 10, backgroundColor: t.surfaceAlt }} />
+                  <Image source={{ uri: d.uri }} style={{ width: 84, height: 84, borderRadius: RADIUS.sm, backgroundColor: t.surfaceAlt }} />
                 </Pressable>
               ))}
               {drafts.length < 10 && (
                 <Pressable
                   onPress={pick}
-                  style={{ width: 84, height: 84, borderRadius: 10, borderWidth: 1, borderColor: t.border, alignItems: "center", justifyContent: "center" }}
+                  style={{ width: 84, height: 84, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: t.border, alignItems: "center", justifyContent: "center" }}
                 >
                   <Ionicons name="add" size={24} color={t.textMuted} />
                 </Pressable>

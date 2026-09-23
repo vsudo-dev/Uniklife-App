@@ -361,6 +361,10 @@ function resolveKey(service: ServiceRow | null): string | null {
   if (vendor === "openrouter") return Deno.env.get("OPENROUTER_API_KEY") ?? null;
   if (vendor === "mistral") return Deno.env.get("MISTRAL_API_KEY") ?? null;
   if (vendor === "deepseek") return Deno.env.get("DEEPSEEK_API_KEY") ?? null;
+  if (vendor === "qwen") return Deno.env.get("QWEN_API_KEY") ?? Deno.env.get("DASHSCOPE_API_KEY") ?? null;
+  if (vendor === "minimax") return Deno.env.get("MINIMAX_API_KEY") ?? null;
+  if (vendor === "moonshot") return Deno.env.get("MOONSHOT_API_KEY") ?? null;
+  if (vendor === "zhipu") return Deno.env.get("ZHIPU_API_KEY") ?? Deno.env.get("GLM_API_KEY") ?? null;
   if (vendor === "kie") return Deno.env.get("KIE_API_KEY") ?? null;
   return Deno.env.get("AI_API_KEY") ?? null;
 }
@@ -378,6 +382,15 @@ function openaiBase(service: ServiceRow): string {
       fireworks: "https://api.fireworks.ai/inference/v1",
       openrouter: "https://openrouter.ai/api/v1",
       perplexity: "https://api.perplexity.ai",
+      /* Alibaba Qwen. The -intl host is the one that answers outside mainland
+         China; the domestic host rejects international keys. */
+      qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      minimax: "https://api.minimax.io/v1",
+      moonshot: "https://api.moonshot.ai/v1",
+      /* Zhipu's compatible surface is /api/paas/v4, not /v1 — handled by the
+         `endsWith("/v1")` branch below returning it unchanged is NOT enough,
+         so it is spelled out in full here. */
+      zhipu: "https://open.bigmodel.cn/api/paas/v4",
       ollama: "http://127.0.0.1:11434/v1",
       vllm: "http://127.0.0.1:8000/v1",
       localai: "http://127.0.0.1:8080/v1",
@@ -386,8 +399,69 @@ function openaiBase(service: ServiceRow): string {
     };
     return map[service.vendor] ?? "https://api.openai.com/v1";
   }
-  if (raw.endsWith("/v1") || service.vendor === "perplexity" || service.vendor === "azure_openai") return raw;
+  if (
+    raw.endsWith("/v1") ||
+    raw.endsWith("/v4") ||
+    service.vendor === "perplexity" ||
+    service.vendor === "azure_openai" ||
+    service.vendor === "zhipu"
+  ) {
+    return raw;
+  }
   return `${raw}/v1`;
+}
+
+/**
+ * The token-limit and temperature parameters for an OpenAI-compatible call.
+ *
+ * OpenAI renamed `max_tokens` to `max_completion_tokens` for its newer
+ * models and made the old name a hard error rather than a deprecation:
+ *
+ *   "Unsupported parameter: 'max_tokens' is not supported with this model."
+ *
+ * The same models also reject a `temperature` other than 1, so sending our
+ * usual 0.2 fails a second time once the first is fixed. Both are handled
+ * here so the two call sites cannot drift.
+ *
+ * Scoped to OpenAI and Azure OpenAI deliberately. Every other vendor on the
+ * compatible surface — Groq, Together, Fireworks, DeepSeek, Qwen, MiniMax,
+ * Moonshot, Zhipu — still takes `max_tokens`, and OpenRouter normalises the
+ * parameter itself, so broadening this would break the providers that
+ * currently work.
+ *
+ * Matched on the model family rather than a list of exact ids, because the
+ * ids change faster than this file does: anything gpt-5 or newer, and the
+ * o-series reasoning models.
+ */
+function chatTuning(
+  vendor: string,
+  model: string,
+  maxTokens: number,
+): Record<string, unknown> {
+  const isOpenAi = vendor === "openai" || vendor === "azure_openai";
+  const m = model.toLowerCase();
+  /* gpt-5 and up, and o1/o3/o4-style reasoning models. */
+  const newStyle = /^(gpt-[5-9]|o[1-9](-|$))/.test(m);
+
+  if (isOpenAi && newStyle) {
+    /* No temperature at all: these accept only the default, and sending the
+       default explicitly is a needless way to break on the next model. */
+    /* REASONING TOKENS COUNT AGAINST THIS BUDGET, and they are spent before
+       a single visible character is produced. So a small budget does not
+       truncate the answer — it removes it: the call returns 200 with an empty
+       `content` and `finish_reason: "length"`, having thought for several
+       seconds and said nothing.
+
+       That is what the connection probe hit. It asks for 32 tokens — ample
+       for a classic model echoing a word back, nowhere near enough for a
+       reasoning model to finish thinking — so every gpt-5 test reported
+       "Provider returned an empty response" against a perfectly good key.
+
+       A floor, not a default: a caller asking for more still gets more. This
+       only stops a caller asking for so little that the reply cannot exist. */
+    return { max_completion_tokens: Math.max(1024, maxTokens) };
+  }
+  return { max_tokens: maxTokens, temperature: 0.2 };
 }
 
 function needsApiKey(vendor: string) {
@@ -546,7 +620,7 @@ async function callOpenAICompatible(
     else headers.authorization = `Bearer ${apiKey}`;
   }
   if (service.vendor === "openrouter") {
-    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
+    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://app.uniklife.com";
     headers["X-Title"] = headers["X-Title"] ?? "Uniklife";
   }
 
@@ -564,8 +638,7 @@ async function callOpenAICompatible(
     body: JSON.stringify({
       model,
       messages: oaiMessages,
-      max_tokens: maxTokens,
-      temperature: 0.2,
+      ...chatTuning(service.vendor, model, maxTokens),
     }),
   });
   if (!res.ok) throw new Error(`Provider ${res.status} @ ${endpoint}: ${await res.text()}`);
@@ -795,7 +868,7 @@ async function startOpenAIStream(
     else headers.authorization = `Bearer ${apiKey}`;
   }
   if (service.vendor === "openrouter") {
-    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
+    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://app.uniklife.com";
     headers["X-Title"] = headers["X-Title"] ?? "Uniklife";
   }
 
@@ -805,8 +878,7 @@ async function startOpenAIStream(
     body: JSON.stringify({
       model,
       stream: true,
-      max_tokens: maxTokens,
-      temperature: 0.2,
+      ...chatTuning(service.vendor, model, maxTokens),
       messages: [
         { role: "system", content: system },
         ...messages.map((m) => ({
@@ -1006,7 +1078,10 @@ async function runConnectionTest(service: ServiceRow, t0: number): Promise<TestP
         ok: false,
         status: "failed",
         step: "response",
-        error: "Provider returned an empty response. Check model id and endpoint.",
+        error:
+          "Provider returned an empty response. If this is a reasoning model, it " +
+          "may have spent its whole token budget thinking; otherwise check the " +
+          "model id and endpoint.",
         latency_ms: Date.now() - t0,
         endpoint,
         vendor,
@@ -1066,6 +1141,82 @@ Deno.serve(async (req) => {
   }
 
   const action = String(body.action ?? "");
+
+  /* ---- Admin: list-models ---------------------------------------------
+     Ask the provider what it can actually serve today.
+
+     The alternative — a hardcoded catalogue of "latest" model ids — is
+     wrong within weeks of being written, and a stale id fails as a 404 at
+     request time, which looks like a broken feature rather than a stale
+     setting. Providers know their own line-up; this asks them.
+
+     Anthropic needs its own call: /v1/models with x-api-key and a version
+     header, not a Bearer token. Everything else here is OpenAI-compatible
+     and answers GET {base}/models.
+
+     Failure returns ok:false with the provider's own words rather than
+     throwing — a vendor without a models endpoint is an ordinary outcome,
+     and the caller falls back to its presets.
+  --------------------------------------------------------------------- */
+  if (action === "list-models") {
+    if (!user) return json({ error: "Not authenticated" }, 401);
+    if (!(await hasStaffPermission(user, "ai.write"))) return json({ error: "Admins only" }, 403);
+
+    const serviceId = typeof body.service_id === "string" ? body.service_id : "";
+    let row: ServiceRow | null = null;
+    if (serviceId) {
+      try {
+        row = await loadServiceById(serviceId);
+      } catch {
+        row = null;
+      }
+    }
+    if (!row) return json({ ok: false, error: "Save the provider first, then refresh models." }, 404);
+
+    const apiKey = resolveKey(row) || "";
+    /* OpenRouter publishes its catalogue without authentication, so the
+       picker can be populated before a key exists — which is the moment
+       someone most wants to see what is on offer. Every other vendor needs
+       the key to answer at all. */
+    const listNeedsKey = needsApiKey(row.vendor) && row.vendor !== "openrouter";
+    if (!apiKey && listNeedsKey) {
+      return json({ ok: false, error: "Add an API key first." }, 400);
+    }
+
+    try {
+      if (row.vendor === "anthropic") {
+        const res = await fetch("https://api.anthropic.com/v1/models?limit=100", {
+          headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return json({ ok: false, error: `Provider ${res.status}: ${JSON.stringify(j).slice(0, 200)}` });
+        }
+        const models = (j.data ?? [])
+          .map((m: Record<string, unknown>) => String(m.id ?? ""))
+          .filter(Boolean);
+        return json({ ok: true, models });
+      }
+
+      const base = openaiBase(row);
+      const res = await fetch(`${base}/models`, {
+        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return json({ ok: false, error: `Provider ${res.status}: ${JSON.stringify(j).slice(0, 200)}` });
+      }
+      /* OpenAI shape is { data: [{ id }] }; a few wrap it differently. */
+      const listRaw = Array.isArray(j.data) ? j.data : Array.isArray(j.models) ? j.models : [];
+      const models = listRaw
+        .map((m: unknown) => (typeof m === "string" ? m : String((m as Record<string, unknown>)?.id ?? "")))
+        .filter(Boolean)
+        .sort();
+      return json({ ok: true, models });
+    } catch (e) {
+      return json({ ok: false, error: e instanceof Error ? e.message : "Could not reach the provider" });
+    }
+  }
 
   // ---- Admin: test-connection ------------------------------------------------
   if (action === "test-connection") {

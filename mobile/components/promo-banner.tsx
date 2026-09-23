@@ -15,7 +15,7 @@ import { router } from "expo-router";
 import { ArrowRight } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { haptic } from "@/lib/haptics";
-import { useSession } from "@/providers/session-provider";
+import { useMemberLevel } from "@/lib/use-member-level";
 import {
   activeBannersFor,
   fetchFeedPromo,
@@ -40,8 +40,7 @@ export function PromoBanner({
   inset?: number;
 }) {
   const [config, setConfig] = useState<FeedPromoConfig | null>(null);
-  const { me } = useSession();
-  const userLevel = (me as unknown as { uniklife_journey?: string })?.uniklife_journey || null;
+  const userLevel = useMemberLevel();
 
   useEffect(() => {
     let alive = true;
@@ -232,7 +231,12 @@ function PromoBannerFace({ banner }: { banner: FeedBanner }) {
 
 const styles = StyleSheet.create({
   wrap: {
-    height: SHOWCASE_BANNER.h,
+    /* Was `height: SHOWCASE_BANNER.h` on a full-width row, which made the
+       rendered aspect depend on the phone rather than on the 1500x500 the
+       upload hint asks for. See the web renderer and SHOWCASE_BANNER. */
+    aspectRatio: SHOWCASE_BANNER.aspect,
+    minHeight: SHOWCASE_BANNER.minH,
+    maxHeight: SHOWCASE_BANNER.maxH,
     borderRadius: 18,
     overflow: "hidden",
     flexDirection: "row",

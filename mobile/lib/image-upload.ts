@@ -58,11 +58,11 @@ export function slotAspect(slot: ImageSlot): number {
 export async function pickCropUpload(slot: ImageSlot): Promise<PickUploadResult> {
   const preset = PRESETS[slot];
 
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) {
-    return { error: "Allow photo access in Settings to upload an image." };
-  }
-
+  /* No permission request: launchImageLibraryAsync uses the Android photo
+     picker, which grants access to the chosen items only. Asking for
+     READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+     permission is no longer in the manifest the request would just deny and
+     block the picker. */
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsEditing: true,

@@ -6,6 +6,7 @@
  */
 
 import { supabase } from "@/lib/supabase/client";
+import { SITE_ORIGIN } from "@/lib/site";
 
 export type StaffStatus = "active" | "invited" | "suspended" | "revoked";
 
@@ -648,14 +649,14 @@ export async function inviteStaff(input: {
   phone?: string;
   teamIds?: string[];
   managerStaffId?: string | null;
-}): Promise<{ ok: boolean; error?: string; staffId?: string }> {
+}): Promise<{ ok: boolean; error?: string; staffId?: string; emailed?: boolean; emailError?: string }> {
   if (!supabase) return { ok: false, error: "Service unavailable" };
   const email = input.email.trim().toLowerCase();
   if (!email.includes("@")) return { ok: false, error: "Invalid email" };
 
   const { data: role } = await supabase
     .from("platform_roles")
-    .select("id, rank")
+    .select("id, rank, name")
     .eq("key", input.roleKey)
     .maybeSingle();
   if (!role) return { ok: false, error: "Unknown role" };
@@ -695,7 +696,72 @@ export async function inviteStaff(input: {
   }
 
   await writeAudit("staff.invite", "platform_staff", email, { role: input.roleKey });
-  return { ok: true, staffId };
+
+  /* Tell them. The row and the template have both existed for a while; nothing
+     ever connected the two, so "Staff invited" was a toast and an audit entry
+     and the person heard nothing.
+
+     Deliberately AFTER the audit write and deliberately non-fatal: the
+     invitation is the database row, not the email. If the mail provider is
+     down, the staff member still has access and an admin can resend — losing
+     the access grant because a send failed would be the worse outcome. The
+     caller is told, so the UI can say "invited, but the email did not go". */
+  const emailed = await sendStaffInviteEmail({
+    to: email,
+    roleName: String((role as { name?: string }).name || input.roleKey),
+  });
+
+  return { ok: true, staffId, emailed: emailed.ok, emailError: emailed.error };
+}
+
+/**
+ * Send the staff invitation.
+ *
+ * `staff_invite` is a transactional event, so comm-gateway will not suppress
+ * it for someone who unsubscribed from marketing — which is right: being given
+ * admin access is not something a person can be opted out of hearing about.
+ */
+async function sendStaffInviteEmail(input: {
+  to: string;
+  roleName: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data: session } = await supabase.auth.getSession();
+  const token = session.session?.access_token;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!base || !token) return { ok: false, error: "Sign in required" };
+
+  try {
+    const res = await fetch(`${base}/functions/v1/comm-gateway`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        apikey:
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+          "",
+      },
+      body: JSON.stringify({
+        action: "send-event",
+        event: "staff_invite",
+        to: input.to,
+        vars: {
+          role_name: input.roleName,
+          user_email: input.to,
+          invite_url: `${SITE_ORIGIN}/admin`,
+          login_url: `${SITE_ORIGIN}/login`,
+        },
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || json.ok !== true) {
+      return { ok: false, error: String(json.error ?? `HTTP ${res.status}`) };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Send failed" };
+  }
 }
 
 export async function updateStaffRole(

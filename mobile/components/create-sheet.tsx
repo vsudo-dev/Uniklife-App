@@ -36,7 +36,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { FONT, LINE, LIST, TEXT, TYPE } from "@/lib/design";
 import { shadow } from "@/lib/shadow";
 import { useTheme } from "@/providers/theme-provider";
-import { toastError, toastInfo } from "@/lib/feedback";
+import { toastInfo } from "@/lib/feedback";
 import { uploadFileViaGateway } from "@/lib/storage-upload";
 
 /* ------------------------------------------------------------------ */
@@ -478,11 +478,11 @@ export function PhotoRow({
       toastInfo(`Up to ${max} photos`);
       return;
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      toastError("Photo access is off", "Allow photo access to attach images.");
-      return;
-    }
+    /* No permission request: launchImageLibraryAsync uses the Android photo
+       picker, which grants access to the chosen items only. Asking for
+       READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+       permission is no longer in the manifest the request would just deny and
+       block the picker. */
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,

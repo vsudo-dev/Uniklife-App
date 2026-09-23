@@ -234,12 +234,31 @@ function OfferTerms({ offer, clicks }: { offer: OfferWithStanding; clicks: numbe
   );
 }
 
+/**
+ * Column count for the offer grid, from how many offers there actually are.
+ *
+ * It was a fixed `sm:grid-cols-2 xl:grid-cols-3`, which is right for six
+ * offers and wrong for one: a single offer rendered as a tall narrow column
+ * against roughly 70% empty page, with its own buttons breaking mid-label
+ * because the track was ~330px wide. A grid should not make the common
+ * early-stage case look like a rendering fault.
+ *
+ * One offer gets the full width and switches the card to its horizontal
+ * layout; two share the row; three or more keep the original three-up.
+ */
+function offerGridCols(n: number): string {
+  if (n <= 1) return "grid-cols-1";
+  if (n === 2) return "sm:grid-cols-2";
+  return "sm:grid-cols-2 xl:grid-cols-3";
+}
+
 function OfferCard({
   offer,
   code,
   partnerStatus,
   busy,
   clicks = null,
+  wide = false,
   onApply,
   onSwipe,
 }: {
@@ -249,6 +268,9 @@ function OfferCard({
   busy: boolean;
   /** Link opens on this offer. Null when the stats read has not landed, or failed. */
   clicks?: number | null;
+  /** Lay the card out horizontally — set when it is the only offer on the row
+      and would otherwise be a narrow column in a mostly empty grid. */
+  wide?: boolean;
   onApply: (offer: OfferWithStanding) => void;
   onSwipe: (offer: OfferWithStanding) => void;
 }) {
@@ -264,30 +286,51 @@ function OfferCard({
   const share = offer.canPromote && code ? shareCopy(offer, code) : null;
 
   return (
-    <Card className="flex flex-col p-4">
-      <div className="flex items-start justify-between gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
-          <Icon className="size-4.5" strokeWidth={2} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">{meta.label}</p>
-          <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">{offer.title}</h3>
-        </div>
-        {offer.priceInr > 0 && (
-          <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink-2">
-            {formatInr(offer.priceInr)}
+    <Card
+      className={cn(
+        "p-4",
+        "flex flex-col",
+        /* Below lg a wide card is just the normal vertical card — the
+           horizontal split only earns its keep when there is room for a
+           360px action column beside the details. */
+        wide &&
+          "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start lg:gap-6 lg:p-5",
+      )}
+    >
+      {/* Grouped so the whole details half can become one grid column on a
+          wide card. `contents` keeps it invisible to layout otherwise. */}
+      <div className={wide ? "min-w-0" : "contents"}>
+        <div className="flex items-start justify-between gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+            <Icon className="size-4.5" strokeWidth={2} />
           </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">{meta.label}</p>
+            <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">{offer.title}</h3>
+          </div>
+          {offer.priceInr > 0 && (
+            <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink-2">
+              {formatInr(offer.priceInr)}
+            </span>
+          )}
+        </div>
+
+        {offer.summary && (
+          <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-ink-3">{offer.summary}</p>
         )}
+
+        <OfferTerms offer={offer} clicks={clicks} />
       </div>
 
-      {offer.summary && (
-        <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-ink-3">{offer.summary}</p>
-      )}
-
-      <OfferTerms offer={offer} clicks={clicks} />
-
-      {/* What this partner can do about it, right now. */}
-      <div className="mt-3 border-t border-line pt-3">
+      {/* What this partner can do about it, right now. On a wide card this is
+          the right-hand column, so the divider becomes a left border instead
+          of a top one. */}
+      <div
+        className={cn(
+          "border-line",
+          wide ? "mt-3 border-t pt-3 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0" : "mt-3 border-t pt-3",
+        )}
+      >
         {!partnerStatus ? (
           <p className="text-[12px] text-ink-3">Join the programme to promote this offer.</p>
         ) : partnerStatus !== "active" ? (
@@ -303,14 +346,14 @@ function OfferCard({
               <button
                 type="button"
                 onClick={() => void copyWithToast(link, "Share link")}
-                className={cn(btn("soft", "sm"), "flex-1")}
+                className={cn(btn("soft", "sm"), "flex-1", "whitespace-nowrap")}
               >
                 <Link2 className="size-3.5" /> Copy link
               </button>
               <button
                 type="button"
                 onClick={() => void copyWithToast(payLink, "Payment link")}
-                className={cn(btn("soft", "sm"), "flex-1")}
+                className={cn(btn("soft", "sm"), "flex-1", "whitespace-nowrap")}
               >
                 <CreditCard className="size-3.5" /> Payment link
               </button>
@@ -320,14 +363,14 @@ function OfferCard({
                 href={share.whatsapp}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={cn(btn("primary", "sm"), "flex-1")}
+                className={cn(btn("primary", "sm"), "flex-1", "whitespace-nowrap")}
               >
                 <Share2 className="size-3.5" /> WhatsApp
               </a>
               <button
                 type="button"
                 onClick={() => onSwipe(offer)}
-                className={cn(btn("outline", "sm"), "flex-1")}
+                className={cn(btn("outline", "sm"), "flex-1", "whitespace-nowrap")}
               >
                 <Sparkles className="size-3.5" /> Swipe copy
               </button>
@@ -521,6 +564,18 @@ function destinationLine(partner: AffiliatePartner): string | null {
 }
 
 /* ──────────────────────────────────────────────────────────── the screen ── */
+
+/** One cell in the performance strip. Deliberately quieter than the money
+    tiles — these are diagnostics, not balances. */
+function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div>
+      <p className="text-[11px] font-semibold text-ink-3">{label}</p>
+      <p className="mt-0.5 text-[16px] font-bold tabular-nums tracking-tight text-ink">{value}</p>
+      <p className="mt-0.5 text-[11px] text-ink-3">{sub}</p>
+    </div>
+  );
+}
 
 export function GrowthScreen() {
   const authUser = useStore((s) => s.authUser);
@@ -748,11 +803,12 @@ export function GrowthScreen() {
             What you could promote
           </h2>
           {offers.length ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("grid gap-3", offerGridCols(offers.length))}>
               {offers.map((offer) => (
                 <OfferCard
                   key={offer.id}
                   offer={offer}
+                  wide={offers.length === 1}
                   code={null}
                   partnerStatus={null}
                   busy={false}
@@ -824,11 +880,12 @@ export function GrowthScreen() {
             What you will be able to promote
           </h2>
           {offers.length ? (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("grid gap-3", offerGridCols(offers.length))}>
               {offers.map((offer) => (
                 <OfferCard
                   key={offer.id}
                   offer={offer}
+                  wide={offers.length === 1}
                   code={null}
                   partnerStatus={partner.status}
                   busy={false}
@@ -856,44 +913,45 @@ export function GrowthScreen() {
 
   /* ── active: the working portal ──────────────────────────────────────── */
 
-  const tiles: { label: string; value: string; sub: string; strong?: boolean }[] = [
-    {
-      label: "Available now",
-      value: formatInr(balances?.availableInr ?? 0),
-      sub: `You can request this today · minimum ${formatInr(AFFILIATE_MIN_PAYOUT_INR)}`,
-      strong: true,
-    },
+  /* The three money figures that are NOT the headline. "Available now" is
+     pulled out into the hero below with the button that acts on it — it was
+     previously the first of five equal tiles, which made the one number a
+     partner opens this page for compete with four that can wait. */
+  const secondary: { label: string; value: string; sub: string }[] = [
     {
       label: "Pending",
       value: formatInr(balances?.pendingInr ?? 0),
-      sub: "Credited, still inside the refund window",
+      sub: "Inside the refund window",
     },
     {
       label: "In a payout",
       value: formatInr(balances?.lockedInr ?? 0),
-      sub: "Requested — held until it settles",
+      sub: "Requested, not settled",
     },
     {
       label: "Paid to you",
       value: formatInr(balances?.paidInr ?? 0),
-      sub: `Approved to date ${formatInr(balances?.approvedInr ?? 0)}`,
+      sub: `${formatInr(balances?.approvedInr ?? 0)} approved to date`,
     },
   ];
 
-  /* Only shown once the stats read has landed. A "0" that is really "we could
-     not ask" would tell a partner their links are dead when they are not. */
-  if (stats) {
-    tiles.push({
-      label: "Link opens",
-      value: stats.clicksTotal.toLocaleString("en-IN"),
-      sub:
-        stats.clicksTotal === 0
-          ? "Nobody has opened one of your links yet"
-          : home.conversions.length === 0
-            ? `${stats.clicks30d.toLocaleString("en-IN")} in the last 30 days — people are looking but not buying`
-            : `${stats.clicks30d.toLocaleString("en-IN")} in the last 30 days`,
-    });
-  }
+  /* How the links are actually doing.
+
+     The portal used to show money and clicks as unrelated numbers, so a
+     partner could see 400 opens and ₹0 and not know whether that was bad
+     luck, a bad audience or a broken link. EPC and conversion rate are what
+     the affiliate literature treats as the two numbers a partner steers on
+     (AFFILIATE_MARKET_RESEARCH.md §7), and both are derivable from data this
+     screen already has — no extra read.
+
+     Everything here is null until `stats` lands. A "0" that really means "we
+     could not ask" would tell a partner their links are dead when they are
+     not, which is the same reason the old click tile was conditional. */
+  const sales = home.conversions.filter((c) => c.status !== "reversed").length;
+  const earned = (balances?.approvedInr ?? 0) + (balances?.pendingInr ?? 0);
+  const clicks = stats?.clicksTotal ?? null;
+  const epc = clicks && clicks > 0 ? earned / clicks : null;
+  const convRate = clicks && clicks > 0 ? (sales / clicks) * 100 : null;
 
   return (
     <div className="space-y-5">
@@ -939,22 +997,94 @@ export function GrowthScreen() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {tiles.map((t) => (
-            <div key={t.label} className="rounded-xl bg-card-2 p-3">
-              <p className="text-[11px] font-semibold text-ink-3">{t.label}</p>
-              <p
-                className={cn(
-                  "mt-0.5 text-[19px] font-extrabold tabular-nums tracking-tight",
-                  t.strong ? "text-brand" : "text-ink",
-                )}
+        {/* The one number this page exists for, next to the button that acts
+            on it. Everything else is context for this. */}
+        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="rounded-2xl border border-brand/20 bg-brand/[0.06] p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-3">
+              Available now
+            </p>
+            <p className="mt-1 text-[30px] font-extrabold leading-none tabular-nums tracking-tight text-brand">
+              {formatInr(balances?.availableInr ?? 0)}
+            </p>
+            {!hasDestination ? (
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(true)}
+                className={cn(btn("primary", "md"), "mt-3 w-full")}
               >
-                {t.value}
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{t.sub}</p>
-            </div>
-          ))}
+                <CreditCard className="size-4" /> Add payout details
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canRequest}
+                onClick={() => {
+                  setAmount(String(Math.floor(available)));
+                  setPayoutOpen(true);
+                }}
+                className={cn(btn("primary", "md"), "mt-3 w-full")}
+              >
+                <IndianRupee className="size-4" />
+                {available >= AFFILIATE_MIN_PAYOUT_INR
+                  ? `Request ${formatInr(available)}`
+                  : `${formatInr(AFFILIATE_MIN_PAYOUT_INR)} minimum`}
+              </button>
+            )}
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+              {available >= AFFILIATE_MIN_PAYOUT_INR
+                ? "Paid in the next monthly run."
+                : `Draw once you pass ${formatInr(AFFILIATE_MIN_PAYOUT_INR)}.`}
+            </p>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {secondary.map((t) => (
+              <div key={t.label} className="rounded-xl bg-card-2 p-3">
+                <p className="text-[11px] font-semibold text-ink-3">{t.label}</p>
+                <p className="mt-0.5 text-[18px] font-extrabold tabular-nums tracking-tight text-ink">
+                  {t.value}
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{t.sub}</p>
+              </div>
+            ))}
+          </div>
         </div>
+
+        {/* Are the links working? Hidden entirely until the stats read lands,
+            rather than rendering zeroes that cannot be distinguished from a
+            failed request. */}
+        {stats && (
+          <div className="mt-3 grid gap-2.5 border-t border-line pt-3 sm:grid-cols-4">
+            <Metric
+              label="Link opens"
+              value={stats.clicksTotal.toLocaleString("en-IN")}
+              sub={`${stats.clicks30d.toLocaleString("en-IN")} in 30 days`}
+            />
+            <Metric label="Sales" value={sales.toLocaleString("en-IN")} sub="Not reversed" />
+            <Metric
+              label="Conversion"
+              value={convRate == null ? "—" : `${convRate.toFixed(convRate < 10 ? 1 : 0)}%`}
+              sub={clicks ? "Sales per open" : "No opens yet"}
+            />
+            <Metric
+              label="Per open"
+              value={epc == null ? "—" : formatInr(Math.round(epc * 100) / 100)}
+              sub="Earned per link open"
+            />
+          </div>
+        )}
+
+        {/* Said once, in plain words, instead of leaving a partner to read it
+            out of four zeroes. */}
+        {stats && stats.clicksTotal > 0 && sales === 0 && (
+          <p className="mt-3 rounded-xl bg-card-2 px-3 py-2 text-[12px] leading-relaxed text-ink-2">
+            People are opening your links but nobody has bought yet. That is normal
+            early on — the offers below include ready-made copy under
+            <span className="font-semibold"> Get copy</span> if the pitch is the part
+            that needs work.
+          </p>
+        )}
       </Card>
 
       <Tabs
@@ -965,11 +1095,12 @@ export function GrowthScreen() {
             label: "Offers",
             badge: offers.length,
             content: offers.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className={cn("grid gap-3", offerGridCols(offers.length))}>
                 {offers.map((offer) => (
                   <OfferCard
                     key={offer.id}
                     offer={offer}
+                    wide={offers.length === 1}
                     code={code}
                     partnerStatus={partner.status}
                     busy={busyOffer === offer.id}
@@ -1017,28 +1148,18 @@ export function GrowthScreen() {
                       minimum payout is {formatInr(AFFILIATE_MIN_PAYOUT_INR)}.
                     </p>
 
-                    {!hasDestination ? (
+                    {/* The request button lives in the header card, which sits
+                        above the tabs and is therefore on screen whichever tab
+                        is open. A second copy here was the same primary money
+                        action rendered twice — two places to keep in step, and
+                        one of them silently wrong the first time they drift. */}
+                    {!hasDestination && (
                       <button
                         type="button"
                         onClick={() => setDetailsOpen(true)}
                         className={cn(btn("primary", "md"), "mt-3 w-full")}
                       >
                         <CreditCard className="size-4" /> Add payout details first
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canRequest}
-                        onClick={() => {
-                          setAmount(String(Math.floor(available)));
-                          setPayoutOpen(true);
-                        }}
-                        className={cn(btn("primary", "md"), "mt-3 w-full")}
-                      >
-                        <IndianRupee className="size-4" />
-                        {available >= AFFILIATE_MIN_PAYOUT_INR
-                          ? `Request ${formatInr(available)}`
-                          : `${formatInr(AFFILIATE_MIN_PAYOUT_INR)} minimum to withdraw`}
                       </button>
                     )}
                   </Card>
@@ -1251,7 +1372,7 @@ export function GrowthScreen() {
                   <button
                     type="button"
                     onClick={() => void copyWithToast(copy.plain, "Message")}
-                    className={cn(btn("soft", "sm"), "flex-1")}
+                    className={cn(btn("soft", "sm"), "flex-1", "whitespace-nowrap")}
                   >
                     <Copy className="size-3.5" /> Copy message
                   </button>
@@ -1259,11 +1380,11 @@ export function GrowthScreen() {
                     href={copy.whatsapp}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={cn(btn("primary", "sm"), "flex-1")}
+                    className={cn(btn("primary", "sm"), "flex-1", "whitespace-nowrap")}
                   >
                     <Share2 className="size-3.5" /> WhatsApp
                   </a>
-                  <a href={copy.email} className={cn(btn("outline", "sm"), "flex-1")}>
+                  <a href={copy.email} className={cn(btn("outline", "sm"), "flex-1", "whitespace-nowrap")}>
                     <Mail className="size-3.5" /> Email
                   </a>
                 </div>

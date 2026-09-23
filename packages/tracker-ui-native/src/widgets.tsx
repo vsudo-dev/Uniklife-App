@@ -1,28 +1,43 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
-import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import type { WorkoutLogRow } from "@uniklife/tracker-core";
 import type { PedometerStatus } from "@uniklife/tracker-data";
-import { ChunkyPress, GAME, HabitIcon, ProgressBar, shade, tint, useTheme } from "./primitives";
+import { ChunkyPress, GAME, type GamePalette, HabitIcon, ProgressBar, RADIUS, SPACE, TYPE, shade, tint, useEnter, useTheme } from "./primitives";
 import { buzz, type Cue } from "./fx";
 
-export const HABIT_ACCENT: Record<string, string> = {
-  wake: GAME.fire,
-  steps: GAME.green,
-  water: GAME.sky,
-  workout: "#FF7A1A",
-  read: GAME.purple,
-  journal: "#2EC4B6",
-  no_phone: "#7C8798",
-  outreach: "#FF6BA9",
-  numbers: "#6C63FF",
-  learn: GAME.gold,
-};
+/**
+ * One colour per habit, so a member learns the list by shape and colour rather
+ * than by reading every title.
+ *
+ * Built from a palette rather than fixed, because four of the six game colours
+ * resolve to theme tokens and therefore change between light and dark. The
+ * six literals below have no theme equivalent and are chosen to hold their
+ * contrast on both backgrounds.
+ */
+export function habitAccents(game: GamePalette = GAME): Record<string, string> {
+  return {
+    wake: game.fire,
+    steps: game.green,
+    water: game.sky,
+    workout: "#FF7A1A",
+    read: game.purple,
+    journal: "#2EC4B6",
+    no_phone: "#7C8798",
+    outreach: "#FF6BA9",
+    numbers: "#6C63FF",
+    learn: game.gold,
+  };
+}
+
+/** Static map. Kept for module-level callers; components should use `useAccent`. */
+export const HABIT_ACCENT: Record<string, string> = habitAccents();
 
 export function accentFor(key: string, fallback: string) {
   return HABIT_ACCENT[key] ?? fallback;
 }
+
 
 /**
  * A habit. The whole card is the unit — a fat rounded block with a coloured
@@ -37,6 +52,8 @@ export function HabitCard({
   done,
   icon,
   trailing,
+  action,
+  emphasize,
   children,
 }: {
   index: number;
@@ -46,50 +63,50 @@ export function HabitCard({
   done: boolean;
   icon: string;
   trailing?: string;
+  /** The row's own control — a check, for a habit that is just done or not. */
+  action?: React.ReactNode;
+  /** The first thing still open today. A border, not a second copy of the row. */
+  emphasize?: boolean;
   children?: React.ReactNode;
 }) {
   const t = useTheme();
-  const reduced = useReducedMotion();
+  const enter = useEnter();
   return (
     <Animated.View
-      entering={reduced ? undefined : FadeInDown.delay(Math.min(index * 40, 160)).duration(260)}
+      entering={enter(index)}
       style={{
         backgroundColor: done ? tint(accent, 0.1) : t.surface,
-        borderRadius: 22,
-        borderWidth: 2,
-        borderColor: done ? accent : t.border,
-        borderBottomWidth: 4,
-        borderBottomColor: done ? shade(accent, 0.15) : shade(t.border, 0.12),
-        padding: 16,
-        gap: 12,
+        borderRadius: RADIUS.lg,
+        borderWidth: emphasize ? 1.5 : StyleSheet.hairlineWidth,
+        borderColor: emphasize ? t.primary : done ? accent : t.border,
+        padding: SPACE.lg,
+        gap: SPACE.md,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.md }}>
         <View
           style={{
-            width: 48,
-            height: 48,
-            borderRadius: 16,
+            width: 40,
+            height: 40,
+            borderRadius: RADIUS.md,
             backgroundColor: done ? accent : tint(accent, 0.18),
-            borderBottomWidth: 3,
-            borderBottomColor: done ? shade(accent, 0.25) : tint(accent, 0.3),
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <HabitIcon name={icon} color={done ? "#FFFFFF" : accent} size={24} />
+          <HabitIcon name={icon} color={done ? "#FFFFFF" : accent} size={22} />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: t.text, fontSize: 16, fontWeight: "700", lineHeight: 21 }}>{title}</Text>
-          {subtitle ? <Text style={{ color: t.textMuted, fontSize: 13, lineHeight: 18, fontWeight: "500" }} numberOfLines={2}>{subtitle}</Text> : null}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={{ color: t.text, ...TYPE.emphasis, lineHeight: 21 }} numberOfLines={2}>{title}</Text>
+          {subtitle ? <Text style={{ color: t.textMuted, ...TYPE.body, lineHeight: 18 }} numberOfLines={2}>{subtitle}</Text> : null}
         </View>
-        {done ? (
+        {action ?? (done ? (
           <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: GAME.green, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="checkmark" size={18} color="#FFFFFF" />
           </View>
         ) : trailing ? (
-          <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{trailing}</Text>
-        ) : null}
+          <Text style={{ color: t.text, ...TYPE.rowTitle, fontVariant: ["tabular-nums"], flexShrink: 0 }} numberOfLines={1}>{trailing}</Text>
+        ) : null)}
       </View>
       {children}
     </Animated.View>
@@ -97,21 +114,74 @@ export function HabitCard({
 }
 
 /** The done button: a chunky block that goes green and says so. */
-export function CheckOrb({
+/**
+ * The done control on a habit.
+ *
+ * Named `CheckOrb` until 2026-09-22, which described a round tick it stopped
+ * being a long time ago — it has been a full-width bar for as long as anyone
+ * can remember, and a name that lies about the shape is one more thing a
+ * reader has to hold.
+ *
+ * Two changes beyond the rename. It carries an explicit undo affordance now
+ * ("Completed · undo") rather than only inverting its colour, because a filled
+ * green bar reads as a status and gives no hint that pressing it again is
+ * allowed. And the uppercase 800 label is sentence case at 600 — shouting was
+ * doing the work that colour and position already do.
+ */
+export function DoneButton({
   done,
   accent,
   disabled,
   label,
+  compact,
   onToggle,
 }: {
   done: boolean;
   accent: string;
   disabled?: boolean;
   label: string;
+  /** A 44pt check on the row. The full-width bar is for a habit that is the only action on screen. */
+  compact?: boolean;
   onToggle: () => void | Promise<void>;
 }) {
   const t = useTheme();
   const [error, setError] = useState(false);
+  const onPress = () => {
+    buzz(done ? "selection" : "success");
+    setError(false);
+    Promise.resolve(onToggle()).catch(() => setError(true));
+  };
+  if (compact) {
+    return (
+      <ChunkyPress
+        color={done ? GAME.green : t.surface}
+        disabled={disabled}
+        accessibilityRole="checkbox"
+        accessibilityLabel={error ? `${label}, couldn't save, tap to retry` : done ? `${label}, completed, undo` : label}
+        accessibilityState={{ checked: done }}
+        onPress={onPress}
+        radius={22}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: done ? 0 : 1.5,
+            borderColor: error ? t.danger : accent,
+          }}
+        >
+          <Ionicons
+            name={error ? "alert" : done ? "checkmark" : "ellipse-outline"}
+            size={22}
+            color={done ? "#FFFFFF" : error ? t.danger : accent}
+          />
+        </View>
+      </ChunkyPress>
+    );
+  }
   return (
     <ChunkyPress
       color={done ? GAME.green : t.surface}
@@ -120,29 +190,32 @@ export function CheckOrb({
       accessibilityRole="checkbox"
       accessibilityLabel={label}
       accessibilityState={{ checked: done }}
-      onPress={() => {
-        buzz(done ? "selection" : "success");
-        setError(false);
-        Promise.resolve(onToggle()).catch(() => setError(true));
-      }}
+      onPress={onPress}
       style={{ alignSelf: "stretch" }}
     >
       <View
         style={{
-          minHeight: 50,
-          paddingHorizontal: 16,
+          minHeight: 48,
+          paddingHorizontal: SPACE.lg,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 8,
-          borderWidth: done ? 0 : 2,
+          gap: SPACE.sm,
+          borderWidth: done ? 0 : StyleSheet.hairlineWidth,
           borderColor: t.border,
-          borderRadius: 18,
+          borderRadius: RADIUS.lg,
         }}
       >
-        <Ionicons name={done ? "checkmark-circle" : "add-circle-outline"} size={20} color={done ? "#FFFFFF" : accent} />
-        <Text style={{ color: done ? "#FFFFFF" : t.text, fontSize: 15, fontWeight: "800", letterSpacing: 0.3, textTransform: "uppercase" }}>
-          {error ? "Couldn't save · tap to retry" : done ? "Done" : "Mark done"}
+        <Ionicons
+          name={done ? "checkmark-circle" : "ellipse-outline"}
+          size={18}
+          color={done ? "#FFFFFF" : accent}
+        />
+        <Text
+          style={{ color: done ? "#FFFFFF" : t.text, ...TYPE.emphasis }}
+          numberOfLines={1}
+        >
+          {error ? "Couldn't save · tap to retry" : done ? "Completed · undo" : "Mark done"}
         </Text>
       </View>
     </ChunkyPress>
@@ -154,10 +227,10 @@ export function CheckOrb({
 function Chip({ label, color, on, onPress, icon }: { label: string; color: string; on?: boolean; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
   const t = useTheme();
   return (
-    <ChunkyPress onPress={onPress} color={on ? color : t.surface} base={on ? shade(color, 0.25) : shade(t.border, 0.1)} radius={14} depth={3} accessibilityLabel={label}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderWidth: on ? 0 : 2, borderColor: t.border, borderRadius: 14 }}>
+    <ChunkyPress onPress={onPress} color={on ? color : t.surface} radius={RADIUS.md} accessibilityLabel={label} style={{ flexShrink: 1, minWidth: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm - 2, paddingHorizontal: SPACE.md, paddingVertical: 9, borderWidth: on ? 0 : StyleSheet.hairlineWidth, borderColor: t.border, borderRadius: RADIUS.md }}>
         {icon ? <Ionicons name={icon} size={16} color={on ? "#FFFFFF" : color} /> : null}
-        <Text style={{ color: on ? "#FFFFFF" : t.text, fontWeight: "800", fontSize: 14 }}>{label}</Text>
+        <Text style={{ color: on ? "#FFFFFF" : t.text, ...TYPE.rowTitle, fontWeight: "600" }} numberOfLines={1}>{label}</Text>
       </View>
     </ChunkyPress>
   );
@@ -177,46 +250,76 @@ export function WaterBoard({
 }) {
   const t = useTheme();
   const total = Math.max(goal, glasses, 1);
+
+  /* THE DOTS FLEX, THEY ARE NOT 38pt.
+     They used to be a fixed 38 wide inside a wrapping row: eight of them plus
+     seven 8pt gaps is 360pt, and a card on a 320pt screen has about 244pt of
+     inner width. So the standard eight-glass goal wrapped onto two rows and the
+     board looked broken at exactly the target it ships with. Flexing them means
+     the row fits any width and any goal.
+
+     Past ten they would be thinner than a fingertip, so beyond that the board
+     falls back to the bar — which is also why the bar is no longer drawn above
+     the dots unconditionally. Two readouts of one number is not more
+     information, it is more to parse. */
+  const asDots = total <= 10;
+
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-          {glasses}<Text style={{ fontSize: 14, color: t.textMuted, fontWeight: "700" }}> / {goal} glasses</Text>
+    <View style={{ gap: SPACE.md }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: SPACE.sm }}>
+        <Text style={{ color: t.text, ...TYPE.figure, fontVariant: ["tabular-nums"] }}>
+          {glasses}
+          <Text style={{ color: t.textMuted, ...TYPE.body }}> / {goal} glasses</Text>
         </Text>
       </View>
-      <ProgressBar ratio={goal ? glasses / goal : 0} color={GAME.sky} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {Array.from({ length: total }, (_, i) => {
-          const filled = i < glasses;
-          return (
-            <Pressable
-              key={i}
-              accessibilityLabel={filled ? `Remove glass ${i + 1}` : `Drink glass ${i + 1}`}
-              onPress={() => {
-                const target = i + 1 === glasses ? i : i + 1;
-                const delta = target - glasses;
-                if (delta === 0) return;
-                play("drop");
-                buzz(delta > 0 ? "light" : "selection");
-                onLog(delta);
-              }}
-              style={({ pressed }) => ({
-                width: 38,
-                height: 38,
-                borderRadius: 13,
-                backgroundColor: filled ? GAME.sky : t.surfaceAlt,
-                borderBottomWidth: 3,
-                borderBottomColor: filled ? shade(GAME.sky, 0.25) : shade(t.border, 0.1),
-                alignItems: "center",
-                justifyContent: "center",
-                transform: [{ scale: pressed ? 0.94 : 1 }],
-              })}
-            >
-              <Ionicons name="water" size={18} color={filled ? "#FFFFFF" : t.textMuted} />
-            </Pressable>
-          );
-        })}
-      </View>
+
+      {asDots ? (
+        <View style={{ flexDirection: "row", gap: SPACE.sm - 2 }}>
+          {Array.from({ length: total }, (_, i) => {
+            const filled = i < glasses;
+            return (
+              <Pressable
+                key={i}
+                accessibilityRole="button"
+                accessibilityLabel={filled ? `Remove glass ${i + 1}` : `Drink glass ${i + 1}`}
+                accessibilityState={{ selected: filled }}
+                onPress={() => {
+                  const target = i + 1 === glasses ? i : i + 1;
+                  const delta = target - glasses;
+                  if (delta === 0) return;
+                  play("drop");
+                  buzz(delta > 0 ? "light" : "selection");
+                  onLog(delta);
+                }}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 0,
+                  /* Square without knowing the width. */
+                  aspectRatio: 1,
+                  maxHeight: 44,
+                  borderRadius: RADIUS.sm,
+                  backgroundColor: filled ? GAME.sky : t.surfaceAlt,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                })}
+              >
+                <Ionicons name="water" size={16} color={filled ? "#FFFFFF" : t.textMuted} />
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={{ gap: SPACE.sm }}>
+          <ProgressBar ratio={goal ? glasses / goal : 0} color={GAME.sky} />
+          <View style={{ flexDirection: "row", gap: SPACE.sm }}>
+            <Chip label="Add a glass" color={GAME.sky} on onPress={() => { play("drop"); buzz("light"); onLog(1); }} icon="water" />
+            {glasses > 0 ? (
+              <Chip label="Remove" color={t.textMuted} onPress={() => { buzz("selection"); onLog(-1); }} icon="remove" />
+            ) : null}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -244,7 +347,7 @@ export function StepsBoard({
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+        <Text style={{ color: t.text, ...TYPE.figure, fontVariant: ["tabular-nums"] }}>
           {count.toLocaleString()}
         </Text>
         <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "700" }}>
@@ -267,7 +370,7 @@ export function StepsBoard({
             value={draft}
             onChangeText={setDraft}
             keyboardType="number-pad"
-            style={{ flex: 1, borderWidth: 2, borderColor: t.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, color: t.text, backgroundColor: t.bg, fontSize: 16, fontWeight: "700" }}
+            style={{ flex: 1, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, borderRadius: RADIUS.md, paddingHorizontal: 14, paddingVertical: 10, color: t.text, backgroundColor: t.bg, fontSize: 16, fontWeight: "600" }}
           />
           <Chip
             label="Save"
@@ -283,7 +386,7 @@ export function StepsBoard({
         </View>
       ) : (
         <Pressable onPress={() => { setDraft(String(count)); setEdit(true); }} style={{ alignSelf: "flex-start", paddingVertical: 4 }}>
-          <Text style={{ color: t.primary, fontWeight: "800", fontSize: 13 }}>{live ? "Adjust" : "Enter steps"}</Text>
+          <Text style={{ color: t.primary, ...TYPE.rowTitle, fontWeight: "600" }}>{live ? "Adjust" : "Enter steps"}</Text>
         </Pressable>
       )}
     </View>
@@ -316,7 +419,7 @@ export function WorkoutBoard({
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <Text style={{ color: t.text, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+        <Text style={{ color: t.text, ...TYPE.figure, fontVariant: ["tabular-nums"] }}>
           {total}<Text style={{ fontSize: 14, fontWeight: "700", color: t.textMuted }}> min</Text>
         </Text>
         <Text style={{ color: t.textMuted, fontSize: 13, fontWeight: "700" }}>goal 30 min</Text>
@@ -378,31 +481,64 @@ export function ReadPages({
   play: (c: Cue) => void;
 }) {
   const t = useTheme();
+
+  /* TEN SEGMENTS, NOT ONE PER PAGE.
+     This drew `target` segments — one per page. At the 10-page default that
+     looked deliberate; at a 40-page target it is forty flex children a few
+     pixels wide each, which is neither readable nor tappable, and the board
+     silently got worse the more ambitious the member was. Ten segments are
+     deciles of progress, so the bar looks the same whatever the target is and
+     each one stays a real touch target. */
+  const SEGMENTS = 10;
+  const pagesPerSegment = target / SEGMENTS;
+
+  /* Rounding here has to be asymmetric, or the bar lies at both ends.
+     `Math.round` filled all ten segments at 38 of 40 pages — the bar said
+     finished while two pages were still unread. And a plain floor shows
+     nothing at all for the first three pages of a forty-page target, which
+     tells someone who just read that their reading did not count. So: the
+     tenth segment is reserved for genuinely complete, any progress at all
+     lights the first, and everything between rounds up. */
+  const filled =
+    target <= 0 || count <= 0
+      ? 0
+      : count >= target
+        ? SEGMENTS
+        : Math.max(1, Math.min(SEGMENTS - 1, Math.ceil((count / target) * SEGMENTS)));
+
   return (
-    <View style={{ gap: 10 }}>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-        {count}<Text style={{ fontSize: 14, color: t.textMuted, fontWeight: "700" }}> / {target} pages</Text>
+    <View style={{ gap: SPACE.md }}>
+      <Text style={{ color: t.text, ...TYPE.figure, fontVariant: ["tabular-nums"] }}>
+        {count}
+        <Text style={{ color: t.textMuted, ...TYPE.body }}> / {target} pages</Text>
       </Text>
-      <View style={{ flexDirection: "row", gap: 5 }}>
-        {Array.from({ length: target }, (_, i) => {
+
+      <View style={{ flexDirection: "row", gap: 4 }}>
+        {Array.from({ length: SEGMENTS }, (_, i) => {
           const n = i + 1;
-          const on = n <= count;
+          const on = n <= filled;
+          /* Tapping the segment you are already on clears back to the one
+             below it, so the bar can go down as well as up. */
+          const next = Math.round((n === filled ? n - 1 : n) * pagesPerSegment);
           return (
             <Pressable
               key={n}
-              accessibilityLabel={`Page ${n}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Set to ${Math.round(n * pagesPerSegment)} pages`}
+              accessibilityState={{ selected: on }}
               onPress={() => {
-                const next = n === count ? n - 1 : n;
+                const clamped = Math.max(0, Math.min(target, next));
                 play("page");
-                buzz(next >= target ? "success" : "light");
-                onSet(next);
+                buzz(clamped >= target ? "success" : "light");
+                onSet(clamped);
               }}
-              style={{ flex: 1, height: 30, borderRadius: 8, backgroundColor: on ? READ : t.surfaceAlt, borderBottomWidth: 3, borderBottomColor: on ? shade(READ, 0.25) : shade(t.border, 0.1) }}
+              style={{ flex: 1, minWidth: 0, height: 28, borderRadius: RADIUS.sm, backgroundColor: on ? READ : t.surfaceAlt }}
             />
           );
         })}
       </View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+
+      <View style={{ flexDirection: "row", gap: SPACE.sm }}>
         <Chip label="−1" color={READ} onPress={() => { const n = Math.max(0, count - 1); play("page"); onSet(n); }} />
         <Chip label="+1 page" color={READ} on onPress={() => { const n = Math.min(target, count + 1); play("page"); buzz(n >= target ? "success" : "light"); onSet(n); }} />
       </View>
@@ -434,7 +570,7 @@ export function JournalPad({
         multiline
         placeholder="Ten lines. What moved today?"
         placeholderTextColor={t.textMuted}
-        style={{ minHeight: 100, borderWidth: 2, borderColor: t.border, borderRadius: 16, padding: 14, color: t.text, backgroundColor: t.bg, textAlignVertical: "top", fontSize: 15, lineHeight: 21 }}
+        style={{ minHeight: 100, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, borderRadius: RADIUS.md, padding: 14, color: t.text, backgroundColor: t.bg, textAlignVertical: "top", fontSize: 15, lineHeight: 21 }}
       />
       <View style={{ alignSelf: "flex-end" }}>
         <Chip

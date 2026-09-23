@@ -1381,7 +1381,7 @@ function CourseCard({
             (isLocked ? (
               // Not for sale — course access is set per account.
               <a
-                href="mailto:support@unikbiz.com?subject=Course%20access"
+                href="mailto:info@uniklife.com?subject=Course%20access"
                 className={btn("outline", "sm")}
               >
                 Request access

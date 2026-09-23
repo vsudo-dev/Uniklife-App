@@ -28,17 +28,17 @@ import { HabitTrackerScreen, LeaderboardScreen, PathScreen, ProgressScreen } fro
 
 const TABS = [
   { id: "habits", label: "Today" },
-  { id: "path", label: "90 days" },
-  { id: "program", label: "Program" },
+  { id: "path", label: "Calendar" },
+  { id: "program", label: "Weeks" },
   { id: "board", label: "Ranks" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
 const SUBTITLES: Record<TabId, string> = {
-  habits: "Daily habits",
-  path: "The 90-day road",
-  program: "Weekly build tasks",
+  habits: "Today's habits",
+  path: "The 90 days",
+  program: "Coached weeks",
   board: "Cohort ranks",
 };
 

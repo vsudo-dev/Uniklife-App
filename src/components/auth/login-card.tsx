@@ -36,6 +36,7 @@ import {
   recordLoginAttempt,
 } from "@/lib/auth-throttle";
 import { supabase } from "@/lib/supabase/client";
+import { authReturnUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { GoogleMark } from "./google-mark";
 import { AuthCard } from "./auth-card";
@@ -359,7 +360,7 @@ export function LoginCard() {
       return;
     }
     setLoading(true);
-    const err = await signInWithGoogle(`${window.location.origin}${nextPath}`);
+    const err = await signInWithGoogle(authReturnUrl(nextPath));
     setLoading(false);
     if (err) toast(err, "danger");
   }

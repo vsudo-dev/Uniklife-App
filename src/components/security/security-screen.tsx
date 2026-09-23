@@ -42,6 +42,7 @@ import {
   listAuthSessions,
   loadAuthSessionInfo,
   loadUserSettings,
+  loadMemberCode,
   patchUserSettings,
   revokeOtherSessions,
   revokeSession,
@@ -160,6 +161,7 @@ export function SecurityScreen() {
   const [emailOtpCode, setEmailOtpCode] = useState("");
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailBusy, setEmailBusy] = useState(false);
+  const [memberCode, setMemberCode] = useState("");
 
   const refresh = useCallback(async () => {
     if (!authUser?.id) {
@@ -167,13 +169,14 @@ export function SecurityScreen() {
       return;
     }
     setLoading(true);
-    const [s, a, sess, cfg, keys, mfa] = await Promise.all([
+    const [s, a, sess, cfg, keys, mfa, code] = await Promise.all([
       loadUserSettings(authUser.id),
       loadAuthSessionInfo(),
       listAuthSessions(),
       loadPlatformAuthConfig(),
       listUserPasskeys(authUser.id),
       listMfaFactors(),
+      loadMemberCode(authUser.id),
     ]);
     setSettings(s);
     setAuthInfo(a);
@@ -181,6 +184,7 @@ export function SecurityScreen() {
     setConfig(cfg);
     setPasskeys(keys);
     setFactors(mfa.filter((f) => f.status === "verified" || f.factorType === "totp"));
+    setMemberCode(code);
     setLoading(false);
   }, [authUser?.id]);
 
@@ -448,6 +452,15 @@ export function SecurityScreen() {
             content: (
               <div className="space-y-3">
                 <div className="card divide-y divide-line overflow-hidden">
+                  {/* First row on purpose: when somebody writes in, this is
+                      the one value that identifies the account without
+                      exposing an email, and unlike @handle it never changes. */}
+                  <InfoRow
+                    icon={Fingerprint}
+                    label="Member ID"
+                    value={memberCode || "—"}
+                    hint="Quote this when you contact support"
+                  />
                   <InfoRow
                     icon={Mail}
                     label="Email"
@@ -851,7 +864,7 @@ export function SecurityScreen() {
           </button>
         </div>
         <p className="mt-3 text-[11px] text-ink-3">
-          Prefer email? Write to support@unikbiz.com from your registered address with the subject
+          Prefer email? Write to info@uniklife.com from your registered address with the subject
           &quot;Delete my account&quot;.
         </p>
       </Modal>

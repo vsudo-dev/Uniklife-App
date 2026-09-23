@@ -30,14 +30,23 @@ export const metadata: Metadata = {
     description: "Reach the Uniklife team for support, partnerships or press.",
     url: "/contact",
     type: "website",
+    /* See the note in about/page.tsx: a page-level `openGraph` replaces the
+       layout's, so the image has to be repeated here or the card ships bare. */
+    images: ["/og-default.png"],
   },
 };
 
 export default async function ContactPage() {
   const seo = await fetchSeoSettings();
-  const email = seo.orgEmail || "hello@unikbiz.com";
+  const email = seo.orgEmail || "info@uniklife.com";
   const phone = seo.orgPhone?.trim();
   const address = seo.orgAddress?.trim();
+  const mapUrl = seo.orgMapUrl?.trim();
+  const geo = seo.orgGeo?.trim();
+  /* Coordinates beat a text search: "Care Hospital Back Side" as a query can
+     resolve to the hospital rather than the office behind it. Falls back to
+     the address only when no coordinates are set. */
+  const mapQuery = geo || (address ? address.replace(/\n/g, ", ") : "");
 
   return (
     <>
@@ -107,11 +116,47 @@ export default async function ContactPage() {
 
           <div className="grid gap-1 px-4 py-3.5 sm:grid-cols-[9rem_1fr] sm:gap-4">
             <dt className="text-[12.5px] font-bold tracking-[0.02em] text-ink-3 uppercase">
+              Hours
+            </dt>
+            <dd className="text-[14.5px] text-ink">Monday to Saturday, 10am – 6pm IST</dd>
+          </div>
+
+          <div className="grid gap-1 px-4 py-3.5 sm:grid-cols-[9rem_1fr] sm:gap-4">
+            <dt className="text-[12.5px] font-bold tracking-[0.02em] text-ink-3 uppercase">
               Languages
             </dt>
             <dd className="text-[14.5px] text-ink">English and Telugu</dd>
           </div>
         </dl>
+
+        {/* The map is driven by the same `address` string as the row above, so
+            there is no second copy to fall out of step — the reason the phone
+            and address are read from settings in the first place. Rendered
+            only when an address exists, and lazily, because a 300px iframe on
+            a page most people reach for the email address should not be part
+            of first paint. */}
+        {address ? (
+          <div className="mt-5 overflow-hidden rounded-2xl border border-line">
+            <iframe
+              title="Uniklife office location on Google Maps"
+              src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=17&output=embed`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              className="block h-[300px] w-full border-0"
+            />
+          </div>
+        ) : null}
+
+        {address ? (
+          <a
+            href={mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2.5 inline-flex min-h-11 items-center text-[13.5px] font-semibold text-brand underline-offset-4 hover:underline"
+          >
+            Open in Google Maps
+          </a>
+        ) : null}
 
         <h2 className="mt-9 text-[19px] font-extrabold tracking-tight text-ink">
           Before you write

@@ -4,7 +4,7 @@
     "slug": "uniklife",
     "owner": "uniklife01",
     "scheme": "uniklife",
-    "version": "1.2.91",
+    "version": "1.5.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -16,6 +16,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.uniklife.app",
       "associatedDomains": [
+        "applinks:app.uniklife.com",
         "applinks:lms.uniklife.com",
         "applinks:unikbiz.com",
         "applinks:www.unikbiz.com"
@@ -32,14 +33,13 @@
     },
     "android": {
       "package": "com.uniklife.app",
-      "versionCode": 192,
+      "versionCode": 210,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A1424"
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.POST_NOTIFICATIONS"
       ],
@@ -52,6 +52,10 @@
             "DEFAULT"
           ],
           "data": [
+            {
+              "scheme": "https",
+              "host": "app.uniklife.com"
+            },
             {
               "scheme": "https",
               "host": "lms.uniklife.com"
@@ -98,14 +102,8 @@
         {
           "photosPermission": "Uniklife saves photos and videos you download to your gallery.",
           "savePhotosPermission": "Uniklife saves photos and videos you download to your gallery.",
-          "isAccessMediaLocationEnabled": false
-        }
-      ],
-      [
-        "expo-video",
-        {
-          "supportsBackgroundPlayback": true,
-          "supportsPictureInPicture": true
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
         }
       ],
       [
@@ -158,6 +156,13 @@
         "projectId": "909fbf05-fd99-4101-a0d6-3ea929c0b85b"
       }
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "runtimeVersion": "1.5.0",
+    "updates": {
+      "url": "https://u.expo.dev/909fbf05-fd99-4101-a0d6-3ea929c0b85b",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

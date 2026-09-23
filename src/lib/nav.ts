@@ -1,4 +1,5 @@
 import type { LucideIcon } from "@/components/ui/icons";
+import { hasReached, type JourneyKey } from "@/lib/uniklife";
 import {
   BarChart3,
   BookOpen,
@@ -105,10 +106,9 @@ const PROFILE: NavItem = { href: "/profile", label: "Profile", icon: User, accen
 
 const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10", gate: "learning" };
 
-/* The VKM tracker. Gated twice: the surface flag hides it platform-wide, and
-   the page itself refuses anyone who has not reached VKM — a member below the
-   level sees the menu entry only if they could act on it, so the gate here
-   keeps the sidebar honest. */
+/* The VKM tracker. The surface flag hides it platform-wide. The level check
+   lives in `memberNavGates`: the menu entry exists only for members who have
+   reached VKM, which is the same door the page itself enforces. */
 const TRACKER: NavItem = { href: "/habits", label: "Tracker", icon: Target, accent: "text-success", tint: "bg-success/10", gate: "tracker" };
 
 const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent: "text-ai", tint: "bg-ai/10" };
@@ -136,6 +136,18 @@ const MY_PROFILE: NavItem = { ...PROFILE, label: "My Profile" };
    Applied by every menu that renders these lists. A group whose items all
    vanish is dropped entirely, so switching Learning off removes the "Learn"
    heading too rather than leaving a label with nothing under it. */
+
+/**
+ * Apply the member-level rule on top of the surface flags.
+ *
+ * The tracker can be switched off for everyone. While it is on, it is still a
+ * VKM tool: a member below that level does not get the menu entry. A level
+ * that has not loaded yet counts as not-yet-VKM, so the item cannot flash in
+ * front of someone the page will refuse.
+ */
+export function memberNavGates<T extends { tracker: boolean }>(gates: T, level: JourneyKey | null): T {
+  return { ...gates, tracker: gates.tracker && hasReached(level, "vkm") };
+}
 
 /** Drop the destinations whose surface is switched off. */
 export function visibleNav(items: NavItem[], gates: Record<NavGate, boolean>): NavItem[] {

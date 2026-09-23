@@ -140,9 +140,30 @@ export const SHOWCASE_CARD = {
   artH: 840,
 } as const;
 
+/**
+ * The wide promo strip on Home.
+ *
+ * WHY `h` IS NO LONGER WHAT DECIDES THE SHAPE
+ *
+ * Both renderers set a fixed `height: 160` on a full-width element, so the
+ * rendered aspect changed with the viewport — about 2.2:1 on a 390pt phone,
+ * 3.75:1 on a wide desktop column — while the upload spec said 1500x500, a
+ * fixed 3:1. `object-cover` then cropped a correctly-sized banner differently
+ * on every screen, which is the "banners do not fit the recommended size"
+ * report. Anything composed to the edges of a 1500x500 canvas lost its edges.
+ *
+ * `aspect` is the shape now; `maxH` only stops it growing absurdly tall on a
+ * very wide column, and `minH` keeps it legible on a narrow phone. A banner
+ * uploaded at artW x artH fills the frame exactly at any width between those.
+ */
 export const SHOWCASE_BANNER = {
+  /** Retained for callers that still want a nominal height. */
   h: 160,
   ratio: "3 / 1",
+  /** The number the renderers use. Keep in step with artW / artH. */
+  aspect: 3,
+  minH: 120,
+  maxH: 200,
   artW: 1500,
   artH: 500,
 } as const;

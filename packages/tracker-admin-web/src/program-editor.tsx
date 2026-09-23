@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { WeekDef, WeekTask } from "@uniklife/tracker-core";
+import { useEffect, useState, type ReactNode } from "react";
+import type { ProgramConfig, WeekDef, WeekTask } from "@uniklife/tracker-core";
 import { useProgramAdmin, useTracker } from "@uniklife/tracker-data";
 import { Button, Empty, TrackerTheme } from "@uniklife/tracker-ui-web";
 
@@ -34,6 +34,7 @@ export function ProgramEditor() {
         />
         <WeekPlan
           weeks={admin.weeks}
+          phases={admin.program.phases}
           busy={admin.busy}
           onSaveWeek={admin.saveWeek}
           onRestore={admin.restorePresetWeek}
@@ -114,20 +115,32 @@ function SettingsForm({
         </Button>
       </div>
       {(error || msg) && <div className="tk-error">{error || msg}</div>}
-      <label className="tk-col" style={{ gap: 4 }}>
-        <span className="tk-h3">Title</span>
-        <input className="tk-input" value={title} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <div className="tk-weeks">
-        <Num label="Weeks" value={weeks} onChange={setWeeks} />
-        <Num label="Scoring weeks" value={scoring} onChange={setScoring} />
-        <Num label="Habit days" value={habitDays} onChange={setHabitDays} />
-        <Num label="Points / weekly proof" value={ptsWeek} onChange={setPtsWeek} />
-        <Num label="Points / habit task" value={ptsHabit} onChange={setPtsHabit} />
-        <Num label="Daily steps goal" value={steps} onChange={setSteps} />
-        <Num label="Daily water glasses" value={water} onChange={setWater} />
-        <Num label="Days off / month" value={exempt} onChange={setExempt} />
-      </div>
+      <FieldGroup title="Name" hint="What members see when they join.">
+        <label className="tk-col" style={{ gap: 4, maxWidth: 420 }}>
+          <span className="tk-h3">Title</span>
+          <input className="tk-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+      </FieldGroup>
+      <FieldGroup title="Length" hint="How long the programme runs, and how many of those weeks are scored.">
+        <div className="tk-weeks">
+          <Num label="Weeks" value={weeks} onChange={setWeeks} />
+          <Num label="Scoring weeks" value={scoring} onChange={setScoring} />
+          <Num label="Habit days" value={habitDays} onChange={setHabitDays} />
+        </div>
+      </FieldGroup>
+      <FieldGroup title="Points" hint="What an approved week and a finished habit are worth on the ranks.">
+        <div className="tk-weeks">
+          <Num label="Points / weekly proof" value={ptsWeek} onChange={setPtsWeek} />
+          <Num label="Points / habit" value={ptsHabit} onChange={setPtsHabit} />
+        </div>
+      </FieldGroup>
+      <FieldGroup title="Daily targets" hint="The numbers the habit rows count toward.">
+        <div className="tk-weeks">
+          <Num label="Steps goal" value={steps} onChange={setSteps} />
+          <Num label="Water glasses" value={water} onChange={setWater} />
+          <Num label="Days off / month" value={exempt} onChange={setExempt} />
+        </div>
+      </FieldGroup>
       <label className="tk-row tk-muted">
         <input type="checkbox" checked={fixed} onChange={(e) => setFixed(e.target.checked)} />
         Fixed cohort start (same day 1 for everyone)
@@ -142,6 +155,18 @@ function SettingsForm({
   );
 }
 
+function FieldGroup({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return (
+    <section className="tk-fieldgroup">
+      <div>
+        <h3 className="tk-h2">{title}</h3>
+        <p className="tk-muted" style={{ margin: "2px 0 0" }}>{hint}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function Num({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="tk-col" style={{ gap: 4 }}>
@@ -153,12 +178,14 @@ function Num({ label, value, onChange }: { label: string; value: string; onChang
 
 function WeekPlan({
   weeks,
+  phases,
   busy,
   onSaveWeek,
   onRestore,
   onPublishAll,
 }: {
   weeks: WeekDef[];
+  phases: ProgramConfig["phases"];
   busy: boolean;
   onSaveWeek: (w: WeekDef) => Promise<string | null>;
   onRestore: (week: number) => Promise<string | null>;
@@ -178,7 +205,7 @@ function WeekPlan({
       <div className="tk-between">
         <div>
           <h2 className="tk-h2">Week plan</h2>
-          <div className="tk-muted">Each week has a title, a build or reflect mode, and the tasks the proof is about.</div>
+          <div className="tk-muted">Open one week, edit its tasks, then save that week. Publish all writes every open draft at once.</div>
         </div>
         <Button
           variant="primary"
@@ -188,11 +215,21 @@ function WeekPlan({
           Publish all weeks
         </Button>
       </div>
-      {weeks.map((w) => {
+      {weeks.map((w, idx) => {
         const d = drafts[w.week] ?? w;
         const shown = open === w.week;
+        const phase = phases.find((p) => w.week >= p.fromWeek && w.week <= p.toWeek);
+        const prev = idx > 0 ? weeks[idx - 1] : null;
+        const prevPhase = prev ? phases.find((p) => prev.week >= p.fromWeek && prev.week <= p.toWeek) : null;
+        const phaseHeading = phase && phase.key !== prevPhase?.key;
         return (
-          <div key={w.week} className="tk-card tk-col" style={{ gap: 10 }}>
+          <div key={w.week} className="tk-col" style={{ gap: 10 }}>
+            {phaseHeading ? (
+              <h3 className="tk-h3" style={{ marginTop: 8 }}>
+                {phase.title} · weeks {phase.fromWeek}–{phase.toWeek}
+              </h3>
+            ) : null}
+          <div className="tk-card tk-col" style={{ gap: 10 }}>
             <button
               type="button"
               className="tk-between"
@@ -213,6 +250,7 @@ function WeekPlan({
                 onRestore={() => onRestore(w.week)}
               />
             )}
+          </div>
           </div>
         );
       })}

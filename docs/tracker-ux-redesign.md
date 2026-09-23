@@ -3,7 +3,14 @@
 > Scope: Expo mobile app (`mobile/app/tracker`) and web (`/habits`, `/progress`,
 > `/board`) — four sections: **Today** (habits), **90 days** (path), **Program**
 > (weekly build tasks), **Ranks** (tracker leaderboard).
-> Status: approved for build.
+> **Status: BUILT, THEN REVERSED — do not re-apply without checking.**
+> This plan (hairlines, no mascot, a vertical timeline instead of the path) was
+> implemented and then deliberately rolled back: the verdict recorded at the top
+> of `packages/tracker-ui-native/src/primitives.tsx` was that it "read as a
+> form". The live direction is the chunky, game-like one described there, and
+> the game colours are intentionally off-theme. Kept for the audit in §1 and the
+> type/rhythm scale in §2, which are still useful; §§4-6 describe a UI that no
+> longer exists.
 
 ## 1. What is wrong today (audit)
 

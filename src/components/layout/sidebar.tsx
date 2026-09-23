@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import {
   guestNav,
+  memberNavGates,
   primaryNav,
   sidebarGroups,
   visibleGroups,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/nav";
 import { noticeLeadsSomewhere } from "@/lib/notice-links";
 import { useSurfaces } from "@/lib/surfaces";
+import { useMemberLevel } from "@/lib/use-member-level";
 import { openCreateMenu, toggleSidebar, useStore } from "@/lib/store";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
@@ -202,6 +204,8 @@ export function Sidebar() {
   const profile = useStore((s) => s.userProfile);
   /** Sections an admin has switched off never reach the menu. */
   const surfaces = useSurfaces();
+  const level = useMemberLevel();
+  const gates = memberNavGates(surfaces, level);
   const unreadNotif = allNotices.filter(
     (n) => !n.read && noticeLeadsSomewhere(n, surfaces),
   ).length;
@@ -356,7 +360,7 @@ export function Sidebar() {
                 unreadMsg={unreadMsg}
                 unreadNotif={unreadNotif}
               />
-              {visibleGroups(sidebarGroups, surfaces).map((group) => (
+              {visibleGroups(sidebarGroups, gates).map((group) => (
                 <Group
                   key={group.id}
                   group={group}

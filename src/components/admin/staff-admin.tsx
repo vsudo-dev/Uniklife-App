@@ -580,7 +580,16 @@ function InviteModal({
       toast(res.error || "Invite failed", "danger");
       return;
     }
-    toast("Staff invited", "success");
+    /* The access grant and the email are separate outcomes. Reporting only
+       the grant is how an invitation that never arrived looked successful. */
+    if (res.emailed === false) {
+      toast(
+        `Staff added, but the invite email did not send — ${res.emailError || "check Communications → provider"}`,
+        "danger",
+      );
+    } else {
+      toast("Staff invited — invitation emailed", "success");
+    }
     setEmail("");
     setFullName("");
     onClose();

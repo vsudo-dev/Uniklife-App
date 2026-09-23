@@ -10,7 +10,11 @@ import type { NextConfig } from "next";
  * console noise now and as a dead site the day it is promoted to enforcing. */
 const SUPABASE_HOSTS = Array.from(
   new Set(
-    [process.env.NEXT_PUBLIC_SUPABASE_URL, "https://api.unikbiz.com", "https://tbajavepfxxgncnfunvz.supabase.co"]
+    /* The project default is kept alongside the custom domain on purpose: it is
+     the one hostname Supabase always serves, so it stays a working fallback if
+     a custom domain is ever moved again. api.unikbiz.com was removed when the
+     custom hostname moved to api.uniklife.dev and stopped resolving. */
+    [process.env.NEXT_PUBLIC_SUPABASE_URL, "https://api.uniklife.dev", "https://tbajavepfxxgncnfunvz.supabase.co"]
       .filter((u): u is string => typeof u === "string" && u.startsWith("https://"))
       .map((u) => u.replace(/\/$/, "")),
   ),
@@ -100,7 +104,11 @@ const cspDirectives = [
     SUPABASE_WS,
     // First-party media + storage. Wildcards because the hostnames are admin
     // settings (see the storage admin panel), not constants in this repo.
-    "https://*.unikbiz.com https://*.unikbiz.stream https://*.b-cdn.net",
+    /* `*.uniklife.dev` is listed ahead of the move: the CSP has to permit the
+       new media host BEFORE storage_settings points at it, or the first upload
+       after the switch is blocked by the browser with a console error and no
+       hint that the cause is here. Harmless while unused. */
+    "https://*.uniklife.dev https://*.uniklife.com https://*.unikbiz.com https://*.unikbiz.stream https://*.b-cdn.net",
     // Translation: the MyMemory fallback and the Google endpoint.
     "https://api.mymemory.translated.net https://translate.googleapis.com",
     // Maps: raster tiles, MapLibre glyphs, and reverse geocoding.
@@ -122,7 +130,7 @@ const cspDirectives = [
   // Microsoft Office web viewer.
   // Post bodies embed players for links members paste: YouTube, Instagram
   // (reels/posts/IGTV) and Vimeo.
-  `frame-src 'self' https://*.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://www.instagram.com https://player.vimeo.com`,
+  `frame-src 'self' https://*.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://www.instagram.com https://player.vimeo.com https://www.google.com https://maps.google.com`,
   "frame-ancestors 'self'",
   "base-uri 'self'",
   // Razorpay's non-iframe fallback posts a form to its own origin.
@@ -202,6 +210,26 @@ const nextConfig: NextConfig = {
      back to a plain Node host (cPanel/Passenger, VPS, Docker). */
   /* Hide the floating dev-mode indicator badge. */
   devIndicators: false,
+  /* Webpack's default hash is a WASM xxhash64, and on Node 24 it crashes the
+     build worker with "Cannot read properties of undefined (reading 'length')"
+     inside WasmHash._updateWithBuffer. It is a toolchain incompatibility, not
+     anything in this app: the whole stack sits in webpack's hashing.
+
+     Only the Cloudflare path hits it, because @opennextjs/cloudflare runs
+     `next build --webpack`; the default turbopack build is unaffected, which
+     is why `npm run build` passes and `npm run cf:deploy` did not.
+
+     Naming xxhash64 explicitly selects a different WASM hash implementation
+     from the default, and that one does not trip the bug. It is an empirical
+     fix, not a principled one: both are WASM-backed, so the distinction is in
+     the implementation rather than in avoiding WASM.
+
+     Remove this when Node, or webpack, stops disagreeing. */
+  webpack: (config) => {
+    config.output = config.output || {};
+    config.output.hashFunction = "xxhash64";
+    return config;
+  },
   /* Tree-shake heavy icon / font barrels — smaller route chunks = faster clicks. */
   experimental: {
     optimizePackageImports: ["lucide-react", "geist"],

@@ -22,8 +22,8 @@ const POST_KINDS = new Set(["update", "question", "requirement", "achievement", 
  * Absolute URL for sharing.
  *
  * Built from the platform's published address, not from `window.location.origin`
- * — `unikbiz.com` still serves the site as the origin `lms.uniklife.com` proxies
- * to, so a member browsing the old host would otherwise mint links on it and
+ * — `lms.uniklife.com` and `unikbiz.com` both still answer for this site, so a
+ * member browsing one of the older hosts would otherwise mint links on it and
  * keep spreading it. See lib/site.ts.
  */
 export function absoluteUrl(path: string): string {

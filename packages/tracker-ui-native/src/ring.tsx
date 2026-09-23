@@ -58,7 +58,7 @@ export function ProgressRing({
 export function RingLabel({ value, unit, color }: { value: string; unit?: string; color: string }) {
   return (
     <View style={{ alignItems: "center" }}>
-      <Text style={{ color, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{value}</Text>
+      <Text style={{ color, fontSize: 18, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{value}</Text>
       {unit ? <Text style={{ color, fontSize: 11, fontWeight: "600", opacity: 0.8 }}>{unit}</Text> : null}
     </View>
   );

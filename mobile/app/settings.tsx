@@ -55,8 +55,7 @@ import {
   subscribeUserSettings,
   type AuthSessionInfo,
   type DeviceSession,
-  type UserSettings,
-} from "@/lib/user-settings";
+  type UserSettings, loadMemberCode } from "@/lib/user-settings";
 import { fetchMyProfile, updateMyProfile } from "@/lib/profiles";
 import {
   checkForUpdate,
@@ -166,6 +165,7 @@ export default function SettingsScreen() {
   const [profileName, setProfileName] = useState(seed?.profileName ?? "");
   const [bizName, setBizName] = useState(seed?.bizName ?? "");
   const [phone, setPhone] = useState(seed?.phone ?? "");
+  const [memberCode, setMemberCode] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(seed?.avatarUrl);
 
   useEffect(() => {
@@ -181,9 +181,10 @@ export default function SettingsScreen() {
       return;
     }
     if (!hasContentRef.current) setLoading(true);
-    const [st, prof] = await Promise.all([
+    const [st, prof, code] = await Promise.all([
       loadUserSettings(myId),
       fetchMyProfile(myId),
+      loadMemberCode(myId),
     ]);
     setSettings(st);
     applyFromSettings({
@@ -196,6 +197,7 @@ export default function SettingsScreen() {
     setBizName(prof?.company || "");
     setPhone(prof?.phone || "");
     setAvatarUrl(prof?.avatarUrl || undefined);
+    setMemberCode(code);
     setLoading(false);
     hasContentRef.current = true;
     if (SETTINGS_KEY) {
@@ -340,6 +342,7 @@ export default function SettingsScreen() {
               saving={saving}
               displayName={displayName}
               email={email}
+              memberCode={memberCode}
               bizName={bizName}
               phone={phone}
               isDark={isDark}
@@ -509,6 +512,7 @@ function SettingsPanel({
   saving,
   displayName,
   email,
+  memberCode,
   bizName,
   phone,
   isDark,
@@ -524,6 +528,7 @@ function SettingsPanel({
   saving: string | null;
   displayName: string;
   email: string;
+  memberCode: string;
   bizName: string;
   phone: string;
   isDark: boolean;
@@ -679,6 +684,15 @@ function SettingsPanel({
           value={bizName || "Manage"}
           accent="events"
           onPress={() => router.push("/businesses" as never)}
+        />
+        {/* Above Email deliberately: this is the one value that identifies an
+            account to support without exposing an email, and unlike the
+            @handle it never changes. */}
+        <SettingsInfoRow
+          icon="finger-print-outline"
+          label="Member ID"
+          value={memberCode || "—"}
+          accent="muted"
         />
         <SettingsInfoRow icon="mail-outline" label="Email" value={email} accent="muted" />
         <PhoneRow phone={phone} busy={saving === "phone"} onSave={(next) => void onSavePhone(next)} />

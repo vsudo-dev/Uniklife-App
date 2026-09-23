@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 import { registerThisDevice } from "@/lib/device-register";
 import { clearUserScopedData } from "@/lib/session-teardown";
 
@@ -13,6 +14,8 @@ export type MeProfile = {
   handle?: string;
   /** Profile city — resolves the member's own district community. */
   city?: string;
+  /** Member level. Null once the profile has loaded without one. */
+  uniklifeJourney?: JourneyKey | null;
 };
 
 type SessionCtx = {
@@ -52,7 +55,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await supabase
         .from("profiles")
-        .select("id, name, avatar_url, handle, city")
+        .select("id, name, avatar_url, handle, city, uniklife_journey")
         .eq("id", uid)
         .maybeSingle();
       const row = data as {
@@ -61,6 +64,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         avatar_url?: string;
         handle?: string;
         city?: string;
+        uniklife_journey?: string | null;
       } | null;
       setMe({
         id: uid,
@@ -71,6 +75,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           undefined,
         handle: (row?.handle && String(row.handle)) || undefined,
         city: (row?.city && String(row.city)) || undefined,
+        uniklifeJourney: parseJourney(row?.uniklife_journey),
       });
     } catch {
       setMe({ id: uid, name: metaName });

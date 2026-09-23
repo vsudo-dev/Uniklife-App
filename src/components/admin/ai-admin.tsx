@@ -29,6 +29,7 @@ import {
   getPlatformAiUsageSummary,
   listAiServices,
   listAiUsage,
+  listProviderModels,
   MODEL_PRESETS,
   saveAiService,
   setDefaultAiService,
@@ -534,13 +535,41 @@ function ServiceEditor({
   const mode = setupModeFor(doc);
   const isNew = !doc.id;
   const isLockedMajor = mode === "simple" && !!doc.id;
-  const presets = MODEL_PRESETS[doc.vendor] ?? [];
+  /* Live list when the provider has been asked, presets until then. The
+     live list wins because it is the only one that can be right: presets
+     are a snapshot of what existed when they were written. */
+  const [liveModels, setLiveModels] = useState<string[] | null>(null);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const presets = liveModels ?? MODEL_PRESETS[doc.vendor] ?? [];
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<AiConnectionTestResult | null>(null);
 
   function patch(p: Partial<AiService>) {
+    /* A live list belongs to one vendor. Keeping it across a vendor change
+       would offer OpenAI's models for an Anthropic key. */
+    if (p.vendor && p.vendor !== doc.vendor) setLiveModels(null);
     onChange({ ...doc, ...p });
     setTestResult(null);
+  }
+
+  async function refreshModels() {
+    if (!doc.id) {
+      toast("Save the provider first, then refresh", "info");
+      return;
+    }
+    setLoadingModels(true);
+    const { models, error } = await listProviderModels(doc.id);
+    setLoadingModels(false);
+    if (error) {
+      toast(error, "danger");
+      return;
+    }
+    if (!models.length) {
+      toast("The provider returned no models", "info");
+      return;
+    }
+    setLiveModels(models);
+    toast(`${models.length} models from the provider`, "success");
   }
 
   async function runTest() {
@@ -696,6 +725,20 @@ function ServiceEditor({
                   onChange={(e) => patch({ model: e.target.value })}
                   placeholder="model-id"
                 />
+                {/* The suggestions above are a snapshot; this asks the provider
+                    what the key can reach today. */}
+                <button
+                  type="button"
+                  className="mt-2 text-[12px] font-semibold text-brand underline-offset-4 hover:underline disabled:opacity-50"
+                  onClick={() => void refreshModels()}
+                  disabled={loadingModels || !doc.id}
+                >
+                  {loadingModels
+                    ? "Asking the provider…"
+                    : liveModels
+                      ? `Refresh models (${liveModels.length} live)`
+                      : "Refresh models from provider"}
+                </button>
               </Field>
               {doc.docs_url ? (
                 <a

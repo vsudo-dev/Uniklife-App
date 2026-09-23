@@ -1,13 +1,1050 @@
 # Changelog
 
-All notable product and engineering changes for Unikbiz.
+All notable product and engineering changes for Uniklife.
 
 Format: **newest first**. Dates use the project session day. Every session adds
 its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-09-22 — Production-readiness pass: anon could write to the payment gateways
+## 2026-09-23 — Google sign-in broken by the custom-domain move
+
+### AI providers — latest models, four new vendors, and a list that updates itself (0250)
+
+
+### Fixed — gpt-5 returned 200 with nothing in it
+- After the 400 was fixed, the connection test failed differently: *"Provider
+  returned an empty response"*, 200 OK, nine seconds of latency.
+- **Reasoning tokens count against `max_completion_tokens`, and they are
+  spent before a single visible character is produced.** The probe asks for
+  **32 tokens** — ample for a classic model echoing a word back, nowhere near
+  enough for a reasoning model to finish thinking. So the model thought for
+  nine seconds, hit the cap, and returned empty content with
+  `finish_reason: "length"` against a perfectly good key and model id.
+- `chatTuning()` now applies a **floor of 1024** for those models. A floor,
+  not a default: a caller asking for more still gets more; it only stops a
+  caller asking for so little that the reply cannot exist.
+- The failure message now names the likely cause, because an empty 200 is
+  otherwise indistinguishable from a wrong model id.
+
+### Added — OpenRouter properly, and MiMo through it (0251)
+- **OpenRouter's `/models` is public**, so the Refresh button now works for
+  it without a key — which is the moment someone most wants to see what is on
+  offer. Every other vendor still needs its key to answer at all.
+- **Reading that catalogue showed how stale the seeded ids were**, and this
+  is worth recording plainly: they were written from training knowledge, and
+  OpenRouter actually serves `openai/gpt-6-luna`, `anthropic/claude-opus-5.5`,
+  `google/gemini-3.8-flash`, `x-ai/grok-4.7`, `deepseek/deepseek-v4-pro`,
+  `minimax/minimax-m3`, `moonshotai/kimi-k3`, `z-ai/glm-5.3` — several
+  generations past what 0250 put in. The OpenRouter presets are now copied
+  from that response and are **the only model ids in this repo verified
+  against a provider**.
+- **The slug is not the first-party id.** OpenRouter writes
+  `anthropic/claude-fable-5.1` where Anthropic's own API wants
+  `claude-fable-5-1` — dots against dashes. Stripping the vendor prefix to
+  reuse these ids elsewhere would produce 404s, so the other providers'
+  defaults were deliberately left alone rather than guessed at a second time.
+  Refresh is the answer for those.
+- **A MiMo (Xiaomi) provider row**, `vendor = openrouter`, model
+  `xiaomi/mimo-v2.6-pro`. **Correcting what was said a moment earlier:** MiMo
+  was described as having no hosted route and being self-host only. OpenRouter
+  hosts it — `xiaomi/mimo-v2.6-pro`, `-flash` and `mimo-v2.5-pro` are all in
+  its catalogue.
+
+  Still not its own `xiaomi` vendor, because Xiaomi sells no first-party
+  inference and a vendor row needs a base URL that exists. A separate row
+  over the OpenRouter adapter — same endpoint, same `OPENROUTER_API_KEY`, a
+  MiMo model id — is the honest shape, and it is the pattern the three
+  kie.ai rows already use.
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `8834429b`. Migration 0251 applied
+  and verified.
+
+### Fixed — OpenAI 400 on every gpt-5 / o-series request
+- `Unsupported parameter: 'max_tokens' is not supported with this model. Use
+  'max_completion_tokens' instead.` OpenAI renamed the parameter for its newer
+  models and made the old name a **hard error**, not a deprecation — so the
+  0250 model refresh to `gpt-5-mini` turned every OpenAI call into a 400.
+- The same models also reject any `temperature` other than the default, so
+  fixing only the token parameter would have produced a second 400 behind the
+  first. `chatTuning()` handles both, in one place, because there are two
+  OpenAI-compatible call sites (streaming and not) and they must not drift.
+- **Scoped to OpenAI and Azure OpenAI.** Every other vendor on the compatible
+  surface — Groq, Together, Fireworks, DeepSeek, Qwen, MiniMax, Moonshot,
+  Zhipu — still takes `max_tokens`, and OpenRouter normalises it itself.
+  Broadening the change would have broken the providers that currently work.
+- Matched on model family rather than a list of ids, since ids change faster
+  than this file: `/^(gpt-[5-9]|o[1-9](-|$))/`. Checked against gpt-5,
+  gpt-5-mini, gpt-4.1, gpt-4o, o4-mini, o3, o1-preview, chatgpt-4o-latest and
+  gpt-3.5-turbo — only the first two and the o-series switch.
+
+### Added — Xiaomi MiMo
+- `XiaomiMiMo/MiMo-7B-RL` and `MiMo-VL-7B-RL` added to the Hugging Face and
+  vLLM presets, plus open-weight presets for Ollama.
+- **Not added as its own vendor row**, deliberately: Xiaomi publishes MiMo's
+  weights rather than selling inference, so there is no first-party API to
+  point a base URL at. A `xiaomi` vendor would look tidier in the list and
+  fail at the first request. It runs through Hugging Face, or self-hosted on
+  vLLM/Ollama.
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `d66a3ee0`.
+
+**Added Qwen (Alibaba), MiniMax, Moonshot (Kimi) and Zhipu / Z.ai (GLM).**
+All four speak the OpenAI chat-completions shape, so they needed only a base
+URL, an env key name and a seeded row — the existing adapter handles the
+rest. Seeded **disabled and non-default**, like every other provider: adding
+one should never change which model the platform is actually using.
+
+Two details worth keeping:
+- Qwen must use the `dashscope-intl` host outside mainland China; the
+  domestic host rejects international keys.
+- Zhipu's compatible surface is `/api/paas/v4`, not `/v1`. The gateway
+  appended `/v1` to anything that did not already end in it, which would
+  have produced `…/v4/v1`. It now leaves `/v4` alone.
+
+**Refreshed the seeded model ids** across Anthropic, OpenAI, Google, xAI,
+Together, Fireworks, OpenRouter, Perplexity and Cohere. Each update is
+guarded on the model still being the old seeded value, so a provider someone
+has deliberately pinned to a snapshot keeps it — this is for rows nobody has
+made a decision about.
+
+**The important part: the model list is no longer a hardcoded catalogue.**
+A list of "the latest models" is stale within weeks of being written, and a
+stale id does not fail politely — the provider answers 404 at request time,
+so it reads as a broken feature rather than an out-of-date setting. The
+picker now has **Refresh models from provider**, a `list-models` action on
+`ai-gateway` that calls the vendor's own `/models` endpoint and shows what
+the key can actually reach. Anthropic needs its own call (`x-api-key` plus a
+version header rather than a Bearer token); everything else is
+OpenAI-compatible.
+
+The presets remain as a fallback for before anyone presses it, and for the
+vendors that publish no models endpoint. Where a provider offers a moving
+alias (`-latest`, or an unversioned name) it is preferred over a dated
+snapshot, because it ages slowly.
+
+A live list is cleared when the vendor changes, or the picker would offer
+one provider's models for another provider's key.
+
+**MANUAL ACTION — the seeded ids are a starting point, not a verified
+catalogue.** They were written from knowledge with a training cutoff earlier
+than today, so some may already be superseded. After adding a key, press
+Refresh and take what the provider returns as authoritative. Keys go in the
+edge function environment: `QWEN_API_KEY` (or `DASHSCOPE_API_KEY`),
+`MINIMAX_API_KEY`, `MOONSHOT_API_KEY`, `ZHIPU_API_KEY` (or `GLM_API_KEY`).
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `b9911091`. Migration 0250 applied
+  and verified — 27 providers, the four new ones present and disabled.
+
+### Key files
+- `src/lib/ai-services.ts` — `SIMPLE_VENDORS`, `MODEL_PRESETS`,
+  `listProviderModels()`
+- `src/components/admin/ai-admin.tsx` — refresh button and live list
+- `supabase/functions/ai-gateway/index.ts` — base URLs, env keys,
+  `list-models`
+
+### Email sender defaults (0248)
+- Every email template now carries **From name `Uniklife Team`** and
+  **Reply-to `info@uniklife.com`**, and both are column defaults so new
+  templates inherit them. The columns, the Studio fields and the send path
+  all already existed — comm-gateway reads `row.from_name` / `row.reply_to`
+  — and every value was simply null, so mail went out with a bare address
+  and no reply-to.
+- Backfilled only where unset, not blanket: a template already pointed at a
+  different reply-to is expressing an intent, and a migration should not
+  silently undo it. SMS and WhatsApp rows left null, where the fields mean
+  nothing.
+- A monitored reply-to is not only tidiness. Several templates invite a
+  reply in so many words, and those replies were landing on an address
+  nobody watches; mailbox providers also read replies as positive
+  engagement, so mail that can never be replied to looks more like bulk.
+- `auth-otp` sends outside comm-gateway and so never reads those columns —
+  it now carries the same two values itself, including a `reply_to` on the
+  Resend call and `Uniklife Team <address>` on the From header.
+
+### Fixed — Move up and Move down were the same picture
+- Both buttons in the Email Studio's block list rendered a four-way `Move`
+  glyph, one with `rotate-180`. That icon is rotationally symmetric, so the
+  rotation produced an identical image and the two controls were
+  indistinguishable. Now `ChevronUp` / `ChevronDown`, which point.
+
+### Fixed — the broken logo, and two more design/HTML divergences (0249)
+- **The broken image in the Studio preview was the sample value.**
+  `comm_variables.example` for `logo_url` was
+  `https://app.uniklife.com/logo.png` — a 404; that file has never existed.
+  0242 rewrote the host in that value and left the path, so it went from one
+  broken URL to another. **Sent mail was never affected**: `baseVars()`
+  supplies a real `logo_url` at send time, and the preview does not use it.
+- **The send-time logo is now the wordmark**, not the square app icon.
+  Templates render it at 116px wide in a 600px email, where a lettered mark
+  reads as branding and a cropped square reads as a favicon. Used
+  `uniklife-wordmark-light.png`, which is the DARK-lettered file — the
+  suffix means "for light backgrounds", the opposite of how it looks in a
+  listing, and this repo has picked the wrong one before. Checked by opening
+  both. Safe on the white card because every template declares
+  `color-scheme: light`, so clients will not force a dark background behind
+  a transparent PNG.
+- **`email.staff_invite`'s design still held the old copy.** 0245 rewrote
+  `subject`, `body_text` and `body_html` but not `design`, so the Studio
+  showed the new subject above the old body — and a save would have
+  re-rendered `body_html` from those stale blocks and undone 0245. Same trap
+  as 0243/0247, third time.
+- **`email.welcome_credentials` had no design at all**, having been written
+  as hand-authored HTML in 0244. The Studio had nothing to show, and anyone
+  who opened and saved it would have written an empty body over it. Given a
+  design that is a faithful reduction of that HTML.
+- Block shapes were checked against `EmailBlock` before writing them rather
+  than inferred from the UI labels: the "Callout" button produces a `panel`,
+  and `size` is a number for spacers and images while headings use `level`.
+
+### The rule, stated once
+- **`comm_templates.design` is the source of truth for any template that has
+  one.** `body_html` is what sends, but the Studio re-renders it from
+  `design` on save. Changing one without the other either does nothing
+  visible or is silently reverted later. Change both, or neither.
+
+### Deployed
+- `auth-otp` and `comm-gateway`; worker `unikbiz` version `4ce6bded`.
+- Migrations 0248 and 0249 applied and verified by reading the rows back.
+
+### Email — rebrand, navy and gold, and mail that actually sends
+
+**Correction (0247): 0243 recoloured the sent mail but not the editor.**
+The Email Studio preview stayed cornflower blue after 0243, and the reason
+was a wrong conclusion rather than a wrong statement: `meta` was checked for
+stored design blocks, found empty, and the HTML was taken to be the single
+source of truth — but the design is in a column called `design`, not in
+`meta`. All thirteen designs still held `theme.brand: #3159c8`.
+
+Two consequences, the second worse than the first. The Studio showed and
+edited the old blue while the sent mail was navy. And the Studio re-renders
+`body_html` from `design` on save, so the first person to open any template
+and press save would have silently reverted 0243 for that template, one at a
+time, with nothing to point at as the cause.
+
+0247 updates `design -> theme` to match: `brand` navy, `bg` parchment, and
+the new `gold` key. No code change was needed —
+`compileEmailDesign()` already merges `{ ...DEFAULT_THEME, ...design.theme }`,
+which is both why a missing `gold` is safe and why editing `DEFAULT_THEME`
+alone did nothing: the stored value wins.
+
+**Rebrand (0242).** Every template and every Email Studio example moved off
+`Unikbiz` / `unikbiz.com`: OTP subject and bodies, and 31 variable examples
+now pointing at `app.uniklife.com`, with `support@unikbiz.com` becoming
+`info@uniklife.com`. Written as a migration rather than an edit to the 0139
+and 0140 seeds, because those have already run — editing them would change
+history without changing a live row, and the rows are what sends mail.
+
+**Navy and gold (0243).** `DEFAULT_THEME` in `src/lib/email-design.ts` plus
+the thirteen stored HTML bodies. Colours are taken from `globals.css`
+(`--brand: #14406e`, `--gold: #8a6a1f`) rather than invented, so mail and
+site cannot drift into two different blues. `comm_templates.meta` holds no
+design blocks — each row's `body_html` is fully rendered — so changing the
+theme alone would only have affected templates rendered from then on.
+
+Gold is an edge, an eyebrow or panel ink, never body text and never a large
+fill: on white it is about 3:1 at best. The light-theme `#8a6a1f` is used
+rather than the brighter `#d9be86`, which is the dark-theme value — mail
+clients honour `prefers-color-scheme` inconsistently, so there is one shot
+at legibility.
+
+### Fixed — the sender, and the real reason mail went to spam
+- **Four stale sender fallbacks removed** from `auth-otp`:
+  `noreply@unikbiz.com`, `no-reply@unikbiz.com` and Resend's shared
+  `onboarding@resend.dev`. All now resolve to `info@uniklife.com`. A sign-in
+  code from an address that does not match the product is phishing-shaped,
+  and a sign-in code in spam is an account nobody can reach.
+
+  `_shared/email.ts` needed no change — it already fails loudly rather than
+  guessing a sender.
+
+- **Correcting an earlier note:** the standing instruction to leave the OTP
+  sender alone was based on MailerSend, which is not the provider. The
+  configured provider is **Resend**, its `from_identity` was already
+  `info@uniklife.com`, and `uniklife.com` is **verified** there as of
+  2026-09-23 06:26. Switching the sender was never the risk it was recorded
+  as.
+
+- **The actual spam cause is DNS, and it is still open.** Checked rather
+  than assumed:
+
+  ```
+  uniklife.com          SPF  ok   DKIM ok  (send.uniklife.com + resend._domainkey)
+  _dmarc.uniklife.com   MISSING
+  _dmarc.unikbiz.com    v=DMARC1; p=none;
+  ```
+
+  The old domain has DMARC and the new one does not. Gmail and Yahoo have
+  required it from bulk senders since February 2024, so mail is filtered
+  hard regardless of SPF and DKIM passing. **MANUAL ACTION (GoDaddy DNS):**
+  add TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:info@uniklife.com; fo=1`,
+  then tighten to `p=quarantine` once reports are clean.
+
+  Also noted: the root SPF resolves, through its include chain, to Google
+  Workspace only — Resend is not in it. Harmless today because Resend's
+  envelope-from is on `send.uniklife.com`, which has its own SPF, but it is
+  fragile: anything that moves sending to the root domain fails SPF
+  silently.
+
+### Fixed — staff invitations were never sent
+- `inviteStaff` inserted the row and wrote an audit entry. The
+  `email.staff_invite` template and the `staff_invite` event both already
+  existed; **nothing connected them**, so "Staff invited" was a toast and
+  the person heard nothing. Now calls comm-gateway `send-event`.
+- **Non-fatal on purpose.** The invitation is the database row, not the
+  email. If the provider is down the staff member still has access and can
+  be resent; losing the grant because a send failed is the worse outcome.
+  The UI now says "Staff added, but the invite email did not send — reason"
+  instead of reporting plain success.
+- **Redesigned (0245)** in navy and gold: role and sign-in address in a
+  gold-edged card, an instruction to use that exact address, and a "not
+  expecting this?" line — admin access carries real permissions over member
+  data, so an unexpected invite should be reported rather than clicked.
+- `email.welcome_credentials` from 0244 had **no `event_key`**, so
+  `comm_template_for_event()` could never have resolved it and `send-event`
+  would have answered "Unknown event". Event added and wired.
+
+### Fixed — a duplicate flag, caught before it split the rules (0246)
+- 0244 added `profiles.must_change_password`. That was a mistake:
+  **`must_set_password` has existed since 0229** and already does the whole
+  job — set by `admin-import` and by `admin-ops`, drives the set-password
+  screen at first sign-in, cleared by a self-only definer RPC. Two flags
+  meaning almost the same thing is worse than either: whichever the sign-in
+  gate happens to read becomes the rule and the other silently does nothing.
+  The duplicate is dropped; the one already wired wins.
+
+### Added — welcome email with sign-in details (0244), opt-in and throttled
+- `admin-import` accepts **`send_welcome`**, default off. Each newly created
+  member is emailed their username, a readable temporary password and the
+  sign-in link.
+- **The password is readable on purpose.** `randomPassword()` is 48 hex
+  characters — fine for something nobody is ever told, unusable for someone
+  typing on a phone. `temporaryPassword()` is short, grouped, and drops
+  O/0 and I/l/1, because a password that fails when read aloud is a support
+  ticket. It does not need to resist offline attack: it cannot survive first
+  use, since `must_set_password` sends the member straight to the
+  set-password screen.
+- **The flag is written before any mail goes out.** The email says the
+  password is temporary; if the flag write failed after sending, that
+  sentence would be false and the emailed password permanent.
+- **Throttled to one send per 1.2s** (`WELCOME_SEND_GAP_MS`). A new sending
+  domain has no reputation and nothing burns one faster than a burst —
+  providers read ten thousand messages an hour from an unknown domain as a
+  compromised account. An import of ten thousand is meant to take hours.
+- **Send failures are counted, not fatal.** The accounts already exist by
+  then; failing the chunk over a mail outage would turn a successful import
+  into a confusing partial one. The chunk response carries `welcomeSent` and
+  `welcomeFailed`.
+
+### Fixed — `npm run cf:deploy` was broken on Node 24
+- The Cloudflare build runs `next build --webpack`, and webpack's default
+  WASM hash crashes the build worker on Node 24 with "Cannot read properties
+  of undefined (reading 'length')" inside `WasmHash._updateWithBuffer`. Not
+  an app problem — the entire stack is inside webpack's hashing — and
+  invisible until now because the default turbopack `npm run build` does not
+  use it. Pinned `output.hashFunction` to `xxhash64`, which selects a
+  different WASM implementation that does not trip the bug.
+
+### Deployed
+- Edge functions `auth-otp` and `admin-import`. Smoke-tested: `auth-otp`
+  returns its own 400 validation error rather than a 500, so it boots.
+- Worker `unikbiz` (version `a57dbf2c`). `app.uniklife.com/` and `/login`
+  both 200.
+- Migrations 0242–0246 applied to the live database and verified by reading
+  the rows back.
+
+### Key files
+- `supabase/migrations/0242`–`0246` (all applied)
+- `supabase/functions/auth-otp/index.ts`, `supabase/functions/admin-import/index.ts`
+- `src/lib/email-design.ts`, `src/lib/platform-rbac.ts`,
+  `src/components/admin/staff-admin.tsx`, `next.config.ts`
+
+
+### Fixed — diagnosis only; the change is in Google Cloud, not the repo
+- **Google sign-in fails with `Error 400: redirect_uri_mismatch`** on the
+  Android app, and on the website too — same Supabase project, same OAuth
+  client, same callback.
+
+  **Cause: moving Supabase to the `api.uniklife.dev` custom domain changed
+  the redirect URI Supabase hands to Google**, and the OAuth client was never
+  updated. Confirmed by calling `/auth/v1/authorize?provider=google` and
+  reading the `Location` header rather than inferring it:
+
+  ```
+  client_id    : 53190945882-3ak7i3ou6vcom16j6nm6962c5hkrsdfg.apps.googleusercontent.com
+  redirect_uri : https://api.uniklife.dev/auth/v1/callback
+  ```
+
+  The old `https://tbajavepfxxgncnfunvz.supabase.co/auth/v1/callback` is
+  **not** a working fallback: the old host now emits the new `redirect_uri`
+  too, because the custom domain rewrites it project-wide. There is exactly
+  one correct value.
+
+  Nothing in `mobile/lib/google-auth.ts` or `src/lib/auth-security.ts` is
+  wrong. The app's own `uniklife://auth-callback` is a separate hop that
+  Google never sees — it travels as `redirect_to`, and is validated by
+  Supabase's allow list, not by Google.
+
+### Manual action
+- Google Cloud Console → APIs & Services → Credentials → the OAuth 2.0
+  Client ID beginning `53190945882-3ak7i3ou…` → **Authorized redirect URIs**
+  → add `https://api.uniklife.dev/auth/v1/callback`. Keep the old
+  `…supabase.co/auth/v1/callback` entry as well, so detaching the custom
+  domain later does not break sign-in a second time. Allow a few minutes to
+  propagate, then test **both** the app and the website.
+
+---
+## 2026-09-22 — The VKM tracker reads as a training log, and the payment-gateway write hole is closed
+
+### Fixed — the Play permission rejection, for real this time
+- **EAS never sees `mobile/android/`.** It is gitignored with *zero* files
+  tracked, and EAS builds from the git archive — so every EAS build runs
+  `expo prebuild` and generates `android/` from `app.json` instead. The
+  checked-in native project drives **local builds only**.
+
+  This invalidated the earlier fix and the verification of it. Removing the
+  `<uses-permission>` lines from `android/app/src/main/AndroidManifest.xml`
+  changed nothing on EAS, and the APKs inspected to 'confirm' the fix were
+  local builds using that same unshipped manifest. Builds **207, 208 and
+  209 therefore still contain `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`** —
+  209 is in Play Console and must not be promoted.
+
+- **The real source was `expo-media-library`'s config plugin.** Its
+  `granularPermissions` option defaults to `['photo','video','audio']`, and
+  it maps those onto exactly `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` and
+  `READ_MEDIA_AUDIO` at prebuild time. The library's own
+  `AndroidManifest.xml` declares none of them, which is what was checked
+  earlier and why the plugin was ruled out — the manifest and the plugin are
+  different things, and only the plugin runs on EAS.
+
+  Fixed by setting `granularPermissions: []` on the plugin in `app.json`.
+  Safe because `media-save.ts` requests write-only access, and
+  `expo-media-library` asks for no permission at all in that mode on Android
+  13+.
+
+- **`gradleCommand` reverted in `eas.json`.** Pointing it at
+  `:app:bundlePlayRelease` broke the build with a bare
+  `EAS_BUILD_UNKNOWN_GRADLE_ERROR`: the flavour exists only in the
+  checked-in project, and EAS's prebuilt one has no flavours, so the task
+  did not exist. Diagnosed by running the identical command locally, where
+  it succeeded — the discrepancy was the clue.
+
+### The rule this establishes
+- **For anything shipped to Play, `app.json` and the config plugins are the
+  source of truth. Editing `mobile/android/` has no effect on an EAS build.**
+- The checked-in `mobile/android/` drives **local** builds, which is where
+  the `sideload` flavour and its `REQUEST_INSTALL_PACKAGES` live. That is
+  also why the in-app updater can exist for R2 members without any risk of
+  reaching the Play bundle: not because of the flavour split as originally
+  described, but because the permission is in a file EAS never reads.
+- Anything that must apply to both has to be expressed twice — once in
+  `app.json` for EAS, once in `android/` for local — or the native directory
+  has to start reaching EAS via a `.easignore`.
+- **Verify permissions on the artefact that will actually be uploaded**, by
+  unpacking the `.aab` and reading `base/manifest/AndroidManifest.xml`. A
+  locally built APK is a different artefact from a different manifest.
+
+### Changed
+- **Build `1.5.1 (211)` uploaded to Play** as a draft on the production
+  track — the first build carrying the plugin fix. Supersedes 209.
+
+### Key files
+- `mobile/app.json` — `granularPermissions: []` on `expo-media-library`
+- `mobile/eas.json` — `gradleCommand` overrides removed
+
+### Added
+- **Two Android distributions, one codebase.** Members reported that the
+  in-app Update button now bounces out to Chrome to download the APK, where
+  it used to download inside the app with a progress bar. That was not a
+  regression to undo blindly: the browser hand-off exists because installing
+  an APK in-app needs `REQUEST_INSTALL_PACKAGES`, and that permission is what
+  made the app unpublishable on Play in the first place. Google grants it to
+  file managers and browsers; a community app that declares it draws a manual
+  policy review it does not pass — and the listing already carries one
+  Photo-and-Video strike from earlier today.
+
+  There is no middle option at the technical level, because without the
+  permission Android refuses the install intent outright and an in-app
+  progress bar would simply dead-end. So the build was split instead:
+
+  - **`play`** — the AAB for Google Play. No `REQUEST_INSTALL_PACKAGES`.
+    Updates come from Play.
+  - **`sideload`** — the APK published to R2 for members who installed before
+    the store listing existed. Declares the permission in its own
+    `android/app/src/sideload/AndroidManifest.xml`, so the in-app download and
+    installer work again.
+
+  Same `applicationId` — these are the same app, not two. Verified by
+  building both and dumping their merged manifests: `play` has neither
+  `REQUEST_INSTALL_PACKAGES` nor any `READ_MEDIA_*`; `sideload` has the
+  former and not the latter.
+
+- **The update route is chosen by remote config, not by a build constant.**
+  This is the part that would have been a bug if done the obvious way. Baking
+  a flag into the JS bundle drifts: publish an OTA from the Play build, let it
+  land on a sideload shell, and the Update button silently points at a Play
+  listing the member cannot use. `androidOnPlay` is fetched at runtime and
+  cannot drift that way. `true` opens the listing; `false` downloads and
+  installs in-app. Every failure path in `downloadAndInstall` still ends at
+  the browser rather than at an error, because this button is the only way
+  out of a forced-update gate.
+
+- **Progress bar restored** in `update-sheet.tsx` — percentage on the button
+  and a fill bar beneath. The APK is ~160 MB and a bare spinner for that long
+  reads as a hang. On the Play build no progress is ever reported, so it falls
+  back to the spinner; one component serves both routes.
+
+### Changed
+- **`bundleRelease` and `assembleRelease` no longer exist** — adding flavours
+  replaces them with per-flavour tasks. `eas.json` production now runs
+  `:app:bundlePlayRelease`, preview runs `:app:assemblePlayRelease`,
+  `npm run build:aab` targets the play flavour and a new `npm run build:apk`
+  builds the sideload APK. A build started before this change still used the
+  old task and was unaffected.
+
+### Rejected advice, recorded so it is not retried
+- **`npx expo prebuild --clean` must not be run on this project.** Suggested
+  as the fix for the permission problem. It regenerates `android/` from
+  `app.json` and would discard the hand-written `versionCode` in
+  `build.gradle`, the App Link hosts, the `runtimeVersion` latch and now the
+  product flavours. The manifest carries a comment saying exactly this.
+- **Removing `expo-media-library`** was suggested on the theory that it
+  declares the broad permissions. It does not — its manifest declares only
+  `READ_MEDIA_VISUAL_USER_SELECTED` and the `maxSdkVersion=32` storage pair —
+  and it is genuinely used by `media-save.ts` for save-to-gallery.
+- **`app.json`'s `android.permissions`** was never the source. This is a bare
+  workflow; the checked-in `AndroidManifest.xml` is what ships.
+
+### Key files
+- `mobile/android/app/build.gradle` — `flavorDimensions` + `play`/`sideload`
+- `mobile/android/app/src/sideload/AndroidManifest.xml` (new)
+- `mobile/lib/app-update.ts` — `downloadAndInstall` restored, gated on
+  `androidOnPlay`
+- `mobile/components/update-sheet.tsx` — progress bar
+- `mobile/eas.json`, `mobile/package.json` — flavour-aware build commands
+
+### Fixed — Play policy rejection
+- **Play rejected the listing under the Photo and Video Permissions policy**
+  for requesting `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. Apps targeting
+  API 33+ may only ask for those if the system photo picker cannot do the job.
+  Here it can, so the permissions had to go rather than be justified.
+
+  **Where they came from.** Not from a library — checked both, and neither
+  `expo-image-picker` nor `expo-media-library` declares them. They were
+  hand-written into `android/app/src/main/AndroidManifest.xml`. This is a bare
+  workflow, so `app.json`'s `android.permissions` is not what ships; deleting
+  the lines from the manifest removes them from the merged result outright and
+  no `tools:node="remove"` was needed. Dropped `READ_MEDIA_IMAGES`,
+  `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` (nothing reads the audio library) and
+  our duplicate `READ_MEDIA_VISUAL_USER_SELECTED`, which
+  `expo-media-library` declares itself and which is the granular permission
+  Google actually prefers.
+
+- **Removing the permission alone would have broken image picking**, which is
+  the part worth stating plainly. Four call sites gated the picker behind
+  `ImagePicker.requestMediaLibraryPermissionsAsync()`. With the permission no
+  longer in the manifest that request resolves to **denied**, so every one of
+  them would have refused before the picker opened. The gates are gone:
+  `expo-image-picker` 57 routes `launchImageLibraryAsync` through the Android
+  photo picker, which grants access to the chosen items with no permission at
+  all. Sites: `app/create/post.tsx`, `components/create-sheet.tsx`,
+  `components/locker-panel.tsx`, `lib/image-upload.ts`.
+
+- **Download-to-gallery was left exactly as it was**, after reading
+  `expo-media-library`'s Kotlin rather than guessing. `media-save.ts` calls
+  `requestPermissionsAsync(true)` — write-only — and `getManifestPermissions()`
+  returns an **empty array** for write-only on Android 13+, so nothing is
+  requested and it resolves granted. On Android ≤12 it asks for
+  `WRITE_EXTERNAL_STORAGE`, which is still declared with `maxSdkVersion="32"`.
+  The feature keeps working on both.
+
+- **`android:requestLegacyExternalStorage="true"` removed.** It has had no
+  effect since `targetSdk` passed 29 and only signals broad-storage intent to
+  a reviewer reading the manifest.
+
+### Changed
+- **`runtimeVersion` 1.4.0 → 1.5.0, version 1.4.2 → 1.5.0.** Changing the
+  permission set is a native change, and the manifest's own comment says to
+  move the latch when that happens: an OTA bundle written for the new
+  permission model must never land on a 1.4.x shell that still has the old
+  one. Bumped in `AndroidManifest.xml`, `build.gradle` and `app.json`
+  together. Existing 1.4.x installs stop receiving OTA updates and need the
+  new binary — which is correct, and they are sideloads that must be
+  reinstalled for the signing change anyway.
+
+### Audited, and clean
+- `REQUEST_INSTALL_PACKAGES` is not declared and the in-app APK installer is
+  gone (`openStoreUpdate()` opens Play instead) — that would have been the
+  next rejection, under Device and Network Abuse.
+- `targetSdk` is compliant: Play accepts an upload only if it is, and `208`
+  uploaded.
+- Remaining permissions are all backed by a real feature: camera, microphone,
+  contacts, location, activity recognition, notifications, media-playback
+  foreground service.
+
+### Still to do
+- `mobile_app.androidOnPlay` must be flipped to `true` in admin once the
+  listing is live, or the in-app update button keeps sending members to the
+  R2 build instead of Play.
+
+### Added
+- **`docs/PLAY_APP_ACCESS.md`** — the Play Console *Sign-in details*
+  declaration (renamed by Google from *App access*), answered and ready to
+  paste. The answer is **Yes, restricted**; the app matches four of Google's
+  triggers at once — account sign-in, `UNIK` referral codes, OTP, and
+  level-gated content — so answering "No" would be a false declaration and the
+  reviewer would simply hit the login wall and close the submission.
+
+  The reviewer-facing block is written for a Google reviewer rather than in
+  product voice, and its most important line is a **warning not to use the
+  Email OTP or Phone OTP tabs**: those send a code to the account owner, which
+  a reviewer will never receive. Verified in the code that this is safe advice
+  — `login-card.tsx` and `mobile/app/(auth)/login.tsx` both default to
+  `"password"`, and `emailPassword` defaults to `true` in
+  `src/lib/auth-security.ts`.
+
+  Also records the two ways the declaration silently goes stale: turning off
+  email + password sign-in in Admin → Security, and letting the reviewer
+  account lapse or drop below VKM.
+
+### Changed
+- **`docs/STORE_SUBMISSION.md`**: §1.3 now points at the new document instead
+  of describing the field in one line, and the stale header note claiming
+  `app.json` is at `1.2.91 / 192` is replaced — it is synced to `1.4.2 / 206`,
+  and the note now explains the part that actually matters, that EAS *seeds*
+  remote versioning from `app.json` even though it then owns the number.
+
+### Key files
+- `docs/PLAY_APP_ACCESS.md` (new)
+- `docs/STORE_SUBMISSION.md` — §1.3 and the version note
+
+### Release status — Android `1.4.2 (208)` — **uploaded to Google Play**
+- **Built, verified, and uploaded as a DRAFT release on the `production`
+  track.** It is on Play; it is **not live to users** until the store listing
+  is completed and the release is rolled out from Play Console.
+  Submission: <https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/41747f93-6719-47d9-9c37-a05bb5863699>
+- Two attempts were needed, and the second failure was the informative one:
+  with the default `releaseStatus: "completed"` Play answered *"The app is
+  missing the required metadata to submit"*, because a completed production
+  release requires a finished store listing and content declarations. Setting
+  `"releaseStatus": "draft"` in `eas.json` uploads the bundle first and lets
+  the listing be completed around it. **This also disproves the claim made
+  earlier in this section that the first upload must be done by hand** — it
+  does not; that claim has been corrected here and in
+  `docs/RELEASE_SIGNING.md`.
+- `eas.json` keeps `releaseStatus: "draft"` for now, so future submissions
+  also land as drafts and need a deliberate rollout click. Remove it once the
+  listing is live if you want `eas submit` to roll out directly.
+- Earlier artefact:
+  <https://expo.dev/artifacts/eas/WRcYa2u3CLeDzuv5C3g5xUfy3yEOHPcjRffZD5oZs6Q.aab>
+- **The environment fix is confirmed inside the binary**, not just in the
+  build log: `index.android.bundle` now contains `https://api.uniklife.dev`
+  and the `sb_publishable_` key. Build `207` had neither. `207` is dead —
+  do not upload it.
+- A Google Play service account key was supplied and installed at
+  `mobile/google-play-service-account.json` (gitignored by two rules;
+  confirmed untracked).
+- `eas submit` **authenticated successfully** and reached Fastlane supply,
+  then failed on a single specific thing:
+
+  > `PERMISSION_DENIED: Google Play Android Developer API has not been used
+  > in project 384905506709 before or it is disabled.`
+
+  So the credential is valid and correctly wired; the API is simply off in
+  the Google Cloud project that issued it (`gen-lang-client-0295744922`).
+
+### Manual actions to finish the Play release, in order
+1. **Back up the EAS upload keystore** —
+   `cd mobile && npx eas-cli credentials --platform android` → Keystore →
+   Download. Do this *before* the first upload; it cannot be recovered later
+   without Play's key-reset process.
+2. **Enable the Play Developer API** —
+   <https://console.developers.google.com/apis/api/androidpublisher.googleapis.com/overview?project=384905506709>
+   Then wait a few minutes for propagation.
+3. **Grant the service account access in Play Console** — Users and
+   permissions → Invite user →
+   `uniklife-app@gen-lang-client-0295744922.iam.gserviceaccount.com` → give it
+   release permissions on the Uniklife app. Enabling the API is not enough on
+   its own; the account also has to be a user of the developer account.
+4. ~~Upload `208` by hand~~ — **done via `eas submit`** (draft release).
+   **Now: complete the store listing in Play Console** — main store listing
+   copy, icon, feature graphic, screenshots, App content declarations, Data
+   safety (`docs/PLAY_DATA_SAFETY.md`), content rating, target audience, and
+   the App access reviewer account, since signup is invite-only. Then promote
+   the draft release and submit for review.
+5. **Rotate the service account key.** It was pasted into a chat transcript,
+   so it should be treated as disclosed: Google Cloud → IAM → Service
+   Accounts → Keys → add a new key, download it over the same path, delete
+   the old one.
+6. After enrolling in Play App Signing, update
+   `public/.well-known/assetlinks.json` with the fingerprint **Play shows**
+   and redeploy the web app.
+
+### Fixed
+- **Build `207` shipped with no backend URL in it and would have been a dead
+  app on the store.** Caught by unpacking the AAB rather than reading the
+  build log — the same lesson this project learned the hard way in August.
+
+  `mobile/lib/supabase.ts` reads `process.env.EXPO_PUBLIC_SUPABASE_URL`,
+  which Expo inlines into the JS bundle **at build time**. Those values live in
+  `mobile/.env`, `.env*` is gitignored, and EAS builds from the git archive —
+  so the file never reached the builder. EAS said so plainly and it was read
+  past twice: *"No environment variables with visibility 'Plain text' and
+  'Sensitive' found for the 'production' environment."*
+
+  Proof from inside the artefact: `index.android.bundle` contained exactly one
+  first-party host, `https://app.uniklife.com`, and **no** `api.uniklife.dev`,
+  no `*.supabase.co`, and no substituted `EXPO_PUBLIC_SUPABASE_*`. Every call
+  would have short-circuited on the `!supabase` guard — sign-in, feed, courses,
+  uploads — surfacing as *"Cloud is offline"* on a fresh install. Local APKs
+  were unaffected because the local build reads `.env` directly, which is
+  exactly why it had never shown up.
+
+  Fixed by storing both variables on EAS (`eas env:set`, `plaintext`
+  visibility, `production` + `preview` — they are `EXPO_PUBLIC_` and are
+  embedded in the bundle, so they are public by construction) and rebuilding.
+  **`207` must not be published.**
+
+### Changed
+- **Rebuilt as `1.4.2 (208)`** with the environment present, reusing the same
+  EAS keystore (`x7ai422uPT`) so the upload identity does not change.
+
+### Verified on the `207` artefact
+- Signing certificate is the EAS key, not `CN=Android Debug` — see the entry
+  above.
+- No `unikbiz` host anywhere in the JS bundle; the only first-party host is
+  `app.uniklife.com`. The `unikbiz.com` entries that remain in
+  `associatedDomains` / `intentFilters` are the deliberate deep-link safety
+  net, not a leftover.
+- The in-app updater is **not** affected by the `versionCode 206` that
+  `app.config` still reports: `lib/app-update.ts` reads
+  `Application.nativeBuildVersion`, which is the real native value.
+
+### Not done, deliberately
+- **`android.versionCode` left in `app.json`** even though EAS prints
+  *"recommended to remove this value"*. It is ignored for remote versioning,
+  but it is also the **seed** EAS uses the first time a project's remote
+  version is initialised — and a stale seed is precisely what nearly shipped a
+  downgrade earlier today. Keeping it costs a warning; removing it means the
+  next remote-version reset seeds from nothing. Keep it in step with
+  `build.gradle`.
+
+### Blocked
+- **Publishing to Play could not be done.** `eas submit` fails at
+  `./google-play-service-account.json doesn't exist`; there is no key in the
+  repo, none in EAS environment variables, and none in EAS credentials.
+  **MANUAL ACTION:** Play Console → Setup → API access → create a service
+  account, grant it release permission, download the JSON to
+  `mobile/google-play-service-account.json` (gitignored).
+
+  > **Correction, same day:** this entry originally said the first upload had
+  > to be made by hand in Play Console. That is wrong — `eas submit` uploaded
+  > `208` into a listing with no prior bundle. What it needs is
+  > `"releaseStatus": "draft"`; only the default `completed` requires the
+  > listing to be finished first.
+
+### Security
+- **A package has one upload key, and we nearly made two.** The release docs
+  told the human to run `keytool` and create a local upload keystore. That
+  instruction was written before EAS existed in this project's release path,
+  and it is now actively dangerous: the first EAS production build created a
+  keystore in the cloud and signed `1.4.2 (207)` with it. Whichever key signs
+  the first bundle Play accepts becomes the upload key **permanently** —
+  following both instructions would have locked out either EAS builds or local
+  builds, decided by nothing but upload order, with no undo short of Play's
+  key-reset process.
+
+  `docs/RELEASE_SIGNING.md` now opens with that warning and the correct order
+  of operations; the `keytool` section is explicitly scoped to sideload-only
+  APKs. §1.1 of `docs/STORE_SUBMISSION.md` is marked resolved, with the
+  remaining action changed from *"generate a keystore"* to **"download and
+  back up the one EAS made, before the first Play upload"**.
+
+### Changed
+- **Play Console listing exists** — created 2026-09-22 as *Uniklife*, package
+  `com.uniklife.app`, app / free, default language `en-IN`. `eas submit` can
+  only upload to a listing that already exists, so this was a prerequisite;
+  the docs now say it is met rather than pending.
+- **The account is an Organisation account, so the closed-testing gate does
+  not apply.** §9 previously left this open as "check which type yours is",
+  and an earlier entry today flagged the 12-testers/14-day rule as a possible
+  two-week block on the `production` track. It is not one: that rule covers
+  personal accounts opened after 13 November 2023 only. §9 and the timeline
+  table now say so, and the `production` track in `eas.json` is correct
+  rather than aspirational.
+
+### Still open
+- **Reviewer credentials.** Signup is invite-only, so a reviewer cannot get in
+  on their own. Play *App access* and App Store Connect both need a real
+  account at **VKM** level, enrolled in at least one course and one community,
+  that will still work months from now. **MANUAL ACTION** — it sets a
+  password, so it is not something to script into the repo.
+- **Play service account JSON** for `eas submit` (Play Console → Setup → API
+  access → download to `mobile/google-play-service-account.json`, gitignored).
+- **iOS** is unchanged: still needs an Apple Developer Program membership
+  before a distribution certificate can be minted.
+- **`assetlinks.json` still carries the debug key's SHA-256.** Once Play App
+  Signing is enrolled, replace it with the fingerprint **Play shows** (App
+  signing → App signing key certificate) — not the EAS upload key's — and
+  redeploy the web app, or Android App Links stop verifying and every shared
+  `app.uniklife.com` link silently opens in a browser instead of the app.
+
+### Key files
+- `docs/RELEASE_SIGNING.md` — leading warning, corrected order of operations,
+  `keytool` scoped to sideload builds, track note corrected
+- `docs/STORE_SUBMISSION.md` — §1.1 resolved, §9 marked N/A, checklist and
+  timeline table updated
+
+### Changed
+- **First EAS production build of Uniklife for Android — `1.4.2 (207)`, an
+  AAB on the `production` channel. Finished successfully** (22 min, artefact
+  109 MB). Until now releases were APKs built locally and pushed to R2; this
+  is the first artefact in the format Play accepts.
+
+  The signing was **verified on the downloaded artefact**, not taken from the
+  build log: `keytool -printcert -jarfile` shows a certificate minted
+  2026-09-22 14:41 IST — one minute before the build started — valid to 2054,
+  with SHA-256
+
+  ```
+  E7:13:93:D7:1E:F4:AB:06:DD:0A:52:C1:CE:71:E9:AD:36:BC:11:95:84:C5:7C:FD:1B:CF:16:01:9E:3A:EC:62
+  ```
+
+  That is not `CN=Android Debug`, and it is not the `FA:C6:17:45:…` debug
+  fingerprint pinned in `public/.well-known/assetlinks.json` — which is the
+  proof both that the debug-signing debt is genuinely retired for Play builds
+  and that the assetlinks file is now stale. (The EAS key's subject DN is
+  empty; that is EAS's default and Play accepts it, since Play App Signing
+  re-signs for distribution and only the upload key's *identity* matters.)
+
+### Fixed
+- **`app.json` was two releases behind `build.gradle` and would have shipped a
+  version that Play rejects.** The bare workflow reads its version from
+  `build.gradle` (1.4.2 / 206), so `app.json` had been left at **1.2.91 /
+  versionCode 192** without anything breaking. EAS production builds use
+  `appVersionSource: "remote"`, remote versioning had **never been
+  initialised**, and EAS seeds the first one from the *app config* — so the
+  first build would have come out as versionCode **193**, below the 206 already
+  in users' hands. Play rejects a lower versionCode outright, and the in-app
+  updater compares the same number. Synced `app.json` to `build.gradle` before
+  building; EAS then seeded from 206 and produced 207 as it should.
+- **`expo-video` was registered twice in `plugins`.** Its config mods ran
+  twice on every prebuild. Harmless while both copies were identical, which is
+  exactly why it would not have stayed harmless.
+
+### Blocked — needs credentials, not code
+- **iOS could not be built.** `eas build -p ios` reached credentials and
+  stopped: *"Distribution Certificate is not validated for non-interactive
+  builds."* Minting one needs a signed-in **Apple Developer Program**
+  membership (paid, and the account must exist first). There is also still no
+  `mobile/ios/` directory — EAS would generate it by prebuild, so that part is
+  not a blocker, but the certificate is. **MANUAL ACTION:** enrol, then run
+  `eas build -p ios --profile production` *interactively* and sign in when
+  prompted.
+- **Neither store submission could run.**
+  - Play: `eas.json` points at `./google-play-service-account.json` and **no
+    such file exists anywhere in the repo**. **MANUAL ACTION:** create a
+    service account in Google Cloud, grant it release permissions in Play
+    Console, download the JSON to `mobile/` (it is gitignored — keep it that
+    way). The API cannot create the *listing*, but it can make the first
+    upload into one — see the correction further up this section.
+  - App Store: `eas.json` still has `REPLACE_WITH_YOUR_APPLE_ID_EMAIL`,
+    `REPLACE_WITH_APP_STORE_CONNECT_APP_ID` and `REPLACE_WITH_YOUR_TEAM_ID`.
+  - The Play submit `track` was `internal`; set to `production` as asked. **It
+    will be refused until closed testing is satisfied** if the developer
+    account is a personal one created after 13 November 2023 — 12 testers
+    opted in for 14 continuous days (§9 of `docs/STORE_SUBMISSION.md`).
+
+### Security
+- **EAS generated a brand-new upload keystore in the cloud for this build**
+  ("Created keystore"), because the project had no EAS Android credentials.
+  This finally retires the signing debt recorded against every release so far —
+  those were signed with React Native's *public debug keystore*, which anyone
+  can sign with. The consequence is the one that was always going to come with
+  fixing it: **the AAB is signed with a different key than the sideloaded
+  1.4.2 APK, so it is not an in-place upgrade.** Anyone running an R2-installed
+  build must uninstall before installing from Play. That is the correct trade,
+  but it is a one-time break and users should be told. The new keystore lives
+  on EAS servers — **MANUAL ACTION:** back it up with
+  `eas credentials -p android` → download, and store it somewhere durable;
+  losing it means never being able to update the Play listing again.
+
+### Key files
+- `mobile/app.json` — version 1.4.2 / versionCode 206, duplicate plugin removed
+- `mobile/eas.json` — Play submit track `internal` → `production`
+
+Build: <https://expo.dev/accounts/uniklife01/projects/uniklife/builds/a372830d-2e9a-4e04-a723-520fe8febb39>
+
+### Added
+- **Venu Kalyan is now a real entity in the site's structured data, and the
+  About page says who he is.** Searches for "Uniklife" kept resolving to
+  unrelated companies with similar names, and the reason was that the brand had
+  no human attached to it and not one confirmed social profile. The
+  Organization schema now carries a `founder` Person node — name, job title,
+  and the profiles he actually posts from — joined back to the organisation by
+  `worksFor`, so the two form one graph rather than two unconnected blobs.
+
+  Every URL was fetched and read before being listed, not merely checked for a
+  200: Facebook in particular answers 200 for pages that do not exist. The
+  confirmed set is `venukalyan.com`, YouTube `@venukalyan`, LinkedIn
+  `venukalyan01`, Instagram `venukalyan01` and Facebook `venukalyan01` for him;
+  `uniklife.com`, `facebook.com/uniklife01` and the `t.me/UnikLife` channel for
+  the brand. The two lists are kept apart on purpose — putting a person's
+  accounts on an Organization tells Google the man and the company are the same
+  thing, which is the exact confusion the markup is there to resolve.
+- **The About page and the FAQ now describe him properly** — business growth
+  strategist based in Hyderabad, Osmania University, the Unik Life Group,
+  teaching in Telugu and English, and the cities the workshops have run in —
+  with his profiles listed under the section so a reader can verify it. A new
+  FAQ answer, *"Where can I follow Uniklife?"*, names the official accounts so
+  that anything else using the name is visibly not us. Added to both the web
+  and mobile copies of `legal-content.ts`. Still no prices anywhere.
+- **The SEO admin can now edit the fields the last two sessions added.** The
+  Google Maps link and coordinates were wired into the page and the schema but
+  had no form controls, so they could only be changed in the database; the
+  founder fields would have had the same problem. All five are on the form now,
+  and the address became a textarea because it is several lines on the page and
+  in `PostalAddress`, and a single-line input was silently flattening it.
+
+### Fixed
+- **The Organization schema was emitting `geo` inside `contactPoint`**, where
+  it is not a valid property. Introduced earlier the same day: the edit that
+  added coordinates matched `telephone: seo.orgPhone` with a replace-all, and
+  that line appears twice. A validator flags the invalid node and a knowledge
+  panel can drop the whole block, so this was quietly costing the markup the
+  thing it was added for.
+
+### Not done, deliberately
+- **`orgLegalName` was left as "Uniklife".** Research turned up *Kalyans Unik
+  Life (OPC) Private Limited* (CIN `U74999TG2017OPC116269`, RoC-Hyderabad) —
+  but the MCA register shows it **struck off**. Publishing it as the legal name
+  in schema and in store listings would assert a company that no longer trades,
+  which is a claim a reviewer can check. **MANUAL ACTION:** confirm the current
+  registered entity and set it in Admin → SEO.
+- **"United Business Mastery"** appeared in one secondary source for UBM.
+  `venukalyan.com` — the primary source — says **Ultimate** Business Mastery,
+  so the existing copy stands.
+
+### Key files
+- `src/lib/seo.ts` — `orgFounderName`/`orgFounderJobTitle`/`orgFounderSameAs`
+  settings, `founderJsonLd()`, confirmed `orgSameAs` defaults, `contactPoint`
+  fix
+- `src/components/admin/seo-admin.tsx` — map URL, coordinates and founder
+  fields; address as a textarea
+- `src/app/(public)/about/page.tsx` — `PROFILES`, expanded "Who runs it"
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts` — founder answer
+  expanded, "Where can I follow Uniklife?" added
+
+No migration. Verified: `tsc --noEmit` clean, 20/20 tests, `npm run build`
+clean, and the `#founder` Person node confirmed present in the prerendered
+output rather than only in the source.
+
+### Changed
+- **`docs/STORE_SUBMISSION.md` re-checked against current store rules**, using
+  Google and Apple documentation rather than memory, because both moved this
+  year. Three substantive corrections:
+
+  - **Apple wants 1320×2868 iPhone screenshots**, not the 1290×2796 the doc
+    had. That was the older 6.7″ spec; Apple now takes only the largest
+    display in each family and rejects sizes that are merely close.
+  - **A privacy manifest is mandatory and this repo has none.**
+    `PrivacyInfo.xcprivacy` was missing from the doc entirely. Apple’s binary
+    analysis checks for it at submission, so its absence is an upload-time
+    rejection, not a review note. It matters here because Expo pulls in
+    several “required reason” APIs — file timestamps, `UserDefaults`, disk
+    space — and the app-level manifest must agree with the Play Data Safety
+    answers, since they describe the same collection to two stores.
+  - **Target API 36 is now the Play requirement** for new apps and updates,
+    and the APK already reports `targetSdkVersion 36`, so that one is met.
+
+  The closed-testing rule is now stated precisely: 12 testers for 14
+  consecutive days, where “opted in” means installed and not merely invited;
+  personal accounts created after 13 Nov 2023 only; it was 20 until Dec 2024,
+  so older guides mislead; production review is 7 days or less.
+
+  **All ten store URLs verified 200 signed out on `app.uniklife.com`**, in a
+  table marking which store requires which. `app.uniklife.com` is the address
+  to use in both consoles — `uniklife.dev` serves the same app but is the
+  Worker origin, not the published address.
+
+  A dated requirement-check table and the source links close the document.
+- **The tracker is switched off on web and in the app, behind a staff toggle.**
+  `surface.tracker` in `platform_features` is now `global_enabled = false`,
+  which hides it everywhere the moment the entitlement resolves — no rebuild
+  needed to turn it back on. Admin → Plan features is the switch, and it
+  governs web and the app together.
+
+  **It is now opt-in rather than opt-out, and that is the substantive change.**
+  Every other surface follows this codebase’s “absent reads as on” rule, which
+  is right for a shipped feature — a phone in a tunnel should not lose the
+  marketplace. A held-back feature is the opposite case: “we could not ask the
+  server” has to resolve to HIDDEN, or the tracker reappears on every offline
+  launch and every failed resolve, which is exactly when nobody is watching.
+  `surfacesOf()` on both sides now reads it with `actionOn` instead of
+  `sectionOn`.
+
+  The two gates also lost their `surfaces.ready &&` guard. Blocking only once
+  ready meant the section rendered for a beat on every load and then vanished
+  — a flash of a feature that is supposed to be off. `false` is the right
+  answer before the resolve lands as well as after it.
+
+  Verified against the live resolver: `surface.tracker` reports `false` while
+  `surface.learning` still reports `true`, so the switch is doing the work and
+  not something broader.
+
+  Shipped both ways: **1.4.2 (206)** published to R2 with the manifest and the
+  previous APK pruned, and the same change pushed as the **first OTA update**
+  (runtime 1.4.0, group `5dc69fe7`) so devices already on 205 get it without
+  downloading 157 MB.
+- **Release 1.4.1 (205) published — and the release convention written down.**
+  The manifest now advertises 205, the previous APKs were pruned from R2, and
+  a device on 204 is offered the update.
+
+  The convention, recorded in the script header so it is not a judgement call
+  each time: a release is ONE command that uploads, **removes the previous
+  APK**, and publishes `system_settings.app_update`. Uploading without
+  publishing is not a release — R2 is storage, the manifest is what the app
+  reads. Builds 200 through 204 went to R2 with the manifest left on 199, so
+  six APKs existed that reached nobody while Settings correctly reported the
+  device was current. That read as a broken updater and was not one; nothing
+  had been released. `--no-manifest` now documents itself as for hand-testing
+  only.
+
+  Consequence worth knowing: the prune deleted 1.3.0 through 1.4.0 from R2.
+  Only the advertised build is kept, so there is no rollback artefact — a
+  rollback means rebuilding from source.
+- **The phone tracker is one programme with four jobs, instead of four
+  different toys.** Today opens with the date, the day number, the streak and
+  one ring. The week is a row of days. Each habit is a row: a check on the
+  right for a simple habit, the counter (steps, water, workout, pages,
+  journal) under the ones that need it. The first unfinished habit is marked,
+  not copied into a second card. The 90 days are a calendar — a week is one
+  row of seven — and tapping a day opens it. Coached weeks are a strip, and
+  the tasks for the week you picked sit directly under that strip. Ranks open
+  with where you stand and how far the next person is, then the list.
+- **The tracker stays a VKM tool.** The menu on the phone and the sidebar on
+  the web only offer it once the member has reached VKM. Opening the screen
+  below that level shows a lock. The phone's session never loaded
+  `uniklife_journey`, so the level check had nothing to read and the lock
+  could not close — the profile fetch now includes it, and the screen waits
+  until that profile exists before it decides.
+- **Admin → Tracker is a coaching desk.** One tab bar (the queue no longer
+  draws the same tabs again, which could disagree with the tab you had
+  pressed). Each proof is a card: who, which day or week, their note, the
+  files, then approve or send back. Sending back requires a note. Members
+  can be searched and show the day and week they are on. Programme settings
+  are grouped into name, length, points, daily targets and the cohort, and
+  the week plan is grouped by phase.
+
+### Key files
+- `packages/tracker-ui-native/src/{mission,habit-screen,path-screen,progress-screen,leaderboard-screen,widgets,primitives}.tsx`
+- `mobile/app/tracker/index.tsx`, `mobile/lib/tracker.tsx`, `mobile/lib/use-member-level.ts`, `mobile/providers/session-provider.tsx`, `mobile/components/home-menu-sheet.tsx`
+- `src/lib/nav.ts`, `src/components/layout/sidebar.tsx`, `src/components/admin/tracker-admin.tsx`
+- `packages/tracker-admin-web/src/{review-queue,participants,program-editor}.tsx`
+- `packages/tracker-ui-web/src/theme.tsx`
 
 ### Security
 - **Anyone on the internet could rewrite the live payment-gateway
@@ -35,7 +1072,9 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   Migration `0238` revokes every write privilege on every view in `public` from
   both roles, and leaves each view's `SELECT` exactly as it was, so no read path
   moves and nothing in the web or mobile client changes.
-  **Not yet pushed** — see *Manual actions*.
+  **Applied to the live database and re-verified** — the same statement that
+  succeeded before the fix now returns `42501: permission denied`, and every
+  anon read through those views still works.
 
 - **The storage gateway never checked what was being uploaded.** It checked who
   was asking and how big the file was, and nothing else: the declared `kind`
@@ -60,8 +1099,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   Verified against 17 cases covering real JPEG/PNG/WebP/HEIC/SVG/GIF/MP4/WebM/
   PDF/XLSX-with-empty-mime/CSV uploads and HTML-as-image, HTML-renamed-to-jpg,
   EXE-as-doc, EXE-renamed-to-pdf, video-in-an-image-slot and SVG-in-a-doc-slot
-  rejections — all 17 behave correctly. **Needs redeploy** — see *Manual
-  actions*.
+  rejections — all 17 behave correctly. **Deployed.**
 
 - Stored object names now carry exactly one extension, and it is the server's:
   `shell.php.jpg` lands as `{uuid}-shell-php.jpg`. Neither form could traverse
@@ -69,7 +1107,293 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   a double extension is the kind of thing that goes wrong later, on whatever
   serves it next.
 
+### Removed
+- **Dead-code audit across the platform — 59 files and 41 exports gone, with
+  nothing else touched.** Method matters more than the count here, because
+  the first pass was wrong.
+
+  Running `knip` with no configuration reported **366 unused files**, among
+  them `mobile/app/settings.tsx`, `public/sw.js` and `scripts/publish-apk.mjs`
+  — a live route, the service worker and the release publisher. It does not
+  understand Expo Router file-based routing or scripts invoked from the CLI.
+  Acting on that output would have broken the app. A `knip.json` now
+  describes the real entry points (Next conventions, scripts, the service
+  worker) and the sibling projects that are not part of the web workspace;
+  the configured run reported 17 files, every one of which was then verified
+  by hand before deletion.
+
+  **Removed — 17 source files**, in three dead clusters and six singles:
+  `locker.ts` + `locker-panel.tsx`; `video-config.tsx` + `video-player.tsx`;
+  `messenger-dock.tsx` + `chat-popout.tsx`; and `free-access.ts`,
+  `razorpay.ts`, `user-flags.ts`, `community-detail.tsx`, `payment-marks.tsx`,
+  `business-hours-editor.tsx`, `create-fab.tsx`, `floating-ai.tsx`,
+  `global-search.tsx`, `booking-modal.tsx`, `recommend-screen.tsx`. The
+  clusters mattered: each was files importing only each other, so a
+  per-file grep showed them as referenced and only tracing the graph showed
+  them as dead.
+
+  `free-access.ts` and `user-flags.ts` looked used because
+  `mobile/components/free-access-banner.tsx` imports `@/lib/free-access` —
+  but mobile maps `@/*` to `mobile/*` and has its own copy. The web
+  banner that once used these had already been deleted.
+
+  **Removed — 42 committed screenshots** (`.tmp-login-audit/`) and four
+  stray root files: `_ui-audit.mjs`, `_verify.mjs` and `.verify-admin-ui.mjs`
+  (one-off Playwright scripts, one still hardcoding a previous session's
+  temp path, none of them referenced and `playwright` is not even a
+  dependency), plus `unikbiz-feed-qa.png` and `in.svg` — the pristine
+  Simplemaps source whose processed copy is already committed at
+  `public/auth/india-map.svg`. All were tracked, so all are recoverable from
+  history.
+
+  **`src/components/admin/data.ts`: 281 lines to 141, 52 exports to 16.** It
+  had accumulated mock rows for panels that have since gone DB-backed —
+  each array emptied to `[]` and left behind with a `@deprecated` note
+  rather than deleted, so the file read as a data source while supplying
+  nothing. Rewritten rather than pruned, because several of the
+  "unused" types were the annotations on the constants that stay
+  (`DbTable` types `DB_TABLES`, `Txn` types `TRANSACTIONS`) and removing
+  them by name would have broken the file.
+
+  **Dependencies:** dropped `@iconsroom/react` and `ionicons` (zero
+  references anywhere). Declared `sharp`, which six build scripts import and
+  which was only present transitively — `npm ci` on a clean machine would
+  have failed the icon and OG-image scripts.
+
+  **Two findings that stopped a removal, both worth recording:**
+
+  - `read-excel-file` was reported as an unused dependency. It is loaded by
+    `admin/user-import.tsx` through a **dynamic** `await import(...)`, which
+    neither knip nor a plain grep sees. Removing it would have broken the
+    bulk user import at runtime with no build error. Kept.
+  - `tailwindcss` was reported as an unused devDependency. It is pulled in
+    through `@import "tailwindcss"` in `globals.css` via the PostCSS plugin.
+    Kept.
+
+  **Deliberately not removed: the remaining 191 unused exports.** They are
+  scattered across 62 live files, 27 of them a single symbol, and the two
+  biggest concentrations are `ui/icons.tsx` (27 — a design-system barrel,
+  where unused re-exports are intended surface) and `lib/store.ts` (25).
+  Unused exports inside a live file are tree-shaken out of the bundle, so
+  the runtime benefit is nil, while each one needs its own check for dynamic
+  and string-keyed use — exactly the check that saved `read-excel-file`. The
+  `plans.ts` → `monetization.ts` → `monetization-admin.tsx` chain (1,431
+  lines) was traced on the theory it died with subscriptions in September;
+  `MonetizationAdmin` is still rendered by `sections.tsx` and gated on
+  `finance.view_revenue`, so it stays. `knip.json` is committed, so
+  `npx knip` re-runs this audit whenever it is worth another pass.
+- **The in-app APK updater is gone, which unblocks the Play submission.**
+  `REQUEST_INSTALL_PACKAGES` is removed from `mobile/app.json` and from the
+  native `AndroidManifest.xml`, and `downloadAndInstall()` — which fetched the
+  release from R2 and handed it to the system package installer via
+  `INSTALL_PACKAGE` / `ACTION_VIEW` — is replaced by `openStoreUpdate()`, which
+  opens the Play listing.
+
+  This was blocker §1.2 in `docs/STORE_SUBMISSION.md`. Google Play's Device and
+  Network Abuse policy requires apps distributed through Play to update through
+  Play; the permission is granted only to apps whose core purpose is installing
+  software, and declaring it on a community app triggers a manual review it
+  does not pass.
+
+  **Nothing is lost by removing it.** The self-updater compares `versionCode`
+  within a single package, and the package was renamed from `com.unikbiz.app`
+  to `com.uniklife.app` before any store release — so to Android these are two
+  different apps, and no existing install could ever have been offered the new
+  build regardless. Everyone reinstalls once; Play updates them after that.
+
+  The *check* is untouched: `checkForUpdate()` still drives both the "update
+  available" prompt in Settings and the force-update gate in `app-gate.tsx`.
+  Only the action changed. That mattered more than it looks — when the gate is
+  showing with `forceUpdate`, its button is the only way out of the app, so
+  `openStoreUpdate()` tries four targets in order (the `market://` scheme,
+  the configured store URL, the https Play URL, then the release URL as a last
+  resort for a direct-APK build) and only reports failure when every one of
+  them throws. The download-progress bar and its styles went with the
+  downloading.
+
+- **Release signing is wired up, short of the key itself.**
+  `mobile/android/app/build.gradle` now registers a `release` signing config
+  read from `android/keystore.properties` and uses it when present, falling
+  back to the debug key when absent — so a fresh clone and CI without the
+  secret still build, while a real key is picked up automatically once it
+  exists. `keystore.properties` and `*.keystore` are gitignored (explicitly, so
+  the rule survives anyone un-ignoring the native project), with `debug.keystore`
+  exempted.
+
+  `docs/RELEASE_SIGNING.md` (new) has the single `keytool` command, the
+  properties file to write, how to verify with `gradlew signingReport`, why the
+  backup matters, and the `assetlinks.json` fingerprint that has to be replaced
+  after enrolling in Play App Signing.
+
+  **The key itself is deliberately not generated here.** It sets a password and
+  commits the project to an identity that, without Play App Signing, can never
+  be changed — that is a decision with a person's name on it, not a build step.
+
 ### Fixed
+- **/about’s main call to action promised something the next screen refuses.**
+  “Create a free account” pointed at /signup, which correctly tells visitors
+  registration is invitation-only — so the page’s primary button existed to
+  be turned down. It is **Request an invite** now, and the secondary changed
+  from “Contact us” to **Sign in**, so the two buttons match the two people
+  who reach that page: someone who wants in, and a member who already has an
+  account.
+
+  “Request an invite” rather than a second “Contact us”: the page already had
+  that label, and a primary that duplicates the secondary wastes the slot.
+  Both still land on /contact — there is no invite-request flow, and a form
+  that emails the same inbox would be more moving parts for the same outcome.
+
+  Checked while there, and **/signup itself is fine**: `signup-card.tsx` shows
+  an invitation-only panel once the flag resolves and a “checking whether
+  registration is open” state before it, so there is no flash of a form that
+  cannot succeed. The static prerender contains the form markup, which is
+  what made it look broken from `curl`.
+- **/about still said Uniklife was `unikbiz.com`.** The disambiguation
+  paragraph — the one written specifically so search engines attribute the
+  brand correctly — was naming the old domain. Now `uniklife.com`. Swept all
+  eight public pages afterwards: no `unikbiz` anywhere a visitor can read.
+
+- **Banners were cropped against the sizes the admin asks for.** Reported
+  from use, and the arithmetic backs it up.
+
+  **Home promo strip.** Both renderers set a fixed `height: 160` on a
+  full-width element, so the rendered aspect followed the viewport while the
+  upload hint said 1500x500 — a fixed 3:1. `object-cover` then cropped a
+  correctly-sized banner by a different amount on every screen: 27% at 350pt,
+  19% at 390pt, 25% at 600pt, 50% at 720pt. Nothing composed to the edges of
+  that canvas survived. `SHOWCASE_BANNER` now carries a real `aspect` and the
+  renderers shape by ratio, clamped between 120 and 200px so it stays sane at
+  both extremes. Crop at every width tested: 0%.
+
+  **Event banner.** The event admin states 1600x900 (16:9) and validates
+  uploads against it, then the surfaces drew it at other ratios entirely:
+  16:10 on the card (10% lost), and `aspect-square` on desktop detail and in
+  the admin list — a 16:9 image in a 1:1 box loses **44% of its width**, so
+  anything near the left or right edge vanished on the page the banner exists
+  for. All three are 16:9 now, which also makes the admin list an honest
+  preview of what a member sees.
+
+  Feed-promo showcase cards were already coherent (5:3 spec, 5:3 render) and
+  were left alone.
+- **Week tiles captioned themselves.** A tile showing a large "2" also wrote
+  "Week 2" underneath it. The caption now only appears when it says something
+  the number cannot — Done, In review, Redo — and renders nothing otherwise.
+
+- The zigzag amplitude on the 90-day tab derives from `SPACE.screen` instead
+  of a hard-coded `32`, which had assumed the old 16pt padding. **This fixed
+  no visible bug** and is recorded as robustness, not a fix: checked at widths
+  from 240 to 768, the `-12` margin absorbed the 4pt difference everywhere, so
+  nothing ever overflowed. Worth correcting so it cannot drift the next time
+  the padding moves, worth not claiming as a defect.
+- **Program tab: every phase rendered three tiles and one full-width slab.**
+  The week grid was `width: "31%"` with `flexGrow: 1` inside `flexWrap`.
+  Three tiles fill a row; a fourth wraps alone and `flexGrow` then stretches
+  it edge to edge. Every phase in this programme is exactly four weeks, so
+  every phase drew three tiles plus a full-width bar with a padlock floating
+  in the middle — four times down one screen. Found from a device screenshot;
+  reading the code I had walked past it twice. Four across in one row now,
+  each tile flexing, and a longer phase wraps to tile-sized cells because
+  nothing grows.
+
+- **The same habit was drawn twice on Today.** "Up next" promotes the first
+  incomplete habit to the top, and the section below listed it again — two
+  identical cards with two "Mark done" buttons, adjacent, with nothing to say
+  whether they did the same thing. The promoted habit is filtered out of its
+  section now. The count still includes it, because "Body 0/4" describes the
+  habits you have and not the cards drawn below; dropping to 0/3 would be a
+  lie about the day.
+
+- **Phase banners were full-bleed slabs.** Solid blue, then solid teal, then
+  solid orange, each as loud as the content beneath, three deep on one screen
+  — the eye went to the headings rather than to the week you are on. Now a
+  14% tint with a colour bar down the leading edge: still instantly
+  identifiable, a fraction of the weight. Also drops the caption under each
+  padlock ("Locked" under a lock icon, seven times) and "Week 3" under a
+  great big 3; the screen reader still gets the full state.
+- **The in-app update button was a dead end on every build not yet on Play,
+  and I put it there this morning.** Replacing the APK self-updater with
+  `openStoreUpdate()` left a candidate list — `market://`, then the store URL,
+  then the release URL — on the assumption that a failed `openURL` falls
+  through to the next. It does not. **`market://` opens the Play app
+  successfully even when the listing does not exist**; Play simply shows
+  "item not found". So the promise resolved, the function reported success,
+  and the release URL was never reached. Reported from a real device: the
+  Apps-and-update page offered nothing usable.
+
+  The destination is now chosen by a fact rather than by which URL happens to
+  open — `mobile_app.androidOnPlay`, default **false**. While false the
+  button hands the APK URL to the **browser**, which downloads and installs
+  it. That needs no `REQUEST_INSTALL_PACKAGES` in this app, because the
+  browser holds it — so direct R2 delivery works again AND the build stays
+  publishable on Play, which is the combination the original change gave up
+  on. Flip the flag to true the day the listing goes live.
+
+  Second cause of the same report, and the expected one: the manifest
+  advertised 199 while the device had 200 installed, so the app correctly
+  said it was current. That is what not publishing the manifest means.
+- **The planner's guardrails contradicted the platform's own researched
+  policy, and the document won.** Written first from memory, the bands capped
+  courses at 30% against a researched ceiling of **50%** (§1.1) and events at
+  15% against **20%**, defaulted the cookie window to 30 days rather than the
+  documented **60**, and applied no rupee cap at all where §1.1 specifies a
+  **₹10,000** default. All four corrected against
+  `docs/AFFILIATE_MARKET_RESEARCH.md`, which is sourced where the code was not,
+  and a note added at the band definition saying which wins when they diverge.
+
+- **The minimum payout hold would not have cleared the refund window.** The
+  floor was 21 days only after this was caught — it was 7, and the published
+  refund policy gives **14 days** on a paid course
+  (`src/lib/legal-content.ts` §2). A hold shorter than the refund window lets
+  an affiliate draw commission on a sale that is still refundable, leaving the
+  platform to refund the buyer and then chase the affiliate for money already
+  paid out. That is the most common way these programmes leak, and it was one
+  line of config away from being the default.
+- **Every public page except two shares with no image, and the two exceptions
+  were the wrong way round.** Found while verifying the origin switch:
+  `/about` and `/contact` each declare their own `openGraph`, and a page-level
+  `openGraph` **replaces** the root layout's object rather than merging into
+  it — so both shipped with no `og:image` or `twitter:image` at all, while
+  `/privacy`, `/terms`, `/refund` and `/delete-account`, which declare no
+  `openGraph`, correctly inherited one. `/about` is the entity-anchor page,
+  written specifically to be crawled and shared. Both now name the image
+  explicitly, with a comment at each site saying why it has to be repeated.
+
+- **The store URLs in code still pointed at the pre-rename package.**
+  `storeUrlAndroid` in `src/lib/mobile-config.ts` read
+  `?id=com.unikbiz.app` — the package that will never exist on Play — and
+  `storeUrlIos` was the `app/unikbiz` placeholder on both web and mobile. These
+  are the offline fallback behind "Rate us" and the update prompt; the live
+  `system_settings.mobile_app` copy was corrected earlier the same day, but a
+  device that had not yet fetched settings would have used these.
+
+- **Referral invite links fell back to `https://unikbiz.com`.**
+  `mobile/lib/referrals.ts` reads three `EXPO_PUBLIC_*` variables and then
+  defaulted to the old origin, so with none of them set — which is the state of
+  the current build — every invite a member sent carried the old domain.
+
+- The account-deletion page told people to "Sign in to Uniklife (mobile app or
+  unikbiz.com)". That page is the URL Google Play requires for data deletion
+  and a reviewer reads it, so the stale hostname mattered more there than
+  anywhere else.
+- **The live mobile-app settings still pointed at the old brand, and would have
+  overridden every code change above.** `system_settings.mobile_app` is what
+  the Expo app actually reads; the constants in `mobile-config.ts` are only the
+  offline fallback. It held `supportEmail: support@unikbiz.com`, so the shipped
+  app would have shown the old address regardless of the edits.
+
+  Worse, and caught only because the email work went looking: **`storeUrlAndroid`
+  pointed at `?id=com.unikbiz.app`** — the pre-rename package. That is the URL
+  behind "Rate us" and the store-update prompt, so on launch day every one of
+  them would have opened a Play listing that does not exist. `storeUrlIos` was
+  the matching `apps.apple.com/app/unikbiz` placeholder, and
+  `maintenanceMessage` still read "We're upgrading Unikbiz."
+
+  All four corrected on the live database.
+
+- The Help Center URL inside the support section of the legal content pointed
+  at `unikbiz.com/content/help/getting-started`. It now points at
+  `lms.uniklife.com`. Worth catching before review: a store reviewer reading
+  the privacy policy follows these links.
 - **A clean Android build ran out of heap.** `org.gradle.jvmargs` was
   `-Xmx2048m`, which every incremental build was fine with because only the
   changed dex is re-merged. Wiping the Gradle caches to clear the old package
@@ -107,6 +1431,303 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   anyone tapping "rate the app" to a Play listing that will not exist.
 
 ### Changed
+- **The Worker serves `uniklife.dev`, and the proxy no longer routes through
+  `unikbiz.com`.** The serving chain was app.uniklife.com (Cloudflare Pages
+  proxy) → unikbiz.com (Worker custom domain) → the Next.js app, so the old
+  brand sat in the middle of every request.
+
+  `uniklife.dev` was attached to the same Worker as a second custom domain —
+  additive, so both answered while the change landed — then `lms-proxy`s
+  ORIGIN moved to it and the Pages project was redeployed. Verified after:
+  app.uniklife.com, lms.uniklife.com, uniklife.dev and unikbiz.com all serve
+  200, and the page delivered through the proxy names only `api.uniklife.dev`
+  and `storage.uniklife.dev`.
+
+  `unikbiz.com` is still attached to the Worker deliberately, exactly as
+  `storage.unikbiz.com` is still attached to the R2 bucket: anything still
+  calling either keeps working, and nothing new is minted on them. Detach both
+  once you are satisfied nothing references them.
+
+  The Worker itself is still NAMED `unikbiz`. A name is not a domain —
+  renaming it in `wrangler.jsonc` deploys a SECOND Worker and leaves the first
+  running with the custom domains still bound to it, so it is a migration
+  rather than a rename and it is not worth the risk for a string nobody sees.
+- **The Supabase API moved to `api.uniklife.dev`, and the old hostname is
+  gone.** Supabase allows one custom hostname per project, so this was a
+  replace: `api.unikbiz.com` stopped resolving the moment the switch landed,
+  which took the deployed web app and every built APK with it.
+
+  Updated and redeployed: `.env.local`, `mobile/.env`, and the CSP
+  `connect-src` in `next.config.ts` — where the project default
+  `tbajavepfxxgncnfunvz.supabase.co` is kept alongside the custom domain on
+  purpose, because it is the one host Supabase always serves and therefore
+  the fallback if a custom domain is ever moved again. Web deployed and
+  verified: `app.uniklife.com` serves 200 and its HTML now names
+  `api.uniklife.dev` only.
+
+  **Gradle shipped a stale JS bundle and nearly hid it.** APK 204 built
+  clean, reported success, and still contained `api.unikbiz.com` — Gradle does
+  not track `.env` as an input to the bundle task, so it skipped re-bundling
+  and reused the previous one. Nothing in the build output said so; the only
+  way to catch it is to read the host out of the APK itself. Clearing
+  `app/build/generated/assets/react` forces the re-bundle. **Check the binary,
+  not the build log, after any env change.**
+
+  Release **1.4.0 (204)** on R2, verified byte-for-byte, with
+  `api.uniklife.dev` confirmed inside `assets/index.android.bundle`.
+- **Media now serves from `storage.uniklife.dev`.** Attached as an R2 custom
+  domain on the `unikbiz-media` bucket, waited for SSL and ownership to reach
+  active, then moved the setting and the five stored URLs together.
+
+  `storage.unikbiz.com` was deliberately LEFT attached to the same bucket.
+  Both hostnames serve the same objects, so anything still holding an old URL
+  — a cached page, the APK in someone hand, a link in a delivered email —
+  keeps working. Nothing is minted on it any more. Detach it only once you are
+  sure nothing references it.
+
+  Verified after: zero `storage.unikbiz.com` URLs left in any text column, and
+  all five migrated images fetched 200 from the new host — avatar, business
+  logo, post media, event cover, course cover. The preconnect hint in
+  `layout.tsx` moved with them.
+- **CSP now permits `https://*.uniklife.dev`**, ahead of the media domain
+  move. The allowlist has to include the new host BEFORE
+  `storage_settings.r2_public_base_url` points at it, or the first upload
+  after the switch is blocked by the browser with a console error and nothing
+  to suggest the cause is a header. Harmless while unused.
+- **Tracker habit boards: two of them were broken at their own defaults.**
+
+  **Water.** Eight fixed 38pt dots plus seven 8pt gaps is 360pt. A card on a
+  320pt screen has about 244pt of inner width, so the standard eight-glass
+  goal wrapped onto two rows — the board looked broken at exactly the target
+  it ships with. The dots flex now, so the row fits any width and any goal,
+  and past ten glasses it falls back to a bar with add/remove chips rather
+  than rendering dots thinner than a fingertip. The progress bar that used to
+  sit above the dots is gone: two readouts of one number is not more
+  information, it is more to parse.
+
+  **Reading.** The segment bar drew one segment per page. At the 10-page
+  default that looked deliberate; at a 40-page target it is forty flex
+  children a few pixels wide, so the board silently got worse the more
+  ambitious the member was. It is ten segments now — deciles of progress —
+  so it looks the same whatever the target is and each stays a real touch
+  target.
+
+  Writing tests for those deciles caught a third bug: `Math.round` filled all
+  ten segments at **38 of 40 pages**, so the bar said finished while two pages
+  were still unread. A plain floor would have been worse in the other
+  direction — nothing lights for the first three pages of a forty-page
+  target, telling someone who just read that it did not count. The rounding is
+  asymmetric now: the tenth segment is reserved for genuinely complete, any
+  progress at all lights the first, everything between rounds up. Verified
+  across 10 cases.
+
+- **The type and shape scale is now actually adopted, not just defined.**
+  87 uses of `SPACE` / `RADIUS` / `TYPE` across the package, and the counts
+  that matter are all zero: **no `fontWeight: 800` or `900` anywhere** (21
+  style spans swept, display figures to 700 and everything else to 600 — at
+  13px the difference between 600 and 800 is not emphasis, it is mud), and
+  **no 2px borders left**. Radii are tokens except where the value is
+  genuinely half the width of a circle.
+- **Tracker: the shared skeleton is now actually used.** `ScreenHeader`,
+  `HeroCard` and `SectionLabel` already existed in `primitives.tsx`. Two of
+  four tabs used the header, one used the section label, and **`HeroCard` was
+  used by nothing at all** — every tab hand-rolled its own opening instead.
+  That is the literal mechanism behind "three tabs feel like three apps": the
+  shared components were written and then not adopted.
+
+  All four tabs now open with the same three lines — eyebrow, title, sub —
+  and Today leads with the shared hero.
+
+  **A real cramping bug went with it.** Today's hero put a 68pt mascot AND a
+  72pt ring on either side of the flexible text. On a 320pt screen that left
+  the headline about 70pt to live in, so a three-word sentence wrapped to four
+  lines. Two fixed visuals flanking flex text is the squeeze. There is one
+  visual now — the ring — the three stat chips that floated above the card
+  with nothing tying them to it moved into its meta row, and the mascot keeps
+  its place as the tab's signature in the header's right slot at 44pt, where
+  it has its own column and crowds nothing.
+
+  `MetaRow` wraps and lets each cell shrink, because three stats and a long
+  label used to push the last one off the card at 320pt.
+
+- **`CheckOrb` is `DoneButton`.** The name described a round tick it stopped
+  being long ago — it has been a full-width bar for as long as anyone can
+  remember. It also says **"Completed · undo"** now rather than just inverting
+  to green: a filled bar reads as a status and gave no hint that pressing it
+  again was allowed. Uppercase 800 became sentence case at 600; shouting was
+  doing work that colour and position already do.
+
+- **One entrance animation instead of four.** There were four stagger recipes
+  across five files — `i * 24` capped at 200 over 220ms, `i * 30` capped at 150
+  over 240ms, `index * 40` capped at 160 over 260ms, and a bare 300ms fade.
+  Nobody sees a 20ms difference in isolation, but moving between tabs you feel
+  that the app is not one thing, and the longest made the last card in a list
+  arrive a quarter-second after the first, which reads as jank rather than
+  polish. `useEnter()` is the single recipe, capped at the 120ms the plan sets,
+  and it returns `undefined` under reduced motion — so every caller gets the
+  accessibility behaviour without having to remember it. Two now-dead
+  `useReducedMotion` calls went with it.
+- **Tracker (Expo): one ruler for all four tabs.** The brief was that it is
+  cramped, misaligned and unstructured. The cause is named in the app's own
+  audit — "800/900 everywhere, 12-32px mix", "gaps 10-22 mix", "radius 24,
+  3-5px bottom border". Four tabs each invented their own numbers, so nothing
+  lined up with anything else even where no single view was wrong.
+
+  `SPACE`, `RADIUS` and `TYPE` now define that ruler in `primitives.tsx`, and
+  the shared stylesheet is rebuilt on it: hairline borders and a 1px shadow
+  instead of a 2px outline with a 4px base, one 12/14/18 radius scale instead
+  of 8/10/12/13/14/16/20/22/24/36, and a type scale where weight is carried
+  by size and colour rather than by 800 on every element.
+
+  **The press model changed with it.** `ChunkyPress` sank the button into a
+  solid darker base — the Duolingo 3D block. It now dips 2% and springs back.
+  Same immediacy, no toy edge, and it stops reserving `depth` pixels of border
+  on every button, which is part of why buttons sat unevenly beside anything
+  that was not one. `depth` still works for a caller that wants it; it just
+  defaults to 0. Nineteen hard-coded thick borders across five files went the
+  same way. The mascot's mouth is the one `borderBottomWidth` left, and it is
+  a mouth.
+
+  `s.rowText` (`flex: 1, minWidth: 0`) is the direct fix for the squeeze: a
+  long habit title or member name with no `minWidth: 0` refuses to shrink and
+  pushes whatever sits beside it off the right edge.
+
+### Fixed
+- **A colour helper silently returned an opaque fill where a tint was asked
+  for.** `shade()` and `tint()` matched `^#?([0-9a-f]{6})$` and returned the
+  input untouched otherwise — correct for a named or `rgb()` colour, wrong for
+  `#fff`, where `tint("#fff", 0.2)` handed back an opaque `#fff`. A wash meant
+  to sit behind an icon would have covered it, with no error and nothing in the
+  tree pointing at the colour. No token in the app is short-form today, so it
+  was latent rather than live. Both now normalise 3-digit hex first; verified
+  against 8 cases including named colours and `rgb()`, which must still pass
+  through untouched.
+
+- **`docs/tracker-ux-redesign.md` said "approved for build" for a plan that had
+  been built and then reversed.** The note at the top of `primitives.tsx`
+  records the rollback — the hairline/timeline direction "read as a form" — but
+  the plan document never learned of it, so it reads as pending work. I started
+  implementing it before finding that note, and got as far as re-tinting the
+  game palette toward the brand before reverting: the same file states that
+  those colours are deliberately off-theme, because "a streak is fire-orange and
+  XP is gold on every phone in the world". The palette is byte-identical to
+  before. The document now carries the reversal at the top so the next person
+  does not repeat it.
+- **The affiliate partner portal, redesigned around what a partner opens it
+  for.** Three things were wrong and only one of them was cosmetic.
+
+  **A single offer looked like a rendering fault.** The offer grid was a
+  fixed `sm:grid-cols-2 xl:grid-cols-3`, which is right for six offers and
+  wrong for one: the platform's only live offer rendered as a tall narrow
+  column against roughly 70% empty page, with its own buttons breaking
+  mid-label — "Payment / link", "Swipe / copy" — because the track was about
+  330px wide. The column count now comes from the offer count, and a lone
+  offer switches the card to a horizontal layout: details on the left, the
+  link and share actions in a 360px column on the right. Below `lg` it falls
+  back to exactly the previous vertical card, because the split only earns
+  its keep when there is room for both columns. The four action labels also
+  carry `whitespace-nowrap` now, so they cannot break mid-word at any width.
+
+  **Five equal money tiles buried the one number that matters.** "Available
+  now" was the first of five same-sized cells, competing with four figures
+  that can wait. It is now a hero block with the request button inside it —
+  the number and the action on it in one place — and Pending / In a payout /
+  Paid to you sit beside it, quieter. That also removed a duplicate: the
+  request button existed both here and in the Payouts tab, which is the same
+  primary money action rendered twice, two places to keep in step and one of
+  them silently wrong the first time they drift. The header card sits above
+  the tabs, so the hero button is on screen whichever tab is open.
+
+  **The portal never answered "are my links working?"** It showed money and
+  clicks as unrelated numbers, so a partner could see 400 opens and ₹0 and
+  not know whether that was bad luck, the wrong audience or a broken link.
+  A performance strip now carries link opens, sales, conversion rate and
+  earnings per open — the two ratios are what the affiliate literature
+  treats as the numbers a partner actually steers on
+  (`AFFILIATE_MARKET_RESEARCH.md` §7), and both are derived from data the
+  screen already loads, so there is no extra read. The whole strip stays
+  hidden until the stats call lands rather than rendering zeroes, because a
+  `0` that really means "we could not ask" tells a partner their links are
+  dead when they are not. When there are opens but no sales yet, that is
+  said in a sentence instead of left to be inferred from four zeroes.
+- `twitterHandle` defaults to empty instead of `@unikbiz`. `twitter:site` is an
+  attribution claim — it tells X which account a shared card belongs to — and
+  the old-brand handle may not be ours after the rename. Pointing cards at
+  someone else's account is worse than omitting the tag, which X ignores
+  harmlessly. Verified: `twitter:site` is no longer emitted, while
+  `twitter:card`, `twitter:title` and `twitter:image` still are.
+- **`app.uniklife.com` is the address the platform publishes under.** It was
+  `lms.uniklife.com`. Checked first, before changing a line: `app.uniklife.com`
+  already resolves to the same Cloudflare addresses, returns 200 on `/` and
+  `/login`, and already serves `/.well-known/assetlinks.json` — so it is
+  attached to the same Pages project and the switch could be made without a
+  window where share links pointed at nothing.
+
+  Changed: `SITE_ORIGIN` (which every share, invite and referral link is built
+  from), the `metadataBase` and `llms.txt` fallbacks, the "Open app" button in
+  outbound notifications, the website named in both copies of the legal
+  content, the mobile share-link / affiliate / referral / video-reel origin
+  fallbacks, the WebView base URL in the lesson player, the mobile geocoder's
+  User-Agent, and `system_settings.seo.siteUrl` on the live database — the last
+  being what actually drives canonicals, the sitemap and OG URLs.
+
+  Verified on the running site: `<link rel="canonical">`, `og:url`,
+  `Host:` and `Sitemap:` in `robots.txt`, every `<loc>` in the sitemap index,
+  the Organization and WebSite JSON-LD `@id`s, and the About page's "Website"
+  fact all now read `app.uniklife.com`.
+
+  **`lms.uniklife.com` and `unikbiz.com` still work and still open in the
+  app** — they are inbound-only now. Nothing new is ever minted on them, but
+  every link already shared in a chat, an email or a delivered notification
+  carries one of them, and dropping them would send those to the browser
+  instead, silently. The `WEB_HOSTS` pattern in `+native-intent.ts` matches any
+  subdomain of either domain, so it needed no change; the Android intent filter
+  and the iOS `associatedDomains` name hosts one at a time, and those did.
+
+- **Deep links updated in both places, not just one.** `app.uniklife.com` was
+  added to `associatedDomains` and the `intentFilters` in `mobile/app.json`
+  **and** to the `autoVerify` intent filter in
+  `mobile/android/app/src/main/AndroidManifest.xml`. This is a bare workflow —
+  `app.json` only reaches the manifest through a prebuild, so editing it alone
+  would have left Android App Links unverified for the new host and every
+  shared link opening in a browser.
+
+  > Note for whoever builds: `mobile/android/` is gitignored, so the manifest
+  > edit exists only on this machine. `app.json` is the tracked source of
+  > truth and a prebuild regenerates the manifest from it, so a clean checkout
+  > still gets the host — but a build from this working copy is relying on the
+  > local file.
+
+- `https://*.uniklife.com` added to the CSP `connect-src`, so anything
+  first-party that later moves onto the new domain is not blocked.
+
+- Edge functions: the `APP_URL` fallback used to build links inside outbound
+  email (`_shared/comm-context.ts`), the public `website` field in
+  `api-gateway`, and the `HTTP-Referer` the AI gateway sends upstream all moved
+  off the old origin. **Deployed.**
+- **Every address a member can see is now `info@uniklife.com`.** 36 references
+  across 15 files: both copies of the legal content (privacy, terms, refunds,
+  cookie, grievance officer, account deletion — web and mobile), the support
+  email in `mobile-config` on both sides, `seo.orgEmail` and the contact page,
+  the `mailto:` links on business slots, course access and the security screen,
+  the admin email-studio placeholder, the support address interpolated into
+  outbound email templates (`comm-context`), and the VAPID contact on web push.
+
+  **Three addresses were deliberately left as `@unikbiz.com`,** because they
+  are not branding:
+
+  - `noreply@unikbiz.com` / `no-reply@unikbiz.com` in `auth-otp` are the
+    **From:** on sign-in codes. A From: address only delivers from a domain
+    verified with the sending provider (SPF + DKIM). `uniklife.com` is not
+    confirmed verified in MailerSend, and switching the sender before it is
+    means every OTP email silently stops arriving and nobody can sign in. Both
+    already read an env var first, so this flips with configuration once the
+    domain is verified — no code change needed.
+  - `unikbizpro@gmail.com` is `BOOTSTRAP_OWNER_EMAIL` (and the same fallback in
+    the edge functions' `_shared/staff.ts`). It is an auth identity, not a
+    contact: it decides which signed-in account holds Platform Owner. Pointing
+    it at an address with no Supabase auth user behind it locks the admin
+    console. Also overridable by env (`PLATFORM_ADMINS`).
 - **New brand mark and wordmark, everywhere.** Generated from the three supplied
   files by `scripts/build-brand-assets.mjs`, so every size comes from one source
   and they cannot drift.
@@ -249,6 +1870,303 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   literal `unikbiz.com`, so it cannot go stale the next time the address moves.
 
 ### Added
+- **Seven programme questions added to the FAQ**, researched from
+  venukalyan.com and its individual programme pages rather than paraphrased
+  from the About copy: who runs Uniklife, what the three live programmes are,
+  what actually happens at B.O.S.S and at Ultimate Business Mastery, the
+  online option, how the programmes map to a member level, and what they cost.
+
+  The detail is sourced: B.O.S.S is a full day 9:30am–5pm, usually KLN
+  Auditorium in Lakdikapul with dates in Tirupathi, Guntur and Vijayawada,
+  covering the seven-step framework, the “4C” obstacles, the seven departments,
+  automation, lead generation and cash flow. UBM is three days 9:30am–8:30pm
+  in Telugu in Hyderabad, structured foundations → team → culture and systems.
+  The online option is three live hours on Zoom.
+
+  **The cost question answers without a number**, which is the point: fees
+  vary by programme, city and seat type, so the answer sends people to the
+  page for their date and to info@uniklife.com. The programme pages do carry
+  figures — B.O.S.S lists a standard and a promotional price, the online
+  workshop another — and none of them are reproduced here, because a number
+  copied onto a static FAQ is the one that goes stale and has to be argued
+  about. Verified: no fee appears on /faq.
+
+  Added to **both** copies of the legal content, web and mobile, since the app
+  renders the same FAQ.
+- **Office details and a map on /contact.** Corrected to the address supplied
+  directly: C 2nd Floor, KNR Corporate Office Building, Care Hospital Back
+  Side, 6-3-597/1, Anand Nagar Colony Rd, Venkata Ramana Colony, Naveen Nagar,
+  Banjara Hills, Hyderabad 500004. +91 97044 47777, Mon–Sat 10am–6pm IST.
+
+  **The embed uses coordinates, not the address.** Resolving the supplied
+  Maps short link gives the real listing — "Unik Life" at 17.4112804,
+  78.45266 — and a text query containing "Care Hospital Back Side" can land a
+  pin on the hospital rather than the office behind it. Two new settings
+  fields carry it: `orgMapUrl` (the canonical share link, used for "Open in
+  Google Maps") and `orgGeo`. The address remains the fallback when no
+  coordinates are set.
+
+  `orgGeo` also feeds `GeoCoordinates` into the Organization schema, which is
+  what a local knowledge panel reads. It is spread in rather than set
+  unconditionally — an empty or malformed `geo` is worse than none, because a
+  validator flags it and the panel drops the whole block rather than the one
+  bad field.
+
+  Written into `system_settings.seo` rather than into the page, because the
+  contact page and the Organization JSON-LD both already read from there —
+  the file says so in its own header, and a second hand-maintained copy of an
+  address is how the two end up disagreeing. The embedded map is built from
+  the same `address` string for the same reason, renders only when an address
+  exists, and loads lazily so a 300px iframe is not part of first paint on a
+  page most people open for the email address. `frame-src` was widened to
+  allow the Maps embed first; without that the frame is blocked with a console
+  error and nothing pointing at the header.
+
+- **Venu Kalyan and the programmes on /about**, sourced from venukalyan.com:
+  the awards (WASME Best Leading Business Coach for AP & TG, Telangana Best
+  Emerging Life Coach 2019, AP Social Media Star 2019) and the three live
+  formats — B.O.S.S, Ultimate Business Mastery, and the three-hour online
+  workshop.
+
+  **No prices, deliberately**, and the reason is recorded next to the list:
+  fees move per cohort and per city, and a figure on a static page is a
+  promise the sales conversation then has to walk back. Verified none is
+  rendered on any public page.
+
+  **MSGB, SIP and VKM were left out.** They exist as member levels in
+  `src/lib/uniklife.ts`, but no public source states what the initials stand
+  for or what the programme involves, so the page does not guess — with a note
+  saying to add them once there is something to cite.
+- **`docs/PLAY_DATA_SAFETY.md`** — the Play Data Safety form answered in full,
+  with the evidence for every line read out of the code and the live database
+  rather than recalled. It is a legal declaration that Google enforces with
+  suspension rather than a warning, so each answer names what it was checked
+  against.
+
+  **It corrected two wrong answers in the earlier sketch.** Location was
+  written down as “approximate, only when the member uses near me”. Both
+  halves were wrong: the app requests `Accuracy.Balanced` (~100 m), finer than
+  the 3 km² threshold Play uses for “approximate”, so it is **Precise** — and
+  the “near me” case is the one that is NOT collected, because the directory
+  holds the position in component state and never transmits it. The surface
+  that does collect is the business location picker, which saves coordinates
+  to the business record and the sketch never mentioned.
+
+  Also settled, each from the schema: **Payment info is not collected** —
+  Razorpay takes the card on its own page and `payments` holds only amount,
+  status, method and a gateway reference, so purchase history is the only
+  financial type. **Nothing is shared** — Supabase, R2, Razorpay and MailerSend
+  are processors, not third parties. **No crash or analytics SDK exists**, so
+  diagnostics must not be declared.
+
+  The account-creation answer is the one judgement call, and it is argued
+  rather than assumed: `public_signup_enabled` is false today, but the
+  capability ships in the binary behind a single admin toggle, so the methods
+  are declared. Under-declaring and then enabling signup would make the
+  declaration false with nobody touching the form.
+
+  Verified live: the delete-account URL returns **200 while signed out** and
+  meets all three of Google’s stated requirements for that page.
+- **Play submission prepared as far as it can go without the signing key.**
+  `npm run build:aab` and `npm run submit:android` added, and
+  `docs/RELEASE_SIGNING.md` now carries the bundle and submit steps, the
+  service-account setup, and why `eas.json` targets the internal track.
+
+  `google-play-service-account.json` is gitignored ahead of arriving. It is a
+  credential that can publish to the live listing, and the moment to stop it
+  being committed is before it exists, not after.
+
+  **`eas submit --platform android` cannot run yet**, and the blocking reason
+  is not the missing service account — it is that every APK built so far is
+  signed with React Native’s public debug keystore, which Play rejects at
+  upload. Generating the upload key was refused here as a secret-store write,
+  which is the right call for a credential: it needs a password a human
+  chooses and backs up, and losing it means never updating the app again
+  without Play’s key-reset process.
+- **Over-the-air updates. A JS fix now ships in seconds, not a 154 MB APK.**
+  `expo-updates` installed and wired to EAS Update. Almost every change in
+  this repo is the JavaScript bundle, not the native shell — the tracker
+  redesign, the banner ratios, the duplicate habit card would all have gone
+  out this way instead of costing a rebuild and a hand sideload each.
+
+  **`runtimeVersion` is the safety latch** (currently `1.4.0`, in the native
+  manifest and `app.json`). A bundle is only served to a shell advertising the
+  same string, so an update can never land on a binary missing the native code
+  it needs. **Bump it whenever native changes.** It is a literal, not a
+  `policy`, because a policy is computed by `expo prebuild` — and prebuild
+  regenerates `android/`, discarding the hand-written `versionCode` and the
+  App Link hosts.
+
+  `lib/ota.ts` checks on launch AND on return to foreground. The second one is
+  the point: the stock behaviour only applies on a cold start, and on a phone
+  that is never really closed that can be days — the fix ships and the member
+  never sees it. Failures are silent by design. The prompt is a bar rather
+  than the modal the APK flow gets, because the bundle is already downloaded
+  and a restart is the whole action; it is suppressed while the APK sheet is
+  open, since two update prompts a member cannot tell apart is worse than one.
+
+  `npm run ota -- "message"` publishes. `docs/OTA_UPDATES.md` covers what can
+  and cannot go over the air, rollback, and why both stores permit it.
+
+  **The catch, once:** OTA cannot bootstrap itself. Every install at 1.4.0
+  (204) or earlier has no updates client and will never receive one. Those
+  devices need **1.4.1 (205)** — the first build carrying it — after which
+  they stop needing APKs for anything that is not native.
+
+  Verified in the binary: the OTA client is packaged, and the bundle carries
+  the current Today screen rather than a cached one (checked by string, after
+  an edit landed mid-build).
+- **`scripts/switch-storage-domain.mjs`** — moves the public media domain and
+  takes the already-stored URLs with it. Not run: `storage.uniklife.dev` is
+  not serving yet.
+
+  Changing `storage_settings.r2_public_base_url` in admin takes two seconds
+  and is only half the job. The URLs already written into `profiles.avatar_url`,
+  `post_media.url`, `businesses.logo_url` and the rest are absolute and stored,
+  so they keep pointing at the old host forever — change the setting alone and
+  new uploads work, every existing image 404s, and nothing says why.
+
+  The preflight is the real content: before touching a row it finds a genuine
+  media key on the old host and asks the NEW host for the same object. A base
+  URL that does not resolve — an R2 custom domain nobody attached — would
+  otherwise be written into every media URL at once. Dry run by default.
+  Confirmed working: it refused the `storage.uniklife.dev` switch and named
+  the reason.
+- **Releases 1.3.1 (200) and 1.3.2 (201) built and uploaded to R2 — neither
+  released.** 200 carries the dead-end update button described under *Fixed*;
+  **1.3.2 (201) is the one to install**
+  (`https://storage.unikbiz.com/app/android/unikbiz-1.3.2-201.apk`). Original
+  note on 200 follows.
+
+- **Release 1.3.1 (200) built and uploaded to R2 — deliberately NOT released.**
+  `https://storage.unikbiz.com/app/android/unikbiz-1.3.1-200.apk`, 154 MB,
+  `com.uniklife.app`, targetSdk 36. Verified from the binary with `aapt`:
+  right package, right version, and **`REQUEST_INSTALL_PACKAGES` is absent**,
+  which confirms store blocker §1.2 is fixed in the artifact and not just in
+  the source.
+
+  `system_settings.app_update` was left on 199 on purpose. Publishing it
+  would tell every existing device an update is waiting, and because the
+  package was renamed to `com.uniklife.app` today, that update installs a
+  SECOND app beside the one they already have rather than replacing it —
+  into a fresh, signed-out install, with the old app still on the home
+  screen. The keystore fix still outstanding will force another reinstall
+  later, so releasing now asks people to reinstall twice. The build is on R2
+  to install and test by hand; one command releases it when the keystore
+  lands.
+
+  Version bumped from 1.3.0 (199) first, because **199 was already published**
+  — rebuilding it would have shipped different code under a version already
+  in the wild, and no device on 199 would ever have been offered it.
+
+- **`scripts/publish-apk.mjs --no-manifest`.** The script did upload and
+  release as one step, and its R2 prune deletes every other `.apk` under the
+  prefix — including the one the **live** manifest still points at. An
+  upload-only run would therefore have 404'd every device mid-update. The
+  flag skips the manifest write and the prune together, which is the only
+  combination that is safe. Confirmed after the upload: the new APK serves
+  206, the old 1.3.0 APK is still there, and the manifest still reads 199.
+- **Every public identifier now starts with `UNIK`** (migration `0239`,
+  **applied**).
+
+  - **Member code — new.** `profiles` had no human-readable identifier at all:
+    only the internal uuid, which nobody reads out on a call, and `handle`,
+    which members can change and so cannot be used to refer to an account.
+    Support had nothing stable to ask for. Format `UNIK-XXXXXX`, **random, not
+    sequential** — a sequential membership number publishes both the total
+    member count and each member's join order on every profile. Allocated by a
+    `before insert` trigger, with `ensure_member_code()` covering rows that
+    predate it, and backfilled (3 of 3 profiles, 3 distinct codes).
+  - **Referral code — reformatted.** Was `{HANDLE}-{4 hex}` with a fallback
+    prefix of `UB`, which is Unikbiz: neither form carried the brand and the
+    fallback carried the wrong one. Now `UNIK-{HANDLE}-{4}`, falling back to
+    `UNIK-{6}`. The handle stays in the middle deliberately — a referral code
+    gets read aloud and put on cards, and `UNIK-RAVIKUMAR-7F3A` tells the
+    recipient who sent them. The member code does the opposite on purpose;
+    they are different identifiers doing different jobs.
+  - Both draw from a transcription-safe alphabet with no `I`, `L`, `O`, `U`,
+    `0` or `1` — the classic mis-hearings for a code read out in
+    Telugu-English, and dropping the vowel means the random part cannot spell
+    a word.
+
+  **Shortened to 8 characters** (migration `0241`, applied). `UNIK-XXXXXX`
+  (11) and `UNIK-{HANDLE}-{4}` (up to 21) were both longer than anything
+  somebody wants to read down a phone or type off a card. Both are now
+  `UNIK` + 4, no separator — `UNIKGA6Z`, `UNIKJSGT`.
+
+  The length is a floor, not a fixed size. Four characters from the
+  30-symbol alphabet is 810,000 codes, and collisions bite long before a
+  space is full — by the birthday bound, random 4-character codes start
+  colliding regularly at a few thousand members. So the allocator tries 4
+  characters ten times and, only if every one is taken, moves to 5 (9
+  total), then 6 (10 total), up to 10. Codes stay short while short works,
+  each extra character is bought only when the previous length is genuinely
+  congested, and nobody is ever renumbered because the platform grew.
+
+  Proved rather than assumed: the widening loop was run against a saturated
+  space (all 30 single-character codes taken) and stepped up a character as
+  intended. At current scale the ladder would never fire on its own, so
+  testing it needed a smaller starting length — same loop, same logic.
+
+  **What this costs:** the referral code loses the handle.
+  `UNIK-RAVIKUMAR-7F3A` told the recipient who had sent it; `UNIKJSGT` does
+  not. That readability was a deliberate choice in 0239 and is traded for
+  length here. The sender is still named wherever the link is rendered — it
+  only affects a code read aloud with no surrounding context.
+
+  The four copies of the widen-on-collision rule that 0239 and 0240 left
+  scattered across two functions, a trigger and a backfill are now one:
+  `unik_alloc(table, column)`. Four copies of a rule is four chances to
+  drift.
+
+  **The one legacy code is gone too** (migration `0240`, applied).
+  0239 spared `UNIKBIZADM-3E3B` because a `referral_invites` row pointed at
+  it — the right default, wrong outcome here: the owner handle has since
+  become `uniklife`, so the single account most likely to appear in a demo
+  was quoting a dead brand. It is now `UNIK-UNIKLIFE-8VTM`.
+
+  Renamed rather than deleted, and only after scanning **every** text column
+  in `public` for the literal — which found a third holder 0239 did not know
+  about: `affiliate_partners.code`, alongside `referral_codes.code` and
+  `referral_invites.code`. Deleting on 0239 guard alone would have silently
+  detached the owner partner record from their referral identity. All three
+  move in one transaction, and the invite keeps its `signed_up` status and
+  100 reward. Written as a loop over any non-conforming code rather than a
+  hardcoded update, so it stays correct if re-run or if a legacy code returns
+  in a restored backup. Verified after: zero non-UNIK codes across
+  `referral_codes`, `referral_invites`, `affiliate_partners` and
+  `profiles.member_code`, and zero occurrences of the old string anywhere.
+
+  **Why now.** `referral_codes` held exactly one row on the live database and
+  `affiliate_conversions` was empty, so no shared link, printed card or pending
+  attribution breaks. Every additional member would have made this more
+  expensive. The one legacy code was left alone rather than reissued, because
+  it has a real `referral_invites` row against it and a live attribution
+  outranks a tidy prefix — the migration's delete is guarded on exactly that.
+
+  Surfaced in both apps as **Member ID**, placed above Email in web
+  Security & privacy and in mobile Settings → Account: it identifies an account
+  to support without exposing an email, and unlike `@handle` it never changes.
+
+- **AI programme planner in the affiliate admin** (`Plan with AI` tab). Describe
+  a goal — "more Telangana members onto the 90-day programme without cutting
+  margin" — and it drafts a complete programme: rate, recurring months, cookie
+  window, hold, per-sale cap, whether to gate on application, plus swipe copy.
+  It opens as an **unsaved, inactive** draft in the existing offer modal.
+
+  **The safety model is the point.** A language model asked about commission
+  will cheerfully propose 60%, so the split is one-directional: the model
+  proposes, `clampDraft()` in `src/lib/affiliate-ai.ts` forces every number
+  into an affordable band *in code, after the model has spoken*, and a human
+  saves. The clamp runs on the offline fallback too, so there is exactly one
+  place an unaffordable programme can be stopped and it is not the prompt. The
+  panel shows what was adjusted and why, so a rate that came back lower than
+  proposed is visibly a policy floor rather than a bug.
+
+  Verified against 9 adversarial drafts: an 80% course clamps to 50, a 40%
+  event to 20, a 40% cohort to 25, a flat fee four times the ticket price down
+  to 30% of it, lifetime recurring to 12 months, an uncapped payout to the
+  ₹10,000 platform default, and `NaN` to the floor.
 - **`docs/STORE_SUBMISSION.md` extended from 430 to 615 lines** with the Play
   Console side it was missing. The existing document covered identity, assets,
   listing copy, Data Safety and the four blockers well; what it did not cover
@@ -318,9 +2236,49 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   (`#14406e`) the app renders in.
 
 ### Key files
+- `supabase/migrations/0239_unik_member_and_referral_ids.sql` (**applied**)
+- `supabase/migrations/0240_reissue_legacy_referral_codes.sql` (**applied**)
+- `supabase/migrations/0241_unik_codes_grow_on_demand.sql` (**applied**)
+- `knip.json` (new), `package.json`, `src/components/admin/data.ts`
+- `mobile/lib/app-update.ts`, `mobile/lib/mobile-config.ts`, `src/lib/mobile-config.ts`,
+  `mobile/components/update-sheet.tsx`
+- `docs/PLAY_DATA_SAFETY.md` (new), `docs/STORE_SUBMISSION.md`
+- `mobile/lib/ota.ts` (new), `mobile/components/app-gate.tsx`, `mobile/app.json`,
+  `mobile/eas.json`, `mobile/android/app/src/main/AndroidManifest.xml`,
+  `docs/OTA_UPDATES.md` (new)
+- `scripts/switch-storage-domain.mjs` (new), `src/app/layout.tsx`, `next.config.ts`
+- `lms-proxy/functions/[[path]].ts` (ORIGIN → uniklife.dev, Pages redeployed)
+- `src/lib/feed-promo.ts`, `mobile/lib/feed-promo.ts`,
+  `src/components/feed/promo-banner.tsx`, `mobile/components/promo-banner.tsx`,
+  `src/components/events/{event-card,event-detail}.tsx`,
+  `src/components/admin/event-manager.tsx`
+- `scripts/publish-apk.mjs`, `mobile/android/app/build.gradle` (1.4.0 / 204), `.env.local`, `mobile/.env`
+- `packages/tracker-ui-native/src/{primitives,widgets,mission,path-screen,
+  leaderboard-screen,habit-screen}.tsx`, `docs/tracker-ux-redesign.md`
+- `src/components/growth/growth-screen.tsx`
+- `src/lib/affiliate-ai.ts` (new), `src/components/admin/affiliate-planner.tsx` (new),
+  `src/components/admin/referrals-admin.tsx`
+- `src/lib/user-settings.ts`, `mobile/lib/user-settings.ts`,
+  `src/components/security/security-screen.tsx`, `mobile/app/settings.tsx`
+- `mobile/lib/app-update.ts`, `mobile/components/update-sheet.tsx`,
+  `mobile/app.json`, `mobile/android/app/src/main/AndroidManifest.xml`,
+  `mobile/android/app/build.gradle`, `docs/RELEASE_SIGNING.md` (new), `.gitignore`
+- `src/lib/site.ts` (`SITE_ORIGIN`), `mobile/app.json`,
+  `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/app/+native-intent.ts`,
+  `mobile/lib/share-links.ts`, `mobile/lib/referrals.ts`, `mobile/lib/affiliates.ts`,
+  `src/app/(public)/about/page.tsx`, `src/app/(public)/contact/page.tsx`,
+  `src/app/(public)/delete-account/page.tsx`, `next.config.ts`,
+  `supabase/functions/_shared/comm-context.ts`, `supabase/functions/api-gateway/index.ts`,
+  `supabase/functions/ai-gateway/index.ts`
+- `system_settings.seo.siteUrl` on the live database (**applied**)
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts`,
+  `src/lib/mobile-config.ts`, `mobile/lib/mobile-config.ts`, `src/lib/seo.ts`,
+  `src/app/(public)/contact/page.tsx`, three component `mailto:` sites,
+  `supabase/functions/_shared/comm-context.ts`, `supabase/functions/_shared/webpush.ts`
+- `system_settings.mobile_app` on the live database (**applied**)
 - `docs/STORE_SUBMISSION.md`
-- `supabase/migrations/0238_views_are_not_write_surfaces.sql` (**not pushed**)
-- `supabase/functions/storage/index.ts` (**needs redeploy**)
+- `supabase/migrations/0238_views_are_not_write_surfaces.sql` (**applied**)
+- `supabase/functions/storage/index.ts` (**deployed**)
 - `src/app/not-found.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`
 - `scripts/generate-og-image.mjs`, `public/og-default.png`
 - `src/lib/seo.ts`, `src/lib/seo-metadata.ts`, `src/app/(public)/about/page.tsx`
@@ -334,14 +2292,64 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   screens, so they get the lighter footer too), `src/app/globals.css`
 
 ### Manual actions
-- **Push migration 0238.** The live-database write was refused by this
-  session's permission classifier, so the fix is written but not applied — the
-  `payment_gateways_public` hole is still open until it is.
-- **Redeploy the `storage` edge function.** The upload validation only takes
-  effect once deployed.
+**Done in this session, no longer outstanding:**
+
+- ~~Push migration 0238.~~ **Applied.** `supabase migration list --linked`
+  confirmed 0238 was the only unapplied migration (0001–0237 all in sync), so
+  the push touched nothing else. Re-verified: the exact statement that
+  succeeded in the morning —
+  `set local role anon; update payment_gateways_public set name = name || '_pentest'`
+  — now fails with `42501: permission denied for view payment_gateways_public`,
+  while anon reads still return 1 gateway, 34 lesson cards and 1 persona.
+- ~~Redeploy the edge functions.~~ **Deployed:** `storage`, `ai-gateway`,
+  `api-gateway`, `comm-gateway`, `send-notification`. All five answer 401
+  rather than 500 on an unauthenticated POST, so they booted cleanly.
+- ~~Strip the self-updater and `REQUEST_INSTALL_PACKAGES` (store blocker
+  §1.2).~~ **Done** — see *Removed* above.
+- ~~`twitterHandle` still `@unikbiz`.~~ **Blanked.**
+
+**Still yours. Each of these was attempted or checked, not assumed:**
+
+- **Add `app.uniklife.com` to Supabase Auth → URL Configuration** (Site URL /
+  redirect allow list) and to the Google OAuth client's authorised origins and
+  redirect URIs. OAuth is validated against the host the request actually came
+  from, so until this is done Google sign-in on the new host fails. **This is
+  the one that bites today.**
+
+  Confirmed unreachable from here rather than assumed: there is no
+  `SUPABASE_ACCESS_TOKEN` in the environment and the CLI has no stored auth
+  token (`~/.supabase` holds only telemetry), so the Management API cannot be
+  called. `db query --linked` works through a different, database-only path.
+
+  > **Do not reach for `supabase config push`.** The command exists, but this
+  > project has never used `config.toml` to manage the hosted auth settings —
+  > it still carries the local-dev defaults (`site_url =
+  > "http://127.0.0.1:3000"`, `additional_redirect_urls =
+  > ["https://127.0.0.1:3000"]`). Pushing it would overwrite the live
+  > configuration with localhost and break sign-in for everyone. Dashboard only.
+
+- **Generate the upload keystore** — `docs/RELEASE_SIGNING.md` has the one
+  command and the properties file; the Gradle side is already wired and will
+  pick the key up automatically. Left to a human because it sets a password and
+  fixes an identity that, without Play App Signing, can never be changed.
+- **Create the reviewer account** (store blocker §1.3) — a real member account
+  at VKM level, enrolled in a course and a community, with the credentials in
+  both consoles. Needs a password chosen by someone who will keep it alive;
+  Apple re-uses it for every update review.
+- **The iOS project** (store blocker §1.4) — no `ios/` directory exists and it
+  cannot be built on Windows. Needs EAS and an Apple Developer account.
+- **No `apple-app-site-association` file** —
+  `/.well-known/apple-app-site-association` returns 404 on every host, so iOS
+  Universal Links have never worked whatever `associatedDomains` says. Needs
+  the Apple Team ID (`TEAMID.com.uniklife.app`), which does not exist until the
+  Apple Developer account does. Does not block today's Play release.
 - **Turn on leaked-password protection** in the Supabase dashboard
-  (Authentication → Policies). Still outstanding from 2026-09-18; it is a
-  dashboard-only setting.
+  (Authentication → Policies). Outstanding since 2026-09-18; dashboard-only,
+  same Management-API limitation as above.
+- **After the first Play upload:** replace the debug-key SHA-256 in
+  `public/.well-known/assetlinks.json` with the fingerprint Play shows under
+  App signing, then redeploy the web app — otherwise App Links stop verifying
+  and every shared `app.uniklife.com` link opens in a browser.
 
 ### Known, not fixed
 - 38 `function_search_path_mutable` advisor findings — re-confirmed not

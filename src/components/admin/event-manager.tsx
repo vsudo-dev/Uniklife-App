@@ -432,7 +432,9 @@ export function EventManager({
   const overviewTab = (
     <div className="space-y-4">
       <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:flex-row sm:items-start sm:p-5">
-        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-xl bg-card-2 sm:aspect-square sm:w-36">
+        {/* Matches the 16:9 the field below asks for, so the admin list is
+            an honest preview of what a member sees. */}
+        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xl bg-card-2 sm:w-48">
           {form.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={form.coverUrl} alt="" className="size-full object-cover" />

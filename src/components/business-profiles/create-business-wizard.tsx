@@ -67,7 +67,7 @@ export function CreateBusinessWizard() {
       setBusy(false);
       // Nothing to buy: the cap is set per account, so the next step is a
       // person, not a checkout.
-      toast("Business limit reached — email support@unikbiz.com to raise it", "danger");
+      toast("Business limit reached — email info@uniklife.com to raise it", "danger");
       return;
     }
     const res = await createBusiness(

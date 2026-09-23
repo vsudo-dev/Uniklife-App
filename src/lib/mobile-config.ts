@@ -88,6 +88,9 @@ export type MobileConfig = {
   supportPhone: string;
   storeUrlIos: string;
   storeUrlAndroid: string;
+  /** Is the Android app actually live on Play yet? Decides where the in-app
+      update button sends people. False until the listing is published. */
+  androidOnPlay: boolean;
   heroAutoplayMs: number;
   heroShowDots: boolean;
 };
@@ -175,10 +178,14 @@ export function defaultMobileConfig(): MobileConfig {
     forceUpdate: false,
     maintenanceMode: false,
     maintenanceMessage: "We're upgrading Uniklife. Back shortly.",
-    supportEmail: "support@unikbiz.com",
+    supportEmail: "info@uniklife.com",
     supportPhone: "",
-    storeUrlIos: "https://apps.apple.com/app/unikbiz",
-    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.unikbiz.app",
+    storeUrlIos: "https://apps.apple.com/app/uniklife",
+    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.uniklife.app",
+    /* Default false, and it must stay false until the listing is really live:
+       sending someone to a Play page that does not exist is a dead end with
+       no way back, which is exactly the bug this flag fixes. */
+    androidOnPlay: false,
     heroAutoplayMs: 4500,
     heroShowDots: true,
   };

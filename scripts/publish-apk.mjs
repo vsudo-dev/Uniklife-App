@@ -2,6 +2,26 @@
  *
  *   node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes "..."] [--mandatory]
  *
+ * THE RELEASE CONVENTION (set 2026-09-22, and it is the default here)
+ *
+ * A release is ONE command and it does all three things:
+ *   1. uploads the new APK to R2,
+ *   2. removes the previous APK from R2 — one advertised build, no orphans
+ *      accumulating at ~155 MB each, and
+ *   3. publishes system_settings.app_update so devices are actually offered it.
+ *
+ * Uploading without publishing is not a release: R2 is storage, the manifest
+ * is what the app reads. An APK sitting on R2 with a stale manifest reaches
+ * nobody, and "Check for updates" correctly reports the device is current.
+ * That confusion cost a full afternoon once; do not reintroduce it by reaching
+ * for --no-manifest out of caution.
+ *
+ * --no-manifest exists ONLY for a build meant to be tested by hand before
+ * anyone is told about it. It skips the prune as well as the publish, because
+ * pruning while the live manifest still points at an older APK would 404 every
+ * device mid-update. If you are not deliberately withholding a release, do not
+ * pass it.
+ *
  * Example:
  *   node scripts/publish-apk.mjs \
  *     mobile/android/app/build/outputs/apk/release/app-release.apk 1.1.0 2 \
@@ -56,15 +76,20 @@ const argv = process.argv.slice(2);
 const positional = [];
 let notes = "";
 let mandatory = false;
+/* Upload the binary and stop there — no manifest, no pruning.
+   For a build you want on R2 to install and test yourself without telling
+   every device on the old version that an update is waiting. */
+let noManifest = false;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === "--notes") notes = argv[++i] ?? "";
   else if (argv[i] === "--mandatory") mandatory = true;
+  else if (argv[i] === "--no-manifest") noManifest = true;
   else positional.push(argv[i]);
 }
 const [apkPath, versionName, versionCodeRaw] = positional;
 const versionCode = Number(versionCodeRaw);
 if (!apkPath || !versionName || !Number.isInteger(versionCode) || versionCode <= 0) {
-  console.error("Usage: node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes \"...\"] [--mandatory]");
+  console.error("Usage: node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes \"...\"] [--mandatory] [--no-manifest]");
   process.exit(1);
 }
 // Un-escape a literal "\n" typed on the command line into real newlines.
@@ -404,7 +429,9 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
    * serve a stale binary from a warm cache under a reused URL.
    */
   const APK_PREFIX = 'app/android/';
-  try {
+  if (noManifest) {
+    console.log('Skipping prune: the live manifest still points at an older APK.');
+  } else try {
     const existing = await r2List(r2cfg, APK_PREFIX);
     const stale = existing.filter((k) => k !== key && k.toLowerCase().endsWith('.apk'));
     if (stale.length === 0) {
@@ -429,6 +456,14 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
     enabled: true,
     android: { versionCode, versionName, url: publicUrl, notes, mandatory, sizeMb },
   };
+  if (noManifest) {
+    console.log('');
+    console.log('--no-manifest: system_settings.app_update NOT touched.');
+    console.log('Nothing is offered to any device. To release this build later:');
+    console.log(`  node --env-file=.env.local scripts/publish-apk.mjs <apk> ${versionName} ${versionCode}`);
+    return;
+  }
+
   await writeManifest(manifest);
 
   console.log(`Published app_update manifest. Devices below versionCode ${versionCode} will now see the update.`);

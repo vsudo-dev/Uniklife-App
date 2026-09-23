@@ -22,6 +22,7 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Code2,
   Copy,
   Eye,
@@ -34,7 +35,6 @@ import {
   Minus,
   Monitor,
   MousePointerClick,
-  Move,
   Palette,
   Plus,
   RefreshCw,
@@ -984,20 +984,26 @@ function TemplateEditor({
                 />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="From name" hint="Blank uses the provider default">
+                <Field
+                  label="From name"
+                  hint="New templates start as Uniklife Team. Blank falls back to the provider default."
+                >
                   <input
                     className="input"
                     value={form.from_name}
                     onChange={(e) => set("from_name", e.target.value)}
-                    placeholder="Uniklife"
+                    placeholder="Uniklife Team"
                   />
                 </Field>
-                <Field label="Reply-to">
+                <Field
+                  label="Reply-to"
+                  hint="Keep this a monitored address — several templates invite a reply."
+                >
                   <input
                     className="input"
                     value={form.reply_to}
                     onChange={(e) => set("reply_to", e.target.value)}
-                    placeholder="support@unikbiz.com"
+                    placeholder="info@uniklife.com"
                   />
                 </Field>
               </div>
@@ -1338,7 +1344,7 @@ function BlockEditor({
                     onClick={() => move(i, -1)}
                     disabled={i === 0}
                   >
-                    <Move className="size-3.5 rotate-180" />
+                    <ChevronUp className="size-3.5" />
                   </button>
                   <button
                     type="button"
@@ -1347,7 +1353,7 @@ function BlockEditor({
                     onClick={() => move(i, 1)}
                     disabled={i === design.blocks.length - 1}
                   >
-                    <Move className="size-3.5" />
+                    <ChevronDown className="size-3.5" />
                   </button>
                   <button
                     type="button"

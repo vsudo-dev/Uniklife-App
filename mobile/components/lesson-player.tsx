@@ -685,7 +685,7 @@ function InteractiveEmbedCinema({
     <View style={[styles.fill, fullscreen && styles.fsFill]}>
       <WebView
         ref={webRef}
-        source={{ html, baseUrl: "https://lms.uniklife.com" }}
+        source={{ html, baseUrl: "https://app.uniklife.com" }}
         style={styles.web}
         originWhitelist={["*"]}
         allowsFullscreenVideo={false}

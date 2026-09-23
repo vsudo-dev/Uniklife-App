@@ -188,7 +188,34 @@ async function sendViaProvider(
 ): Promise<{ ok: boolean; error?: string; vendor?: string }> {
   const vendor = String(provider.vendor || "").toLowerCase();
   const key = String(provider.api_key || "");
-  const from = String(provider.from_identity || "");
+  /*
+   * The provider's configured From address, or the published support
+   * address as a last resort.
+   *
+   * This used to fall back to three different `@unikbiz.com` addresses and
+   * to Resend's shared `onboarding@resend.dev`, none of which matched the
+   * brand on the email. A sign-in code from an address that does not match
+   * the product is the exact shape of a phishing mail, and a domain the
+   * recipient has never seen before has no reputation to spend — both push
+   * it to spam, and a sign-in code in spam is an account nobody can reach.
+   *
+   * `uniklife.com` is verified in Resend (SPF, DKIM and the send. subdomain
+   * all present, confirmed 2026-09-23), so this is a real deliverable
+   * address rather than an aspiration.
+   */
+  const DEFAULT_FROM = "info@uniklife.com";
+  /*
+   * Sign-in codes are sent from here rather than through comm-gateway, so
+   * the template's `from_name` and `reply_to` columns (migration 0248) are
+   * never read on this path. Same two values, stated once.
+   *
+   * A reply-to matters even for a no-reply-ish message: mailbox providers
+   * treat replies as positive engagement, and a domain whose mail can never
+   * be replied to reads more like bulk.
+   */
+  const FROM_NAME = "Uniklife Team";
+  const REPLY_TO = "info@uniklife.com";
+  const from = String(provider.from_identity || "") || DEFAULT_FROM;
   const secret = String(provider.api_secret || "");
 
   if (!key) return { ok: false, error: "Provider API key missing — add in Communications" };
@@ -203,8 +230,9 @@ async function sendViaProvider(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: from || "Uniklife <onboarding@resend.dev>",
+            from: from.includes("<") ? from : `${FROM_NAME} <${from}>`,
             to: [to],
+            reply_to: REPLY_TO,
             subject: subject || "Your Uniklife code",
             html: bodyHtml || bodyText,
             text: bodyText,
@@ -225,7 +253,7 @@ async function sendViaProvider(
           },
           body: JSON.stringify({
             personalizations: [{ to: [{ email: to }] }],
-            from: { email: from || "noreply@unikbiz.com" },
+            from: { email: from },
             subject: subject || "Your Uniklife code",
             content: [
               { type: "text/plain", value: bodyText },
@@ -248,7 +276,7 @@ async function sendViaProvider(
             Accept: "application/json",
           },
           body: JSON.stringify({
-            sender: { email: from || "noreply@unikbiz.com", name: "Uniklife" },
+            sender: { email: from, name: FROM_NAME },
             to: [{ email: to }],
             subject: subject || "Your Uniklife code",
             htmlContent: bodyHtml || bodyText,
@@ -270,7 +298,7 @@ async function sendViaProvider(
             "X-Requested-With": "XMLHttpRequest",
           },
           body: JSON.stringify({
-            from: { email: from || "no-reply@unikbiz.com", name: "Uniklife" },
+            from: { email: from, name: FROM_NAME },
             to: [{ email: to }],
             subject: subject || "Your Uniklife code",
             text: bodyText,

@@ -5,79 +5,103 @@ import type { DailySubmissionRow, ExemptionRow, WeeklyProgressRow } from "@unikl
 import { useReviewQueue, useSubmissionFiles, useTracker, type QueueScope } from "@uniklife/tracker-data";
 import { Avatar, Button, Empty, StatusBadge, TrackerTheme } from "@uniklife/tracker-ui-web";
 
+const SCOPE_COPY: Record<QueueScope, { title: string; empty: string; what: string }> = {
+  weekly: {
+    title: "Weekly proofs",
+    empty: "No weekly proofs are waiting. Approved and sent-back weeks show up when you include reviewed work.",
+    what: "A member finished a coached week and sent proof.",
+  },
+  daily: {
+    title: "Daily proofs",
+    empty: "No daily proofs are waiting.",
+    what: "A member attached proof to a habit or to a whole day.",
+  },
+  exemptions: {
+    title: "Days off",
+    empty: "No day-off requests are waiting.",
+    what: "A member asked for days that should not break their streak.",
+  },
+};
+
 /**
- * Staff queue for weekly proofs, daily proofs and exemption requests. One
- * component, three scopes, one review action — the RPCs check staff on the
- * server, so this only decides what is shown.
+ * One coaching queue. The admin shell owns which queue is open, so this does
+ * not draw a second set of the same tabs. Sending work back requires a note:
+ * a member who is told "rejected" with nothing else cannot fix it.
  */
-export function ReviewQueue({ initialScope = "weekly" }: { initialScope?: QueueScope }) {
+export function ReviewQueue({ scope, initialScope = "weekly" }: { scope?: QueueScope; initialScope?: QueueScope }) {
+  const active = scope ?? initialScope;
   const { isStaff, config } = useTracker();
-  const [scope, setScope] = useState<QueueScope>(initialScope);
   const [showAll, setShowAll] = useState(false);
-  const q = useReviewQueue(scope, { includeReviewed: showAll });
+  const q = useReviewQueue(active, { includeReviewed: showAll });
   const nav = config.ports.nav;
+  const copy = SCOPE_COPY[active];
 
   if (!isStaff) {
     return (
       <TrackerTheme>
-        <Empty>Staff only.</Empty>
+        <Empty>You need the tracker review permission to open this queue.</Empty>
       </TrackerTheme>
     );
   }
 
+  const waiting = q.items.filter((row) => {
+    const status = active === "exemptions" ? (row as ExemptionRow).status : (row as WeeklyProgressRow | DailySubmissionRow).proof_status;
+    return status === "pending";
+  }).length;
+
   return (
     <TrackerTheme>
-      <div className="tk-between" style={{ marginBottom: 8 }}>
-        <div className="tk-tabs" style={{ marginBottom: 0, borderBottom: 0 }} role="tablist">
-          {(["weekly", "daily", "exemptions"] as QueueScope[]).map((s) => (
-            <button key={s} type="button" role="tab" className="tk-tab" data-on={scope === s} onClick={() => setScope(s)}>
-              {s === "weekly" ? "Weekly proofs" : s === "daily" ? "Daily proofs" : "Days off"}
-            </button>
-          ))}
-        </div>
-        <label className="tk-row tk-muted">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show reviewed
-        </label>
-      </div>
+      <header className="tk-pagehead">
+        <h2 className="tk-h2">{copy.title}</h2>
+        <p className="tk-muted">
+          {q.loading ? "Loading the queue…" : showAll ? `${q.items.length} shown, including ones already reviewed.` : `${waiting} waiting. ${copy.what}`}
+        </p>
+      </header>
+
+      <label className="tk-row tk-muted" style={{ margin: "4px 0 8px" }}>
+        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+        Include reviewed
+      </label>
 
       {q.error && <div className="tk-error">{q.error}</div>}
-      {!q.loading && q.items.length === 0 && <Empty>Nothing waiting.</Empty>}
+      {!q.loading && q.items.length === 0 && <Empty>{copy.empty}</Empty>}
 
-      <div className="tk-card" style={{ padding: "0 16px" }}>
+      <div className="tk-card" style={{ padding: "4px 16px" }}>
         {q.items.map((row) => {
           const p = q.profiles[row.user_id];
           const name = p?.name ?? "Member";
-          const status = scope === "exemptions" ? (row as ExemptionRow).status : (row as WeeklyProgressRow | DailySubmissionRow).proof_status;
+          const status = active === "exemptions" ? (row as ExemptionRow).status : (row as WeeklyProgressRow | DailySubmissionRow).proof_status;
+          const when = describe(active, row, config.habits);
+          const note = active === "exemptions" ? (row as ExemptionRow).reason : active === "weekly" ? (row as WeeklyProgressRow).proof_note : (row as DailySubmissionRow).note;
           return (
-            <div key={row.id} className="tk-list-item">
-              <Avatar url={p?.avatarUrl} name={name} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="tk-between">
-                  <div>
+            <article key={row.id} className="tk-review">
+              <div className="tk-between" style={{ alignItems: "flex-start" }}>
+                <div className="tk-row" style={{ alignItems: "flex-start", minWidth: 0 }}>
+                  <Avatar url={p?.avatarUrl} name={name} />
+                  <div style={{ minWidth: 0 }}>
                     <strong>
                       <nav.Link route="admin.participant" params={{ id: row.user_id }}>
                         {name}
                       </nav.Link>
                     </strong>
-                    <span className="tk-muted" style={{ marginLeft: 8 }}>
-                      {scope === "weekly" && `Week ${(row as WeeklyProgressRow).week}`}
-                      {scope === "daily" && `Day ${(row as DailySubmissionRow).day_no}${(row as DailySubmissionRow).habit_key ? ` · ${(row as DailySubmissionRow).habit_key}` : ""}`}
-                      {scope === "exemptions" && `Days ${(row as ExemptionRow).from_day}–${(row as ExemptionRow).to_day}`}
-                    </span>
+                    <div className="tk-muted">{when}</div>
                   </div>
-                  <StatusBadge status={status} />
                 </div>
-                <div style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>
-                  {scope === "exemptions" ? (row as ExemptionRow).reason : scope === "weekly" ? (row as WeeklyProgressRow).proof_note : (row as DailySubmissionRow).note}
-                </div>
-                {scope !== "exemptions" && <Files scope={scope} id={row.id} />}
-                {status === "pending" ? (
-                  <ReviewActions busy={q.busyId === row.id} onReview={(s, note) => q.review(row.id, s, note)} />
-                ) : (
-                  (row as WeeklyProgressRow).review_note && <div className="tk-muted" style={{ marginTop: 6 }}>Note: {(row as WeeklyProgressRow).review_note}</div>
-                )}
+                <StatusBadge status={status} />
               </div>
-            </div>
+
+              {note ? <div className="tk-quote">{note}</div> : <div className="tk-muted">No note from the member.</div>}
+
+              {active !== "exemptions" && <Files scope={active} id={row.id} />}
+
+              {status === "pending" ? (
+                <ReviewActions busy={q.busyId === row.id} onReview={(s, n) => q.review(row.id, s, n)} />
+              ) : (
+                (row as WeeklyProgressRow).review_note && (
+                  <div className="tk-muted">Your note: {(row as WeeklyProgressRow).review_note}</div>
+                )
+              )}
+            </article>
           );
         })}
       </div>
@@ -85,11 +109,26 @@ export function ReviewQueue({ initialScope = "weekly" }: { initialScope?: QueueS
   );
 }
 
+function describe(
+  scope: QueueScope,
+  row: WeeklyProgressRow | DailySubmissionRow | ExemptionRow,
+  habits: { key: string; title: string }[],
+) {
+  if (scope === "weekly") return `Week ${(row as WeeklyProgressRow).week}`;
+  if (scope === "exemptions") {
+    const r = row as ExemptionRow;
+    return r.from_day === r.to_day ? `Day ${r.from_day}` : `Days ${r.from_day}–${r.to_day}`;
+  }
+  const daily = row as DailySubmissionRow;
+  const habit = daily.habit_key ? habits.find((h) => h.key === daily.habit_key)?.title ?? daily.habit_key : "Whole day";
+  return `Day ${daily.day_no} · ${habit}`;
+}
+
 function Files({ scope, id }: { scope: "weekly" | "daily"; id: string }) {
   const f = useSubmissionFiles(scope, id);
   if (!f.data?.length) return null;
   return (
-    <div className="tk-files" style={{ marginTop: 8 }}>
+    <div className="tk-files tk-files-lg">
       {f.data.map((file) => (
         <a key={file.id} className="tk-file" href={file.url} target="_blank" rel="noreferrer" title={file.name}>
           {file.content_type.startsWith("image/") ? <img src={file.url} alt="" /> : file.content_type.startsWith("video/") ? <video src={file.url} muted /> : <span>{file.name}</span>}
@@ -103,15 +142,34 @@ function ReviewActions({ busy, onReview }: { busy: boolean; onReview: (s: "appro
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   return (
-    <div className="tk-col" style={{ marginTop: 8 }}>
-      <input className="tk-input" placeholder="Note for the member (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+    <div className="tk-col" style={{ gap: 8 }}>
+      <label className="tk-col" style={{ gap: 4 }}>
+        <span className="tk-h3">Note for the member</span>
+        <input className="tk-input" placeholder="Required if you send this back" value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
       {err && <div className="tk-error">{err}</div>}
       <div className="tk-row">
-        <Button variant="primary" size="sm" disabled={busy} onClick={async () => setErr(await onReview("approved", note))}>
-          Approve
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy}
+          onClick={async () => setErr(await onReview("approved", note))}
+        >
+          {busy ? "Saving…" : "Approve"}
         </Button>
-        <Button variant="danger" size="sm" disabled={busy} onClick={async () => setErr(await onReview("rejected", note))}>
-          Reject
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            if (!note.trim()) {
+              setErr("Write a note so they know what to fix.");
+              return;
+            }
+            setErr(await onReview("rejected", note));
+          }}
+        >
+          Send back
         </Button>
       </div>
     </div>

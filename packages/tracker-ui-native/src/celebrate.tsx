@@ -68,7 +68,7 @@ export function XpPop({ points, show }: { points: number; show: boolean }) {
       pointerEvents="none"
       style={{ position: "absolute", top: 12, alignSelf: "center", zIndex: 21, backgroundColor: "#111827", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 }}
     >
-      <Text style={{ color: "#FDE68A", fontWeight: "800", fontSize: 16 }}>+{points} XP</Text>
+      <Text style={{ color: "#FDE68A", fontWeight: "600", fontSize: 16 }}>+{points} XP</Text>
     </Animated.View>
   );
 }

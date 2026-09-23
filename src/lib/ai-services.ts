@@ -156,6 +156,28 @@ export function emptyCustomService(): Omit<AiService, "id" | "created_at" | "upd
   };
 }
 
+/**
+ * Ask the provider which models the saved key can actually reach.
+ *
+ * The point is that MODEL_PRESETS goes stale and a stale id fails as a 404
+ * at request time, which reads as a broken feature rather than a setting
+ * that needs updating. Returns an empty list rather than throwing when the
+ * vendor has no models endpoint, so the caller keeps its presets.
+ */
+export async function listProviderModels(
+  serviceId: string,
+): Promise<{ models: string[]; error: string | null }> {
+  if (!supabase) return { models: [], error: "Service unavailable" };
+  const { data, error } = await supabase.functions.invoke("ai-gateway", {
+    body: { action: "list-models", service_id: serviceId },
+  });
+  if (error) return { models: [], error: error.message || "Could not reach the provider" };
+  const j = (data ?? {}) as { ok?: boolean; models?: unknown; error?: string };
+  if (j.ok !== true) return { models: [], error: j.error || "Provider returned no models" };
+  const models = Array.isArray(j.models) ? j.models.map(String).filter(Boolean) : [];
+  return { models, error: null };
+}
+
 /** Live probe via ai-gateway. Prefer saving first so the stored key is used. */
 export async function testAiConnection(input: {
   serviceId?: string;
@@ -516,6 +538,11 @@ const SIMPLE_VENDORS = new Set([
   "openrouter",
   "perplexity",
   "cohere",
+  // Asian providers, all OpenAI-compatible: key + base URL and nothing else.
+  "qwen",
+  "minimax",
+  "moonshot",
+  "zhipu",
   // kie.ai is key-only too: one Bearer token, then pick a model from the list.
   "kie",
 ]);
@@ -539,20 +566,106 @@ export function categoryLabel(cat: AiServiceCategory): string {
   return "Custom / 3rd party";
 }
 
-/** Suggested models for simple major providers. */
+/**
+ * Starting points for the model picker — NOT an authoritative list.
+ *
+ * A hardcoded catalogue of "the latest models" is wrong the week after it is
+ * written, and a stale id does not fail politely: the provider returns a 404
+ * and the feature looks broken. So the picker has a **Refresh from provider**
+ * button that calls the vendor's `/models` endpoint and shows what the key
+ * can actually reach today. These are the fallback for before anyone presses
+ * it, and for the few vendors that publish no such endpoint.
+ *
+ * When adding to this list, prefer an alias that tracks the newest release
+ * (`-latest`, or an unversioned name) over a dated snapshot, so it ages
+ * slowly rather than breaking.
+ */
 export const MODEL_PRESETS: Record<string, string[]> = {
-  anthropic: ["claude-sonnet-4-20250514", "claude-opus-4-20250514", "claude-3-5-haiku-latest"],
-  openai: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "o4-mini"],
-  google: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro", "gemini-1.5-flash"],
-  xai: ["grok-3", "grok-3-mini", "grok-2"],
-  mistral: ["mistral-large-latest", "mistral-small-latest", "codestral-latest"],
+  anthropic: [
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-haiku-4-5-20251001",
+    "claude-fable-5-1",
+  ],
+  openai: ["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini"],
+  google: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+  xai: ["grok-4", "grok-4-fast", "grok-3", "grok-3-mini"],
+  mistral: ["mistral-large-latest", "mistral-medium-latest", "mistral-small-latest", "codestral-latest"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
-  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"],
-  together: ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"],
-  fireworks: ["accounts/fireworks/models/llama-v3p1-70b-instruct", "accounts/fireworks/models/llama-v3p1-8b-instruct"],
-  openrouter: ["openai/gpt-4.1-mini", "anthropic/claude-sonnet-4", "google/gemini-2.0-flash-001"],
-  perplexity: ["sonar", "sonar-pro"],
-  cohere: ["command-r-plus", "command-r", "command-light"],
+  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  together: [
+    "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    "Qwen/Qwen2.5-72B-Instruct-Turbo",
+    "deepseek-ai/DeepSeek-V3",
+  ],
+  fireworks: [
+    "accounts/fireworks/models/llama-v3p3-70b-instruct",
+    "accounts/fireworks/models/qwen2p5-72b-instruct",
+    "accounts/fireworks/models/deepseek-v3",
+  ],
+  /*
+   * OpenRouter ids, read from its public /models endpoint on 2026-09-23 —
+   * not written from memory. It needs no key to list, so the Refresh button
+   * works here before a key is even added, and this is the one list in this
+   * file that was verified against the provider rather than recalled.
+   *
+   * A reminder of why that matters: the ids this replaced (gpt-5-mini,
+   * gemini-2.5-flash, qwen3-max) were all several generations behind what
+   * OpenRouter actually serves.
+   *
+   * NOTE THE SLUG IS NOT THE FIRST-PARTY ID. OpenRouter writes
+   * `anthropic/claude-fable-5.1` where Anthropic's own API wants
+   * `claude-fable-5-1` — dots against dashes. Stripping the vendor prefix
+   * to reuse these elsewhere will produce ids that 404.
+   */
+  openrouter: [
+    "anthropic/claude-opus-5.5",
+    "anthropic/claude-sonnet-5",
+    "openai/gpt-6-luna",
+    "openai/gpt-6-sol",
+    "google/gemini-3.8-flash",
+    "x-ai/grok-4.7",
+    "deepseek/deepseek-v4-pro",
+    "qwen/qwen3.8-max-0902",
+    "minimax/minimax-m3",
+    "moonshotai/kimi-k3",
+    "z-ai/glm-5.3",
+    "xiaomi/mimo-v2.6-pro",
+    "xiaomi/mimo-v2.6-flash",
+  ],
+  perplexity: ["sonar-pro", "sonar", "sonar-reasoning"],
+  cohere: ["command-a-03-2025", "command-r-plus", "command-r"],
+  /* Alibaba Qwen, via the DashScope OpenAI-compatible endpoint. */
+  qwen: ["qwen-max", "qwen-plus", "qwen-turbo", "qwen3-coder-plus"],
+  /* MiniMax. */
+  minimax: ["MiniMax-M1", "MiniMax-Text-01", "abab6.5s-chat"],
+  /* Moonshot AI (Kimi). */
+  moonshot: ["kimi-k2-0905-preview", "moonshot-v1-128k", "moonshot-v1-32k"],
+  /* Zhipu / Z.ai (GLM). */
+  zhipu: ["glm-4.6", "glm-4.5", "glm-4-plus", "glm-4-flash"],
+  /*
+   * Open-weight models, including Xiaomi MiMo.
+   *
+   * Xiaomi publishes MiMo's weights rather than selling first-party
+   * inference, so there is no Xiaomi API to point a vendor row at. It is
+   * reachable two ways, both real: **OpenRouter** hosts it
+   * (`xiaomi/mimo-v2.6-pro` and friends, confirmed against OpenRouter's model
+   * list), and the weights run on Hugging Face, vLLM or Ollama. Adding a
+   * "xiaomi" vendor with an invented base URL would look tidier and fail at
+   * the first request.
+   */
+  huggingface: [
+    "XiaomiMiMo/MiMo-7B-RL",
+    "XiaomiMiMo/MiMo-VL-7B-RL",
+    "Qwen/Qwen2.5-72B-Instruct",
+    "meta-llama/Llama-3.3-70B-Instruct",
+  ],
+  vllm: [
+    "XiaomiMiMo/MiMo-7B-RL",
+    "Qwen/Qwen2.5-7B-Instruct",
+    "meta-llama/Llama-3.1-8B-Instruct",
+  ],
+  ollama: ["qwen2.5", "llama3.3", "deepseek-r1", "mistral"],
   /*
     kie.ai publishes no model-list endpoint, so these are the ids its job API
     actually accepted when probed — not a copy of a marketing page. `nano-banana`

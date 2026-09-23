@@ -128,6 +128,16 @@ const CSS = `
 .tk-avatar{width:36px;height:36px;border-radius:999px;background:var(--tk-surface-alt);object-fit:cover;flex:none}
 .tk-error{color:var(--tk-danger);font-size:13px}
 .tk-empty{padding:32px 16px;text-align:center;color:var(--tk-muted)}
+.tk-pagehead{display:flex;flex-direction:column;gap:4px}
+.tk-pagehead p{margin:0}
+.tk-weeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.tk-quote{background:var(--tk-surface-alt);border-radius:12px;padding:12px;white-space:pre-wrap}
+.tk-search{max-width:320px;margin:8px 0}
+.tk-review{display:flex;flex-direction:column;gap:10px;padding:16px 0;border-top:1px solid var(--tk-border)}
+.tk-review:first-child{border-top:0}
+.tk-files-lg .tk-file{width:120px;height:120px}
+.tk-fieldgroup{display:flex;flex-direction:column;gap:10px;padding-top:4px}
+.tk-fieldgroup h3{margin:0}
 `;
 
 let injected = false;
