@@ -10,6 +10,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 ## 2026-09-23 — Google sign-in broken by the custom-domain move
 
 ### Added — `scripts/set-applink-fingerprint.mjs`
+
+**Play's app signing fingerprint added — and it CAN be fetched**
+**programmatically, correcting what was said an entry above.** The Play
+Developer API does expose it, just not where it was looked for:
+`generatedapks.list` returns the APKs Play generated from the bundle, each
+carrying `certificateSha256Hash` — the certificate Play signs delivered APKs
+with. `edits.bundles.list`, which was checked first, returns the digest of the
+uploaded *file*, which is why that looked like a dead end.
+
+```
+38:64:52:D1:33:DA:20:BF:77:05:F0:44:9B:19:BF:F3:EB:B9:E8:A6:90:A7:07:67:E3:6B:73:93:7D:47:62:52
+```
+
+Distinct from both the debug key (`FA:C6:17:45…`) and the EAS upload key
+(`E7:13:93:D7…`), which is exactly what a Play App Signing key should be —
+Google re-signs the bundle, so neither of the other two is on a Play-installed
+device.
+
+Both keys are now served and deployed: the debug key for the sideloaded R2
+builds, Play's for store installs.
+
+**Not yet verifying, for a boring reason.** Google's Digital Asset Links
+service caches `assetlinks.json` for an hour — `statements:list` shows it
+still holding only the old fingerprint with ~3264s to run. The file is correct
+and live; the new key starts verifying when that expires. Re-check with
+`node scripts/set-applink-fingerprint.mjs check` rather than assuming.
 - Adds, removes, lists and **verifies** the signing fingerprints in
   `public/.well-known/assetlinks.json`.
 - Worth a script because the failure is silent: a missing or malformed
