@@ -16,6 +16,7 @@ import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
 import { type AffiliateOffer } from "@/lib/affiliates";
+import { checkCommission } from "@/lib/affiliate-setup";
 import { fetchAllCoursesAdmin } from "@/lib/lms";
 import { fetchCatalog } from "@/lib/purchases";
 import { saveCourseOffer, saveLevelOffer } from "@/lib/purchases-admin";
@@ -115,14 +116,9 @@ export function PricingTab({
     void load();
   }, [load]);
 
+  /* Rules live in affiliate-setup.ts so the AI setup review table applies the same ones. */
   function check(d: Draft): string | null {
-    const v = Number(d.commissionValue);
-    if (!Number.isFinite(v) || v < 0) return "Commission must be a number of zero or more.";
-    if (d.commissionKind === "percent" && v > 50) return "A commission over 50% is refused — check the decimal point.";
-    if (d.commissionKind === "flat" && n(d.price) && v > n(d.price)) return "A flat commission cannot exceed the price.";
-    const h = Number(d.holdDays);
-    if (!Number.isFinite(h) || h < 0 || h > 180) return "Hold days must be between 0 and 180.";
-    return null;
+    return checkCommission(n(d.price), d.commissionKind, Number(d.commissionValue), Number(d.holdDays));
   }
 
   async function saveLevel(level: JourneyKey) {

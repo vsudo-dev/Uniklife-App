@@ -7,6 +7,52 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — One-prompt AI affiliate setup
+
+### Added
+
+- **Admin → Money → Affiliate & sales → Plan with AI → "Set up with AI".**
+  One plain-language prompt sets prices and commissions for **every level and
+  course at once**, for example: *"BOSS ₹5,000, UBM ₹10,000, MSGB ₹20,000,
+  SIP ₹35,000, VKM ₹50,000; 20% on levels capped at ₹5,000; courses 15%;
+  30-day hold"*. Example prompts are provided.
+- **The AI only drafts; staff approve.** The result is a review table:
+  - each row shows current → proposed values, editable inline, with changes
+    highlighted;
+  - each row shows "Affiliate earns ₹X on a ₹Y sale" and has an Apply
+    checkbox;
+  - the same checks as Pricing & commission run inline.
+  - **Apply** shows a confirmation of every change, then saves each row with
+    the normal pricing functions, reporting success or failure per row.
+    Nothing is saved without that step.
+- **Guard rails on the AI's output, applied in code whatever the model
+  says:**
+  - only real level keys and course ids are kept;
+  - "₹10,000" style amounts are understood;
+  - commission over 50% is lowered to 50%, and a flat commission is capped at
+    the price;
+  - hold days are clamped to 0–180;
+  - a ₹0 level is refused;
+  - anything not mentioned keeps its current values.
+  - Every correction is listed as a note above the table.
+- It uses the platform's existing AI gateway, with no new provider or key. It
+  is read-only without `finance.write`. The previous single-offer AI planner
+  still works below it.
+- The commission rules are now one shared function
+  (`frontend/src/lib/affiliate-setup.ts`) used by both the Pricing screen and
+  the AI setup. There are 8 new unit tests for the parsing and clamping (54
+  in total).
+- **Not yet tried against the live AI** or clicked through in a browser.
+
+### Key files
+
+- `frontend/src/components/admin/sales/affiliate-setup-ai.tsx` (new),
+  `frontend/src/lib/affiliate-setup.ts` (+ test, new),
+  `frontend/src/lib/affiliate-ai.ts`, `sales/pricing-tab.tsx`,
+  `referrals-admin.tsx`, `frontend/vitest.config.mts`
+
+---
+
 ## 2026-09-26 — Affiliate programme rebuilt for membership levels and courses (offline sales); plans removed
 
 **Why.** The affiliate programme was built around subscription plans, which

@@ -30,6 +30,13 @@
 
 import { supabase } from "@/lib/supabase/client";
 import type { CommissionKind, OfferKind } from "@/lib/affiliates";
+import {
+  DEFAULT_HOLD_DAYS,
+  normaliseSetupPlan,
+  type CurrentValues,
+  type SetupContext,
+  type SetupPlan,
+} from "@/lib/affiliate-setup";
 
 /** What the planner hands back — the subset of an offer worth automating. */
 export type ProgrammeDraft = {
@@ -368,4 +375,86 @@ function offlineDraft(input: PlannerInput): ProgrammeDraft {
     openQuestions: ["The AI gateway was unreachable, so this is the rule-based default rather than a tailored plan."],
     offline: true,
   };
+}
+
+/* ---------------------------------------------------------------------------
+   One-prompt setup — prices and commissions for every level and course.
+
+   Same safety model as the planner above: the model proposes, the pure
+   normaliser in `affiliate-setup.ts` clamps and drops, and a human reviews an
+   unsaved table before anything is written. Unlike the planner there is no
+   offline fallback — without a model there is nothing to interpret the
+   operator's prompt, so the caller gets an error to show instead.
+--------------------------------------------------------------------------- */
+
+export const SETUP_SYSTEM = [
+  "You configure prices and affiliate commissions for an Indian MSME community platform (Uniklife).",
+  "All prices are one-time payments in Indian rupees (INR, ₹); there are no subscriptions and no renewals.",
+  "An affiliate earns a ONE-TIME commission per confirmed sale: either a percent of the price (never above 50) or a flat rupee amount (never above the price).",
+  "A rupee cap on a percent commission is optional (null for no cap). Hold days (how long before the affiliate can draw the credit) default to 30 and must be 0-180.",
+  "Use ONLY the level keys and course ids you are given — never invent one.",
+  "If the operator's request does not mention a level or course, leave it out of your answer (its current values are kept).",
+  "If the request mentions only some fields of an item, copy the other fields from its current values.",
+  "Output strict JSON only — no prose, no code fences.",
+].join(" ");
+
+export function buildSetupPrompt(prompt: string, ctx: SetupContext): string {
+  const lv = ctx.levels
+    .map((l) => `- level "${l.level}" (${l.code}): current price ${l.currentPrice ? `INR ${l.currentPrice}` : "not sold"}${currentLine(l.current)}`)
+    .join("\n");
+  const cs = ctx.courses.length
+    ? ctx.courses
+        .map((c) => `- course_id "${c.courseId}" "${c.title}": ${c.isFree ? "currently free" : `current price INR ${c.currentPrice ?? 0}`}${currentLine(c.current)}`)
+        .join("\n")
+    : "(no courses)";
+  return `OPERATOR REQUEST
+${prompt}
+
+MEMBERSHIP LEVELS (in order)
+${lv}
+
+COURSES
+${cs}
+
+RULES
+- A course price of 0 makes the course free. A level price must be above 0.
+- percent commission_value: 0-50. flat commission_value: 0 to the price.
+- hold_days: 0-180, default 30.
+
+Return JSON exactly in this shape:
+{
+  "levels": [{"level": string, "price_inr": number, "commission_kind": "percent" | "flat", "commission_value": number, "max_commission_inr": number | null, "hold_days": number, "active": boolean}],
+  "courses": [{"course_id": string, "price_inr": number, "commission_kind": "percent" | "flat", "commission_value": number, "max_commission_inr": number | null, "hold_days": number, "active": boolean}],
+  "notes": string[]
+}`;
+}
+
+function currentLine(c: CurrentValues | undefined): string {
+  if (!c || c.commission_value == null) return "";
+  const comm = c.commission_kind === "flat" ? `INR ${c.commission_value} flat` : `${c.commission_value}%`;
+  return `, commission ${comm}${c.max_commission_inr ? ` capped at INR ${c.max_commission_inr}` : ""}, hold ${c.hold_days ?? DEFAULT_HOLD_DAYS} days, ${c.active === false ? "inactive" : "active"}`;
+}
+
+export async function draftAffiliateSetup(
+  prompt: string,
+  ctx: SetupContext,
+): Promise<{ ok: boolean; plan?: SetupPlan; error?: string }> {
+  const failed = { ok: false, error: "Couldn't draft that — try rephrasing." };
+  if (!prompt.trim()) return { ok: false, error: "Describe the prices and commissions you want." };
+  try {
+    if (!supabase) return { ok: false, error: "The AI service is not configured." };
+    const { data, error } = await supabase.functions.invoke("ai-gateway", {
+      body: { prompt: buildSetupPrompt(prompt.trim(), ctx), source: "affiliate-setup", system: SETUP_SYSTEM },
+    });
+    const raw = data?.text || data?.reply || (typeof data === "string" ? data : "");
+    if (error || typeof raw !== "string" || !raw) return failed;
+    const plan = normaliseSetupPlan(raw, ctx);
+    if (!plan) return failed;
+    if (!plan.levels.length && !plan.courses.length) {
+      return { ok: false, error: "Couldn't draft that — the AI proposed no usable changes. Try naming the levels or courses." };
+    }
+    return { ok: true, plan };
+  } catch {
+    return failed;
+  }
 }

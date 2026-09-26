@@ -96,6 +96,7 @@ import {
 } from "./affiliate-bits";
 import { blankOffer, OfferModal, type OfferDraft } from "./affiliate-offer-modal";
 import { AffiliatePlanner } from "./affiliate-planner";
+import { AffiliateSetupAi } from "./sales/affiliate-setup-ai";
 import { LegacyReferralsPanel } from "./legacy-referrals";
 import { PricingTab } from "./sales/pricing-tab";
 import { SalesTab } from "./sales/sales-tab";
@@ -371,6 +372,12 @@ export function ReferralsAdmin() {
               /* Its own tab rather than a button on the Offers list: planning a
                  programme is a different job from maintaining the ones that
                  exist, and the panel is too tall to sit above the table. */
+              <div className="space-y-5">
+              {/* One-prompt setup sits on top: it is the faster path for the
+                  common job (price every level and course at once) and lives
+                  with the other AI tool rather than inside the Pricing table,
+                  which is already a dense row-by-row editor. */}
+              <AffiliateSetupAi offers={offers} canWrite={canWrite} onSaved={() => void load()} />
               <AffiliatePlanner
                 onUseDraft={(draft) => {
                   /* Levels and courses are priced in Pricing & commission, not
@@ -388,6 +395,7 @@ export function ReferralsAdmin() {
                   setTab("offers");
                 }}
               />
+              </div>
             ),
           },
           {
