@@ -7,6 +7,63 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Mobile create-post screen simplified, AI rewrite removed
+
+### Removed
+
+- **AI enhance / rewrite** on the mobile composer: the sparkles button, its
+  state and toasts, and `mobile/lib/ai-recompose.ts` (nothing else used it).
+
+### Changed
+
+- **A simpler composer.** The post type could be chosen twice: from a type
+  pill with its own menu, and again from dock buttons. The dock showed up to 9
+  controls. Now it shows **Photo · Video · Poll · More**, and More holds GIF,
+  Question, Win and Event. When the post isn't a plain update, a small chip
+  shows its kind; tapping it switches back to a plain post. Screens opened for
+  one purpose (an event, a community) hide Poll and More.
+- Dead code removed: an unused camera function, an unused layout value and
+  about 60 unused styles.
+
+### Fixed
+
+- **Two fast taps on Post could create two posts.** The button's handler
+  didn't return its promise, so the tap guard never engaged, and "saving" was
+  only set after a network check. Now a synchronous guard blocks the second
+  tap and saving shows immediately.
+- **Retry after a failed upload created duplicates.** The post (and, for
+  events, the event) was saved before its media uploaded. If an upload failed,
+  Retry published a second copy beside the half-made first one. A failed
+  publish now deletes what it created before offering Retry. Checked on the
+  live database: authors may delete their own posts and events, and media rows
+  are removed with their post.
+- **Media could be silently dropped.** Photos added to an update stayed on
+  screen after switching to a poll or event, were never uploaded, and still
+  counted toward limits. Media now shows, counts and uploads only for kinds
+  that support it.
+- **Closing lost attachments without asking.** Close, and the Android back
+  button (not handled before), now confirm when media would be lost. Text
+  already auto-saves as a draft.
+- **Discard** asks before wiping the draft, and is disabled while posting.
+- **The character limit wasn't enforced across kinds.** Switching from an
+  update (2,000) to a poll (280) with long text left Post enabled. Post now
+  requires text within the current kind's limit.
+- **Re-opening from a photo/video shortcut relaunched the picker** every time
+  the screen regained focus.
+- A successful post now shows "Posted".
+- Resetting the draft now also clears "post as business" and any open menu.
+- Four buttons vibrated twice per tap.
+
+**Needs a device test:** double-tap on Post; a failed upload then Retry
+(including events); Android back with and without media; the More menu with
+the keyboard open; switching to Poll with over 280 characters; dark mode.
+
+### Key files
+
+- `mobile/app/create/post.tsx`; deleted `mobile/lib/ai-recompose.ts`
+
+---
+
 ## 2026-09-26 — Review batch 3: admin reorganised into 10 sections; web realtime rebuilt for scale
 
 ### Changed — admin area
