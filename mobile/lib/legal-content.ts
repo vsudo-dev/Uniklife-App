@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Legal & policy content — native mirror of src/lib/legal-content.ts (web).
+   Legal & policy content — native mirror of frontend/src/lib/legal-content.ts (web).
    Keep both files in sync when editing. Rendered by app/legal/[slug].tsx
    with the mini-markdown renderer (## headings, - lists, **bold**).
 --------------------------------------------------------------------------- */

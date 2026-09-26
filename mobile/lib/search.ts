@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Universal live search — native mirror of the web src/lib/search.ts.
+   Universal live search — native mirror of the web frontend/src/lib/search.ts.
 
    Queries Supabase for everything the signed-in user can see under RLS:
    people, businesses, communities, events and

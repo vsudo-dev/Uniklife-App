@@ -7,7 +7,7 @@
  * nobody can buy any more.
  *
  * This module is the only place that ordering, naming and colour live on the
- * Expo side; `src/lib/uniklife.ts` mirrors it exactly, and
+ * Expo side; `frontend/src/lib/uniklife.ts` mirrors it exactly, and
  * `uniklife_journey_rank()` mirrors it in Postgres. Three copies of an ordered
  * list is two too many to keep in anyone's head, so each one points at the
  * others.

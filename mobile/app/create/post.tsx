@@ -488,7 +488,7 @@ export default function Create() {
   }
 
   // AI enhance — rewrite the draft into a cleaner post via the platform AI,
-  // metered against the user's monthly plan token budget.
+  // limits are enforced by the ai-gateway, as on web.
   async function recompose() {
     if (aiBusy) return;
     if (!text.trim()) {
@@ -500,7 +500,7 @@ export default function Create() {
       const res = await recomposePost({ text, kind });
       if (res.limit) {
         haptic("warning");
-        return toastWarn("AI limit reached", res.message ?? "Upgrade your plan for more AI.");
+        return toastWarn("AI limit reached", res.message ?? "Please try again later.");
       }
       if (res.error || !res.text) {
         haptic("error");
@@ -508,12 +508,7 @@ export default function Create() {
       }
       setText(res.text.slice(0, charLimit));
       haptic("success");
-      toastInfo(
-        "Post enhanced ✨",
-        res.remaining != null
-          ? `${res.remaining.toLocaleString()} AI tokens left this month`
-          : "Polished your draft.",
-      );
+      toastInfo("Post enhanced ✨", "Polished your draft.");
     } finally {
       setAiBusy(false);
     }

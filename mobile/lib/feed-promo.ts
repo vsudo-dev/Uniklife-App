@@ -4,7 +4,7 @@
    ONE source of truth: `system_settings.feed_promo` (JSONB), edited from
    Admin → CMS / Feed showcase and published to Supabase. Both the web app and
    this Expo app read the same row, so changing a card in admin changes it here
-   too. Shape is kept in sync with `src/lib/feed-promo.ts`.
+   too. Shape is kept in sync with `frontend/src/lib/feed-promo.ts`.
 --------------------------------------------------------------------------- */
 
 import { supabase } from "@/lib/supabase";
@@ -47,7 +47,7 @@ export type FeedFlipCard = {
   userLevels?: string[];
 };
 
-/** Same numbers as `src/lib/feed-promo.ts` — 280×168 cards, 160px banner. */
+/** Same numbers as `frontend/src/lib/feed-promo.ts` — 280×168 cards, 160px banner. */
 export const SHOWCASE_CARD = {
   w: 280,
   h: 168,

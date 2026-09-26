@@ -1,6 +1,6 @@
 /**
  * Localization — app UI language (en / te / hi) + translate targets.
- * Web parity with src/lib/i18n.ts + mobile chrome strings.
+ * Web parity with frontend/src/lib/i18n.ts + mobile chrome strings.
  */
 
 export type LocaleId = "en" | "hi" | "te";

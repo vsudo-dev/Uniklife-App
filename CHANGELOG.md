@@ -7,6 +7,96 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Review batch 2: database hardened for ~1,000 users, mobile leftovers removed
+
+### Database
+
+- **Applied to the live database: `0252_drip_schedule.sql`,
+  `0253_directory_district_icons.sql` and the new
+  `0254_load_and_security_hardening.sql`.** They were dry-run first, all three
+  in one transaction that was rolled back, and the live database was confirmed
+  unchanged before the real apply. The migration **ledger was not updated**:
+  `supabase migration repair --linked --status applied 0252 0253 0254` still
+  needs running from `backend/`, or a future `db push` will try to replay them.
+- 0254, checked against the live schema rather than only the files. Several
+  indexes the files suggested were missing already exist live, so they are not
+  repeated here.
+  - **Notifications index.** The inbox query is "mine, newest first", but both
+    existing indexes led with `read`, and the two were identical, which doubled
+    the write cost of every notification. One `(user_id, created_at desc)`
+    index replaces the duplicate.
+  - **`profiles(trust_score desc)`** index for the top-members rail.
+  - **Posts and events read policies** looked up the viewer's member level once
+    per row, through a SECURITY DEFINER function that can't be inlined. They
+    now look it up once per query, with the same rules. The events policy also
+    had unwrapped `auth.uid()` / staff calls, missed by 0057 because it was
+    created later.
+  - **`course_curriculum` rewritten as one set-based query.** Before, every
+    lesson re-read the course, the enrolment and the previous lesson, about 600
+    statements for an 80-lesson course, which hurts when a cohort opens a class
+    together. The dry run compared old and new output for every real enrolment
+    plus a signed-out visitor: **0 differing rows**.
+  - **Old notifications are purged by a nightly job at 15 days** (the app's own
+    limit). Every browser used to run that DELETE on each refresh.
+  - **`domain_events` left the realtime publication.** No client listens to
+    it, and every write was being fanned out anyway.
+
+### Security
+
+- **The course outline and lesson locks were readable about anyone.** Anyone
+  with a member's profile id could ask whether that member was enrolled and
+  how far they had got, and anyone with a course id could read a draft
+  course's outline. Now:
+  - `lesson_unlocked` answers only about the caller (or learning staff).
+  - `course_curriculum` answers only for published courses, your own, or
+    staff.
+  - The two internal helpers are no longer callable from the apps.
+- **Member and referral codes.** `ensure_member_code` / `ensure_referral_code`
+  let any member read or mint another member's codes. They are now caller-only;
+  internal callers such as triggers and imports still work. A 2024 grant that
+  let signed-out visitors call `ensure_referral_code` is revoked, and
+  `unik_alloc` (dynamic SQL) is internal-only.
+- **Reserved handles are enforced in the database** for profiles and business
+  slugs, using the same 61 names as both apps. They are checked only when a
+  handle is set or changed: the one existing account that already holds a
+  reserved handle can still edit its profile. Staff can still assign one.
+- **Checked after applying:** a signed-out visitor still gets the course
+  outline, posts and events.
+
+### Removed — mobile
+
+- **Plan-tier AI budget.** The app sized AI use by free/pro/max read from the
+  removed subscriptions table. It now follows the web: the AI gateway decides,
+  and a limit shows "Please try again later" instead of "Upgrade your plan".
+  `lib/plans.ts` and the payment/subscription readers in `lib/user-settings.ts`
+  are gone.
+- **Made-up learning points.** The app kept its own points (4 per lesson, 30
+  per course) and tried to write them to a leaderboard table the database
+  stopped accepting client writes to long ago. Every attempt failed silently,
+  and learners saw numbers that disagreed with the leaderboard. Points, streak
+  and counts now come from the server row. XP bursts are unchanged.
+  `lib/lms-gamify.ts` is deleted.
+- **The business "Team" card**, which read a table nothing writes. The web has
+  no public team section, and the real membership table is private to each
+  business.
+- 47 mobile comments now point at `frontend/src/...` after the repository
+  split.
+- Left in place on purpose: the suppliers rail switch (still a live admin
+  toggle), marketplace redirects for old links, and a few inert `plan_key`
+  reads.
+
+### Key files
+
+- `backend/supabase/migrations/0254_load_and_security_hardening.sql`
+- `mobile/lib/ai-recompose.ts`, `mobile/lib/user-settings.ts`,
+  `mobile/lib/lms.ts`, `mobile/components/learning-hub.tsx`,
+  `mobile/app/course/[slug].tsx`, `mobile/app/business/[slug].tsx`,
+  `mobile/lib/businesses.ts`, `mobile/lib/business-insights.ts`,
+  `mobile/app/create/post.tsx`; deleted `mobile/lib/plans.ts`,
+  `mobile/lib/lms-gamify.ts`
+
+---
+
 ## 2026-09-26 — Web ↔ mobile review, batch 1: mobile bugs and parity fixes
 
 A four-way review ran over web vs mobile screens and icons, mirrored data

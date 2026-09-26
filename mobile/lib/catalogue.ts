@@ -1,7 +1,7 @@
 /**
  * The business catalogue — a shopfront, not a marketplace.
  *
- * Mirrors web `src/lib/catalogue.ts` on the same two tables (0153). Two nouns
+ * Mirrors web `frontend/src/lib/catalogue.ts` on the same two tables (0153). Two nouns
  * — a category and an item — and an item is a name and up to four
  * photographs. Nothing here can be bought, quoted or enquired on.
  *

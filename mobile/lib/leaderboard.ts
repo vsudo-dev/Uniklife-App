@@ -1,5 +1,5 @@
 /**
- * Business leaderboard — web `src/lib/leaderboard.ts` (RN, no Lucide).
+ * Business leaderboard — web `frontend/src/lib/leaderboard.ts` (RN, no Lucide).
  */
 import { supabase } from "@/lib/supabase";
 

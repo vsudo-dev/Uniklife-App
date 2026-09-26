@@ -1,5 +1,5 @@
 /**
- * Locker — PIN-locked business file manager (web `src/lib/locker.ts` parity).
+ * Locker — PIN-locked business file manager (web `frontend/src/lib/locker.ts` parity).
  *
  * The PIN is enforced in the DATABASE, not here: `locker_files` RLS and the
  * storage policies both require an active server-side unlock session, so a

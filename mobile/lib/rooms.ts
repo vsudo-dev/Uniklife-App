@@ -1,7 +1,7 @@
 /**
  * Groups and channels — the data layer for the Rooms screen.
  *
- * Mirrors `src/lib/rooms.ts` on the web exactly. Two copies of one rule is one
+ * Mirrors `frontend/src/lib/rooms.ts` on the web exactly. Two copies of one rule is one
  * too many, but the alternative here is a shared package the Expo bundler does
  * not reach; keep them in step, and keep the reasoning in the web copy.
  *

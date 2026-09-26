@@ -1,5 +1,5 @@
 /**
- * Events grouped by day — the Expo mirror of `src/lib/event-timeline.ts`.
+ * Events grouped by day — the Expo mirror of `frontend/src/lib/event-timeline.ts`.
  *
  * Pure. Both lists group and label the same way, so "Today" means the same
  * thing on a phone as on the web.

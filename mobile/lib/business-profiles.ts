@@ -1,5 +1,5 @@
 /**
- * Multi-business layer — web `src/lib/business-profiles.ts` parity for RN.
+ * Multi-business layer — web `frontend/src/lib/business-profiles.ts` parity for RN.
  * Same `businesses` + `business_members` + `profiles.active_business_id`.
  */
 import { currentUserId } from "@/lib/auth-cache";

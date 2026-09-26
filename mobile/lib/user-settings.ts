@@ -1,7 +1,7 @@
 /**
- * Account settings — port of web `src/lib/user-settings.ts` for React Native.
+ * Account settings — port of web `frontend/src/lib/user-settings.ts` for React Native.
  */
-import { currentUserEmail, currentUserId } from "@/lib/auth-cache";
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import type { LocaleId, NativeLangId } from "@/lib/i18n";
 
@@ -395,93 +395,6 @@ export async function changePassword(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
-export type PaymentRow = {
-  id: string;
-  planKey: string;
-  cycle: string;
-  amountInr: number;
-  status: string;
-  createdAt: string;
-};
-
-export async function listMyPayments(limit = 20): Promise<PaymentRow[]> {
-  if (!supabase) return [];
-  const uid = await currentUserId();
-  if (!uid) return [];
-  const { data, error } = await supabase
-    .from("payments")
-    .select("id, plan_key, cycle, amount_inr, status, created_at")
-    .eq("user_id", uid)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error || !data) return [];
-  return (data as Row[]).map((r) => ({
-    id: s(r.id),
-    planKey: s(r.plan_key),
-    cycle: s(r.cycle),
-    amountInr:
-      typeof r.amount_inr === "number" ? r.amount_inr : Number(r.amount_inr) || 0,
-    status: s(r.status),
-    createdAt: s(r.created_at),
-  }));
-}
-
-export type PlanId = "free" | "pro" | "max";
-export type BillingCycle = "monthly" | "yearly";
-
-export async function loadUserSubscription(): Promise<{
-  planKey: string;
-  cycle: BillingCycle;
-  status: string;
-  periodEnd: string | null;
-} | null> {
-  if (!supabase) return null;
-  const uid = await currentUserId();
-  if (!uid) return null;
-  const email = (await currentUserEmail() || "").toLowerCase();
-
-  if (email) {
-    const { data: comps } = await supabase
-      .from("complimentary_memberships")
-      .select("plan_key, expires_at, active")
-      .eq("email", email)
-      .eq("active", true)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    const comp = (comps ?? [])[0] as
-      | { plan_key: string; expires_at: string | null; active: boolean }
-      | undefined;
-    if (comp?.active) {
-      const expired =
-        comp.expires_at && new Date(comp.expires_at).getTime() < Date.now();
-      if (!expired) {
-        return {
-          planKey: s(comp.plan_key, "pro"),
-          cycle: "monthly",
-          status: "comp",
-          periodEnd: comp.expires_at,
-        };
-      }
-    }
-  }
-
-  const { data } = await supabase
-    .from("user_subscriptions")
-    .select("plan_key, cycle, status, current_period_end")
-    .eq("user_id", uid)
-    .maybeSingle();
-  if (!data) {
-    return { planKey: "free", cycle: "monthly", status: "active", periodEnd: null };
-  }
-  const row = data as Row;
-  return {
-    planKey: s(row.plan_key, "free"),
-    cycle: (s(row.cycle, "monthly") as BillingCycle) || "monthly",
-    status: s(row.status, "active"),
-    periodEnd: s(row.current_period_end) || null,
-  };
-}
-
 /** Security score — same weights as web. */
 export function securityScore(
   settings: UserSettings,
@@ -520,7 +433,7 @@ export async function requestAccountDeletion(
 }
 
 /* ---------------------------------------------------------------------------
-   Member code — mirror of the web helper in `src/lib/user-settings.ts`.
+   Member code — mirror of the web helper in `frontend/src/lib/user-settings.ts`.
 
    `profiles.id` is a uuid nobody reads out and `handle` is user-editable, so
    neither answers "which account is this?" on a support call. Migration 0239

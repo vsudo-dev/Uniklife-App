@@ -37,12 +37,10 @@ import {
   businessPathSlug,
   fetchBusinessByKey,
   hasCoords,
-  fetchBusinessTeam,
   isOpenNow,
   todayHoursLabel,
   type DayKey,
   type DirectoryBusiness,
-  type BusinessTeamMember,
 } from "@/lib/businesses";
 import { key, update } from "@/lib/query-cache";
 import { BusinessInsightsSheet } from "@/components/business-insights-sheet";
@@ -588,7 +586,7 @@ function Quick({
  * About — identity and credibility.
  *
  * Absorbs the old Overview, the Certificates tab (as "Credentials", which is what
- * those derived trust flags actually are) and the Team tab. Product and review
+ * those derived trust flags actually are) (the Team tab was removed with the legacy business_team table). Product and review
  * blocks stay as short previews with an explicit "See all" that switches tabs:
  * that is wayfinding, not the duplication the old Gallery/Certificates tabs were.
  */
@@ -656,52 +654,7 @@ function AboutTab({
           credential belongs, next to who is claiming it. Demoting the copy to a
           card lower down did not stop it being a copy. */}
 
-      {/* Team — was a tab that refetched on every switch. */}
-      <TeamCard businessId={business.id} />
-
     </View>
-  );
-}
-
-/**
- * Team — real rows from `business_team`.
- *
- * This previously rendered four invented employees (a "Founder & CEO", "Head of
- * Sales" and so on) on EVERY business profile, so real companies appeared to
- * name staff who do not exist.
- */
-/**
- * Team as a section inside About rather than its own tab.
- *
- * Also cached: as a tab it owned a useEffect that set team back to null on every
- * mount, so switching to Team always showed a spinner even when the rows had not
- * changed. Renders nothing at all when the business lists no team — an empty
- * section is quieter than an empty destination.
- */
-function TeamCard({ businessId }: { businessId: string }) {
-  const s = useStyles();
-  const { data: team } = useCached(
-    key("business-team", businessId),
-    () => fetchBusinessTeam(businessId),
-    { ttl: 120_000 },
-  );
-
-  if (!team || team.length === 0) return null;
-
-  return (
-    <Card title="Team" icon="people-outline">
-      {team.map((m) => (
-        <View key={m.id} style={s.teamRow}>
-          <Avatar name={m.name} uri={m.avatarUrl} size={44} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.prodTitle} numberOfLines={1}>
-              {m.name}
-            </Text>
-            {m.role ? <Text style={s.cardMeta}>{m.role}</Text> : null}
-          </View>
-        </View>
-      ))}
-    </Card>
   );
 }
 
@@ -1317,14 +1270,6 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 12,
     marginTop: 8,
     gap: 6,
-  },
-  teamRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
   contactRow: {
     flexDirection: "row",

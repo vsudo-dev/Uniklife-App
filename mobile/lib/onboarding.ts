@@ -1,6 +1,6 @@
 /**
  * Onboarding catalogs + persistence for the mobile signup wizard.
- * Mirrors the web src/lib/onboarding.ts model (business-community focus).
+ * Mirrors the web frontend/src/lib/onboarding.ts model (business-community focus).
  * Writes to `profiles` (via updateMyProfile) and `user_onboarding`.
  */
 import { supabase } from "@/lib/supabase";

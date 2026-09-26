@@ -1,7 +1,7 @@
 /**
  * Post body text with every URL turned into a tappable link.
  *
- * Expo counterpart of `src/components/ui/linkified-text.tsx`, walking the same
+ * Expo counterpart of `frontend/src/components/ui/linkified-text.tsx`, walking the same
  * `linkifyParts` split so both clients agree on exactly which runs of a body are
  * links.
  *

@@ -9,7 +9,7 @@
  * TWO CLEARLY SEPARATED HALVES, on purpose:
  *
  *  1. Facts — computed here from the live business record, its catalogue, its
- *     reviews and its team. Deterministic and verifiable. These are the numbers
+ *     reviews. Deterministic and verifiable. These are the numbers
  *     shown to the user, so a number on screen can always be traced to a column.
  *
  *  2. Analysis — qualitative strengths / gaps / opportunities from Unik AI, given
@@ -21,7 +21,6 @@
  * when the model is wrong or offline.
  */
 import { askUnikAi } from "@/lib/ai";
-import { fetchBusinessTeam } from "@/lib/businesses";
 import { fetchCatalogue } from "@/lib/catalogue";
 import type { DirectoryBusiness } from "@/lib/businesses";
 
@@ -46,7 +45,6 @@ export type BusinessInsights = {
   metrics: InsightMetric[];
   gaps: ProfileGap[];
   productCount: number;
-  teamCount: number;
   /** AI analysis bullets. Empty when the gateway returned nothing usable. */
   analysis: string[];
   /** e.g. "OpenAI · gpt-4o" or "Offline assistant" — surfaced so the user knows. */
@@ -111,14 +109,9 @@ function fieldPresent(
 export async function loadBusinessInsights(
   business: DirectoryBusiness,
 ): Promise<BusinessInsights> {
-  // The catalogue and the team are independent reads — fetch together.
-  const [catalogue, team] = await Promise.all([
-    fetchCatalogue(business.id).catch(() => ({ categories: [], items: [] })),
-    fetchBusinessTeam(business.id).catch(() => []),
-  ]);
+  const catalogue = await fetchCatalogue(business.id).catch(() => ({ categories: [], items: [] }));
   const items = catalogue.items;
   const productCount = items.length;
-  const teamCount = team.length;
 
   // ---- half 1: facts ----
   let earned = 0;
@@ -168,13 +161,6 @@ export async function loadBusinessInsights(
       tone: business.years >= 5 ? "good" : "neutral",
     },
     {
-      key: "team",
-      label: "Team listed",
-      value: teamCount ? String(teamCount) : "None",
-      hint: teamCount ? undefined : "Named contacts increase replies",
-      tone: teamCount > 0 ? "good" : "neutral",
-    },
-    {
       key: "response",
       label: "Responds in",
       value: business.response || "—",
@@ -202,7 +188,6 @@ export async function loadBusinessInsights(
     `Exporter: ${business.exporter ? "yes" : "no"}`,
     `Trust score: ${trust || "unknown"}`,
     `Catalogue items: ${productCount}${productCount ? ` (${coverage}% with photos)` : ""}`,
-    `Team members listed: ${teamCount}`,
     `Response time published: ${business.response || "no"}`,
     `Map location set: ${hasCoords(business) ? "yes" : "no"}`,
     `Opening hours published: ${hasHours(business) ? "yes" : "no"}`,
@@ -230,7 +215,6 @@ export async function loadBusinessInsights(
     metrics,
     gaps,
     productCount,
-    teamCount,
     analysis,
     aiOffline: !!res.offline,
   };

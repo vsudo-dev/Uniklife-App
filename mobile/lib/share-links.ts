@@ -8,7 +8,7 @@
  *
  * Every path here must match a real web route that serves Open Graph metadata
  * AND is viewable without signing in (see GUEST_ALLOWED_PATH_PREFIXES in
- * src/lib/business-mode.ts). A URL that bounces the recipient to /login shows a
+ * frontend/src/lib/business-mode.ts). A URL that bounces the recipient to /login shows a
  * login page in the preview card, which is the other way this silently fails.
  *
  * Shape of the shared text follows how Instagram/X/Flipkart do it: a short human

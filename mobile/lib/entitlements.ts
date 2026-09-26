@@ -1,6 +1,6 @@
 /**
  * Mobile entitlement engine — the Expo counterpart of the web's
- * `src/lib/entitlements.ts`, reading the same `resolve_user_access` /
+ * `frontend/src/lib/entitlements.ts`, reading the same `resolve_user_access` /
  * `check_entitlement` RPCs.
  *
  * The contract is deliberately identical so the two clients can never disagree
@@ -68,7 +68,7 @@ export const FEATURE = {
    * Surface flags — whole sections, not level perks. Seeded on for every level,
    * so the kill-switch on Member levels & feature flags is the only control that
    * matters. `productCreate` ships off; nothing may offer product posting
-   * until staff turn it on. Mirrors web `src/lib/entitlements.ts`.
+   * until staff turn it on. Mirrors web `frontend/src/lib/entitlements.ts`.
    */
   surfaceProducts: "surface.products",
   surfaceRequirements: "surface.requirements",

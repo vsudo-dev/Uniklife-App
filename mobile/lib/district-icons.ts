@@ -1,6 +1,6 @@
 /**
  * Custom district icons for the business directory (migration 0253).
- * Mirror of src/lib/district-icons.ts — same key, same shape, same size.
+ * Mirror of frontend/src/lib/district-icons.ts — same key, same shape, same size.
  */
 import { supabase } from "@/lib/supabase";
 import { resolveDistrict } from "@/lib/districts";

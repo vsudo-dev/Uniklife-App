@@ -22,7 +22,7 @@
      missing entirely: the old ranker greped the member's own company, role and
      city out of their profile and never looked at the topics they chose.
 
-   Kept in sync with src/lib/feed-rank.ts (web).
+   Kept in sync with frontend/src/lib/feed-rank.ts (web).
 --------------------------------------------------------------------------- */
 
 import type { FeedPost } from "@/lib/types";

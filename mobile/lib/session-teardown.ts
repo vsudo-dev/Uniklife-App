@@ -24,7 +24,7 @@ import { clearTranslationCache } from "@/lib/translate";
  *
  * Mirrors the constants in:
  *   lib/profiles.ts            SAVE_KEY
- *   lib/lms-gamify.ts          KEY
+ *   (legacy) ub-lms-gamify-v1  old local learning points, still wiped
  *   lib/business-profiles.ts   ACTIVE_KEY
  *   app/create/post.tsx        DRAFT_KEY
  *   components/personalize-sheet.tsx  DRAFT_KEY / CURSOR_KEY

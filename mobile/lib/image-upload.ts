@@ -1,7 +1,7 @@
 /**
  * Pick → crop → resize → upload for profile / business photos.
  *
- * Output dimensions match the web presets exactly (src/lib/image-presets.ts),
+ * Output dimensions match the web presets exactly (frontend/src/lib/image-presets.ts),
  * so a DP is 512², a logo 512², a cover 1500×500 on both platforms.
  *
  * Crop: expo-image-picker's native editor (`allowsEditing`) lets the user

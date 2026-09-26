@@ -11,7 +11,7 @@
  * in real answers. No HTML is parsed or emitted — the renderers walk this tree
  * and build elements, so nothing here can inject markup.
  *
- * Mirror of src/lib/markdown.ts on the web. Change both.
+ * Mirror of frontend/src/lib/markdown.ts on the web. Change both.
  */
 
 export type Inline =

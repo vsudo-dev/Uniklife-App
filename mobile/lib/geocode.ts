@@ -2,7 +2,7 @@
  * Address ↔ coordinate lookup via Nominatim / OpenStreetMap — the same stack the
  * directory map already uses, so a pin placed here renders identically there.
  *
- * Mirrors src/components/business/business-location-picker.tsx so a business
+ * Mirrors frontend/src/components/business/business-location-picker.tsx so a business
  * pinned on mobile and one pinned on web resolve to the same address shape.
  *
  * Nominatim's usage policy requires a identifying User-Agent; browsers set one

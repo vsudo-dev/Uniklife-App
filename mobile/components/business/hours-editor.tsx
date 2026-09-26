@@ -1,6 +1,6 @@
 /**
  * Weekly opening hours editor — the mobile counterpart of the web
- * BusinessHoursEditor (src/components/business/business-hours-editor.tsx).
+ * BusinessHoursEditor (frontend/src/components/business/business-hours-editor.tsx).
  *
  * Writes the same `businesses.hours` jsonb shape the directory already reads for
  * "Open now" and the today-hours label, so hours set here behave identically on

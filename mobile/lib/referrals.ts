@@ -1,5 +1,5 @@
 /**
- * Invite & earn — web `src/lib/referrals.ts` for React Native.
+ * Invite & earn — web `frontend/src/lib/referrals.ts` for React Native.
  */
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";

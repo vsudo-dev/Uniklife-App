@@ -62,12 +62,6 @@ import {
   type LmsModule,
 } from "@/lib/lms";
 import {
-  awardCourseComplete,
-  awardLessonComplete,
-  loadLearningStats,
-  type LearningStats,
-} from "@/lib/lms-gamify";
-import {
   claimLearningXp,
   crossedLessonMilestones,
   mergeBursts,
@@ -117,19 +111,17 @@ export default function CourseDetailScreen() {
   } = useCached(
     slug ? key("course", String(slug), userId) : null,
     async () => {
-      const [c, enrolls, completed, st] = await Promise.all([
+      const [c, enrolls, completed] = await Promise.all([
         fetchCourseBySlug(String(slug)),
         userId
           ? import("@/lib/lms").then((m) => m.fetchUserEnrollments(userId))
           : Promise.resolve([] as string[]),
         userId ? fetchCompletedLessonIds(userId) : Promise.resolve([] as string[]),
-        loadLearningStats(),
       ]);
       return {
         tree: c,
         enrolled: !!c && enrolls.includes(c.id),
         done: completed,
-        stats: st,
       };
     },
     { ttl: 60_000 },
@@ -151,7 +143,6 @@ export default function CourseDetailScreen() {
   useEffect(() => { courseScroll.current?.scrollTo({y: 0, animated: false}); }, [watching, activeLessonId]);
   const [enrolling, setEnrolling] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const [, setStats] = useState<LearningStats | null>(null);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -165,7 +156,6 @@ export default function CourseDetailScreen() {
     if (!bundle) return;
     setEnrolled(bundle.enrolled);
     setDone(new Set(bundle.done));
-    setStats(bundle.stats);
     const flat = bundle.tree?.modules.flatMap((m) => m.lessons) ?? [];
     setActiveLessonId((prev) => prev ?? flat[0]?.id ?? null);
     setOpenMods(new Set(bundle.tree?.modules[0] ? [bundle.tree.modules[0].id] : []));
@@ -408,18 +398,12 @@ export default function CourseDetailScreen() {
     const ok = await markLessonComplete(userId, active.id);
     if (ok) {
       setDone((prev) => new Set([...prev, active.id]));
-      const award = await awardLessonComplete(active.id);
-      setStats(award.stats);
       await claimWatchPct(100, active);
 
       const nextDone = new Set([...done, active.id]);
       const allDone =
         lessonsFlat.length > 0 && lessonsFlat.every((l) => nextDone.has(l.id));
       if (allDone) {
-        const courseAward = await awardCourseComplete(tree.id);
-        if (courseAward.gained) {
-          setStats(courseAward.stats);
-        }
         await claimXpKinds(["course_complete"], tree.id);
       }
 

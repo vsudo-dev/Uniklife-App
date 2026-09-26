@@ -1192,7 +1192,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 6,
   },
   districtPin: {
-    // Same tile as the web (src/lib/district-icons.ts) so a custom icon is one size everywhere.
+    // Same tile as the web (frontend/src/lib/district-icons.ts) so a custom icon is one size everywhere.
     width: DISTRICT_ICON_SIZE,
     height: DISTRICT_ICON_SIZE,
     borderRadius: DISTRICT_ICON_RADIUS,

@@ -1,7 +1,7 @@
 /**
  * Phone and WhatsApp links for a business.
  *
- * Mirror of src/lib/contact-links.ts on web — see that file for why WhatsApp
+ * Mirror of frontend/src/lib/contact-links.ts on web — see that file for why WhatsApp
  * is a first-class action for this audience rather than a nice-to-have.
  *
  * ── Why the normalising matters ───────────────────────────────────────────

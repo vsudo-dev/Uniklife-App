@@ -59,10 +59,6 @@ import {
   type LmsCourseShell,
   type MyLearningScore,
 } from "@/lib/lms";
-import {
-  loadLearningStats,
-  pushLocalScoreToLeaderboard,
-} from "@/lib/lms-gamify";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { haptic } from "@/lib/haptics";
@@ -137,9 +133,8 @@ export function LearningHub({
   } = useCached(
     LEARNING_KEY,
     async () => {
-      const [list, st, ids, wl, certs, score, board] = await Promise.all([
+      const [list, ids, wl, certs, score, board] = await Promise.all([
         fetchPublishedCourses(),
-        loadLearningStats(),
         userId ? fetchUserEnrollments(userId) : Promise.resolve([] as string[]),
         userId ? fetchWishlistCourseIds(userId) : Promise.resolve([] as string[]),
         userId ? fetchMyCertificates(userId) : Promise.resolve([] as LmsCertificate[]),
@@ -148,7 +143,6 @@ export function LearningHub({
           : Promise.resolve(null as MyLearningScore | null),
         fetchLearningLeaderboard(25),
       ]);
-      void pushLocalScoreToLeaderboard(st);
       // The only real dependency in the set.
       const progress =
         userId && ids.length
@@ -156,7 +150,6 @@ export function LearningHub({
           : ({} as Record<string, CourseProgress>);
       return {
         courses: list,
-        stats: st,
         enrolledIds: ids,
         wishlistIds: wl,
         certificates: certs,
@@ -173,7 +166,6 @@ export function LearningHub({
   const certificates = hub?.certificates ?? [];
   const progressMap = hub?.progressMap ?? {};
   const leaders = hub?.leaders ?? [];
-  const stats = hub?.stats ?? null;
   const serverScore = hub?.serverScore ?? null;
 
   /** Optimistic wishlist edit, written through the cache so it survives a re-read. */
@@ -209,12 +201,12 @@ export function LearningHub({
     setRefreshing(false);
   }
 
-  // Server score is authoritative; local stats are a pre-hydration hint.
+  // learning_scores is server-derived (migration 0064); no row yet reads as zero.
   const shown = {
-    streak: serverScore?.streak ?? stats?.streak ?? 0,
-    points: serverScore?.points ?? stats?.points ?? 0,
-    lessonsCompleted: serverScore?.lessonsCompleted ?? stats?.lessonsCompleted ?? 0,
-    coursesCompleted: serverScore?.coursesCompleted ?? stats?.coursesCompleted ?? 0,
+    streak: serverScore?.streak ?? 0,
+    points: serverScore?.points ?? 0,
+    lessonsCompleted: serverScore?.lessonsCompleted ?? 0,
+    coursesCompleted: serverScore?.coursesCompleted ?? 0,
   };
 
   const enrolledSet = useMemo(() => new Set(enrolledIds), [enrolledIds]);

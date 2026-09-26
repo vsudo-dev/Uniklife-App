@@ -7,7 +7,7 @@
  * resolved is not a member of no level, and treating them as one would flash
  * gated content shut and then open again.
  *
- * Mirrors `src/lib/use-member-level.ts`.
+ * Mirrors `frontend/src/lib/use-member-level.ts`.
  */
 
 import { useSession } from "@/providers/session-provider";

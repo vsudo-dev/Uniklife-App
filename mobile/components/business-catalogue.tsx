@@ -9,7 +9,7 @@
  *
  * Tapping an item opens its photographs, because an item can carry up to four
  * and the tile only shows one. That is the single interaction on this screen.
- * Mirrors web `src/components/business/business-catalogue.tsx`.
+ * Mirrors web `frontend/src/components/business/business-catalogue.tsx`.
  */
 import { useState } from "react";
 import {

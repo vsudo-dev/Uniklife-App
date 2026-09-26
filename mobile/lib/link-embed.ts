@@ -7,7 +7,7 @@
  * link instant (nothing to fetch server-side before the post renders) and means
  * an unreachable third party degrades to a plain link rather than a hung post.
  *
- * Mirrored by `src/lib/link-embed.ts`, which must classify identically — the
+ * Mirrored by `frontend/src/lib/link-embed.ts`, which must classify identically — the
  * same post has to look like the same post in both clients. The one field that
  * legitimately differs is the Instagram `thumb`: the web proxies it through
  * `/api/ig-cover`, because Instagram's CDN serves covers with

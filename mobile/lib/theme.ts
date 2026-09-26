@@ -4,7 +4,7 @@ export type ThemeMode = "light" | "dark";
 
 /**
  * Semantic surfaces — aligned with web Color System v3.2
- * (src/app/globals.css `:root` + `[data-theme="dark"]`).
+ * (frontend/src/app/globals.css `:root` + `[data-theme="dark"]`).
  *
  * Light-first product shell · X density · Tesla clarity · hairline borders.
  */

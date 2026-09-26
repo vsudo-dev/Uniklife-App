@@ -341,7 +341,7 @@ async function fetchCourseTree(
     and lock state come from the function (it answers for every lesson and
     carries no content); content is merged in from the rows the database was
     willing to return. A lesson the function lists but the table withheld is
-    exactly a locked one. Mirrors the web path in src/lib/lms.ts.
+    exactly a locked one. Mirrors the web path in frontend/src/lib/lms.ts.
   */
   const { data: curriculumRows } = await sb.rpc("course_curriculum", { p_course: courseId });
   const byId = new Map(lessons.map((l) => [s(l.id), l]));
@@ -710,30 +710,6 @@ export async function fetchLearningLeaderboard(limit = 20): Promise<LearningLead
   });
 }
 
-export async function syncLearningScore(input: {
-  userId: string;
-  points: number;
-  streak: number;
-  longestStreak?: number;
-  lessonsCompleted: number;
-  coursesCompleted: number;
-}): Promise<boolean> {
-  if (!supabase || !input.userId) return false;
-  const { error } = await supabase.from("learning_scores").upsert(
-    {
-      user_id: input.userId,
-      points: input.points,
-      streak: input.streak,
-      longest_streak: input.longestStreak ?? input.streak,
-      lessons_completed: input.lessonsCompleted,
-      courses_completed: input.coursesCompleted,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-  return !error;
-}
-
 export function lessonTypeIcon(
   type: LessonType,
 ): "play-circle-outline" | "document-text-outline" | "help-circle-outline" | "clipboard-outline" | "create-outline" | "ribbon-outline" {
@@ -760,7 +736,7 @@ export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string
 
 /**
  * What a locked lesson says, in words a learner can act on — the same copy on
- * web and mobile (mirrored in mobile/lib/lms.ts and src/lib/lms.ts).
+ * web and mobile (mirrored in mobile/lib/lms.ts and frontend/src/lib/lms.ts).
  *
  *   not enrolled         "Enroll to unlock"
  *   drip schedule        "Opens in 3 days · Sat, 12 Oct"   (0252)

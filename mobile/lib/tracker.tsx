@@ -1,7 +1,7 @@
 /**
  * The tracker module's integration with the Expo app.
  *
- * Same config object as the web (`src/lib/tracker/config.tsx`); only four
+ * Same config object as the web (`frontend/src/lib/tracker/config.tsx`); only four
  * things differ, and they are the four the plan said would: navigation, the
  * file shape handed to the storage port, image compression, and the UI
  * package the screens come from. `tracker-core` and `tracker-data` are the

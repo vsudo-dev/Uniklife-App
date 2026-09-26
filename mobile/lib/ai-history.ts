@@ -1,7 +1,7 @@
 /**
  * Unik AI conversation history and streaming, on native.
  *
- * Mirror of src/lib/ai-history.ts. Same two rules:
+ * Mirror of frontend/src/lib/ai-history.ts. Same two rules:
  *
  * 1. History is never fetched when the screen mounts. It is read the first time
  *    the history sheet is opened, then served from an in-memory cache until

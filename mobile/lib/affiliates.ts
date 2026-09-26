@@ -1,7 +1,7 @@
 /**
  * The affiliate programme — React Native data layer.
  *
- * The mobile twin of `src/lib/affiliates.ts`. Same type names, same function
+ * The mobile twin of `frontend/src/lib/affiliates.ts`. Same type names, same function
  * names, same return shapes, so the two halves of the product can be read side
  * by side. Only the platform edges differ: the Supabase client comes from
  * `@/lib/supabase`, and attribution is parked through `@/lib/storage` (the

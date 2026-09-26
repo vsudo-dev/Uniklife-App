@@ -1,5 +1,5 @@
 /**
- * Surface gates for the Expo app — the mirror of web `src/lib/surfaces.ts`.
+ * Surface gates for the Expo app — the mirror of web `frontend/src/lib/surfaces.ts`.
  *
  * Same four switches (products, requirements, learning, product posting), same
  * two rules, and they matter more here than on the web:
@@ -68,7 +68,7 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
     tracker: actionOn(access, FEATURE.surfaceTracker),
     communities: sectionOn(access, FEATURE.surfaceCommunities),
     /* Posting is a child of the section it fills — with Products hidden, a new
-       listing lands where nobody can reach it. Mirrors web `src/lib/surfaces.ts`
+       listing lands where nobody can reach it. Mirrors web `frontend/src/lib/surfaces.ts`
        and `product_posting_enabled()` on the server. */
     productCreate: products && actionOn(access, FEATURE.productCreate),
     ready,

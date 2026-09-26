@@ -4,7 +4,7 @@
    ONE source of truth: `system_settings.mobile_app` (JSONB, public read via RLS),
    edited in Admin → Mobile app and published to Supabase. This Expo client reads
    the same row, so changing a toggle in admin changes it here too. Shape is kept
-   in sync with `src/lib/mobile-config.ts` (web/admin).
+   in sync with `frontend/src/lib/mobile-config.ts` (web/admin).
 
    Only fields the app actually acts on are consumed here (branding, features,
    tabs, ops gates). Hero slides / gallery live in the payload but the app has no
