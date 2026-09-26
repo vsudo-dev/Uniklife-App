@@ -341,7 +341,7 @@ export function CommunityAdmin() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Kpi label="Total Channels" value={loading ? "…" : String(rows.length)} icon={Radio} tone="brand" />
         <Kpi
-          label="Total Subscribers"
+          label="Memberships"
           value={loading ? "…" : totalMembers > 9999 ? `${(totalMembers / 1000).toFixed(1)}k` : String(totalMembers)}
           icon={Users}
           tone="brand"

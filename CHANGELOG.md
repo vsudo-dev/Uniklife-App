@@ -7,6 +7,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Community member counts are real and live
+
+### Fixed
+
+- **Every "N members" figure was stale.** Community cards on web and mobile
+  and the admin's "Total Subscribers" all read `communities.member_count`, and
+  nothing kept it up to date. The demo seed and bulk imports wrote it, and no
+  trigger changed it when someone joined or left. Live, it summed to **134**
+  while there were **61** real memberships from 2 people. Hyderabad showed 10
+  members and had 0.
+  - `0256` recounts every community from `community_members`.
+  - A trigger now recounts the affected community on every join, leave or
+    move. It is a recount, not ±1, so it can't drift again.
+  - Dry-run in a rolled-back transaction, then **applied live**. The counts
+    now sum to 61, matching the rows exactly.
+- The admin card is renamed from "Total Subscribers" to **"Memberships"**. It
+  adds up memberships across communities, so one person in several
+  communities counts several times (61 memberships from 2 people today).
+
+### Database
+
+- `backend/supabase/migrations/0256_live_community_member_count.sql`, applied
+  live. Ledger still to record, as for 0252–0255.
+
+---
+
 ## 2026-09-26 — Mobile profile edit fixed; Groups & channels limited to the programme rooms, with icons
 
 ### Fixed
