@@ -7,6 +7,93 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — LMS admin rebuilt as a course builder; Drip v2 (cohorts, chapter unlock, watch %)
+
+Market basis: Thinkific offers self-paced or cohort courses (fixed start date),
+drip by days after enrolment or by calendar date, lessons locked until the
+previous one is complete, and a minimum video watch percentage before a lesson
+counts. Kajabi added cohorts in 2025. Teachable's drip is time-only. Unikbiz
+already had drip-by-days/date (0252) and lesson-by-lesson unlock (0236). This
+adds the rest.
+
+### Added — Drip v2 (web + mobile, enforced in the database)
+
+- **Cohort courses.** A course can be *self-paced* or a *cohort* with a start
+  date and time. In a cohort, drip counts from the cohort start rather than
+  each learner's enrolment, and nothing but free previews opens before the
+  start. Learners see a "Course starts <date>" banner. A cohort with no date
+  set behaves as self-paced.
+- **Chapter by chapter.** A chapter opens only once every lesson of the
+  previous chapter is complete. Learners see *Finish "<chapter>" first*, and
+  tapping takes them to the first unfinished lesson. It can be combined with
+  lesson-by-lesson unlock and with drip.
+- **Minimum watch % to complete.** A video lesson can't be marked complete
+  until the set share of it has been watched (reaching the end counts as
+  100%). The button reads "Watch 80% to complete" until then. Articles are
+  unaffected. This is enforced in the apps only; the database still accepts a
+  completion, and skipping ahead counts as watched.
+- **One-click spacing.** "Release one chapter (or lesson) every N days, first
+  after N days" writes the whole schedule. "Clear schedule" removes it.
+- **Verified live before applying `0258`:**
+  - Old and new lock output was compared for every real enrolment plus a
+    signed-out visitor: **0 differing rows**, so existing courses behave
+    exactly as before.
+  - As a regular member, in a rolled-back transaction: a cohort starting in 7
+    days showed all 34 lessons as *scheduled*. Chapter-by-chapter left the
+    first chapter's 9 open and 25 as *finish the previous chapter*.
+  - After applying, a signed-out visitor still gets the course outline.
+
+### Changed — LMS admin
+
+- **Each course now opens into five numbered steps:**
+  1. **Curriculum:** chapters, lessons and editors, unchanged.
+  2. **Settings:** the details form plus Downloads, now with a sticky
+     Save/Discard bar and an unsaved-changes marker.
+  3. **Access & drip (new):** one page for every release rule:
+     - Five preset cards: *All at once*, *In order*, *Chapter by chapter*,
+       *Drip after enrolment*, *Cohort*.
+     - Fine-tune: cohort start, release spacing, the two unlock switches and
+       the watch-% slider.
+     - A per-chapter and per-lesson schedule table with an "Opens" column
+       (day N, or a real date for cohorts).
+     - A plain-language summary at the top, e.g. "Cohort starts 12 Oct · one
+       chapter every 7 days · finish each chapter to unlock the next · 80%
+       watch to complete".
+     - It asks before clearing or replacing a schedule.
+  4. **Students.**
+  5. **Certificates.**
+- **Removed as duplicates or dead:**
+  - "Edit Complete Elements", which only opened a tab that is now visible
+    anyway.
+  - Three extra preview buttons (the header "Preview as learner" stays).
+  - The lesson-order switch buried in Details.
+  - The drip fields hidden in the chapter and lesson dialogs; they now point
+    to Access & drip.
+  - A leftover subscription-plan notice.
+- The header now has three actions: Preview as learner, Publish/Unpublish,
+  Delete. Old links (`?studio=details`, `?studio=resources`) land on Settings.
+- No capability was removed, and permissions are unchanged.
+
+### Database
+
+- `backend/supabase/migrations/0258_drip_v2.sql`, **applied live**. It adds
+  `release_mode`, `cohort_start_at`, `chapter_sequential` and `min_watch_pct`
+  to courses, and extends `lesson_release_at`, `lesson_access_state` and the
+  set-based `course_curriculum`. The rule order is: preview → not signed in →
+  author/staff → not enrolled → scheduled → previous lesson → previous chapter
+  → open. Grants and the caller guard are kept. The ledger still needs
+  recording (0252–0258).
+
+### Key files
+
+- `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/src/components/admin/lms/access-drip-panel.tsx` (new)
+- `frontend/src/lib/lms.ts`, `mobile/lib/lms.ts`,
+  `frontend/src/components/learning/course-detail.tsx`,
+  `mobile/app/course/[slug].tsx`
+
+---
+
 ## 2026-09-26 — Analytics connections: Google Analytics, Meta, PostHog
 
 ### Added

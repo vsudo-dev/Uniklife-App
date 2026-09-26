@@ -53,6 +53,9 @@ import {
   type LmsLesson,
   type LmsModule,
   lessonLockCopy,
+  cohortNotStarted,
+  releaseLabel,
+  watchRequirementMet,
 } from "@/lib/lms";
 import { useMemberLevel } from "@/lib/use-member-level";
 import {
@@ -281,6 +284,22 @@ export function CourseDetail({
   const active: LmsLesson | null =
     lessonsFlat.find((l) => l.id === activeLessonId) ?? lessonsFlat[0] ?? null;
 
+  // Minimum-watch rule (0258): furthest point reached in the active lesson (0..1).
+  const [watchMax, setWatchMax] = useState(0);
+  const watchMaxRef = useRef(0);
+  useEffect(() => {
+    watchMaxRef.current = 0;
+    setWatchMax(0);
+  }, [active?.id]);
+  const bumpWatch = (ratio: number) => {
+    if (!(ratio > watchMaxRef.current)) return;
+    watchMaxRef.current = Math.min(1, ratio);
+    setWatchMax(watchMaxRef.current);
+  };
+  const minWatchPct = tree?.minWatchPct ?? 0;
+  const watchBlocked =
+    !!active && !watchRequirementMet(active.type, minWatchPct, watchMax);
+
   // Load saved notes for active lesson
   useEffect(() => {
     if (!active?.id) return;
@@ -360,7 +379,20 @@ export function CourseDetail({
   */
   const canPlay = (l: LmsLesson) => (enrolled || l.isPreview) && !l.locked;
   const lockNote = (l: LmsLesson) =>
-    lessonLockCopy(l, { enrolled, lessons: tree?.modules.flatMap((m) => m.lessons) })?.label ?? "Locked";
+    lessonLockCopy(l, {
+      enrolled,
+      lessons: tree?.modules.flatMap((m) => m.lessons),
+      modules: tree?.modules,
+      cohortStartAt: tree?.releaseMode === "cohort" ? tree.cohortStartAt : null,
+    })?.label ?? "Locked";
+  // Cohort course that has not started yet (0258): one clear banner.
+  const cohortPending =
+    tree?.releaseMode === "cohort" && cohortNotStarted(tree.cohortStartAt) ? tree.cohortStartAt : null;
+  const cohortBanner = cohortPending ? (
+    <div className="mt-3 rounded-xl border border-learn/25 bg-learn/10 px-3 py-2 text-xs font-bold text-learn">
+      Course starts {releaseLabel(cohortPending)} — lessons open for everyone together.
+    </div>
+  ) : null;
   const resumed = useRef(false);
   useEffect(() => {
     if (loading || !enrolled || resumed.current || new URLSearchParams(window.location.search).get("watch") !== "1") return;
@@ -477,10 +509,20 @@ export function CourseDetail({
     toast(next ? "Added to your wishlist" : "Removed from wishlist", next ? "success" : "info");
   }
 
-  async function onComplete() {
+  async function onComplete(opts: { ended?: boolean; auto?: boolean } = {}) {
     if (!authUser?.id || !active || !tree) return;
     if (!enrolled && !active.isPreview) {
       toast("Enroll to track your progress", "info");
+      return;
+    }
+    // Reaching the end counts as having watched all of it.
+    if (opts.ended) bumpWatch(1);
+    if (
+      !done.has(active.id) &&
+      !watchRequirementMet(active.type, tree.minWatchPct, opts.ended ? 1 : watchMaxRef.current)
+    ) {
+      if (opts.auto) autoCompleteGuard.current.delete(active.id);
+      else toast(`Watch ${tree.minWatchPct}% to complete`, "info");
       return;
     }
     clearWatchProgress(authUser.id, active.id);
@@ -584,6 +626,7 @@ export function CourseDetail({
     if (duration > 0) setAudioDuration(duration);
 
     if (!active || !tree) return;
+    if (duration > 0) bumpWatch(currentTime / duration);
     saveWatchProgress(authUser?.id, active.id, currentTime, duration, tree.id);
     if (authUser?.id && duration > 8) {
       const ratio = Math.min(100, (currentTime / duration) * 100);
@@ -611,7 +654,7 @@ export function CourseDetail({
       !autoCompleteGuard.current.has(active.id)
     ) {
       autoCompleteGuard.current.add(active.id);
-      void onComplete();
+      void onComplete({ auto: true });
     }
   }
 
@@ -801,6 +844,7 @@ export function CourseDetail({
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-ink leading-tight">
                 {tree.title}
               </h1>
+              {cohortBanner}
 
               {/* Compact Key Skill / Inclusions Chips (replaces long paragraphs) */}
               <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-semibold text-ink-2">
@@ -1298,6 +1342,7 @@ export function CourseDetail({
             )}
           </div>
         </div>
+        {cohortBanner}
 
         {/* Phones get the progress rail full width instead of a cramped column. */}
         <div className="mt-2 flex items-center gap-2 sm:hidden">
@@ -1364,7 +1409,7 @@ export function CourseDetail({
                               completed: true,
                             });
                           }
-                          if (!done.has(active.id)) void onComplete();
+                          if (!done.has(active.id)) void onComplete({ ended: true });
                         }}
                         onProgress={({ currentTime, duration }) => {
                           handleLocalProgress(currentTime, duration);
@@ -1395,7 +1440,7 @@ export function CourseDetail({
                         }}
                         onEnded={() => {
                           setIsPlayingAudio(false);
-                          if (!done.has(active.id)) void onComplete();
+                          if (!done.has(active.id)) void onComplete({ ended: true });
                         }}
                       />
                     )}
@@ -1622,6 +1667,11 @@ export function CourseDetail({
                       <CheckCircle2 className="size-3.5" /> Mark complete
                     </button>
                   ))}
+                {active && !done.has(active.id) && watchBlocked && (
+                  <p className="mt-1 text-right text-[11px] font-semibold text-ink-3">
+                    Watch {minWatchPct}% to complete
+                  </p>
+                )}
               </div>
             </div>
           </div>

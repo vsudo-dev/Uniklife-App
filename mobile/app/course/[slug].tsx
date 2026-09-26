@@ -57,6 +57,8 @@ import {
   resolvePlayback,
   lessonLockCopy,
   releaseLabel,
+  cohortNotStarted,
+  watchRequirementMet,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -168,6 +170,23 @@ export default function CourseDetailScreen() {
   const active: LmsLesson | null =
     lessonsFlat.find((l) => l.id === activeLessonId) ?? lessonsFlat[0] ?? null;
 
+  // Minimum-watch rule (0258): furthest point reached in the active lesson (0..1).
+  const [watchMax, setWatchMax] = useState(0);
+  const watchMaxRef = useRef(0);
+  useEffect(() => {
+    watchMaxRef.current = 0;
+    setWatchMax(0);
+  }, [active?.id]);
+  const bumpWatch = (ratio: number) => {
+    if (!(ratio > watchMaxRef.current)) return;
+    watchMaxRef.current = Math.min(1, ratio);
+    setWatchMax(watchMaxRef.current);
+  };
+  const minWatchPct = tree?.minWatchPct ?? 0;
+  const watchBlocked = !!active && !watchRequirementMet(active.type, minWatchPct, watchMax);
+  const cohortStartAt = tree?.releaseMode === "cohort" ? tree.cohortStartAt : null;
+  const cohortPending = cohortNotStarted(cohortStartAt) ? cohortStartAt : null;
+
   const total = lessonsFlat.length;
   const completed = lessonsFlat.filter((l) => done.has(l.id)).length;
   const pct = total ? Math.round((completed / total) * 100) : 0;
@@ -231,7 +250,7 @@ export default function CourseDetailScreen() {
       watchPct.current = 0;
       setActiveLessonId(id);
     } else if (fresh.lockReason === "scheduled") {
-      toastInfo("Next lesson is scheduled", lessonLockCopy(fresh, { enrolled: true })?.label ?? "");
+      toastInfo("Next lesson is scheduled", lessonLockCopy(fresh, { enrolled: true, cohortStartAt })?.label ?? "");
     }
   }, [lessonsFlat]);
 
@@ -385,13 +404,22 @@ export default function CourseDetailScreen() {
     }
   }
 
-  async function onCompleteLesson() {
+  async function onCompleteLesson(opts: { ended?: boolean } = {}) {
     if (!active || !userId || !tree) {
       if (!userId) toastInfo("Sign in required", "Sign in to track progress.");
       return;
     }
     if (!canPlay(active)) {
       toastWarn("Enroll first", "Enroll to complete lessons.");
+      return;
+    }
+    // Reaching the end counts as having watched all of it.
+    if (opts.ended) bumpWatch(1);
+    if (
+      !done.has(active.id) &&
+      !watchRequirementMet(active.type, tree.minWatchPct, opts.ended ? 1 : watchMaxRef.current)
+    ) {
+      toastInfo(`Watch ${tree.minWatchPct}% to complete`, "Keep watching to finish this lesson.");
       return;
     }
     setCompleting(true);
@@ -437,7 +465,7 @@ export default function CourseDetailScreen() {
 
   async function selectLesson(l: LmsLesson) {
     if (!canPlay(l)) {
-      const copy = lessonLockCopy(l, { enrolled, lessons: lessonsFlat });
+      const copy = lessonLockCopy(l, { enrolled, lessons: lessonsFlat, modules: tree?.modules, cohortStartAt });
       if (!enrolled || copy?.kind === "enroll") {
         const ok = await confirm({
           title: "Lesson locked",
@@ -643,6 +671,25 @@ export default function CourseDetailScreen() {
 
             <View style={{ gap: 8 }}>
               <Text style={[s.activeTitle, { fontSize: 22, lineHeight: 28 }]}>{tree.title}</Text>
+              {cohortPending ? (
+                <View
+                  style={{
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: alpha(colors.learn, 0.3),
+                    backgroundColor: alpha(colors.learn, 0.12),
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                  }}
+                >
+                  <Text style={{ color: colors.learn, fontSize: 13, fontWeight: "800" }}>
+                    Course starts {releaseLabel(cohortPending)}
+                  </Text>
+                  <Text style={{ color: colors.text, opacity: 0.7, fontSize: 12, marginTop: 2 }}>
+                    Lessons open for everyone together.
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Quick Feature Pills */}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -764,6 +811,8 @@ export default function CourseDetailScreen() {
                 onSelect={selectLesson}
                 coverUrl={tree.coverUrl}
                 allLessons={lessonsFlat}
+                modules={tree.modules}
+                cohortStartAt={cohortStartAt}
               />
             ))}
           </View>
@@ -900,11 +949,12 @@ export default function CourseDetailScreen() {
               shareUrl={shareUrls.course(tree.slug || tree.id)}
               nextTitle={nextLesson?.title}
               prevTitle={prevLesson?.title}
-              onEnded={() => void onCompleteLesson()}
+              onEnded={() => void onCompleteLesson({ ended: true })}
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
               onPrev={prevLesson ? () => selectLesson(prevLesson) : undefined}
               onProgress={({ currentTime, duration, playing: isPlaying }) => {
                 updatePlayback(currentTime, duration, isPlaying);
+                if (duration > 0) bumpWatch(currentTime / duration);
                 const bucket = Math.floor(currentTime / 15);
                 if (isPlaying && tree && active && bucket > 0 && (lastProgressBucket.current.lessonId !== active.id || lastProgressBucket.current.bucket !== bucket)) {
                   lastProgressBucket.current = {lessonId: active.id, bucket};
@@ -993,6 +1043,11 @@ export default function CourseDetailScreen() {
 
         {tab === "curriculum" && (
           <View style={s.panel}>
+            {cohortPending ? (
+              <Text style={{ color: colors.learn, fontSize: 13, fontWeight: "800", marginBottom: 8 }}>
+                Course starts {releaseLabel(cohortPending)}
+              </Text>
+            ) : null}
             {tree.modules.length === 0 ? (
               <Text style={s.panelBody}>Chapters are being prepared.</Text>
             ) : (
@@ -1009,6 +1064,8 @@ export default function CourseDetailScreen() {
                   onSelect={selectLesson}
                   coverUrl={tree.coverUrl}
                   allLessons={lessonsFlat}
+                modules={tree.modules}
+                cohortStartAt={cohortStartAt}
                 />
               ))
             )}
@@ -1087,7 +1144,13 @@ export default function CourseDetailScreen() {
               <CheckCircle2 size={16} color={colors.white} strokeWidth={2.2} />
             )}
             <Text style={s.dockCompleteText}>
-              {completing ? "Saving…" : isDoneActive ? "Completed" : "Mark complete"}
+              {completing
+                ? "Saving…"
+                : isDoneActive
+                  ? "Completed"
+                  : watchBlocked
+                    ? `Watch ${minWatchPct}% to complete`
+                    : "Mark complete"}
             </Text>
           </Touchable>
         ) : (
@@ -1145,8 +1208,12 @@ function ModuleBlock({
   onSelect,
   coverUrl,
   allLessons,
+  modules,
+  cohortStartAt,
 }: {
   allLessons: LmsLesson[];
+  modules?: LmsModule[];
+  cohortStartAt?: string | null;
   module: LmsModule;
   index: number;
   open: boolean;
@@ -1208,7 +1275,7 @@ function ModuleBlock({
           const locked = (!enrolled && !l.isPreview) || l.locked;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
-          const lockCopy = locked ? lessonLockCopy(l, { enrolled, lessons: allLessons }) : null;
+          const lockCopy = locked ? lessonLockCopy(l, { enrolled, lessons: allLessons, modules, cohortStartAt }) : null;
           const ytMatch = l.contentUrl
             ? l.contentUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
               l.contentUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1]

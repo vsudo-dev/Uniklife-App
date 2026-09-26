@@ -93,6 +93,14 @@ export type LmsCourseShell = {
   isFree: boolean;
   /** Finish a lesson to open the next. Off by default. See migration 0236. */
   sequentialUnlock: boolean;
+  /** Drip v2 (0258): self-paced (drip from enrolment) or a cohort (drip from cohortStartAt). */
+  releaseMode: "self_paced" | "cohort";
+  /** Cohort courses: when the course starts for everyone (ISO). Null = no start gate. */
+  cohortStartAt: string | null;
+  /** A chapter opens only when the previous chapter's lessons are complete. */
+  chapterSequential: boolean;
+  /** Percent of a video a learner must watch before it can be completed (0 = none). */
+  minWatchPct: number;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
   audience: Audience;
   learnerCount: number;
@@ -237,6 +245,10 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
     sequentialUnlock: r.sequential_unlock === true,
+    releaseMode: r.release_mode === "cohort" ? "cohort" : "self_paced",
+    cohortStartAt: s(r.cohort_start_at) || null,
+    chapterSequential: r.chapter_sequential === true,
+    minWatchPct: Math.max(0, Math.min(100, n(r.min_watch_pct))),
     audience: readAudience(r),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
@@ -744,12 +756,32 @@ export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string
  */
 export function lessonLockCopy(
   lesson: Pick<LmsLesson, "locked" | "lockReason" | "availableAt" | "blockedBy" | "isPreview">,
-  opts: { enrolled: boolean; lessons?: Pick<LmsLesson, "id" | "title">[]; now?: Date },
+  opts: {
+    enrolled: boolean;
+    lessons?: Pick<LmsLesson, "id" | "title">[];
+    /** Chapters with their lesson ids, to name the chapter a lesson waits on (0258). */
+    modules?: { title: string; lessons: { id: string }[] }[];
+    /** Cohort start (course.cohortStartAt when releaseMode is "cohort"). */
+    cohortStartAt?: string | null;
+    now?: Date;
+  },
 ): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
   if (!opts.enrolled && !lesson.isPreview) return { label: "Enroll to unlock", kind: "enroll" };
   if (!lesson.locked) return null;
   if (lesson.lockReason === "scheduled" && lesson.availableAt) {
+    if (cohortNotStarted(opts.cohortStartAt, opts.now)) {
+      return { label: `Starts ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+    }
     return { label: `Opens ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+  }
+  if (lesson.lockReason === "finish the previous chapter") {
+    const mod = lesson.blockedBy
+      ? opts.modules?.find((m) => m.lessons.some((l) => l.id === lesson.blockedBy))
+      : undefined;
+    return {
+      label: mod?.title ? `Finish “${mod.title}” first` : "Finish the previous chapter first",
+      kind: "sequence",
+    };
   }
   if (lesson.blockedBy) {
     const prev = opts.lessons?.find((l) => l.id === lesson.blockedBy);
@@ -757,6 +789,27 @@ export function lessonLockCopy(
   }
   const r = lesson.lockReason || "Locked";
   return { label: r.charAt(0).toUpperCase() + r.slice(1), kind: "other" };
+}
+
+/** True when a cohort start date is set and still in the future (0258). */
+export function cohortNotStarted(cohortStartAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!cohortStartAt) return false;
+  const at = new Date(cohortStartAt).getTime();
+  return !Number.isNaN(at) && at > now.getTime();
+}
+
+/**
+ * Minimum-watch rule (0258): may this lesson be marked complete yet?
+ * Only video lessons are gated; `watchedRatio` is the furthest point reached (0..1).
+ */
+export function watchRequirementMet(
+  lessonType: string,
+  minWatchPct: number | null | undefined,
+  watchedRatio: number,
+): boolean {
+  const pct = Math.max(0, Math.min(100, minWatchPct ?? 0));
+  if (lessonType !== "video" || pct <= 0) return true;
+  return watchedRatio + 1e-6 >= pct / 100;
 }
 
 /** "today at 6:00 PM", "tomorrow", "in 3 days · Sat, 12 Oct", "on 2 Dec". */

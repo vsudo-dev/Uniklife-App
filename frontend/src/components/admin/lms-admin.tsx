@@ -30,7 +30,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Sliders,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -97,6 +96,8 @@ import {
   type VideoProvider,
 } from "@/lib/lms";
 import { AudiencePicker } from "@/components/admin/audience-picker";
+import { AccessDripPanel } from "@/components/admin/lms/access-drip-panel";
+import { readUrlParam, writeUrlParam } from "@/lib/url-state";
 import type { Audience } from "@/lib/uniklife";
 import {
   formatAssessmentToMarkdown,
@@ -439,6 +440,8 @@ export function LmsAdmin() {
   );
 }
 
+const NL = "\n";
+
 function EmptyMini({ text }: { text: string }) {
   return <p className="py-6 text-center text-[12px] text-ink-3">{text}</p>;
 }
@@ -463,6 +466,16 @@ function CourseEditor({
   const [editingChapter, setEditingChapter] = useState<LmsModule | null>(null);
   const [expandedChapterPreviewId, setExpandedChapterPreviewId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>("curriculum");
+
+  /* Old deep links: ?studio=details and ?studio=resources both live under
+     Settings now. Map them once on mount so shared links keep working. */
+  useEffect(() => {
+    const legacy = readUrlParam("studio");
+    if (legacy === "details" || legacy === "resources") {
+      setActiveTab("settings");
+      writeUrlParam("studio", "settings", "curriculum");
+    }
+  }, []);
 
   // Live Learner Preview Modal State
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -703,17 +716,7 @@ function CourseEditor({
                 setPreviewOpen(true);
               }}
             >
-              <Eye className="size-3.5" /> Live Preview
-            </button>
-
-            {/* EDIT COMPLETE ELEMENTS ACTION BUTTON */}
-            <button
-              type="button"
-              className={cn(btn("soft", "sm"), "border border-line bg-card-2 font-bold text-ink hover:bg-card hover:border-brand/40")}
-              onClick={() => setActiveTab("details")}
-              title="Edit all course-wide elements, landing page metadata, trailer, and details with live video preview"
-            >
-              <Sliders className="size-3.5 text-brand" /> Edit Complete Elements
+              <Eye className="size-3.5" /> Preview as learner
             </button>
 
             <button
@@ -745,27 +748,17 @@ function CourseEditor({
         items={[
           {
             id: "curriculum",
-            label: "Curriculum Studio",
+            label: "1 · Curriculum",
             content: (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-card-2/40 px-3.5 py-2.5">
                   <div className="flex items-center gap-2 text-xs text-ink-2">
                     <Sparkles className="size-4 text-brand" />
                     <span>
-                      <strong className="text-ink">1-Click Episode Studio:</strong> Paste YouTube/video links, drag & drop thumbnails, or click ✨ to generate AI descriptions & assessments.
+                      <strong className="text-ink">Step 1 · Curriculum.</strong> Add chapters, paste a video link to create a lesson, then open a lesson to edit it. Release timing lives in Access &amp; drip.
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className={cn(btn("soft", "sm"), "text-[11px]")}
-                      onClick={() => {
-                        setPreviewLessonId(undefined);
-                        setPreviewOpen(true);
-                      }}
-                    >
-                      <Eye className="size-3 text-brand" /> Preview Full Course
-                    </button>
                     <button type="button" className={btn("primary", "sm")} onClick={() => void onAddChapter()}>
                       <Plus className="size-3.5" /> Add chapter
                     </button>
@@ -1009,9 +1002,10 @@ function CourseEditor({
             ),
           },
           {
-            id: "details",
-            label: "Complete Elements & Details",
+            id: "settings",
+            label: "2 · Settings",
             content: (
+              <div className="space-y-4">
               <CourseDetailsForm
                 course={course}
                 saving={saving}
@@ -1028,32 +1022,28 @@ function CourseEditor({
                     currentDesc: course.description,
                   })
                 }
-                onPreviewCourse={() => {
-                  setPreviewLessonId(undefined);
-                  setPreviewOpen(true);
-                }}
               />
-            ),
-          },
-          {
-            id: "resources",
-            label: "Course Downloads",
-            content: (
               <CourseResourcesPanel
                 course={course}
                 authorId={authorId}
                 onChanged={() => void reload(true)}
               />
+              </div>
             ),
           },
           {
+            id: "access",
+            label: "3 · Access & drip",
+            content: <AccessDripPanel course={course} onSaved={() => reload(true)} />,
+          },
+          {
             id: "students",
-            label: "Students",
+            label: "4 · Students",
             content: <CourseStudentsPanel course={course} />,
           },
           {
             id: "certificates",
-            label: "Certificates",
+            label: "5 · Certificates",
             content: <CourseCertificatesPanel course={course} />,
           },
         ]}
@@ -3134,7 +3124,6 @@ function CourseDetailsForm({
   const [duration, setDuration] = useState(course.duration);
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
-  const [sequentialUnlock, setSequentialUnlock] = useState(course.sequentialUnlock);
   const [audience, setAudience] = useState<Audience>(course.audience);
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
@@ -3151,7 +3140,6 @@ function CourseDetailsForm({
     setDuration(course.duration);
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
-    setSequentialUnlock(course.sequentialUnlock);
     setAudience(course.audience);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
@@ -3159,6 +3147,39 @@ function CourseDetailsForm({
     setInstructorTitle(course.instructorTitle);
     setInstructorBio(course.instructorBio);
   }, [course]);
+
+  const detailsDirty =
+    title !== course.title ||
+    mentor !== course.mentorName ||
+    description !== course.description ||
+    level !== course.level ||
+    category !== course.category ||
+    duration !== course.duration ||
+    isFree !== course.isFree ||
+    price !== String(course.price || 0) ||
+    JSON.stringify(audience) !== JSON.stringify(course.audience) ||
+    learnText !== course.learnPoints.join(NL) ||
+    reqText !== course.requirements.join(NL) ||
+    audText !== course.targetAudience.join(NL) ||
+    instructorTitle !== course.instructorTitle ||
+    instructorBio !== course.instructorBio;
+
+  function discardDetails() {
+    setTitle(course.title);
+    setMentor(course.mentorName);
+    setDescription(course.description);
+    setLevel(course.level);
+    setCategory(course.category);
+    setDuration(course.duration);
+    setPrice(String(course.price || 0));
+    setIsFree(course.isFree);
+    setAudience(course.audience);
+    setLearnText(course.learnPoints.join(NL));
+    setReqText(course.requirements.join(NL));
+    setAudText(course.targetAudience.join(NL));
+    setInstructorTitle(course.instructorTitle);
+    setInstructorBio(course.instructorBio);
+  }
 
   const calculatedRuntime = useMemo(() => {
     const all = course.modules.flatMap((m) => m.lessons);
@@ -3362,38 +3383,8 @@ function CourseDetailsForm({
         )}
       </div>
 
-      <Field
-        label="Lesson order"
-        hint="Off by default. Existing learners are unaffected until you turn it on."
-      >
-        <label className="flex items-start gap-2.5 rounded-xl border border-line bg-card-2/50 p-3">
-          <Switch
-            on={sequentialUnlock}
-            onToggle={() => setSequentialUnlock((v) => !v)}
-            label="Unlock lessons in order"
-          />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-semibold text-ink">
-              Unlock lessons in order
-            </span>
-            <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-3">
-              A lesson opens only once the one before it is marked complete. Learners still
-              see the whole curriculum and what to finish next, but cannot skip ahead —
-              enforced by the database, so it holds on the website and in the app alike.
-              Free preview lessons are never locked.
-            </span>
-          </span>
-        </label>
-      </Field>
-
-      <Field label="Who can enrol">
+<Field label="Who can enrol">
         <AudiencePicker value={audience} onChange={setAudience} noun="course" />
-        {course.legacyMinPlan && (
-          <p className="mt-1 text-[11px] text-ink-3">
-            Was a <b className="text-ink-2 uppercase">{course.legacyMinPlan}</b> course before
-            subscriptions were removed. That gates nothing now — set the levels above.
-          </p>
-        )}
       </Field>
 
       <ThumbnailPicker
@@ -3408,11 +3399,17 @@ function CourseDetailsForm({
         aspect="banner"
       />
 
-      <div className="flex flex-wrap items-center gap-2 pt-2">
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-line bg-card/95 px-4 py-2.5 shadow-soft backdrop-blur">
+        <span className="mr-auto text-[12px]">
+          {detailsDirty ? <Pill tone="warning">Unsaved changes</Pill> : <span className="text-ink-3">All changes saved</span>}
+        </span>
+        <button type="button" className={btn("ghost", "sm")} disabled={!detailsDirty || saving} onClick={discardDetails}>
+          Discard
+        </button>
         <button
           type="button"
-          disabled={saving}
-          className={btn("primary", "md")}
+          disabled={saving || !detailsDirty}
+          className={btn("primary", "sm")}
           onClick={() =>
             onSave({
               title,
@@ -3422,7 +3419,6 @@ function CourseDetailsForm({
               category,
               duration,
               isFree,
-              sequentialUnlock,
               price: Number(price) || 0,
               audience,
               learnPoints: learnText.split("\n"),
@@ -3434,7 +3430,7 @@ function CourseDetailsForm({
           }
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-          Save details
+          Save settings
         </button>
 
         {onPreviewCourse && (
@@ -3726,8 +3722,6 @@ function ChapterEditorModal({
 }) {
   const [title, setTitle] = useState(chapter.title);
   const [description, setDescription] = useState(chapter.description || "");
-  const [dripDays, setDripDays] = useState<number | null>(chapter.dripDays ?? null);
-  const [dripAt, setDripAt] = useState<string | null>(chapter.dripAt ?? null);
   const [saving, setSaving] = useState(false);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>(() => {
     const withVid = chapter.lessons.find((l) => l.contentUrl);
@@ -3749,8 +3743,6 @@ function ChapterEditorModal({
     const ok = await updateModule(chapter.id, {
       title: title.trim() || chapter.title,
       description: description.trim(),
-      dripDays,
-      dripAt,
     });
     setSaving(false);
     if (!ok) toast("Could not save chapter", "danger");
@@ -3942,60 +3934,13 @@ function ChapterEditorModal({
             placeholder="Key concepts, goals, and what learners master in this chapter..."
           />
         </div>
-        <DripFields days={dripDays} at={dripAt} onDays={setDripDays} onAt={setDripAt} scope="chapter" />
+        <p className="rounded-xl border border-line p-3 text-[12px] text-ink-3">
+          Release timing for this chapter is set on the <b className="text-ink-2">Access &amp; drip</b> tab.
+        </p>
       </div>
     </Modal>
   );
 }
-
-/* Drip schedule (0252): the TagMango / Kajabi / Teachable model — N days after
-   enrolment, or a fixed date. Empty = no schedule. When both a chapter and a
-   lesson have one, the later wins. */
-function DripFields({
-  days,
-  at,
-  onDays,
-  onAt,
-  scope,
-}: {
-  days: number | null;
-  at: string | null;
-  onDays: (v: number | null) => void;
-  onAt: (v: string | null) => void;
-  scope: "chapter" | "lesson";
-}) {
-  const local = at ? new Date(new Date(at).getTime() - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-  return (
-    <div className="rounded-xl border border-line p-3">
-      <div className="mb-2 text-[13px] font-semibold">Drip schedule</div>
-      <p className="mb-3 text-[12px] text-muted">
-        Release this {scope} on a timetable. Leave both empty to open it straight away.
-        {scope === "lesson" ? " The chapter's schedule also applies — the later one wins." : ""}
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Days after enrolment">
-          <input
-            type="number"
-            min={0}
-            className="input w-full"
-            value={days ?? ""}
-            placeholder="e.g. 7"
-            onChange={(e) => onDays(e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))))}
-          />
-        </Field>
-        <Field label="Or on a fixed date">
-          <input
-            type="datetime-local"
-            className="input w-full"
-            value={local}
-            onChange={(e) => onAt(e.target.value ? new Date(e.target.value).toISOString() : null)}
-          />
-        </Field>
-      </div>
-    </div>
-  );
-}
-
 
 /* ===========================================================================
    LessonEditorModal: Enhanced with AI Description & AI Assessment Shortcuts
@@ -4032,8 +3977,6 @@ function LessonEditorModal({
   const [manualOverride, setManualOverride] = useState(false);
   const [bodyMd, setBodyMd] = useState(lesson.bodyMd);
   const [isPreview, setIsPreview] = useState(lesson.isPreview);
-  const [dripDays, setDripDays] = useState<number | null>(lesson.dripDays ?? null);
-  const [dripAt, setDripAt] = useState<string | null>(lesson.dripAt ?? null);
   const [saving, setSaving] = useState(false);
 
   const detected = useMemo(() => {
@@ -4082,8 +4025,6 @@ function LessonEditorModal({
       posterUrl,
       bodyMd,
       isPreview,
-      dripDays,
-      dripAt,
     });
     setSaving(false);
     if (!ok) toast("Could not save lesson", "danger");
@@ -4385,7 +4326,9 @@ function LessonEditorModal({
         </label>
 
         {!isPreview && (
-          <DripFields days={dripDays} at={dripAt} onDays={setDripDays} onAt={setDripAt} scope="lesson" />
+          <p className="rounded-xl border border-line p-3 text-[12px] text-ink-3">
+            Release timing for this lesson is set on the <b className="text-ink-2">Access &amp; drip</b> tab.
+          </p>
         )}
 
         {/* Relatable Files & Resources */}

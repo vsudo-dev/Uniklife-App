@@ -117,6 +117,14 @@ export type LmsCourse = {
    * people may work through the course, not what they may enrol in.
    */
   sequentialUnlock: boolean;
+  /** Drip v2 (0258): self-paced (drip from enrolment) or a cohort (drip from cohortStartAt). */
+  releaseMode: "self_paced" | "cohort";
+  /** Cohort courses: when the course starts for everyone (ISO). Null = no start gate. */
+  cohortStartAt: string | null;
+  /** A chapter opens only when the previous chapter's lessons are complete. */
+  chapterSequential: boolean;
+  /** Percent of a video a learner must watch before it can be completed (0 = none). */
+  minWatchPct: number;
   /** Who may enrol: everyone, or an explicit set of member levels. */
   audience: Audience;
   /** What this course used to charge for before subscriptions went. History only. */
@@ -301,6 +309,10 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
     sequentialUnlock: r.sequential_unlock === true,
+    releaseMode: r.release_mode === "cohort" ? "cohort" : "self_paced",
+    cohortStartAt: s(r.cohort_start_at) || null,
+    chapterSequential: r.chapter_sequential === true,
+    minWatchPct: Math.max(0, Math.min(100, n(r.min_watch_pct))),
     audience: readAudience(r),
     legacyMinPlan: s(r.legacy_min_plan) || null,
     learnerCount: n(r.learner_count),
@@ -544,6 +556,10 @@ export async function updateCourse(
     price: number;
     isFree: boolean;
     sequentialUnlock: boolean;
+    releaseMode: "self_paced" | "cohort";
+    cohortStartAt: string | null;
+    chapterSequential: boolean;
+    minWatchPct: number;
     audience: Audience;
     status: CourseStatus;
     coverUrl: string;
@@ -569,6 +585,12 @@ export async function updateCourse(
     if (patch.isFree) fields.price = 0;
   }
   if (patch.sequentialUnlock != null) fields.sequential_unlock = patch.sequentialUnlock;
+  if (patch.releaseMode != null) fields.release_mode = patch.releaseMode;
+  if (patch.cohortStartAt !== undefined) fields.cohort_start_at = patch.cohortStartAt || null;
+  if (patch.chapterSequential != null) fields.chapter_sequential = patch.chapterSequential;
+  if (patch.minWatchPct != null) {
+    fields.min_watch_pct = Math.max(0, Math.min(100, Math.round(patch.minWatchPct)));
+  }
   if (patch.audience != null) Object.assign(fields, writeAudience(patch.audience));
   if (patch.status != null) {
     fields.status = patch.status;
@@ -620,6 +642,73 @@ export async function updateModule(
   if (patch.position != null) fields.position = patch.position;
   const { error } = await supabase.from("course_modules").update(fields).eq("id", id);
   return !error;
+}
+
+/**
+ * Drip v2 (0258): space the course out evenly. `mode: "chapters"` sets
+ * drip_days on each chapter by position (firstOffsetDays + index * everyDays);
+ * `"lessons"` does the same for each lesson in course order. drip_at is
+ * cleared on the rows it touches so the spacing is the one rule in force.
+ * Plain updates under author/staff RLS.
+ */
+export async function applyDripSpacing(
+  courseId: string,
+  opts: { everyDays: number; firstOffsetDays?: number; mode: "chapters" | "lessons" },
+): Promise<boolean> {
+  if (!supabase) return false;
+  const sb = supabase;
+  const every = Math.max(0, Math.round(opts.everyDays));
+  const first = Math.max(0, Math.round(opts.firstOffsetDays ?? 0));
+  const { data: mods, error } = await sb
+    .from("course_modules")
+    .select("id, position")
+    .eq("course_id", courseId)
+    .order("position", { ascending: true });
+  if (error || !mods) return false;
+  const modIds = mods.map((m) => String(m.id));
+  if (opts.mode === "chapters") {
+    const results = await Promise.all(
+      modIds.map((id, i) =>
+        sb.from("course_modules").update({ drip_days: first + i * every, drip_at: null }).eq("id", id),
+      ),
+    );
+    return results.every((r) => !r.error);
+  }
+  if (!modIds.length) return true;
+  const { data: lessons, error: lErr } = await sb
+    .from("lessons")
+    .select("id, module_id, position")
+    .in("module_id", modIds);
+  if (lErr || !lessons) return false;
+  const modOrder = new Map(modIds.map((id, i) => [id, i] as const));
+  const ordered = [...lessons].sort(
+    (a, b) =>
+      (modOrder.get(String(a.module_id)) ?? 0) - (modOrder.get(String(b.module_id)) ?? 0) ||
+      n(a.position) - n(b.position),
+  );
+  const results = await Promise.all(
+    ordered.map((l, i) =>
+      sb.from("lessons").update({ drip_days: first + i * every, drip_at: null }).eq("id", String(l.id)),
+    ),
+  );
+  return results.every((r) => !r.error);
+}
+
+/** Drip v2: remove every drip rule (days and dates) from a course's chapters and lessons. */
+export async function clearDripSchedule(courseId: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { data: mods, error } = await supabase
+    .from("course_modules")
+    .select("id")
+    .eq("course_id", courseId);
+  if (error || !mods) return false;
+  const modIds = mods.map((m) => String(m.id));
+  if (!modIds.length) return true;
+  const [a, b] = await Promise.all([
+    supabase.from("course_modules").update({ drip_days: null, drip_at: null }).in("id", modIds),
+    supabase.from("lessons").update({ drip_days: null, drip_at: null }).in("module_id", modIds),
+  ]);
+  return !a.error && !b.error;
 }
 
 export async function deleteModule(id: string): Promise<boolean> {
@@ -1740,12 +1829,32 @@ export async function autoDetectVideoDuration(url: string): Promise<string | nul
  */
 export function lessonLockCopy(
   lesson: Pick<LmsLesson, "locked" | "lockReason" | "availableAt" | "blockedBy" | "isPreview">,
-  opts: { enrolled: boolean; lessons?: Pick<LmsLesson, "id" | "title">[]; now?: Date },
+  opts: {
+    enrolled: boolean;
+    lessons?: Pick<LmsLesson, "id" | "title">[];
+    /** Chapters with their lesson ids, to name the chapter a lesson waits on (0258). */
+    modules?: { title: string; lessons: { id: string }[] }[];
+    /** Cohort start (course.cohortStartAt when releaseMode is "cohort"). */
+    cohortStartAt?: string | null;
+    now?: Date;
+  },
 ): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
   if (!opts.enrolled && !lesson.isPreview) return { label: "Enroll to unlock", kind: "enroll" };
   if (!lesson.locked) return null;
   if (lesson.lockReason === "scheduled" && lesson.availableAt) {
+    if (cohortNotStarted(opts.cohortStartAt, opts.now)) {
+      return { label: `Starts ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+    }
     return { label: `Opens ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+  }
+  if (lesson.lockReason === "finish the previous chapter") {
+    const mod = lesson.blockedBy
+      ? opts.modules?.find((m) => m.lessons.some((l) => l.id === lesson.blockedBy))
+      : undefined;
+    return {
+      label: mod?.title ? `Finish “${mod.title}” first` : "Finish the previous chapter first",
+      kind: "sequence",
+    };
   }
   if (lesson.blockedBy) {
     const prev = opts.lessons?.find((l) => l.id === lesson.blockedBy);
@@ -1753,6 +1862,27 @@ export function lessonLockCopy(
   }
   const r = lesson.lockReason || "Locked";
   return { label: r.charAt(0).toUpperCase() + r.slice(1), kind: "other" };
+}
+
+/** True when a cohort start date is set and still in the future (0258). */
+export function cohortNotStarted(cohortStartAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!cohortStartAt) return false;
+  const at = new Date(cohortStartAt).getTime();
+  return !Number.isNaN(at) && at > now.getTime();
+}
+
+/**
+ * Minimum-watch rule (0258): may this lesson be marked complete yet?
+ * Only video lessons are gated; `watchedRatio` is the furthest point reached (0..1).
+ */
+export function watchRequirementMet(
+  lessonType: string,
+  minWatchPct: number | null | undefined,
+  watchedRatio: number,
+): boolean {
+  const pct = Math.max(0, Math.min(100, minWatchPct ?? 0));
+  if (lessonType !== "video" || pct <= 0) return true;
+  return watchedRatio + 1e-6 >= pct / 100;
 }
 
 /** "today at 6:00 PM", "tomorrow", "in 3 days · Sat, 12 Oct", "on 2 Dec". */
