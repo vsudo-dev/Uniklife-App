@@ -7,6 +7,60 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Lesson duration auto-detected from every video source
+
+### Fixed
+
+- **YouTube links recorded the wrong duration.** Auto-detect read the link's
+  `?t=` *start time* as the video's length: a link starting at 1:30 was saved
+  as a 1:30 lesson. Removed.
+- **Only direct video files were detected.** Every other source returned
+  nothing, silently.
+
+### Added
+
+- **Server-side duration lookup** (new edge function `video-meta`, deployed).
+  Browsers can't read other sites' video data, so the server does:
+
+  | Source | How |
+  |---|---|
+  | YouTube (watch, youtu.be, shorts, embed, live) | public watch page, `lengthSeconds` |
+  | Vimeo (incl. unlisted `h=` links) | public oEmbed |
+  | Wistia | public oEmbed |
+  | Dailymotion | public video API |
+  | Loom | oEmbed, when Loom includes a duration |
+  | HLS `.m3u8` (Bunny Stream, Cloudflare Stream, any https host) | sums the playlist's segment lengths |
+  | Direct mp4/webm/mov, R2 | the existing in-browser probe (unchanged) |
+
+- **When there's no public way to read a length** (Google Drive, unknown
+  embeds), the lesson editor shows "Duration isn't available from … — enter it
+  by hand" under the field, instead of doing nothing. An empty lesson title is
+  filled from the video's title.
+- **Security:**
+  - The function only answers signed-in staff with `learning.view`. It
+    returns 401 otherwise (checked live).
+  - It accepts only https URLs on port 443, and provider lookups go only to a
+    fixed list of hosts.
+  - Playlist hosts are checked against private and internal addresses on
+    every redirect, with a 5s timeout and a 2 MB cap.
+- **Tests:** 25 new unit tests for the URL and duration parsers; vitest now
+  runs 45.
+- **Not yet exercised against the real providers.** Deno isn't installed
+  locally, and the function needs a staff sign-in to call. Worth one paste of
+  a YouTube and a Vimeo link in the lesson editor. If YouTube ever changes its
+  page, the editor falls back to the "enter it by hand" hint rather than a
+  wrong number.
+
+### Key files
+
+- `backend/supabase/functions/video-meta/index.ts` (new),
+  `backend/supabase/config.toml`
+- `frontend/src/lib/video-duration-parse.ts` (+ test, new),
+  `frontend/src/lib/lms.ts`, `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/vitest.config.mts`
+
+---
+
 ## 2026-09-26 — LMS admin rebuilt as a course builder; Drip v2 (cohorts, chapter unlock, watch %)
 
 Market basis: Thinkific offers self-paced or cohort courses (fixed start date),

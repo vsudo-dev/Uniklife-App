@@ -490,3 +490,6 @@ verify_jwt = false
 # (settings.view) itself. Reads the Meta token from Vault server-side only.
 [functions.analytics-connect]
 verify_jwt = false
+
+[functions.video-meta]
+verify_jwt = false

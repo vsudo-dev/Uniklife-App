@@ -60,6 +60,7 @@ import {
   adminRemoveEnrollment,
   adminRevokeCertificate,
   autoDetectVideoDuration,
+  detectVideoMeta,
   calculateCurriculumDuration,
   courseAudienceLabel,
   createCourse,
@@ -3971,6 +3972,7 @@ function LessonEditorModal({
   const [type, setType] = useState<LessonType>(lesson.type);
   const [description, setDescription] = useState(lesson.description);
   const [duration, setDuration] = useState(lesson.durationLabel);
+  const [durHint, setDurHint] = useState<string | null>(null);
   const [contentUrl, setContentUrl] = useState(lesson.contentUrl);
   const [provider, setProvider] = useState<VideoProvider | "">(lesson.videoProvider || "");
   const [posterUrl, setPosterUrl] = useState(lesson.posterUrl || "");
@@ -4002,11 +4004,17 @@ function LessonEditorModal({
     }
     // Auto-detect video duration from URL / metadata
     if (val.trim()) {
-      const autoDur = await autoDetectVideoDuration(val);
-      if (autoDur) {
-        setDuration(autoDur);
-        toast(`⏱️ Auto-detected video length: ${autoDur}`, "info");
+      const meta = await detectVideoMeta(val);
+      if (meta.label) {
+        setDurHint(null);
+        setDuration(meta.label);
+        if (meta.title && !title.trim()) setTitle(meta.title);
+        toast(`⏱️ Auto-detected video length: ${meta.label}`, "info");
+      } else {
+        setDurHint(meta.error);
       }
+    } else {
+      setDurHint(null);
     }
   }
 
@@ -4253,12 +4261,13 @@ function LessonEditorModal({
                   type="button"
                   className={cn(btn("soft", "sm"), "shrink-0 text-xs font-bold text-brand")}
                   onClick={async () => {
-                    const autoDur = await autoDetectVideoDuration(contentUrl);
-                    if (autoDur) {
-                      setDuration(autoDur);
-                      toast(`Video length detected: ${autoDur}`, "success");
+                    const meta = await detectVideoMeta(contentUrl);
+                    if (meta.label) {
+                      setDurHint(null);
+                      setDuration(meta.label);
+                      toast(`Video length detected: ${meta.label}`, "success");
                     } else {
-                      toast("Paste direct video, R2, or timestamped link to auto-detect", "info");
+                      setDurHint(meta.error);
                     }
                   }}
                   title="Auto-detect length from video link"
@@ -4267,6 +4276,7 @@ function LessonEditorModal({
                 </button>
               )}
             </div>
+            {durHint && <p className="mt-1 text-[11px] text-ink-3">{durHint}</p>}
           </Field>
         </div>
 

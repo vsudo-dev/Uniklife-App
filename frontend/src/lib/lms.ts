@@ -1793,17 +1793,28 @@ export function probeDirectVideoDuration(urlOrFile: string | File): Promise<numb
  * Handles MP4, WebM, Cloudflare R2, and YouTube duration timestamps/metadata.
  */
 export async function autoDetectVideoDuration(url: string): Promise<string | null> {
-  if (!url) return null;
-  const raw = url.trim();
+  return (await detectVideoMeta(url)).label;
+}
 
-  // 1. YouTube timestamp in URL e.g. &t=1h20m or &t=800s
-  const tMatch = raw.match(/[?&]t=([^&]+)/);
-  if (tMatch) {
-    const parsed = parseDurationToSeconds(tMatch[1]);
-    if (parsed > 0) return formatSecondsToDurationLabel(parsed);
-  }
+export type VideoMeta = {
+  label: string | null;
+  seconds: number | null;
+  title: string | null;
+  error: string | null;
+};
 
-  // 2. Direct MP4, WebM, MOV, or R2 storage URL -> probe video element
+/**
+ * Duration (+ title) for any lesson video link. Direct files are probed in the
+ * browser; every other provider (YouTube, Vimeo, Wistia, Dailymotion, Loom,
+ * HLS .m3u8) goes through the staff-only `video-meta` edge function. A `?t=`
+ * start timestamp is NOT a duration and is ignored. On failure `error` holds a
+ * human hint ("Duration isn't available from Google Drive — enter it by hand").
+ */
+export async function detectVideoMeta(url: string): Promise<VideoMeta> {
+  const none: VideoMeta = { label: null, seconds: null, title: null, error: null };
+  const raw = (url || "").trim();
+  if (!raw) return none;
+
   if (
     /\.(mp4|webm|mov|m4v|ogg)($|\?)/i.test(raw) ||
     raw.includes("/storage/") ||
@@ -1811,11 +1822,24 @@ export async function autoDetectVideoDuration(url: string): Promise<string | nul
   ) {
     const seconds = await probeDirectVideoDuration(raw);
     if (seconds && seconds > 0) {
-      return formatSecondsToDurationLabel(seconds);
+      return { ...none, seconds, label: formatSecondsToDurationLabel(seconds) };
     }
+    return { ...none, error: "Couldn't read this video file's length — enter it by hand" };
   }
 
-  return null;
+  try {
+    if (!supabase) return { ...none, error: "Couldn't read the video length — enter it by hand" };
+    const { data, error } = await supabase.functions.invoke("video-meta", { body: { url: raw } });
+    const d = (data ?? {}) as { ok?: boolean; seconds?: number; title?: string; error?: string };
+    if (error && !d.error) return { ...none, error: "Couldn't read the video length — enter it by hand" };
+    const seconds = Number(d.seconds) || 0;
+    if (d.ok && seconds > 0) {
+      return { label: formatSecondsToDurationLabel(seconds), seconds, title: d.title ?? null, error: null };
+    }
+    return { ...none, title: d.title ?? null, error: d.error ?? "Couldn't read the video length — enter it by hand" };
+  } catch {
+    return { ...none, error: "Couldn't read the video length — enter it by hand" };
+  }
 }
 
 
