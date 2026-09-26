@@ -825,3 +825,40 @@ export function releaseLabel(iso: string, now: Date = new Date()): string {
   if (days <= 14) return `in ${days} days · ${date}`;
   return `on ${date}`;
 }
+
+
+/**
+ * The picture that stands for a lesson wherever one is needed — the lock
+ * screen / notification media controls (Android and iOS), the mini player and
+ * the lesson list. One rule so they never disagree:
+ *
+ *   1. the lesson's own poster
+ *   2. the course cover
+ *   3. a frame from the video itself, where the host publishes one:
+ *        Bunny Stream  https://vz-….b-cdn.net/<videoId>/thumbnail.jpg
+ *        YouTube       https://img.youtube.com/vi/<id>/hqdefault.jpg
+ *
+ * Without (3), a lesson with no poster and a course with no cover showed a
+ * generic music note on the lock screen. Always https + jpg, which both
+ * platforms' media sessions can draw.
+ */
+export function lessonArtwork(
+  contentUrl: string | null | undefined,
+  posterUrl?: string | null,
+  coverUrl?: string | null,
+): string | null {
+  const poster = posterUrl?.trim();
+  if (poster) return poster;
+  const cover = coverUrl?.trim();
+  if (cover) return cover;
+  const url = (contentUrl || "").trim();
+  if (!url) return null;
+  const yt =
+    url.match(/(?:youtu\.be\/|\/v\/|embed\/|watch\?v=|shorts\/|live\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+    url.match(/[?&]v=([a-zA-Z0-9_-]{6,})/)?.[1];
+  if (yt) return `https://img.youtube.com/vi/${yt}/hqdefault.jpg`;
+  // Bunny Stream: pull zone host + video GUID (playlist.m3u8, play_720p.mp4, …).
+  const bunny = url.match(/^https:\/\/(vz-[a-z0-9-]+\.b-cdn\.net)\/([0-9a-f-]{36})\//i);
+  if (bunny) return `https://${bunny[1]}/${bunny[2]}/thumbnail.jpg`;
+  return null;
+}

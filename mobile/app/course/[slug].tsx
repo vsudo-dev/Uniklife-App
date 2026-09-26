@@ -56,6 +56,7 @@ import {
   detectVideoProvider,
   resolvePlayback,
   lessonLockCopy,
+  lessonArtwork,
   releaseLabel,
   cohortNotStarted,
   watchRequirementMet,
@@ -313,7 +314,7 @@ export default function CourseDetailScreen() {
         lessonId: active.id,
         lessonTitle: active.title,
         videoUrl: active.contentUrl,
-        posterUrl: active.posterUrl || tree.coverUrl,
+        posterUrl: lessonArtwork(active.contentUrl, active.posterUrl, tree.coverUrl),
         mentorName: tree.mentorName,
         lessonIndex: activeIndex + 1,
         totalLessons: total,
@@ -1010,7 +1011,7 @@ export default function CourseDetailScreen() {
               courseTitle={tree.title}
               lessonIndex={activeIndex + 1}
               totalLessons={total}
-              posterUrl={active.posterUrl || tree.coverUrl}
+              posterUrl={lessonArtwork(active.contentUrl, active.posterUrl, tree.coverUrl) || undefined}
               startAt={startAt}
               shareUrl={shareUrls.course(tree.slug || tree.id)}
               nextTitle={nextLesson?.title}
@@ -1342,14 +1343,10 @@ function ModuleBlock({
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
           const lockCopy = locked ? lessonLockCopy(l, { enrolled, lessons: allLessons, modules, cohortStartAt }) : null;
-          const ytMatch = l.contentUrl
-            ? l.contentUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
-              l.contentUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1]
-            : null;
+          // Same rule as the lock screen and mini player (lib/lms.ts lessonArtwork),
+          // but here the video's own frame beats the course cover.
           const thumb =
-            l.posterUrl?.trim() ||
-            (ytMatch ? `https://img.youtube.com/vi/${ytMatch}/hqdefault.jpg` : null) ||
-            coverUrl;
+            lessonArtwork(l.contentUrl, l.posterUrl, null) || coverUrl?.trim() || null;
 
           return (
             <Touchable

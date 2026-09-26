@@ -177,7 +177,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           metadata: {
             title: lesson.lessonTitle || "Uniklife Learning",
             artist: lesson.courseTitle || lesson.mentorName || "Uniklife",
-            artwork: lesson.posterUrl || undefined,
+            // Resolved by lessonArtwork() at the call site (poster → cover →
+            // the video's own thumbnail), so the lock screen and notification
+            // show the lesson, not a generic music note.
+            artwork: /^https:\/\//i.test(lesson.posterUrl || "") ? (lesson.posterUrl as string) : undefined,
           },
         };
 

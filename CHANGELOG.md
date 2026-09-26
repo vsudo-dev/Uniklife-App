@@ -7,6 +7,57 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Mini player off the tab bar, calmer motion, real lesson artwork on the lock screen
+
+### Fixed
+
+- **The LMS mini player sat on top of the tab bar**, covering Feed / Learning
+  / Directory / Profile so no tab could be tapped while a lesson was
+  minimised. Two causes, both removed:
+  - The card decided whether it was on a tab screen from the router's route
+    segments, and on some phones that check failed. It then docked at the
+    non-tab offset (safe area + 12px), exactly over the bar. **The tab bar
+    now reports whether it is on screen** (its navigator's focus), so nothing
+    infers it.
+  - The bar's height was a hard-coded 67px guess, which came out short on
+    some phones because icons, labels, font scale and the navigation bar
+    vary. **The tab bar now measures itself.** `glassTabBarHeight()` returns
+    the measured height once known, so every screen's bottom padding is right
+    too.
+- **The bouncing:**
+  - The card came in with a spring that overshot, and snapped back from a
+    drag with another spring. Now it uses a short fade with a small rise
+    (220ms) and a 160ms fade-out, and a released drag eases back with no
+    overshoot. Position changes ease out in 200ms.
+  - The live dot's endless pulse is now a steady dot.
+- **The lock-screen and notification controls showed a generic music note**
+  instead of the lesson. The app sends the lesson's artwork, but this lesson
+  (and its course) had no poster or cover, so there was nothing to send. New
+  `lessonArtwork()` (mobile/lib/lms.ts) picks **lesson poster → course cover
+  → a frame from the video itself**: Bunny Stream's
+  `/<videoId>/thumbnail.jpg`, or YouTube's `hqdefault.jpg`. The lock screen /
+  notification (Android and iOS), the mini player card and the lesson list all
+  use it. Checked live: the reported lesson's Bunny thumbnail returns a real
+  88 KB JPEG.
+
+**Needs a device test:**
+- Minimise a lesson on each tab: the card should sit just above the bar, with
+  the tab buttons tappable.
+- On a pushed screen, the card should sit just above the bottom edge.
+- The lock screen should show the video frame.
+
+It ships with the next app update. This is JS only, so it can go over the
+air.
+
+### Key files
+
+- `mobile/components/glass-tab-bar.tsx`,
+  `mobile/components/lms-mini-player.tsx`,
+  `mobile/providers/player-provider.tsx`, `mobile/lib/lms.ts`,
+  `mobile/app/course/[slug].tsx`
+
+---
+
 ## 2026-09-26 — Release 1.5.3 (212)
 
 - **Android sideload APK built locally and published to R2:**

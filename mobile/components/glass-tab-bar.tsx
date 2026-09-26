@@ -8,7 +8,8 @@
  * Messages is not here — it sits in the top bar beside notifications. A chat is
  * something you check; a club is somewhere you go.
  */
-import type { ComponentProps, ComponentType } from "react";
+import { useEffect, useSyncExternalStore, type ComponentProps, type ComponentType } from "react";
+import { useIsFocused } from "expo-router";
 import { Home, Compass, GraduationCap, Buildings, User } from "@/components/ui/app-icon";
 import { ICON } from "@/lib/design";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -55,7 +56,42 @@ const BAR_CONTENT_H = 67;
  * Use to keep full-bleed surfaces (e.g. the video reel strip) clear of it.
  */
 export function glassTabBarHeight(bottomInset: number) {
-  return BAR_CONTENT_H + Math.max(bottomInset, 8);
+  // The measured bar wins once known: the row's real height depends on icon,
+  // label, font scale and the device's navigation bar, and 67 was a guess
+  // that came out short on some phones — anything docked above it overlapped.
+  return Math.max(BAR_CONTENT_H + Math.max(bottomInset, 8), barState.height);
+}
+
+/*
+ * The bar reports what it actually is, so nothing has to infer it.
+ *
+ * The LMS mini player used to decide "am I above the tab bar?" from the router
+ * segments and position itself on the computed height. On some devices the
+ * segment check failed and the card sat at the non-tab offset — right on top
+ * of Feed / Learning / Directory / Profile. Now the bar publishes whether it is
+ * on screen (its navigator is focused, i.e. no pushed screen covers it) and
+ * its measured height.
+ */
+type BarState = { visible: boolean; height: number };
+let barState: BarState = { visible: false, height: 0 };
+const barListeners = new Set<() => void>();
+function setBarState(next: Partial<BarState>) {
+  const merged = { ...barState, ...next };
+  if (merged.visible === barState.visible && Math.abs(merged.height - barState.height) < 0.5) return;
+  barState = merged;
+  barListeners.forEach((l) => l());
+}
+const subscribeBar = (l: () => void) => {
+  barListeners.add(l);
+  return () => {
+    barListeners.delete(l);
+  };
+};
+const getBar = () => barState;
+
+/** Whether the tab bar is on screen, and its measured height (0 until laid out). */
+export function useGlassTabBarState(): BarState {
+  return useSyncExternalStore(subscribeBar, getBar, getBar);
 }
 
 /**
@@ -92,9 +128,18 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
   const idleColor = colors.muted;
   const blurOff = g.intensity === 0;
 
+  // Report visibility: this navigator is focused only while no pushed screen
+  // covers the tabs. Cleared on unmount (sign-out, auth screens).
+  const focused = useIsFocused();
+  useEffect(() => {
+    setBarState({ visible: focused });
+  }, [focused]);
+  useEffect(() => () => setBarState({ visible: false }), []);
+
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View
+        onLayout={(e) => setBarState({ height: e.nativeEvent.layout.height })}
         style={[
           styles.shell,
           {

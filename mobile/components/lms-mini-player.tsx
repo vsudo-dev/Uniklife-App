@@ -54,8 +54,9 @@ import Animated, {
   FadeOut,
   interpolate,
   runOnJS,
-  SlideInDown,
-  SlideOutDown,
+  FadeInDown,
+  FadeOutDown,
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -64,13 +65,12 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSegments } from "expo-router";
 import { Touchable } from "@/components/ui/press";
 import { PlaySolid, PauseSolid } from "@/components/player/player-icons";
 import { X, GraduationCap } from "@/components/ui/app-icon";
 import { usePlayer, usePlayerProgress } from "@/providers/player-provider";
 import { useTheme } from "@/providers/theme-provider";
-import { glassTabBarHeight } from "@/components/glass-tab-bar";
+import { glassTabBarHeight, useGlassTabBarState } from "@/components/glass-tab-bar";
 import { shadow } from "@/lib/shadow";
 import { haptic } from "@/lib/haptics";
 
@@ -98,7 +98,7 @@ export function useMiniPlayerInset(): number {
 export function LmsMiniPlayer() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const segments = useSegments();
+  const bar = useGlassTabBarState();
   const { activeLesson, isPlaying, isMinimized, togglePlay, expand, close, stream } = usePlayer();
   /* Stream limit: the full player carries the choices; the card just says why
      it stopped, and play opens the player (blocked) or asks again (ended). */
@@ -110,14 +110,17 @@ export function LmsMiniPlayer() {
         : null;
   const onPlayPress = stream.state === "blocked" ? expand : stream.state === "ended" ? stream.watchHere : togglePlay;
 
-  const isTabScreen = segments[0] === "(tabs)";
-  const bottomTarget = isTabScreen ? glassTabBarHeight(insets.bottom) + GAP : insets.bottom + 12;
+  /* Dock on what the tab bar reports — on screen or not, and its measured
+     height — never on a route-name guess (that misfired and parked the card
+     over the tab buttons). Fallback: the computed height until it's measured. */
+  const barH = bar.height > 0 ? bar.height : glassTabBarHeight(insets.bottom);
+  const bottomTarget = bar.visible ? barH + GAP : insets.bottom + 12;
   const visible = !!activeLesson && isMinimized;
 
   // Eased, not snapped — see the file doc for why this shared value exists.
   const bottomSV = useSharedValue(bottomTarget);
   useEffect(() => {
-    bottomSV.value = withTiming(bottomTarget, { duration: 260 });
+    bottomSV.value = withTiming(bottomTarget, { duration: 200, easing: Easing.out(Easing.cubic) });
   }, [bottomTarget, bottomSV]);
 
   const dragX = useSharedValue(0);
@@ -166,8 +169,9 @@ export function LmsMiniPlayer() {
             return;
           }
           if (!sideways && e.translationY < -EXPAND_DISTANCE) runOnJS(onExpand)();
-          dragX.value = withSpring(0, { damping: 20, stiffness: 260 });
-          dragY.value = withSpring(0, { damping: 20, stiffness: 260 });
+          // Settle back with an ease, not a spring — no overshoot wobble.
+          dragX.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.cubic) });
+          dragY.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.cubic) });
         }),
     [dragX, dragY, onDismiss, onExpand],
   );
@@ -185,8 +189,10 @@ export function LmsMiniPlayer() {
 
   return (
     <Animated.View
-      entering={SlideInDown.springify().damping(20).stiffness(240).mass(0.7)}
-      exiting={SlideOutDown.springify().damping(22).stiffness(260).mass(0.6)}
+      /* Calm in and out: a short fade with a small rise, no spring. The old
+         springy slide overshot and bounced every time a lesson minimised. */
+      entering={FadeInDown.duration(220).easing(Easing.out(Easing.cubic))}
+      exiting={FadeOutDown.duration(160)}
       style={[styles.dock, dockStyle]}
       pointerEvents="box-none"
     >
@@ -291,21 +297,9 @@ function Progress({ track, color }: { track: string; color: string }) {
 
 /** A soft, continuous pulse — the one thing that told the old dot apart from a static badge. */
 function LiveDot({ color }: { color: string }) {
-  const pulse = useSharedValue(0);
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withSequence(withTiming(1, { duration: 900 }), withTiming(0, { duration: 900 })),
-      -1,
-      true,
-    );
-  }, [pulse]);
-  const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + pulse.value * 0.9 }],
-    opacity: interpolate(pulse.value, [0, 1], [0.5, 0]),
-  }));
+  // Steady, not pulsing: a looping pulse next to moving video read as jitter.
   return (
     <View style={styles.liveDotWrap} pointerEvents="none">
-      <Animated.View style={[styles.liveDotRing, { backgroundColor: color }, ringStyle]} />
       <View style={[styles.liveDot, { backgroundColor: color }]} />
     </View>
   );
