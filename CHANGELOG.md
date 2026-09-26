@@ -7,6 +7,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Release 1.5.3 (212)
+
+- **Android sideload APK built locally and published to R2:**
+  - `https://storage.uniklife.dev/app/android/unikbiz-1.5.3-212.apk` (158 MB);
+  - the previous 1.5.2-211 was removed from R2;
+  - `system_settings.app_update` advertises **1.5.3 (212)**.
+  - Checked: the new file downloads (200, full size), the old one returns 404,
+    and the manifest reads 1.5.3 / 212.
+- **Version:** `build.gradle` and `app.json` were bumped together, and
+  `apk:check` confirmed they agree. **`runtimeVersion` stays `1.5.0`**:
+  `mobile/package.json` hasn't changed since 1.5.2, and `expo-secure-store`
+  (used by the device ID) was already a dependency, so there is no native
+  change. The bundle cache was cleared before the build. The device-limit and
+  video-limit screens, the purchase functions and the read-only level copy
+  were confirmed inside the APK.
+- **Brings mobile level with the web deploy:**
+  - the Membership screen and paid-course purchase requests;
+  - the read-only level on Edit Profile;
+  - device and video limits, and Settings → Devices;
+  - Drip v2 (cohort start, chapter by chapter, watch %);
+  - live communities;
+  - the room icons in Channels.
+- **Not submitted to Play.**
+
+---
+
 ## 2026-09-26 — Web deployed to Cloudflare
 
 - `npm run cf:deploy` from `frontend/`, Worker version `be05c073-4609-44d7-95d1-6f9be82c0b63`.
