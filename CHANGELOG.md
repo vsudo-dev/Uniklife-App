@@ -7,6 +7,50 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Community screens are live, no stale cache (web + mobile)
+
+### Changed
+
+- **Mobile Communities list:** it was saved to the phone's disk and reused for
+  a minute, so the app opened on old data. It is no longer saved, always
+  refreshes on open and on return to the screen, and updates live when a
+  community changes or you join or leave one.
+- **Mobile community page:** all its data (the community, members,
+  discussions, events, chat rooms) was cached for 30–60s, with no live
+  updates. It now refreshes on open and on focus, and listens live to **only
+  that community's** changes: its row, members, discussions and events, plus
+  new chat messages while the Chat tab is open. Each change refreshes only the
+  affected part, so the screen doesn't blank.
+  - New `revalidateCached(prefix)` in `mobile/lib/use-cached.ts` refreshes in
+    place. `invalidate()` throws the data away and blanks the screen.
+- **Web community page:** its feed was found by searching every loaded post
+  for the community's *name*. After today's scale change that list refreshes
+  only every ~90s, so the feed wasn't live, and it could also pick up
+  unrelated posts. It now loads the community's posts by id
+  (`posts.community_id` and `post_communities`) and events by id, and listens
+  live for that community's posts and events. Likes and comments keep working.
+  New `frontend/src/lib/community-feed.ts`.
+- **Web communities list:** refreshes live when a community changes, and on
+  return to the tab.
+- **Load-safe:** every new live channel is filtered to one community or to the
+  signed-in user, except the `communities` table itself, which is small and
+  rarely written.
+- **Known limits:**
+  - `post_communities` is not in the realtime publication, so posts linked
+    only through it appear on refresh, not instantly.
+  - Discussion replies are not live, because they have no community column.
+- **Not yet tested in a running app.**
+
+### Key files
+
+- `mobile/components/communities-hub.tsx`, `mobile/app/community/[slug].tsx`,
+  `mobile/lib/use-cached.ts`
+- `frontend/src/components/communities/community-profile.tsx`,
+  `frontend/src/components/communities/communities-screen.tsx`,
+  `frontend/src/lib/community-feed.ts` (new), `frontend/src/lib/posts.ts`
+
+---
+
 ## 2026-09-26 — Community member counts are real and live
 
 ### Fixed

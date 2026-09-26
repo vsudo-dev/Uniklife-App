@@ -18,7 +18,7 @@ import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
 import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
-import { useCached } from "@/lib/use-cached";
+import { revalidateCached, useCached } from "@/lib/use-cached";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
@@ -42,7 +42,7 @@ import {
   PlusCircle,
   Users,
 } from "@/components/ui/app-icon";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Avatar } from "@/components/avatar";
@@ -185,7 +185,7 @@ export default function CommunityDetail() {
       const m = c ? await fetchCommunityMembers(c.id) : [];
       return { community: c, members: m };
     },
-    { ttl: 45_000 },
+    { ttl: 0 },
   );
   const community = detail?.community ?? null;
   const members = detail?.members ?? [];
@@ -213,6 +213,45 @@ export default function CommunityDetail() {
     },
     [COMMUNITY_KEY],
   );
+  /* Always fresh: every query on this screen has ttl 0, and regaining focus
+     refetches them in place (the in-memory copy stays up while it loads). */
+  const liveId = community && /^[0-9a-f-]{36}$/i.test(community.id) ? community.id : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (COMMUNITY_KEY) revalidateCached(COMMUNITY_KEY);
+      if (liveId) {
+        revalidateCached(key("community-discussions", liveId));
+        revalidateCached(key("community-events", liveId));
+        revalidateCached(key("community-rooms", liveId));
+      }
+    }, [COMMUNITY_KEY, liveId]),
+  );
+
+  /* One realtime channel per open community, every subscription filtered to
+     it. A change re-reads only the query it affects, debounced. */
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !liveId || !COMMUNITY_KEY) return;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const bump = (prefix: string) => () => {
+      const prev = timers.get(prefix);
+      if (prev) clearTimeout(prev);
+      timers.set(prefix, setTimeout(() => revalidateCached(prefix), 500));
+    };
+    const byCommunity = `community_id=eq.${liveId}`;
+    const ch = client
+      .channel(`community-${liveId}-${Date.now()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "communities", filter: `id=eq.${liveId}` }, bump(COMMUNITY_KEY))
+      .on("postgres_changes", { event: "*", schema: "public", table: "community_members", filter: byCommunity }, bump(COMMUNITY_KEY))
+      .on("postgres_changes", { event: "*", schema: "public", table: "discussions", filter: byCommunity }, bump(key("community-discussions", liveId)))
+      .on("postgres_changes", { event: "*", schema: "public", table: "events", filter: byCommunity }, bump(key("community-events", liveId)))
+      .subscribe();
+    return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      void client.removeChannel(ch);
+    };
+  }, [liveId, COMMUNITY_KEY]);
+
   const [aboutOpen, setAboutOpen] = useState(false);
   /**
    * The community's rooms, reported up by the Chat pane.
@@ -834,12 +873,12 @@ function HomeTab({
        delete affordance — so it has to be in the key too. */
     isUuid && myId ? key("community-discussions", community.id, myId) : null,
     () => listDiscussions(community.id, myId),
-    { ttl: 30_000 },
+    { ttl: 0 },
   );
   const { data: events = [] } = useCached(
     isUuid ? key("community-events", community.id) : null,
     () => fetchEventsForCommunity(community.id),
-    { ttl: 60_000 },
+    { ttl: 0 },
   );
   const nextEvent = events[0] ?? null;
   const latest = threads.slice(0, 3);
@@ -1109,7 +1148,34 @@ function ChatTab({
       title: String(r.title ?? ""),
       description: r.description ? String(r.description) : null,
     })) as CommunityRoom[];
-  });
+  }, { ttl: 0 });
+
+  /* Live while the Chat pane is mounted: a new message in one of this
+     community's rooms re-reads the room list (order follows last_message_at).
+     One filtered subscription per room — never the whole messages table. */
+  const roomIds = (rooms ?? []).map((r) => r.id).join(",");
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !ROOMS_KEY || !roomIds) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => revalidateCached(ROOMS_KEY), 500);
+    };
+    let ch = client.channel(`community-chat-${communityId}-${Date.now()}`);
+    for (const id of roomIds.split(",")) {
+      ch = ch.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
+        bump,
+      );
+    }
+    ch.subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(ch);
+    };
+  }, [ROOMS_KEY, roomIds, communityId]);
 
   useEffect(() => {
     if (rooms) onRooms?.(rooms);
@@ -1198,7 +1264,7 @@ function CommunityEventsTab({
   const { data: events = [], loading } = useCached(
     isUuid ? key("community-events", communityId) : null,
     () => fetchEventsForCommunity(communityId),
-    { ttl: 60_000 },
+    { ttl: 0 },
   );
 
   /* Reported from an effect, not during render: the parent sets state with it,
@@ -1259,7 +1325,7 @@ function DiscussionsTab({
   } = useCached(
     isUuid && myId ? key("community-discussions", communityId, myId) : null,
     () => listDiscussions(communityId, myId),
-    { ttl: 30_000 },
+    { ttl: 0 },
   );
 
   async function removeThread(thread: CommunityDiscussion) {

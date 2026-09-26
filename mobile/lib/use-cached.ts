@@ -22,6 +22,21 @@ import {
   subscribe,
 } from "@/lib/query-cache";
 
+/**
+ * Force-refreshers of every mounted useCached, by key. Lets a realtime handler or
+ * a focus effect say "refetch whatever is showing under this prefix" WITHOUT
+ * invalidate(), which drops the data and blanks the screen while it reloads.
+ */
+const refreshers = new Map<string, Set<() => void>>();
+
+/** Refetch in place (current data stays on screen) every mounted query whose key starts with `prefix`. */
+export function revalidateCached(prefix: string): void {
+  for (const [k, set] of refreshers) {
+    if (!k.startsWith(prefix)) continue;
+    for (const fn of set) fn();
+  }
+}
+
 export type CachedResult<T> = {
   data: T | undefined;
   /** Only true on a cold start with nothing cached — safe to gate a spinner on. */
@@ -136,6 +151,18 @@ export function useCached<T>(
   const refresh = useCallback(async () => {
     await run(true);
   }, [run]);
+
+  useEffect(() => {
+    if (!cacheKey) return;
+    const fn = () => void run(true);
+    const set = refreshers.get(cacheKey) ?? new Set<() => void>();
+    set.add(fn);
+    refreshers.set(cacheKey, set);
+    return () => {
+      set.delete(fn);
+      if (set.size === 0) refreshers.delete(cacheKey);
+    };
+  }, [cacheKey, run]);
 
   return { data, loading, revalidating, error, refresh };
 }

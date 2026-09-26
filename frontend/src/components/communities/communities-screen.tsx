@@ -28,6 +28,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { communityPathSlug } from "@/lib/entities";
 import { openComposer, toggleJoin, useStore } from "@/lib/store";
 import { refetchNow } from "@/lib/supabase/live";
+import { supabase } from "@/lib/supabase/client";
 import { resolveDistrict } from "@/lib/districts";
 import type { Community } from "@/lib/mock";
 import { cn } from "@/lib/utils";
@@ -391,6 +392,34 @@ export function CommunitiesScreen() {
     });
     return () => {
       active = false;
+    };
+  }, []);
+
+  /* Live while the list is open. `communities` is low-write, so it is watched
+     unfiltered here (debounced 1s); the viewer's own joins/leaves already arrive
+     on live.ts's user-filtered community_members channel. Returning to the tab
+     re-reads instead of waiting for the ~90s shared-content poll. */
+  useEffect(() => {
+    const sb = supabase;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void refetchNow({ force: true }), 1000);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refetchNow();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    const channel = sb
+      ? sb
+          .channel(`communities-list-${Date.now()}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "communities" }, bump)
+          .subscribe()
+      : null;
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      if (timer) clearTimeout(timer);
+      if (sb && channel) void sb.removeChannel(channel);
     };
   }, []);
 

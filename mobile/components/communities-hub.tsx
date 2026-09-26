@@ -29,7 +29,7 @@
  * Optimistic join, the member's district via `resolveDistrict`, the cache key
  * and the pull-to-refresh all carry over unchanged.
  */
-import { useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -43,7 +43,7 @@ import {
 import Animated, { FadeInDown, useAnimatedScrollHandler, useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Touchable } from "@/components/ui/press";
 import { ScreenEmpty } from "@/components/ui/layout";
@@ -54,6 +54,7 @@ import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { communityPathSlug, fetchCommunities, toggleJoinCommunity, type Community } from "@/lib/communities";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
+import { supabase } from "@/lib/supabase";
 import { resolveDistrict } from "@/lib/districts";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { monogram, tileColors } from "@/lib/community-face";
@@ -94,7 +95,44 @@ export function CommunitiesHub({ title = "Communities", inTab = false }: { title
   const { width } = useWindowDimensions();
   const COMMUNITIES_KEY = key("communities");
 
-  const { data: rows = [], loading, refresh: load } = useCached(COMMUNITIES_KEY, fetchCommunities, { ttl: 60_000, persist: true });
+  const { data: rows = [], loading, refresh: load } = useCached(COMMUNITIES_KEY, fetchCommunities, { ttl: 0 });
+
+  /* Never a disk copy, always a fresh read on mount and on focus; the in-memory
+     list only bridges the moment the fetch is running. */
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  /* Live while mounted: any community edit (low-write table, so unfiltered) and
+     the viewer's own joins/leaves (filtered to their user id). Debounced 1s. */
+  const { session } = useSession();
+  const uid = session?.user?.id ?? null;
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void load(), 1000);
+    };
+    let ch = client
+      .channel(`communities-hub-${uid ?? "anon"}-${Date.now()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "communities" }, bump);
+    if (uid) {
+      ch = ch.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "community_members", filter: `user_id=eq.${uid}` },
+        bump,
+      );
+    }
+    ch.subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(ch);
+    };
+  }, [uid, load]);
 
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");

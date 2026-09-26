@@ -86,7 +86,7 @@ export function formatPostTime(time: string | null | undefined): string {
   return raw;
 }
 
-function mapPostRow(r: Row, comments: FeedPost["commentList"] = []): FeedPost | null {
+export function mapPostRow(r: Row, comments: FeedPost["commentList"] = []): FeedPost | null {
   const kind = s(r.kind);
   if (!POST_KINDS.has(kind)) return null;
   const a = (r.author ?? {}) as Row;

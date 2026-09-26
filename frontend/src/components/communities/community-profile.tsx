@@ -71,6 +71,7 @@ import { eventPath } from "@/lib/events";
 import type { Community, EventItem } from "@/lib/mock";
 import { communityPathSlug, slugify } from "@/lib/entities";
 import { supabase } from "@/lib/supabase/client";
+import { fetchCommunityEvents, fetchCommunityPosts } from "@/lib/community-feed";
 import {
   deleteCommunity,
   openComposer,
@@ -80,6 +81,7 @@ import {
   toggleJoin,
   updateCommunity,
   useStore,
+  ensurePostInStore,
   type FeedPost,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -126,9 +128,32 @@ export function CommunityProfile({ community: initial }: { community: Community 
   const isUuid = /^[0-9a-f-]{36}$/i.test(community.id);
   /** Events posted into this community (community-scoped events). */
   const allEvents = useStore((s) => s.events);
+  /* Read live by community id; the store copy (re-polled ~90s) is only the
+     fallback until the first fetch lands. */
+  const [liveEvents, setLiveEvents] = useState<EventItem[] | null>(null);
+  const [livePosts, setLivePosts] = useState<FeedPost[] | null>(null);
+  const loadEvents = useCallback(async () => {
+    if (!isUuid) return;
+    const next = await fetchCommunityEvents(community.id);
+    if (next) setLiveEvents(next);
+  }, [community.id, isUuid]);
+  const loadPosts = useCallback(async () => {
+    if (!isUuid) return;
+    const next = await fetchCommunityPosts(community.id);
+    if (!next) return;
+    /* PostCard likes/comments write through the store, so it must hold them. */
+    for (const p of next) ensurePostInStore(p);
+    setLivePosts(next);
+  }, [community.id, isUuid]);
+  useEffect(() => {
+    setLiveEvents(null);
+    setLivePosts(null);
+    void loadEvents();
+    void loadPosts();
+  }, [loadEvents, loadPosts]);
   const communityEvents = useMemo(
-    () => allEvents.filter((e) => e.communityId === community.id),
-    [allEvents, community.id],
+    () => liveEvents ?? allEvents.filter((e) => e.communityId === community.id),
+    [liveEvents, allEvents, community.id],
   );
   const isMember = joined || members.some((m) => m.userId === authUser?.id);
   const isOwner =
@@ -186,6 +211,14 @@ export function CommunityProfile({ community: initial }: { community: Community 
   useEffect(() => {
     const sb = supabase;
     if (!sb || !isUuid) return;
+    /* Debounced per query, so a burst of writes costs one read each. */
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const debounce = (k: string, fn: () => void) => () => {
+      const prev = timers.get(k);
+      if (prev) clearTimeout(prev);
+      timers.set(k, setTimeout(fn, 500));
+    };
+    const byCommunity = `community_id=eq.${community.id}`;
     const channel = sb
       .channel(`community-live-${community.id}`)
       .on(
@@ -212,15 +245,38 @@ export function CommunityProfile({ community: initial }: { community: Community 
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "community_members", filter: `community_id=eq.${community.id}` },
-        () => {
-          void loadMembers();
-        },
+        debounce("members", () => void loadMembers()),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "posts", filter: byCommunity },
+        debounce("posts", () => void loadPosts()),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "post_communities", filter: byCommunity },
+        debounce("posts", () => void loadPosts()),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events", filter: byCommunity },
+        debounce("events", () => void loadEvents()),
       )
       .subscribe();
+    /* Coming back to the tab re-reads, in case a change landed while hidden. */
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      void loadMembers();
+      void loadPosts();
+      void loadEvents();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      for (const t of timers.values()) clearTimeout(t);
       void sb.removeChannel(channel);
     };
-  }, [community.id, isUuid, loadMembers]);
+  }, [community.id, isUuid, loadMembers, loadPosts, loadEvents]);
 
   const membership = community.membership ?? "Public";
   const memberCount = members.length || Number(String(community.members).replace(/[^\d.]/g, "")) || 0;
@@ -231,13 +287,24 @@ export function CommunityProfile({ community: initial }: { community: Community 
       : `A place for people interested in ${community.category || community.name} to exchange practical advice, make useful connections, and learn from one another.`;
 
   const feed = useMemo(() => {
+    if (livePosts) {
+      /* Content (text, edits, media) from the fresh read; the viewer's own
+         interaction state from the store, which reactions/comments update. */
+      const byId = new Map(posts.map((p) => [p.id, p]));
+      return livePosts.map((p) => {
+        const mine = byId.get(p.id);
+        return mine
+          ? { ...p, liked: mine.liked, saved: mine.saved, likes: mine.likes, comments: mine.comments, commentList: mine.commentList, poll: mine.poll ?? p.poll }
+          : p;
+      });
+    }
     const name = community.name.toLowerCase();
     return posts.filter(
       (p) =>
         p.text?.toLowerCase().includes(`posted in: ${name}`) ||
         p.text?.toLowerCase().includes(name),
     );
-  }, [posts, community.name]);
+  }, [livePosts, posts, community.name]);
 
   return (
     <div className="space-y-4">
@@ -494,6 +561,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
                 communityId={community.id}
                 communityName={community.name}
                 canHost={isMember || isOwner}
+                live={liveEvents}
               />
             ),
           },
@@ -962,12 +1030,16 @@ function CommunityEventsTab({
   communityId,
   communityName,
   canHost,
+  live,
 }: {
   communityId: string;
   communityName: string;
   canHost: boolean;
+  /** Fresh read for this community; the store is the fallback until it lands. */
+  live?: EventItem[] | null;
 }) {
-  const events = useStore((s) => s.events);
+  const storeEvents = useStore((s) => s.events);
+  const events = live ?? storeEvents;
   const list = useMemo(
     () =>
       events
