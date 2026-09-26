@@ -7,6 +7,35 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Release 1.5.2 (211)
+
+- **Android APK built locally and published to R2.**
+  - It is the `sideload` flavour: the one for members who installed outside
+    the Play Store, which declares install permission for the in-app updater.
+  - Uploaded to `https://storage.uniklife.dev/app/android/unikbiz-1.5.2-211.apk`
+    (157 MB).
+  - The previous APK (1.5.0-208) was removed from R2.
+  - `system_settings.app_update` now advertises 1.5.2 (211), so devices below
+    211 see the update.
+  - Checked after publishing: the new file downloads (200, full size), the old
+    one is gone (404), and the manifest reads 1.5.2 / 211 / the new URL.
+- **Version:** `build.gradle` and `app.json` were both bumped to 1.5.2 / 211,
+  and `apk:check` confirmed they agree. 1.5.1 (210) was built earlier but
+  never advertised on R2, which was still on 1.5.0 (208), so this build
+  passes both.
+- **`runtimeVersion` stays `1.5.0`.** Nothing native changed today: every
+  change is in the JS bundle, which the APK carries fresh. The bundle cache was
+  cleared before the build, and new strings from today were confirmed inside
+  the APK.
+- **Carries today's app changes:** live communities, profile edit fix, the
+  simpler composer with the double-post fix, Drip v2 (cohort start, chapter
+  unlock, watch %), the mini player fixes, the haptics fixes, the deep links,
+  and the leftovers removed.
+- **Not uploaded to Play.** The `play` flavour was built alongside but not
+  submitted.
+
+---
+
 ## 2026-09-26 — Lesson duration auto-detected from every video source
 
 ### Fixed
