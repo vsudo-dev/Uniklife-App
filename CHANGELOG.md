@@ -7,6 +7,25 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Database ledger reconciled; all edge functions redeployed
+
+- **Migration ledger:** `migration repair --linked --status applied` for
+  0252–0258. All seven were already live, applied individually after
+  rolled-back dry runs. `db push --dry-run`, and then `db push`, both report
+  **"Remote database is up to date"**, so nothing can be replayed.
+- **Edge functions:** all 18 production functions were redeployed from
+  `backend/supabase/functions` (admin-import, admin-ops, ai-gateway,
+  analytics-connect, api-gateway, auth-otp, checkout, comm-gateway,
+  events-payment-webhook, integrations, integrations-dispatch,
+  payments-webhook, send-notification, storage, user-sync, verify-gst,
+  verify-payment, video-meta). `mock-partner` is a test stand-in for partner
+  sync and was deliberately not deployed.
+- **Smoke-checked after deploy:** every function answers an unauthenticated
+  call with 401, or 400 for auth-otp's input validation. No 5xx, so none
+  failed to boot.
+
+---
+
 ## 2026-09-26 — Release 1.5.2 (211)
 
 - **Android APK built locally and published to R2.**
