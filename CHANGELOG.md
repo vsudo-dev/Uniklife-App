@@ -7,6 +7,57 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Mobile profile edit fixed; Groups & channels limited to the programme rooms, with icons
+
+### Fixed
+
+- **Mobile "Edit profile" saved nothing.** Every save sent `skills` and
+  `certifications`, and neither column existed. The database rejected the
+  whole update with a schema error ("could not find the … column of profiles
+  in the schema cache"), so name, headline, city and the rest never saved.
+  The two columns now exist (`0255`, additive, empty by default). Checked live
+  with an update shaped like the app's save, in a rolled-back transaction.
+
+### Changed — Groups & channels
+
+- **Admin → Community → Groups & channels now lists only the 10 programme
+  rooms:** the BOSS, UBM, MSGB, SIP and VKM cohort groups and their
+  announcement channels. It used to list all 69, including 59 district group
+  chats.
+- **Those 59 were hidden, not deleted.** Each belongs to a community and is
+  that community's own Chat tab, with about 130 real messages. Archiving them
+  was tried once before (0207) and emptied every community's Chat tab (0215
+  had to restore it). They are filtered by `community_id`, the same way the
+  Channels screens on web and mobile already exclude them, and stay managed
+  under Communities.
+- **New Edit dialog** for each programme room. Before, rooms could be created
+  but never edited. The dialog changes:
+  - the icon (upload, replace or remove; square PNG/JPEG/WebP, uploaded to R2
+    through the storage gateway);
+  - name and description;
+  - who can post;
+  - joining.
+- **The mobile Channels screen now shows a room's icon** (it always drew a
+  generic glyph), with the level glyph as the fallback. It also labels posting
+  from the room's actual rule. Before, it hard-coded "everyone can post" for
+  groups and "read only" for channels, which an admin can now change.
+
+### Database
+
+- `backend/supabase/migrations/0255_profile_skills_certifications.sql`: dry-run
+  in a rolled-back transaction, then **applied live**. It still needs
+  recording in the ledger: `supabase migration repair --linked --status
+  applied 0255` (as for 0252–0254).
+
+### Key files
+
+- `mobile/lib/profiles.ts` (unchanged; now matches the schema)
+- `frontend/src/lib/messaging-admin.ts`,
+  `frontend/src/components/admin/messaging-admin.tsx`,
+  `mobile/app/channels.tsx`
+
+---
+
 ## 2026-09-26 — Mobile create-post screen simplified, AI rewrite removed
 
 ### Removed

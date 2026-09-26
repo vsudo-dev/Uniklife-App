@@ -211,6 +211,12 @@ export async function loadMessagingAdmin(): Promise<MessagingAdminData> {
         "id, kind, title, slug, description, avatar_url, post_policy, join_policy, programme, audience_all, audience_levels, community_id, member_limit, last_message_at, created_at, archived_at",
       )
       .in("kind", ["group", "channel"])
+      /* Programme rooms only (BOSS, UBM, MSGB, SIP, VKM groups and channels).
+         Every community also has its own group chat row here; those are
+         managed from Communities and read on the community's own page.
+         Excluding them by community_id — never by archiving: archived_at also
+         hides a community's Chat tab (0207, reverted in 0215). */
+      .is("community_id", null)
       .order("last_message_at", { ascending: false })
       .limit(500);
 
@@ -450,6 +456,8 @@ export async function updateConversation(
     joinPolicy?: JoinPolicy;
     audience?: Audience;
     memberLimit?: number | null;
+    /** R2 url of the room's icon; null clears it back to the default. */
+    avatarUrl?: string | null;
   },
 ): Promise<Result> {
   if (!supabase) return { ok: false, error: "Not connected" };
@@ -463,6 +471,7 @@ export async function updateConversation(
     row.audience_levels = patch.audience.all !== false ? [] : patch.audience.levels;
   }
   if (patch.memberLimit !== undefined) row.member_limit = patch.memberLimit;
+  if (patch.avatarUrl !== undefined) row.avatar_url = patch.avatarUrl || null;
   if (Object.keys(row).length === 0) return { ok: true };
 
   const { error } = await supabase.from("conversations").update(row).eq("id", conversationId);

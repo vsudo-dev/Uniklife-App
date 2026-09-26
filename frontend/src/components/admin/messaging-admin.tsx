@@ -31,7 +31,10 @@ import {
   Check,
   Crown,
   Hash,
+  ImagePlus,
   Loader2,
+  Pencil,
+  Trash2,
   Lock,
   Megaphone,
   MessagesSquare,
@@ -50,6 +53,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/lib/store";
+import { uploadCmsImage } from "@/lib/cms";
 import { cn } from "@/lib/utils";
 import {
   JOURNEY_STAGES,
@@ -74,6 +78,8 @@ import {
   setConversationArchived,
   setMemberRole,
   since,
+  updateConversation,
+  POST_POLICY_LABEL,
   slugSuggestion,
   when,
   whenExact,
@@ -171,6 +177,7 @@ export function MessagingAdmin() {
   const [membersOf, setMembersOf] = useState<ConversationRow | null>(null);
   const [archiveRow, setArchiveRow] = useState<ConversationRow | null>(null);
   const [announceRow, setAnnounceRow] = useState<ConversationRow | null>(null);
+  const [editRow, setEditRow] = useState<ConversationRow | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -226,6 +233,7 @@ export function MessagingAdmin() {
     <ConversationTable
       rows={filtered}
       onMembers={setMembersOf}
+      onEdit={setEditRow}
       onAnnounce={setAnnounceRow}
       onArchive={setArchiveRow}
       onUnarchive={async (row) => {
@@ -244,7 +252,7 @@ export function MessagingAdmin() {
     <div className="space-y-5">
       <SectionHead
         title="Groups & channels"
-        sub="Every named conversation on the platform — who is in it, who may speak in it, and which programme or community it serves."
+        sub="The programme rooms — BOSS, UBM, MSGB, SIP and VKM groups and channels. Each community's own chat is managed under Communities."
         actions={
           <>
             <button type="button" className={btn("primary", "sm")} onClick={() => setCreating(true)}>
@@ -339,6 +347,17 @@ export function MessagingAdmin() {
         ]}
       />
 
+      {editRow && (
+        <EditRoomModal
+          conversation={editRow}
+          onClose={() => setEditRow(null)}
+          onSaved={() => {
+            setEditRow(null);
+            void load();
+          }}
+        />
+      )}
+
       {announceRow && (
         <AnnounceModal
           conversation={announceRow}
@@ -388,12 +407,14 @@ export function MessagingAdmin() {
 function ConversationTable({
   rows,
   onMembers,
+  onEdit,
   onAnnounce,
   onArchive,
   onUnarchive,
 }: {
   rows: ConversationRow[];
   onMembers: (row: ConversationRow) => void;
+  onEdit: (row: ConversationRow) => void;
   onAnnounce: (row: ConversationRow) => void;
   onArchive: (row: ConversationRow) => void;
   onUnarchive: (row: ConversationRow) => void;
@@ -458,6 +479,9 @@ function ConversationTable({
           </td>
           <td className="px-4 py-2.5">
             <div className="flex justify-end gap-1.5">
+              <button type="button" className={btn("soft", "sm")} onClick={() => onEdit(c)}>
+                <Pencil className="size-3.5" /> Edit
+              </button>
               <button type="button" className={btn("soft", "sm")} onClick={() => onMembers(c)}>
                 <Users className="size-3.5" /> Members
               </button>
@@ -478,6 +502,151 @@ function ConversationTable({
         </tr>
       ))}
     </Table>
+  );
+}
+
+/* ================================================================= edit ==== */
+
+/**
+ * Icon, name, description and the two rules. The icon is square and shown
+ * the same size wherever rooms are listed (Channels on web and app, the chat
+ * header); it goes through the storage gateway to R2 like every upload.
+ */
+function EditRoomModal({
+  conversation,
+  onClose,
+  onSaved,
+}: {
+  conversation: ConversationRow;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [title, setTitle] = useState(conversation.title);
+  const [description, setDescription] = useState(conversation.description ?? "");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(conversation.avatarUrl);
+  const [postPolicy, setPostPolicy] = useState<PostPolicy>(conversation.postPolicy);
+  const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>(conversation.joinPolicy);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    const { url, error } = await uploadCmsImage(file);
+    setUploading(false);
+    if (!url) {
+      toast(error || "Upload failed", "danger");
+      return;
+    }
+    setAvatarUrl(url);
+  }
+
+  async function save() {
+    if (!title.trim()) {
+      toast("Give it a name", "danger");
+      return;
+    }
+    setSaving(true);
+    const res = await updateConversation(conversation.id, {
+      title,
+      description: description || null,
+      avatarUrl,
+      postPolicy,
+      joinPolicy,
+    });
+    setSaving(false);
+    if (!res.ok) {
+      toast(res.error || "Could not save", "danger");
+      return;
+    }
+    toast(`${title.trim()} saved`, "success");
+    onSaved();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Edit ${conversation.kind === "channel" ? "channel" : "group"}`}
+      sub={conversation.slug ? `#${conversation.slug}` : undefined}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className={btn("ghost", "md")} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={btn("primary", "md")}
+            disabled={saving || uploading}
+            onClick={() => void save()}
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+            Save
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-center gap-4">
+          <Avatar name={title || conversation.title} src={avatarUrl} size={64} shape="squircle" seed={conversation.id} />
+          <div className="flex flex-wrap gap-2">
+            <label className={cn(btn("soft", "sm"), "cursor-pointer")}>
+              {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+              {avatarUrl ? "Replace icon" : "Upload icon"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                disabled={uploading}
+                onChange={(e) => {
+                  void pick(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {avatarUrl ? (
+              <button type="button" className={btn("ghost", "sm")} onClick={() => setAvatarUrl(null)}>
+                <Trash2 className="size-3.5 text-danger" /> Remove
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <p className="-mt-2 text-[11px] text-ink-3">Square image, PNG, JPEG or WebP. Without one, the room shows its initials.</p>
+
+        <Field label="Name">
+          <input className="input w-full" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label="Description">
+          <textarea
+            className="input min-h-20 w-full resize-y"
+            value={description}
+            maxLength={280}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this room is for"
+          />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Who can post">
+            <select className="input w-full" value={postPolicy} onChange={(e) => setPostPolicy(e.target.value as PostPolicy)}>
+              {(Object.keys(POST_POLICY_LABEL) as PostPolicy[]).map((k) => (
+                <option key={k} value={k}>
+                  {POST_POLICY_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Joining">
+            <select className="input w-full" value={joinPolicy} onChange={(e) => setJoinPolicy(e.target.value as JoinPolicy)}>
+              {(Object.keys(JOIN_POLICY_LABEL) as JoinPolicy[]).map((k) => (
+                <option key={k} value={k}>
+                  {JOIN_POLICY_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

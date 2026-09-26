@@ -25,6 +25,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextIn
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
 import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { AppIcon, Search } from "@/components/ui/app-icon";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
@@ -218,6 +219,8 @@ function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: stri
   const { colors } = useTheme();
   const s = useStyles();
   const channel = room.kind === "channel";
+  /* Posting follows the room's actual rule (admins can change it), not its kind. */
+  const adminsOnly = room.postPolicy === "admins";
   return (
     <Touchable
       onPress={onPress}
@@ -227,12 +230,17 @@ function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: stri
       } ${room.title}`}
     >
       <View style={[s.roomIcon, { backgroundColor: alpha(color, 0.14) }]}>
-        <AppIcon name={channel ? "megaphone" : "people"} size={20} color={color} />
+        {/* The icon set in admin → Groups & channels → Edit; the level glyph otherwise. */}
+        {room.avatarUrl ? (
+          <Image source={{ uri: room.avatarUrl }} style={s.roomIconImg} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+        ) : (
+          <AppIcon name={channel ? "megaphone" : "people"} size={20} color={color} />
+        )}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={s.roomTitle} numberOfLines={1}>{room.title}</Text>
         <Text style={s.roomMeta} numberOfLines={1}>
-          {channel ? "Announcements · read only" : "Group · everyone can post"} · {room.memberCount}
+          {channel ? "Announcements" : "Group"} · {adminsOnly ? "admins post" : "everyone can post"} · {room.memberCount}
           {room.audience.all === false ? ` · ${describeAudience(room.audience)}` : ""}
         </Text>
       </View>
@@ -266,7 +274,8 @@ const useStyles = createThemedStyles((c) =>
     blockBody: { paddingHorizontal: 12 },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
     rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.hairline },
-    roomIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+    roomIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    roomIconImg: { width: "100%", height: "100%" },
     roomTitle: { color: c.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.2 },
     roomMeta: { color: c.muted3, fontSize: 12, fontWeight: "500" },
     join: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
