@@ -484,3 +484,9 @@ verify_jwt = false
 # one either — that is the point of it. Delete once a real partner is wired.
 [functions.mock-partner]
 verify_jwt = false
+
+# Admin → Platform & Settings → Analytics "Test connection". Same shape as
+# admin-ops: the handler checks the caller with callerUser + hasStaffPermission
+# (settings.view) itself. Reads the Meta token from Vault server-side only.
+[functions.analytics-connect]
+verify_jwt = false

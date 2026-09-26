@@ -10,6 +10,7 @@ import {
   organizationJsonLd,
   websiteJsonLd,
 } from "@/lib/seo";
+import { activeAnalytics, defaultAnalyticsSettings, fetchAnalyticsSettings } from "@/lib/analytics-settings";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -110,7 +111,12 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const seo = await fetchSeoSettings();
+  const [seo, analyticsRow] = await Promise.all([fetchSeoSettings(), fetchAnalyticsSettings()]);
+  /* Admin → Platform & Settings → Analytics (0257). GA4 falls back to the old
+     SEO-screen field (seo.ga4Id) until the Analytics tab is given an id. Only
+     enabled, well-formed ids reach the page (validated in activeAnalytics), so
+     nothing an admin types is interpolated into a script unchecked. */
+  const analytics = activeAnalytics(analyticsRow ?? defaultAnalyticsSettings(), seo.ga4Id);
   const org = organizationJsonLd(seo);
   const web = websiteJsonLd(seo);
 
@@ -133,15 +139,29 @@ export default async function RootLayout({
         <link rel="preconnect" href="https://storage.uniklife.dev" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
         <JsonLd data={[org, web]} />
-        {seo.ga4Id ? (
+        {analytics.ga4Id ? (
           <>
-            <script async src={`https://www.googletagmanager.com/gtag/js?id=${seo.ga4Id}`} />
+            <script async src={`https://www.googletagmanager.com/gtag/js?id=${analytics.ga4Id}`} />
             <script
               dangerouslySetInnerHTML={{
-                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${seo.ga4Id}');`,
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${analytics.ga4Id}');`,
               }}
             />
           </>
+        ) : null}
+        {analytics.metaPixelId ? (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${analytics.metaPixelId}');fbq('track','PageView');`,
+            }}
+          />
+        ) : null}
+        {analytics.posthog ? (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once unregister getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags onFeatureFlags onSessionId identify setPersonProperties group resetGroups reset get_distinct_id get_session_id alias set_config startSessionRecording stopSessionRecording captureException opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);posthog.init(${JSON.stringify(analytics.posthog.key)},{api_host:${JSON.stringify(analytics.posthog.host)},person_profiles:'identified_only'});`,
+            }}
+          />
         ) : null}
       </head>
       <body suppressHydrationWarning>

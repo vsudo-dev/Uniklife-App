@@ -426,13 +426,16 @@ export function SeoAdmin() {
 
       <Panel title="Analytics (optional)" sub="Does not block indexing; helps measure organic traffic">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="GA4 Measurement ID">
-            <input
-              className="input font-mono text-[13px]"
-              value={form.ga4Id}
-              onChange={(e) => patch("ga4Id", e.target.value)}
-              placeholder="G-XXXXXXXX"
-            />
+          <Field label="Google Analytics 4">
+            {/* Moved (0257): one home for GA4, Meta and PostHog. The old
+                seo.ga4Id value is still honoured as a fallback until the
+                Analytics tab is given its own id. */}
+            <a
+              href="/admin/platform?section=analytics"
+              className="input flex items-center text-[13px] text-brand hover:underline"
+            >
+              Moved to Platform &amp; Settings → Analytics
+            </a>
           </Field>
           <Field label="Google Tag Manager">
             <input

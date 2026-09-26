@@ -156,6 +156,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         tabs: [
           { id: "branding", label: "Branding" },
           { id: "mobile", label: "Mobile app" },
+          { id: "analytics", label: "Analytics" },
           { id: "flags", label: "Feature flags & kill-switch" },
           { id: "ai", label: "AI" },
           { id: "storage", label: "Storage" },

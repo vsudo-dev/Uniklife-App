@@ -7,6 +7,60 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Analytics connections: Google Analytics, Meta, PostHog
+
+### Added
+
+- **Admin → Platform & Settings → Analytics.** One card per provider, each
+  with an on/off switch, format-checked fields, Save, and **Test connection**:
+  - **Google Analytics 4:** measurement ID (`G-…`). This is now the only
+    place GA is set. The SEO screen's GA field became a "Moved to Analytics"
+    link, and an ID saved there before keeps working as a fallback until one
+    is saved here.
+  - **Meta:** Pixel ID, plus a **Graph API / Conversions API access token**.
+    The token is a secret: it is stored in **Supabase Vault**, never sent back
+    to any browser, and the card shows only "Connected · ends in ••1234 ·
+    updated …", with Replace and Disconnect. The test calls Meta's Graph API
+    from the server.
+  - **PostHog:** project key (`phc_…`) and host (US by default). The test
+    checks the key against the host.
+- **The website loads the scripts** (gtag, Meta Pixel with PageView, PostHog)
+  only for providers that are switched on and have a valid ID. The site's
+  security policy (CSP) now allows Meta's and PostHog's script and data hosts.
+  A self-hosted PostHog host would also need adding to `next.config.ts`; the
+  card warns about this.
+- **Who can do what:**
+  - Staff with `settings.view` can see the tab and run tests.
+  - `settings.configure` is needed to save, and to store or remove the token.
+  - Signed-out visitors cannot call the token functions (checked live).
+  - The new server function answers them with 401 (checked live).
+- **Not included:**
+  - **Mobile.** Each provider needs a native SDK and an app rebuild, so it
+    can't ship as an over-the-air update. The mobile app can later read the
+    same public settings.
+  - **Sending server-side events with the Meta token.** It is stored and
+    tested only.
+  - **A cookie-consent gate** for the pixel and PostHog.
+
+### Database
+
+- `backend/supabase/migrations/0257_analytics_connections.sql`: dry-run in a
+  rolled-back transaction, then **applied live**. It adds the public
+  `analytics` settings row and the Vault-backed token functions. Ledger still
+  to record, as for 0252–0256.
+- New edge function **`analytics-connect`**, **deployed**.
+
+### Key files
+
+- `frontend/src/components/admin/analytics-connections-admin.tsx` (new),
+  `frontend/src/lib/analytics-settings.ts` (new), `nav.ts`, `sections.tsx`,
+  `seo-admin.tsx`, `frontend/src/lib/platform-rbac.ts`,
+  `frontend/src/app/layout.tsx`, `frontend/next.config.ts`
+- `backend/supabase/functions/analytics-connect/index.ts` (new),
+  `backend/supabase/config.toml`
+
+---
+
 ## 2026-09-26 — Community screens are live, no stale cache (web + mobile)
 
 ### Changed

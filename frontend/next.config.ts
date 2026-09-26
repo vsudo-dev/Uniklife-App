@@ -92,7 +92,7 @@ const cspDirectives = [
      lesson videos would have failed to load with only frame-src set.
      s.ytimg.com and f.vimeocdn.com serve the second-stage chunks those two
      scripts pull in. */
-  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com`,
+  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com https://connect.facebook.net https://*.posthog.com`,
   // Tailwind / MapLibre inject inline styles.
   "style-src 'self' 'unsafe-inline'",
   // Avatars/media come from R2, Bunny CDN, map tiles, link-preview favicons.
@@ -116,6 +116,10 @@ const cspDirectives = [
     // Analytics: GA4 collects on regional google-analytics subdomains, and the
     // Cloudflare beacon posts to its own origin as well as /cdn-cgi/rum.
     "https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+    // Meta Pixel (fbevents.js beacons to www.facebook.com/tr) and PostHog
+    // (us/eu ingest + asset hosts). Hosts are set in Admin → Platform → Analytics;
+    // a self-hosted or reverse-proxied PostHog host must be added here too.
+    "https://connect.facebook.net https://www.facebook.com https://*.posthog.com",
     // Payments.
     "https://*.razorpay.com",
     // The YouTube and Vimeo player scripts fetch their own config and post

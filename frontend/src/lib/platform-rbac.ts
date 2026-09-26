@@ -172,6 +172,7 @@ export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
   platform: {
     branding: "settings.view",
     mobile: "settings.view",
+    analytics: "settings.view",
     flags: "settings.view",
     ai: "ai.view",
     storage: "settings.view",

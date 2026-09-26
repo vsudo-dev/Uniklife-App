@@ -45,6 +45,7 @@ import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
 import { StorageSection } from "@/components/admin/storage-settings";
+import { AnalyticsConnectionsAdmin } from "@/components/admin/analytics-connections-admin";
 import { Tabs } from "@/components/ui/tabs";
 import {
   addCoupon,
@@ -324,6 +325,7 @@ export function AdminSection({ slug }: { slug: string }) {
           panels={{
             branding: <BrandingAdmin />,
             mobile: <MobileConfigSection />,
+            analytics: <AnalyticsConnectionsAdmin />,
             flags: <PlanFeaturesAdmin view="flags" />,
             ai: <AiAdmin />,
             storage: <StorageSection />,
