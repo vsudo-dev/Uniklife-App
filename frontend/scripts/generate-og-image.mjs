@@ -11,10 +11,14 @@
  * Drawn from the brand assets already in `public/brand/` rather than a new
  * design, so the card matches the app: the brand navy (--brand, #14406e) the app
  * actually renders in, and the reversed (light-on-dark) wordmark,
- * which already carries the mark. Re-run with `node scripts/generate-og-image.mjs` after a brand
+ * which already carries the mark. Re-run with `node frontend/scripts/generate-og-image.mjs` after a brand
  * change.
  */
 import sharp from "sharp";
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const W = 1200;
 const H = 630;

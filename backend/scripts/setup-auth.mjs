@@ -1,6 +1,6 @@
 /* One-time: enable auto-confirm, create the admin user + demo people as REAL
    Supabase Auth users (profiles auto-created by the handle_new_user trigger).
-   Env: SUPABASE_ACCESS_TOKEN (PAT). Usage: node scripts/setup-auth.mjs */
+   Env: SUPABASE_ACCESS_TOKEN (PAT). Usage: node backend/scripts/setup-auth.mjs */
 
 const REF = "tbajavepfxxgncnfunvz";
 const URL = `https://${REF}.supabase.co`;

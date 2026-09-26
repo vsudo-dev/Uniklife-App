@@ -6,7 +6,7 @@
 > **Status: BUILT, THEN REVERSED — do not re-apply without checking.**
 > This plan (hairlines, no mascot, a vertical timeline instead of the path) was
 > implemented and then deliberately rolled back: the verdict recorded at the top
-> of `packages/tracker-ui-native/src/primitives.tsx` was that it "read as a
+> of `frontend/packages/tracker-ui-native/src/primitives.tsx` was that it "read as a
 > form". The live direction is the chunky, game-like one described there, and
 > the game colours are intentionally off-theme. Kept for the audit in §1 and the
 > type/rhythm scale in §2, which are still useful; §§4-6 describe a UI that no
@@ -146,7 +146,7 @@ ALL MEMBERS · 24
 Score = approved week points + done habits × habit points.
 ```
 
-- **Backend** (`supabase/migrations/0214_tracker_leaderboard.sql`):
+- **Backend** (`backend/supabase/migrations/0214_tracker_leaderboard.sql`):
   `tracker.leaderboard()` SECURITY DEFINER RPC, aggregates only (user id,
   weekly points, approved weeks, done habit logs, score), same-program
   cohort, top 100 by score. The only cross-member read in the module.
@@ -157,7 +157,7 @@ Score = approved week points + done habits × habit points.
 - **Web**: `/board` route + `TrackerTabs` (Today / Program / Ranks) on
   `/habits`, `/progress`, `/board`; `LeaderboardBoard` in `tracker-ui-web`.
 - `features.leaderboard` flipped to `true` in both hosts
-  (`mobile/lib/tracker.tsx`, `src/lib/tracker/config.tsx`).
+  (`mobile/lib/tracker.tsx`, `frontend/src/lib/tracker/config.tsx`).
 
 ## 8. Accessibility / edge cases
 
@@ -170,7 +170,7 @@ Score = approved week points + done habits × habit points.
 
 ## 9. Build map (files)
 
-- `packages/tracker-ui-native/src/primitives.tsx` — add `SectionLabel, HeroCard,
+- `frontend/packages/tracker-ui-native/src/primitives.tsx` — add `SectionLabel, HeroCard,
   PillButton, ProgressBar, UpNextCard, TimelineNode`; restyle `Card/Button/Badge`
   to tokens (radius 18, hairline, 14/16/18 type). Old exports kept.
 - `…/mission.tsx` — `DailyMission` → TodayHero layout (same props).
@@ -180,10 +180,10 @@ Score = approved week points + done habits × habit points.
 - `…/path-screen.tsx` — phase grouping + calm day cells.
 - `…/progress-screen.tsx` — timeline + detail card.
 - `mobile/app/tracker/index.tsx` — per-tab subtitle in `GlassHeader`, same routing.
-- `packages/tracker-data/src/leaderboard.ts` — `useLeaderboard()` (RPC + profiles).
-- `packages/tracker-ui-native/src/leaderboard-screen.tsx` — `LeaderboardScreen`.
-- `packages/tracker-ui-web/src/leaderboard.tsx` — `LeaderboardBoard`.
-- `src/components/tracker/tracker-tabs.tsx`, `src/app/(app)/board/page.tsx` —
+- `frontend/packages/tracker-data/src/leaderboard.ts` — `useLeaderboard()` (RPC + profiles).
+- `frontend/packages/tracker-ui-native/src/leaderboard-screen.tsx` — `LeaderboardScreen`.
+- `frontend/packages/tracker-ui-web/src/leaderboard.tsx` — `LeaderboardBoard`.
+- `frontend/src/components/tracker/tracker-tabs.tsx`, `frontend/src/app/(app)/board/page.tsx` —
   web tabs + Board route.
-- `supabase/migrations/0214_tracker_leaderboard.sql` — the board RPC (**not
+- `backend/supabase/migrations/0214_tracker_leaderboard.sql` — the board RPC (**not
   pushed — run `npm run db:push`**).

@@ -19,13 +19,13 @@ Worth knowing before designing, because the module is not greenfield:
 
 | Object | Where | Shape today |
 |---|---|---|
-| `events` | `supabase/migrations/0001_init.sql:222` | `host_id`, `host_business_id`, `host_name`, `title`, `slug`, `description`, `starts_at`, `mode`, `city`, `cover_url`, `attendee_count` |
-| `event_registrations` | `supabase/migrations/0001_init.sql:238` | joined to events; realtime-published |
+| `events` | `backend/supabase/migrations/0001_init.sql:222` | `host_id`, `host_business_id`, `host_name`, `title`, `slug`, `description`, `starts_at`, `mode`, `city`, `cover_url`, `attendee_count` |
+| `event_registrations` | `backend/supabase/migrations/0001_init.sql:238` | joined to events; realtime-published |
 | RSVP status | `0038_event_attendees_sponsors.sql` | `status ∈ ('interested','going')`, `attendee_count` counts only `going` |
 | Attendee count trigger | `0025_events_live.sql`, refined in `0038` | `bump_event_attendee_count()`, SECURITY DEFINER |
 | Sponsors / partners | `0038` | `events.sponsors`, `events.partners` as `jsonb` arrays |
 | Media moderation | `0037_event_media_moderation.sql` | — |
-| Payments plumbing | `supabase/functions/checkout`, `verify-payment`, `payments-webhook` | Razorpay already wired for plans/store |
+| Payments plumbing | `backend/supabase/functions/checkout`, `verify-payment`, `payments-webhook` | Razorpay already wired for plans/store |
 
 So the events module is an **extension**, not a new build: it needs ticket types, orders, tickets,
 recurrence, and check-in on top of an existing `events` + `event_registrations` pair. Note that

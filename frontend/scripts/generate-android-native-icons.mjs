@@ -30,14 +30,18 @@
  *   - There was no adaptive icon at all (`mipmap-anydpi-v26/` did not exist), so
  *     Android 8+ fell back to the legacy bitmap and applied its own mask.
  *
- * Run: node scripts/generate-android-native-icons.mjs
+ * Run: node frontend/scripts/generate-android-native-icons.mjs
  */
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
 
-const RES = 'mobile/android/app/src/main/res';
-const A = (p) => path.join('mobile/assets', p);
+
+const RES = '../mobile/android/app/src/main/res';
+const A = (p) => path.join('../mobile/assets', p);
 
 /** Launcher ground, and the two launch colours, from app.json + lib/theme.ts. */
 const ICON_BG = '#0A1424';      // app.json android.adaptiveIcon.backgroundColor

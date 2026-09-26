@@ -7,6 +7,70 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Repository split into frontend/, backend/ and mobile/
+
+### Changed — repository layout
+
+The code used to be mixed at the repo root: the website's `src/`, `public/`
+and `package.json` sat beside `supabase/`, the Cloudflare side-workers and one
+flat `scripts/` folder serving all three apps. Each app now has its own folder
+and its own npm project; run commands from inside it (see `README.md`).
+
+- **`frontend/`** — the website: `src/`, `public/`, `next.config.ts`,
+  `wrangler.jsonc`, `open-next.config.ts`, `package.json`, `.env.local`, plus
+  **`packages/`**, the shared `@uniklife/tracker-*` libraries. The packages
+  stay beside the web app's `node_modules` because their `react`,
+  `lucide-react` and `supabase-js` imports resolve by walking up from where the
+  files sit. Mobile already resolves them through its own Metro resolver.
+- **`backend/`** — `supabase/` (migrations, edge functions, and the CLI link,
+  kept), `mcp-admin/`, `lms-proxy/`, `deno.lock`, and a new `package.json`
+  holding the `db:*` / `fn:deploy` commands and the Supabase CLI.
+- **`mobile/`** — unchanged apart from gaining `store/` (the Play Store / App
+  Store artwork) and the APK release scripts. `android/` stays inside it:
+  Expo requires native projects inside the Expo project, and there is no
+  `ios/` because EAS builds iOS from `app.json`.
+- **Scripts split by what they touch.** Database tools went to
+  `backend/scripts`, APK release tools to `mobile/scripts`, and web and
+  image/brand tooling to `frontend/scripts`. That includes the two
+  mobile-asset generators, because they need `sharp`, which only the web app
+  installs; adding it to mobile would change the lockfile EAS installs from.
+  Scripts that used cwd-relative paths now pin their own working directory, so
+  they run from anywhere.
+- Old APKs, PDFs, the .docx and the .pptx moved to `archive/`.
+- Updated for the new paths: mobile's `package.json`, `package-lock.json`,
+  `tsconfig.json`, `metro.config.js` and its `node_modules/@uniklife` links;
+  the changelog pre-commit hook (`CODE_PATHS` is now
+  `frontend|backend|mobile|scripts`) and its self-test; `README.md`; and 169
+  path references across 23 files in `docs/`.
+
+**Verified after the move:** the Cloudflare deploy build (`next build --webpack`) succeeds from `frontend/`; web and mobile typecheck clean; `vitest` 20/20;
+the mobile Android bundle exports (4,413 modules, tracker packages included);
+the moved check scripts pass (feed-rank, market-intent, pending-create);
+`apk:check` passes (1.5.1 / 210); the hook self-test passes 13/13; the Supabase
+CLI in `backend/` still has the linked project.
+
+**Found while verifying, not caused by the move:**
+- `frontend/scripts/suggestions-check.mjs` imports `src/lib/suggestions.ts`,
+  which was deleted in `1b0062a` ("The marketplace comes out"). The check has
+  been dead since then.
+- Plain `npm run build` (Turbopack) refuses to start because `next.config.ts`
+  has a `webpack` hook, the Node 24 hash workaround, and no `turbopack` key.
+  The Cloudflare deploy path runs `next build --webpack` and is unaffected.
+
+**Also changed during this work, by someone else:** `.gitignore` entries were
+un-anchored while the move was in progress (`.next/`, `out/`, `build/`,
+`**/.temp/`). They still cover the new folders, and no tracked file is hidden
+by them, so that version was kept.
+
+### Key files
+
+- `frontend/`, `backend/`, `mobile/`, `archive/` (moves)
+- `backend/package.json` (new), `frontend/package.json`, `mobile/package.json`
+- `mobile/metro.config.js`, `mobile/tsconfig.json`, `mobile/package-lock.json`
+- `.githooks/pre-commit`, `scripts/changelog-hook-check.sh`, `README.md`, `docs/**`
+
+---
+
 ## 2026-09-26 — Drip schedule for courses, and the mobile lesson player fixed
 
 ### Added

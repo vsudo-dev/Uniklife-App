@@ -1,12 +1,12 @@
 # Community — Frontend Spec
 
 > Scope: documents ONLY what the existing frontend code renders today. Source files:
-> - `src/components/communities/communities-screen.tsx` (list screen)
-> - `src/components/communities/community-card.tsx` (list cards/rows)
-> - `src/components/communities/community-profile.tsx` (detail screen, ~819 lines, many inline sub-components)
-> - `src/lib/mock.ts` (`Community` type + `communities` array)
-> - `src/app/(app)/communities/page.tsx`, `src/app/(app)/community/[slug]/page.tsx` (routing)
-> - Supporting: `src/lib/entities.ts` (`slugify`), `src/lib/store.ts` (join/bookmark client state), `src/components/actions/buttons.tsx` (`JoinButton`, `EnrollButton`)
+> - `frontend/src/components/communities/communities-screen.tsx` (list screen)
+> - `frontend/src/components/communities/community-card.tsx` (list cards/rows)
+> - `frontend/src/components/communities/community-profile.tsx` (detail screen, ~819 lines, many inline sub-components)
+> - `frontend/src/lib/mock.ts` (`Community` type + `communities` array)
+> - `frontend/src/app/(app)/communities/page.tsx`, `frontend/src/app/(app)/community/[slug]/page.tsx` (routing)
+> - Supporting: `frontend/src/lib/entities.ts` (`slugify`), `frontend/src/lib/store.ts` (join/bookmark client state), `frontend/src/components/actions/buttons.tsx` (`JoinButton`, `EnrollButton`)
 
 ## 1. Overview
 
@@ -14,11 +14,11 @@ The **Community** feature has two routes:
 
 | Route | Page file | Component | Purpose |
 |-------|-----------|-----------|---------|
-| `/communities` | `src/app/(app)/communities/page.tsx` | `CommunitiesScreen` | List/discover screen. Page sets `metadata.title = "Communities"` and renders `<CommunitiesScreen />` with no props. |
-| `/community/[slug]` | `src/app/(app)/community/[slug]/page.tsx` | `CommunityProfile` | Single-community detail screen. |
+| `/communities` | `frontend/src/app/(app)/communities/page.tsx` | `CommunitiesScreen` | List/discover screen. Page sets `metadata.title = "Communities"` and renders `<CommunitiesScreen />` with no props. |
+| `/community/[slug]` | `frontend/src/app/(app)/community/[slug]/page.tsx` | `CommunityProfile` | Single-community detail screen. |
 
 **Slug resolution** (`community/[slug]/page.tsx`):
-- `slugify(name)` (from `src/lib/entities.ts:48`) lowercases the name and replaces non-alphanumeric runs with `-`, trimming leading/trailing dashes. Example: `"Surat Textile Exporters"` → `surat-textile-exporters`.
+- `slugify(name)` (from `frontend/src/lib/entities.ts:48`) lowercases the name and replaces non-alphanumeric runs with `-`, trimming leading/trailing dashes. Example: `"Surat Textile Exporters"` → `surat-textile-exporters`.
 - `findRaw(slug)` (`page.tsx:7`) looks up a community where `slugify(c.name) === slug` **or** `c.id === slug`; returns `null` if none → `notFound()` (404).
 - `generateStaticParams()` (`page.tsx:10`) pre-renders one page per community using `slugify(c.name)` — so 6 static community pages today.
 - `generateMetadata()` sets `title = community.name ?? "Community"` and `description = community.blurb`.
@@ -130,7 +130,7 @@ Also renders a `ShareSheet` (open bound to `share`), titled `community.name`, se
 
 ## 3. Frontend Data Model
 
-### 3.1 `Community` (authoritative — `src/lib/mock.ts:366`)
+### 3.1 `Community` (authoritative — `frontend/src/lib/mock.ts:366`)
 
 | field | type | example | shown where / notes |
 |-------|------|---------|---------------------|
@@ -260,7 +260,7 @@ AI insight lines (3, line 276); pinned announcement text (line 297) — hardcode
 
 ## 4. Interactions & Actions
 
-All actions are client-side/mock. There is no server mutation for community data; join/bookmark state lives in the Zustand store (`src/lib/store.ts`) and is not persisted to a backend for communities.
+All actions are client-side/mock. There is no server mutation for community data; join/bookmark state lives in the Zustand store (`frontend/src/lib/store.ts`) and is not persisted to a backend for communities.
 
 **List screen:**
 - **Create** → `openComposer("community")` (opens a composer modal).
@@ -322,7 +322,7 @@ Today these are UI associations only (no FK/schema); this is the intended relati
 
 ## 7. Current Mock Data Inventory (Phase 2 removal checklist)
 
-**A. Canonical community data — `src/lib/mock.ts`**
+**A. Canonical community data — `frontend/src/lib/mock.ts`**
 - `Community` type — `mock.ts:366-381`.
 - `communities` array (6 rows, `cm1`–`cm6`) — `mock.ts:383-390`. Full field set per row:
   - `cm1` Surat Textile Exporters — 12.4k, Textiles, "34 new posts today", joined, type Industry, trust 91, online 1.2k, founded 2021, Surat Gujarat, **Approval Required**, +blurb.
@@ -333,7 +333,7 @@ Today these are UI associations only (no FK/schema); this is the intended relati
   - `cm6` Women Entrepreneurs of India — 15.3k, Community, (not joined), type Mentorship, trust 93, online 1.6k, founded 2020, Pan-India, **Approval Required**, +blurb.
 - Related mock arrays consumed by the detail screen: `people` (`mock.ts:25`), `me` (`mock.ts:16`), `events` (`mock.ts:330`), `courses` (`mock.ts:351`). Store-backed: `posts`, `products`.
 
-**B. Inline hardcoded data — `src/components/communities/community-profile.tsx`** (must be replaced with real, per-community data)
+**B. Inline hardcoded data — `frontend/src/components/communities/community-profile.tsx`** (must be replaced with real, per-community data)
 - `ROSTER` (9 members) — line 59. *Same roster for all communities.*
 - `ROLE_META` — line 71 (styling; can stay in UI).
 - `CHANNELS` (10) — line 80.
@@ -347,10 +347,10 @@ Today these are UI associations only (no FK/schema); this is the intended relati
 - `About` `rules` (5) — line 729; moderation chips (6) — line 768; membership tiers ("Free member", "Premium · ₹499/mo") — lines 778-787.
 - `DISC_TAG` (518), `JOB_TAG` (559), `RES_TAG` (649) — tag→colour maps (UI-only).
 
-**C. List screen — `src/components/communities/communities-screen.tsx`**
+**C. List screen — `frontend/src/components/communities/communities-screen.tsx`**
 - No inline data; header/subtitle/empty-state copy strings are hardcoded (lines 22-24, 36-37, 49, 51). Data comes from store `communities` + `joined`.
 
-**D. Client state — `src/lib/store.ts`** (currently local, must become DB-backed)
+**D. Client state — `frontend/src/lib/store.ts`** (currently local, must become DB-backed)
 - `joined: Record<string, boolean>` seeded from `community.joined` (`store.ts:462-464,481`); `toggleJoin` (`store.ts:1270`).
 - `bookmarks` with key `community:{id}`; `toggleEntityBookmark` (`store.ts:1304`).
 - Detail-local, non-persisted: `notify` state; `share` (ShareSheet visibility).

@@ -1,10 +1,10 @@
 /* Move the public media domain, and take the existing URLs with it.
  *
- *   node --env-file=.env.local scripts/switch-storage-domain.mjs <new-base-url> [--apply]
+ *   node --env-file=frontend/.env.local backend/scripts/switch-storage-domain.mjs <new-base-url> [--apply]
  *
  * Example:
- *   node --env-file=.env.local scripts/switch-storage-domain.mjs https://storage.uniklife.dev
- *   node --env-file=.env.local scripts/switch-storage-domain.mjs https://storage.uniklife.dev --apply
+ *   node --env-file=frontend/.env.local backend/scripts/switch-storage-domain.mjs https://storage.uniklife.dev
+ *   node --env-file=frontend/.env.local backend/scripts/switch-storage-domain.mjs https://storage.uniklife.dev --apply
  *
  * Dry run by default: it prints every row it would touch and changes nothing.
  *
@@ -35,7 +35,7 @@ const force = argv.includes("--force");
 const newBase = (argv.find((a) => !a.startsWith("--")) ?? "").replace(/\/+$/, "");
 
 if (!/^https:\/\/[a-z0-9.-]+$/i.test(newBase)) {
-  console.error("Usage: node --env-file=.env.local scripts/switch-storage-domain.mjs https://storage.example.com [--apply]");
+  console.error("Usage: node --env-file=frontend/.env.local backend/scripts/switch-storage-domain.mjs https://storage.example.com [--apply]");
   process.exit(1);
 }
 
@@ -43,7 +43,7 @@ const ref = process.env.SUPABASE_PROJECT_REF || "tbajavepfxxgncnfunvz";
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const restUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || `https://${ref}.supabase.co`).replace(/\/+$/, "");
 if (!serviceKey) {
-  console.error("SUPABASE_SERVICE_ROLE_KEY missing — run with --env-file=.env.local");
+  console.error("SUPABASE_SERVICE_ROLE_KEY missing — run with --env-file=frontend/.env.local");
   process.exit(1);
 }
 

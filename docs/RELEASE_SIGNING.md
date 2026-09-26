@@ -129,7 +129,7 @@ this file means you can never update the app again under this package name.
 
 ## After the first Play upload
 
-`public/.well-known/assetlinks.json` currently carries the **debug** key's
+`frontend/public/.well-known/assetlinks.json` currently carries the **debug** key's
 SHA-256 fingerprint:
 
 ```

@@ -1,8 +1,8 @@
 /**
  * Upload the brand assets to R2 and point `system_settings.branding` at them.
  *
- *   node --env-file=.env.local scripts/publish-brand-assets.mjs
- *   SUPABASE_ACCESS_TOKEN=... node scripts/publish-brand-assets.mjs
+ *   node --env-file=frontend/.env.local frontend/scripts/publish-brand-assets.mjs
+ *   SUPABASE_ACCESS_TOKEN=... node frontend/scripts/publish-brand-assets.mjs
  *
  * WHAT GOES TO R2 AND WHAT DOES NOT
  *
@@ -41,9 +41,9 @@ const ASSETS = [
   ["public/brand/uniklife-wordmark-light.png", `brand/${VERSION}/uniklife-wordmark-light.png`],
   ["public/brand/uniklife-wordmark-dark.png", `brand/${VERSION}/uniklife-wordmark-dark.png`],
   ["public/og-default.png", `brand/${VERSION}/og-default.png`],
-  ["store/play-icon-512.png", `brand/${VERSION}/play-icon-512.png`],
-  ["store/play-feature-1024x500.png", `brand/${VERSION}/play-feature-1024x500.png`],
-  ["store/appstore-icon-1024.png", `brand/${VERSION}/appstore-icon-1024.png`],
+  ["../mobile/store/play-icon-512.png", `brand/${VERSION}/play-icon-512.png`],
+  ["../mobile/store/play-feature-1024x500.png", `brand/${VERSION}/play-feature-1024x500.png`],
+  ["../mobile/store/appstore-icon-1024.png", `brand/${VERSION}/appstore-icon-1024.png`],
 ];
 
 async function sql(query) {

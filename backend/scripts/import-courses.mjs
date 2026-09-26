@@ -2,7 +2,7 @@
 /**
  * Import courses from another platform.
  *
- *   node --env-file=.env.local scripts/import-courses.mjs <manifest.json> [--commit]
+ *   node --env-file=frontend/.env.local backend/scripts/import-courses.mjs <manifest.json> [--commit]
  *
  * Reads a platform-agnostic manifest (see docs/COURSE_MIGRATION_PLAN.md and
  * scripts/course-manifest.example.json) and writes courses → course_modules →
@@ -37,11 +37,11 @@ const URL_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!manifestPath) {
-  console.error("usage: node --env-file=.env.local scripts/import-courses.mjs <manifest.json> [--commit]");
+  console.error("usage: node --env-file=frontend/.env.local backend/scripts/import-courses.mjs <manifest.json> [--commit]");
   process.exit(2);
 }
 if (!URL_BASE || !SERVICE_KEY) {
-  console.error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set (use --env-file=.env.local)");
+  console.error("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set (use --env-file=frontend/.env.local)");
   process.exit(2);
 }
 

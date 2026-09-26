@@ -1,4 +1,4 @@
-# Unikbiz V3 — Web
+# Unikbiz V3
 
 India's Business Operating System. Foundation build scaffolded from the V3 product
 documentation (`UNIKBIZ V3.pdf` — Master Roadmap, Product Vision, Design Principles,
@@ -32,7 +32,7 @@ mobile version bumped only in `app.json` ships the previous build.
 
 ## Interactive — every wireframe works
 
-All screens are wired to a dependency-free client store (`src/lib/store.ts`,
+All screens are wired to a dependency-free client store (`frontend/src/lib/store.ts`,
 `useSyncExternalStore` + `localStorage`, so your actions survive a reload):
 
 - **Feed** — post via the composer or the Create menu (update / question / requirement /
@@ -64,21 +64,62 @@ All screens are wired to a dependency-free client store (`src/lib/store.ts`,
   (products / suppliers / RFQs), `/messages` (business chat with quotations), `/notifications`,
   `/profile`, `/communities`, `/events`, `/learning`, `/directory`, `/ai`, `/settings`.
 - **Indian First** — ₹ pricing, MOQs, GST/UPI touches, Indian cities and business categories
-  throughout the mock data layer (`src/lib/mock.ts`).
+  throughout the mock data layer (`frontend/src/lib/mock.ts`).
 
-## Scripts
+## Repository layout
+
+The repo is split into three top-level folders (since 2026-09-26). Each is its
+own npm project — run commands from inside the folder.
+
+```
+frontend/            the website — Next.js 16 on Cloudflare Workers (OpenNext)
+  src/               App Router, components, lib (the `@/` alias)
+  public/            static files, PWA icons, .well-known/
+  packages/          shared tracker libraries (`@uniklife/tracker-*`) — also
+                     used by mobile, via file:../frontend/packages/*
+  scripts/           web + brand/asset tooling (icons, OG image, checks)
+  .env.local         web secrets (not committed)
+backend/             everything server-side
+  supabase/          migrations/ + functions/ (edge functions) + config
+  mcp-admin/         read-only admin MCP server (Cloudflare Worker)
+  lms-proxy/         lms.uniklife.com reverse proxy (Cloudflare Pages)
+  scripts/           DB tools: apply-sql, setup-auth, course import, storage move
+mobile/              the Expo app (Android + iOS), unchanged
+  android/           native Android project (gitignored; EAS uses app.json)
+  store/             Play Store / App Store listing artwork
+  scripts/           release tools: publish-apk, apk version check
+scripts/             repo tooling only (changelog hook self-test)
+docs/  design/       documentation and design files
+archive/             old APKs, PDFs and decks (not code)
+```
+
+## Commands
 
 ```bash
-npm install     # install dependencies
-npm run dev     # start the dev server on http://localhost:3000
-npm run build   # production build
-npm run start   # serve the production build
+# website
+cd frontend
+npm install
+npm run dev          # http://localhost:3000
+npm run cf:deploy    # build + deploy to Cloudflare (runs next build --webpack)
+
+# database + edge functions
+cd backend
+npm install          # installs the Supabase CLI
+npm run db:push      # apply pending migrations to the linked project
+npm run fn:deploy    # deploy edge functions
+node scripts/apply-sql.mjs supabase/migrations/0253_x.sql   # one migration
+
+# mobile
+cd mobile
+npm install
+npx expo start
+npm run apk:check    # app.json and build.gradle agree on the version
 ```
 
-## Structure
+## Web source structure
 
 ```
-src/
+frontend/src/
   app/                # App Router — root layout, theme bootstrap, route group (app)/
   components/
     layout/           # Sidebar, TopBar, RightRail, BottomNav, Create FAB, Logo, ThemeToggle
@@ -90,7 +131,7 @@ src/
 
 ## State layer
 
-`src/lib/store.ts` is a small external store (no Redux/Zustand dependency): immutable
+`frontend/src/lib/store.ts` is a small external store (no Redux/Zustand dependency): immutable
 updates, selector hook `useStore(...)`, action functions, toast queue, and localStorage
 persistence hydrated after mount (so SSR markup matches the first client render). Swap this
 for real API calls in Phase 2 without touching the screens — they only call actions/selectors.

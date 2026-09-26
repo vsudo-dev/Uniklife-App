@@ -1,6 +1,10 @@
 import sharp from "sharp";
 import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const dir = "public/icons";
 mkdirSync(dir, { recursive: true });

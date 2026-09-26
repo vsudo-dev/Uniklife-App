@@ -4,7 +4,7 @@
  * Plain node, no test runner — same shape as scripts/feed-rank-check.mjs, and
  * run the same way:
  *
- *   node scripts/market-intent-check.mjs
+ *   node frontend/scripts/market-intent-check.mjs
  *
  * These are here because the parser is the one place where a quiet mistake is
  * invisible in the UI. A budget read as ₹4 instead of ₹4,00,000 does not throw

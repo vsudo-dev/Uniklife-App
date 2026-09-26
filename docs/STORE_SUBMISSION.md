@@ -40,7 +40,7 @@ Google Play will reject this outright. It also matters beyond the rejection:
 that keystore ships inside React Native and its password is public, so anyone
 could sign an "update" to this package.
 
-The `sha256_cert_fingerprints` in `public/.well-known/assetlinks.json` is the
+The `sha256_cert_fingerprints` in `frontend/public/.well-known/assetlinks.json` is the
 debug keys. **It must be replaced with the new keys fingerprint** when the
 keystore changes, or Android App Links stop verifying and shared links open in
 the browser instead of the app. With Play App Signing, use the fingerprint Play
@@ -81,7 +81,7 @@ key recoverable.
 ### 1.2 The in-app APK updater violates Play policy
 
 The app declares `REQUEST_INSTALL_PACKAGES` and updates itself by downloading an
-APK from R2 (`system_settings.app_update`, `scripts/publish-apk.mjs`). Google
+APK from R2 (`system_settings.app_update`, `mobile/scripts/publish-apk.mjs`). Google
 Play's Device and Network Abuse policy requires apps distributed through Play to
 update **through Play**. The permission alone triggers a manual review and is
 granted only to apps whose core purpose is installing software — a file manager
@@ -667,7 +667,7 @@ they are missed.
   you cannot update the app at all, ever.
 - **`assetlinks.json` must match the signing key Play actually uses.** After
   enrolling in Play App Signing the fingerprint changes to Google's, not your
-  upload key's. Update `public/.well-known/assetlinks.json` or deep links
+  upload key's. Update `frontend/public/.well-known/assetlinks.json` or deep links
   silently stop opening in the app.
 
 ---

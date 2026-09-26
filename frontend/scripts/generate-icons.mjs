@@ -1,7 +1,7 @@
 /**
  * Generates both icon shims from the `reicon` package.
  *
- *   node scripts/generate-icons.mjs
+ *   node frontend/scripts/generate-icons.mjs
  *
  * WHY THIS IS A SCRIPT AND NOT 177 EDITS
  *
@@ -19,6 +19,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const ICON_DIR = 'node_modules/reicon/icons';
 

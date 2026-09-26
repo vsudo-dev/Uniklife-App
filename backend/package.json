@@ -1,0 +1,18 @@
+{
+  "name": "unikbiz-backend",
+  "private": true,
+  "description": "Supabase (migrations + edge functions) and the Cloudflare side-workers (mcp-admin, lms-proxy).",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:status": "supabase status",
+    "db:diff": "supabase db diff",
+    "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
+    "db:push": "supabase db push",
+    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway admin-import events-payment-webhook"
+  },
+  "devDependencies": {
+    "supabase": "^2.109.1"
+  }
+}

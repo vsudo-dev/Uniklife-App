@@ -17,7 +17,7 @@
  * Pair them by ink colour instead of by theme and both come out invisible —
  * white lettering on a white page, black lettering on the navy one.
  *
- * Run: node scripts/build-brand-assets.mjs <source-dir>
+ * Run: node frontend/scripts/build-brand-assets.mjs <source-dir>
  *
  * WHY THE APP ICONS ARE WRITTEN INTO THE REPO AND NOT UPLOADED
  *
@@ -81,7 +81,7 @@ const tasks = [];
 tasks.push([
   "mobile/assets/icon.png (1024, no alpha)",
   async () =>
-    (await markOn(1024, 820, NAVY)).removeAlpha().toFile(ensure(out("mobile/assets/icon.png"))),
+    (await markOn(1024, 820, NAVY)).removeAlpha().toFile(ensure(out("../mobile/assets/icon.png"))),
 ]);
 
 // Android adaptive foreground: artwork inside the middle 66%, rest transparent.
@@ -91,7 +91,7 @@ tasks.push([
     // 524, not 620: at 620 the mark's outer glow reached 394px from centre
     // against a 338px safe radius, so a circular launcher mask clipped it.
     (await markOn(1024, 524, { r: 0, g: 0, b: 0, alpha: 0 })).toFile(
-      ensure(out("mobile/assets/adaptive-icon.png")),
+      ensure(out("../mobile/assets/adaptive-icon.png")),
     ),
 ]);
 
@@ -103,7 +103,7 @@ tasks.push([
       .trim({ threshold: 1 })
       .resize(1024, 1024, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
-      .toFile(ensure(out("mobile/assets/brand-mark.png"))),
+      .toFile(ensure(out("../mobile/assets/brand-mark.png"))),
 ]);
 
 tasks.push([
@@ -113,13 +113,13 @@ tasks.push([
       .trim({ threshold: 1 })
       .resize(1024, 1024, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
-      .toFile(ensure(out("mobile/assets/brand-mark-transparent.png"))),
+      .toFile(ensure(out("../mobile/assets/brand-mark-transparent.png"))),
 ]);
 
 // Wordmarks the app renders on light and dark surfaces.
 for (const [src, dst] of [
-  ["wordmark-ink-black.png", "mobile/assets/uniklife-wordmark-light.png"],
-  ["wordmark-ink-white.png", "mobile/assets/uniklife-wordmark-dark.png"],
+  ["wordmark-ink-black.png", "../mobile/assets/uniklife-wordmark-light.png"],
+  ["wordmark-ink-white.png", "../mobile/assets/uniklife-wordmark-dark.png"],
 ]) {
   tasks.push([
     dst,
@@ -141,7 +141,7 @@ tasks.push([
       .trim({ threshold: 1 })
       .resize(96, 96, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
-      .toFile(ensure(out("mobile/assets/notification-icon.png"))),
+      .toFile(ensure(out("../mobile/assets/notification-icon.png"))),
 ]);
 
 /* ------------------------------------------------------------------- web -- */
@@ -238,7 +238,7 @@ tasks.push([
 tasks.push([
   "store/play-icon-512.png",
   async () =>
-    (await markOn(512, 410, NAVY)).removeAlpha().toFile(ensure(out("store/play-icon-512.png"))),
+    (await markOn(512, 410, NAVY)).removeAlpha().toFile(ensure(out("../mobile/store/play-icon-512.png"))),
 ]);
 
 // Play feature graphic. Wordmark left of centre, generous margins — Play crops
@@ -253,7 +253,7 @@ tasks.push([
     return sharp({ create: { width: 1024, height: 500, channels: 4, background: NAVY } })
       .composite([{ input: art, gravity: "center" }])
       .png()
-      .toFile(ensure(out("store/play-feature-1024x500.png")));
+      .toFile(ensure(out("../mobile/store/play-feature-1024x500.png")));
   },
 ]);
 
@@ -264,7 +264,7 @@ tasks.push([
   async () =>
     (await markOn(1024, 820, NAVY))
       .removeAlpha()
-      .toFile(ensure(out("store/appstore-icon-1024.png"))),
+      .toFile(ensure(out("../mobile/store/appstore-icon-1024.png"))),
 ]);
 
 /* ------------------------------------------------------------------ run -- */
@@ -311,21 +311,21 @@ for (const [dpi, mult] of DENSITIES) {
     async () =>
       (await markOn(legacy, Math.round(legacy * 0.8), NAVY))
         .webp({ quality: 95 })
-        .toFile(ensure(out(`mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher.webp`))),
+        .toFile(ensure(out(`../mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher.webp`))),
   ]);
   nativeTasks.push([
     `res/mipmap-${dpi}/ic_launcher_round.webp (${legacy})`,
     async () =>
       (await markOn(legacy, Math.round(legacy * 0.8), NAVY))
         .webp({ quality: 95 })
-        .toFile(ensure(out(`mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher_round.webp`))),
+        .toFile(ensure(out(`../mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher_round.webp`))),
   ]);
   // Foreground keeps the 66% safe zone: the launcher masks it.
   nativeTasks.push([
     `res/mipmap-${dpi}/ic_launcher_foreground.png (${fg})`,
     async () =>
       (await markOn(fg, Math.round(fg * 0.51), { r: 0, g: 0, b: 0, alpha: 0 })).toFile(
-        ensure(out(`mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png`)),
+        ensure(out(`../mobile/android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png`)),
       ),
   ]);
   nativeTasks.push([
@@ -335,7 +335,7 @@ for (const [dpi, mult] of DENSITIES) {
         .trim({ threshold: 1 })
         .resize(splash, splash, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .png()
-        .toFile(ensure(out(`mobile/android/app/src/main/res/drawable-${dpi}/splashscreen_logo.png`))),
+        .toFile(ensure(out(`../mobile/android/app/src/main/res/drawable-${dpi}/splashscreen_logo.png`))),
   ]);
 }
 

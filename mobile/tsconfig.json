@@ -10,19 +10,19 @@
         "./*"
       ],
       "@uniklife/tracker-core": [
-        "../packages/tracker-core/src"
+        "../frontend/packages/tracker-core/src"
       ],
       "@uniklife/tracker-data": [
-        "../packages/tracker-data/src"
+        "../frontend/packages/tracker-data/src"
       ],
       "@uniklife/tracker-adapter-supabase": [
-        "../packages/tracker-adapter-supabase/src"
+        "../frontend/packages/tracker-adapter-supabase/src"
       ],
       "@uniklife/tracker-adapter-gateway": [
-        "../packages/tracker-adapter-gateway/src"
+        "../frontend/packages/tracker-adapter-gateway/src"
       ],
       "@uniklife/tracker-ui-native": [
-        "../packages/tracker-ui-native/src"
+        "../frontend/packages/tracker-ui-native/src"
       ],
       "@supabase/supabase-js": [
         "./node_modules/@supabase/supabase-js"
@@ -58,12 +58,12 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "../packages/tracker-core/src/**/*.ts",
-    "../packages/tracker-data/src/**/*.ts",
-    "../packages/tracker-data/src/**/*.tsx",
-    "../packages/tracker-adapter-supabase/src/**/*.ts",
-    "../packages/tracker-adapter-gateway/src/**/*.ts",
-    "../packages/tracker-ui-native/src/**/*.ts",
-    "../packages/tracker-ui-native/src/**/*.tsx"
+    "../frontend/packages/tracker-core/src/**/*.ts",
+    "../frontend/packages/tracker-data/src/**/*.ts",
+    "../frontend/packages/tracker-data/src/**/*.tsx",
+    "../frontend/packages/tracker-adapter-supabase/src/**/*.ts",
+    "../frontend/packages/tracker-adapter-gateway/src/**/*.ts",
+    "../frontend/packages/tracker-ui-native/src/**/*.ts",
+    "../frontend/packages/tracker-ui-native/src/**/*.tsx"
   ]
 }

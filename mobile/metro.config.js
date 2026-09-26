@@ -56,14 +56,17 @@ const repoRoot = path.resolve(projectRoot, "..");
 
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [path.join(repoRoot, "packages")];
+// The shared tracker packages live with the web app since the 2026-09-26
+// frontend/ backend/ mobile/ split; the web resolves their deps from there.
+const packagesRoot = path.join(repoRoot, "frontend", "packages");
+
+config.watchFolders = [packagesRoot];
 
 /* Metro follows the symlinks npm wrote for the `file:` dependencies. */
 config.resolver.unstable_enableSymlinks = true;
 
 config.resolver.nodeModulesPaths = [path.join(projectRoot, "node_modules")];
 
-const packagesRoot = path.join(repoRoot, "packages");
 
 /* Only the directory matters: it is where the node_modules walk starts. */
 const APP_ORIGIN = path.join(projectRoot, "metro-origin.js");

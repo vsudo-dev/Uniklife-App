@@ -76,7 +76,7 @@ Two mechanisms, two jobs:
 
 - `lib/ota.ts` — JS changed. Seconds. No reinstall.
 - `lib/app-update.ts` — native changed. A whole APK from R2, a real install.
-  See `scripts/publish-apk.mjs`.
+  See `mobile/scripts/publish-apk.mjs`.
 
 Both prompts can be live at once in principle; the gate suppresses the OTA bar
 while the APK sheet is open, because two update prompts a member cannot tell

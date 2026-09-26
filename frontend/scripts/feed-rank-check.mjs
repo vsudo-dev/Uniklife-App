@@ -1,6 +1,6 @@
 /* Feed ranking — behavioural checks.
  *
- *   node scripts/feed-rank-check.mjs
+ *   node frontend/scripts/feed-rank-check.mjs
  *
  * The project has no test runner, and adding one to cover a single module
  * would be a bigger change than the module. This runs on plain node: it
@@ -18,6 +18,10 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const dir =
   "./.feed-rank-check";

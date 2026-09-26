@@ -72,7 +72,7 @@ first-class support for twelve Indian languages.
 
 ## 3. The complete feature catalogue — web
 
-The web app has four route groups: public/marketing pages, auth, the member
+The web app has four route groups: frontend/public/marketing pages, auth, the member
 app, and a staff-only admin console (out of scope here). Guests can browse
 Explore, Marketplace, Pricing, and every public post, product, business, club,
 event and course page; everything else asks them to sign in.
@@ -937,7 +937,7 @@ Plan tier badges have their own gradients: **PRO** `#2563EB → #7C3AED`
 
 ### 9.2 Web design tokens (Color System v3.2)
 
-Defined in `src/app/globals.css`; theme switching is attribute-based
+Defined in `frontend/src/app/globals.css`; theme switching is attribute-based
 (`data-theme` on `<html>`, light by default, persisted, applied before first
 paint so there is no flash).
 
@@ -1075,16 +1075,16 @@ Soft tint set for chips and stat tiles: `softBlue #EAF2FF/#0F1C33`,
 
 | Area | Key paths |
 |---|---|
-| Web routes | `src/app/(public)`, `src/app/(auth)`, `src/app/(app)`, `src/app/admin` |
-| Feed & posts | `src/components/feed/*`, `src/lib/feed-rank.ts`, `src/lib/reactions.ts` |
-| Marketplace & RFQ | `src/components/market/*`, `src/lib/rfq.ts`, `src/lib/requirement-catalog.ts` |
-| Businesses & workspace | `src/components/business-profiles/*`, `src/components/crm/sections.tsx`, `src/lib/locker.ts` |
-| Clubs, events, learning | `src/components/communities/*`, `src/components/events/*`, `src/components/learning/*`, `src/lib/lms.ts` |
-| AI & analytics | `src/components/ai/*`, `src/lib/ai-services.ts`, `src/components/analytics/*` |
-| Plans & billing | `src/lib/plans.ts`, `src/lib/monetization.ts`, `src/components/billing/*`, `supabase/functions/checkout`, `verify-payment`, `payments-webhook` |
-| Entitlements | `src/lib/entitlements.ts`, `src/lib/surfaces.ts`, `src/components/ui/upgrade-gate.tsx`; migrations `0052`, `0108`, `0109`, `0124`, `0131` |
-| Theme (web) | `src/app/globals.css`, `src/lib/theme.ts`, `public/manifest.webmanifest` |
+| Web routes | `frontend/src/app/(public)`, `frontend/src/app/(auth)`, `frontend/src/app/(app)`, `frontend/src/app/admin` |
+| Feed & posts | `frontend/src/components/feed/*`, `frontend/src/lib/feed-rank.ts`, `frontend/src/lib/reactions.ts` |
+| Marketplace & RFQ | `frontend/src/components/market/*`, `frontend/src/lib/rfq.ts`, `frontend/src/lib/requirement-catalog.ts` |
+| Businesses & workspace | `frontend/src/components/business-profiles/*`, `frontend/src/components/crm/sections.tsx`, `frontend/src/lib/locker.ts` |
+| Clubs, events, learning | `frontend/src/components/communities/*`, `frontend/src/components/events/*`, `frontend/src/components/learning/*`, `frontend/src/lib/lms.ts` |
+| AI & analytics | `frontend/src/components/ai/*`, `frontend/src/lib/ai-services.ts`, `frontend/src/components/analytics/*` |
+| Plans & billing | `frontend/src/lib/plans.ts`, `frontend/src/lib/monetization.ts`, `frontend/src/components/billing/*`, `backend/supabase/functions/checkout`, `verify-payment`, `payments-webhook` |
+| Entitlements | `frontend/src/lib/entitlements.ts`, `frontend/src/lib/surfaces.ts`, `frontend/src/components/ui/upgrade-gate.tsx`; migrations `0052`, `0108`, `0109`, `0124`, `0131` |
+| Theme (web) | `frontend/src/app/globals.css`, `frontend/src/lib/theme.ts`, `frontend/public/manifest.webmanifest` |
 | Theme (mobile) | `mobile/lib/theme.ts`, `mobile/lib/design.ts`, `mobile/providers/theme-provider.tsx` |
 | Mobile app | `mobile/app/*` (expo-router), `mobile/lib/*`, `mobile/components/*` |
-| i18n & legal | `src/lib/i18n.ts`, `src/lib/legal-content.ts`, `mobile/lib/i18n.ts`, `mobile/lib/legal-content.ts` |
-| Onboarding | `src/components/auth/signup-card.tsx`, `src/lib/onboarding.ts`, `mobile/app/(auth)/signup.tsx`, `mobile/lib/onboarding.ts` |
+| i18n & legal | `frontend/src/lib/i18n.ts`, `frontend/src/lib/legal-content.ts`, `mobile/lib/i18n.ts`, `mobile/lib/legal-content.ts` |
+| Onboarding | `frontend/src/components/auth/signup-card.tsx`, `frontend/src/lib/onboarding.ts`, `mobile/app/(auth)/signup.tsx`, `mobile/lib/onboarding.ts` |

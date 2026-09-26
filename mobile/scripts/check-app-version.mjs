@@ -1,6 +1,6 @@
 /* Fail if the Android version is out of step with app.json.
  *
- *   node scripts/check-app-version.mjs
+ *   node mobile/scripts/check-app-version.mjs
  *
  * This is a bare Expo workflow: `mobile/android/` is committed and no prebuild
  * runs, so `android/app/build.gradle` is what the APK actually carries.
@@ -20,8 +20,8 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-const appJson = JSON.parse(readFileSync(join(root, "mobile", "app.json"), "utf8"));
-const gradle = readFileSync(join(root, "mobile", "android", "app", "build.gradle"), "utf8");
+const appJson = JSON.parse(readFileSync(join(root, "app.json"), "utf8"));
+const gradle = readFileSync(join(root, "android", "app", "build.gradle"), "utf8");
 
 const jsonName = String(appJson?.expo?.version ?? "");
 const jsonCode = Number(appJson?.expo?.android?.versionCode ?? NaN);

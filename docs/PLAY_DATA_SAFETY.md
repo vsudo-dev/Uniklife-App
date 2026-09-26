@@ -21,8 +21,8 @@ reality before you submit it; do not paste it because it is written down.
 
 **Yes.** Verified rather than assumed:
 
-- No cleartext endpoint exists in shipping code. A sweep of `src/`, `mobile/`
-  and `supabase/functions/` for `http://` returns exactly one hit, and it is
+- No cleartext endpoint exists in shipping code. A sweep of `frontend/src/`, `mobile/`
+  and `backend/supabase/functions/` for `http://` returns exactly one hit, and it is
   inside a comment describing an XSS example — not a request.
 - `Strict-Transport-Security: max-age=63072000` (two years) on the web app.
 - `upgrade-insecure-requests` in the CSP.

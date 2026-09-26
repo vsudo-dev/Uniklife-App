@@ -100,7 +100,7 @@ removed, because three ways to store a file means three sets of bugs and one of
 them is always the one in production.
 
 Large binaries (a 126 MB release APK) are **PUT directly to R2 with SigV4** by
-`scripts/publish-apk.mjs`, so their bytes never pass through a function with a
+`mobile/scripts/publish-apk.mjs`, so their bytes never pass through a function with a
 wall-clock limit.
 
 ---
@@ -154,13 +154,13 @@ One file at a time, through the Management API. **Never `db push`** — see
 `docs/TECH_STACK.md` §5 for why.
 
 ```
-SUPABASE_ACCESS_TOKEN=<pat> node scripts/apply-sql.mjs supabase/migrations/NNNN_x.sql
+SUPABASE_ACCESS_TOKEN=<pat> node backend/scripts/apply-sql.mjs backend/supabase/migrations/NNNN_x.sql
 ```
 
 ### Android
 
 ```
-node scripts/check-app-version.mjs        # app.json and build.gradle must agree
+node mobile/scripts/check-app-version.mjs        # app.json and build.gradle must agree
 cd mobile/android
 JAVA_HOME="C:\Program Files\Android\Android Studio\jbr" ./gradlew.bat assembleRelease
 ```
@@ -177,7 +177,7 @@ stat -c '%y' <newest source>   <  index.android.bundle  <  app-release.apk
 Publish:
 
 ```
-SUPABASE_ACCESS_TOKEN=<pat> node scripts/publish-apk.mjs <apk> <versionName> <versionCode> --notes "…"
+SUPABASE_ACCESS_TOKEN=<pat> node mobile/scripts/publish-apk.mjs <apk> <versionName> <versionCode> --notes "…"
 ```
 
 Release notes must **not** be passed as a PowerShell string — it double-encodes

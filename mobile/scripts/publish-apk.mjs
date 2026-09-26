@@ -1,6 +1,6 @@
 /* Publish a release APK to Cloudflare R2 and update the in-app update manifest.
  *
- *   node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes "..."] [--mandatory]
+ *   node mobile/scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes "..."] [--mandatory]
  *
  * THE RELEASE CONVENTION (set 2026-09-22, and it is the default here)
  *
@@ -23,7 +23,7 @@
  * pass it.
  *
  * Example:
- *   node scripts/publish-apk.mjs \
+ *   node mobile/scripts/publish-apk.mjs \
  *     mobile/android/app/build/outputs/apk/release/app-release.apk 1.1.0 2 \
  *     --notes "• Directory map + For You\n• In-app updates"
  *
@@ -31,7 +31,7 @@
  * scripts/apply-sql.mjs does) or, failing that, SUPABASE_SERVICE_ROLE_KEY over
  * PostgREST — so a release can be cut without `supabase login` on the machine:
  *
- *   node --env-file=.env.local scripts/publish-apk.mjs <apk> <name> <code>
+ *   node --env-file=frontend/.env.local mobile/scripts/publish-apk.mjs <apk> <name> <code>
  *
  * R2 credentials are read from `storage_settings` — nothing is hardcoded. The APK is PUT directly to R2
  * (S3 SigV4, UNSIGNED-PAYLOAD) so its full size never passes through an Edge
@@ -58,7 +58,7 @@ const ref = process.env.SUPABASE_PROJECT_REF || "tbajavepfxxgncnfunvz";
  * the better audit trail, so it wins when present. The service role key is the
  * fallback, and it is already in .env.local for exactly this class of work:
  *
- *   node --env-file=.env.local scripts/publish-apk.mjs <apk> <name> <code>
+ *   node --env-file=frontend/.env.local mobile/scripts/publish-apk.mjs <apk> <name> <code>
  */
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const restUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || `https://${ref}.supabase.co`).replace(/\/+$/, "");
@@ -66,7 +66,7 @@ const mode = token ? "management" : serviceKey ? "service-role" : null;
 if (!mode) {
   console.error(
     "No credentials. Set SUPABASE_ACCESS_TOKEN (Management API PAT), or\n" +
-      "SUPABASE_SERVICE_ROLE_KEY — e.g. node --env-file=.env.local scripts/publish-apk.mjs …",
+      "SUPABASE_SERVICE_ROLE_KEY — e.g. node --env-file=frontend/.env.local mobile/scripts/publish-apk.mjs …",
   );
   process.exit(1);
 }
@@ -89,7 +89,7 @@ for (let i = 0; i < argv.length; i++) {
 const [apkPath, versionName, versionCodeRaw] = positional;
 const versionCode = Number(versionCodeRaw);
 if (!apkPath || !versionName || !Number.isInteger(versionCode) || versionCode <= 0) {
-  console.error("Usage: node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes \"...\"] [--mandatory] [--no-manifest]");
+  console.error("Usage: node mobile/scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes \"...\"] [--mandatory] [--no-manifest]");
   process.exit(1);
 }
 // Un-escape a literal "\n" typed on the command line into real newlines.
@@ -460,7 +460,7 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
     console.log('');
     console.log('--no-manifest: system_settings.app_update NOT touched.');
     console.log('Nothing is offered to any device. To release this build later:');
-    console.log(`  node --env-file=.env.local scripts/publish-apk.mjs <apk> ${versionName} ${versionCode}`);
+    console.log(`  node --env-file=frontend/.env.local mobile/scripts/publish-apk.mjs <apk> ${versionName} ${versionCode}`);
     return;
   }
 

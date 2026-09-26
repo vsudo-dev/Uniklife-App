@@ -1,7 +1,7 @@
 /**
  * Checks for the interrupted-create replay.
  *
- *   node scripts/pending-create-check.mjs
+ *   node frontend/scripts/pending-create-check.mjs
  *
  * This models the store's branch rather than importing it — store.ts pulls in
  * Supabase, haptics and the DOM, none of which exist here, and the thing worth

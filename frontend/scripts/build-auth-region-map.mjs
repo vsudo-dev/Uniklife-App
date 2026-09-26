@@ -2,7 +2,7 @@
  * Builds public/auth/ap-ts-map.svg — the zoomed Telangana + Andhra Pradesh
  * auth-map asset — from the full India silhouette (public/auth/india-map.svg).
  *
- *   node scripts/build-auth-region-map.mjs
+ *   node frontend/scripts/build-auth-region-map.mjs
  *
  * Both files share ONE coordinate space (the India map's 0 0 1000 1000 grid);
  * the region asset only narrows the viewBox to the two states. That is what

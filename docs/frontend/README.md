@@ -20,7 +20,7 @@ Inventory (removal checklist).**
 
 ## Entity inventory (what becomes DB tables)
 
-**Canonical entities that exist as typed data today** (`src/lib/mock.ts`, `src/lib/store.ts`):
+**Canonical entities that exist as typed data today** (`frontend/src/lib/mock.ts`, `frontend/src/lib/store.ts`):
 
 - `Person` / `me` / `people` — users
 - `Business` (+ `lat`/`lng`, currently unrendered)
@@ -64,7 +64,7 @@ Discovered while documenting — these are the real design decisions for Phase 2
 
 ## Phase 2 plan (after these specs are approved)
 
-1. **Schema** — one migration set under `supabase/migrations/`: tables + columns + types +
+1. **Schema** — one migration set under `backend/supabase/migrations/`: tables + columns + types +
    FKs + indexes + RLS policies, derived from each spec's §3 and the issues above.
 2. **Seed** — insert the current mock content as real rows so nothing visually disappears.
 3. **Rewire** — replace `@/lib/mock` (and the relevant `store.ts` slices) with Supabase

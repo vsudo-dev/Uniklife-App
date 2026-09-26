@@ -1,5 +1,5 @@
 /* Applies SQL files to the hosted Supabase project via the Management API.
-   Usage: node scripts/apply-sql.mjs <file1.sql> [file2.sql ...]
+   Usage: node backend/scripts/apply-sql.mjs <file1.sql> [file2.sql ...]
    Reads SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF from the environment. */
 
 import { readFileSync } from "node:fs";

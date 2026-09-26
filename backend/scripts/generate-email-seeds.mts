@@ -1,6 +1,6 @@
 /* Generate the starter email templates migration.
  *
- *   node --experimental-strip-types scripts/generate-email-seeds.mts
+ *   node --experimental-strip-types backend/scripts/generate-email-seeds.mts
  *
  * The seeded body_html is compiled by the SAME function the studio uses
  * (src/lib/email-design.ts), so a seeded template and one saved from the
@@ -19,7 +19,7 @@ import {
   designToText,
   starterDesign,
   STARTER_SUBJECTS,
-} from "../src/lib/email-design.ts";
+} from "../../frontend/src/lib/email-design.ts";
 
 /* otp_login is deliberately absent: migration 0139 tags the live
    auth.otp.email template to it, and a second is_default row would collide. */
@@ -62,7 +62,7 @@ const sql = `-- ================================================================
 --  Ten ready-to-send email templates, one per common event.
 --
 --  GENERATED — do not hand-edit. Produced by:
---    node --experimental-strip-types scripts/generate-email-seeds.mts
+--    node --experimental-strip-types backend/scripts/generate-email-seeds.mts
 --  body_html comes from compileEmailDesign() in src/lib/email-design.ts, the
 --  same compiler the studio runs on save, so seeded and edited templates are
 --  byte-identical in structure.

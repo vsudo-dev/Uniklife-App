@@ -1,7 +1,7 @@
 /**
  * Generates every icon the platform serves, from one master.
  *
- *   node scripts/generate-brand-icons.mjs path/to/mark.png
+ *   node frontend/scripts/generate-brand-icons.mjs path/to/mark.png
  *
  * WHY A SCRIPT
  *
@@ -21,10 +21,14 @@
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
 
-const SRC = process.argv[2];
+
+const SRC = process.argv[2] && path.resolve(process.argv[2]);
 if (!SRC || !fs.existsSync(SRC)) {
-  console.error('usage: node scripts/generate-brand-icons.mjs <master.png>');
+  console.error('usage: node frontend/scripts/generate-brand-icons.mjs <master.png>');
   process.exit(1);
 }
 
@@ -55,9 +59,9 @@ const outs = [
   ['public/brand/uniklife-mark.png', 1024, 'square'],
 
   // Mobile.
-  ['mobile/assets/icon.png', 1024, 'square'],
-  ['mobile/assets/adaptive-icon.png', 1024, 'padded'],
-  ['mobile/assets/brand-mark.png', 512, 'square'],
+  ['../mobile/assets/icon.png', 1024, 'square'],
+  ['../mobile/assets/adaptive-icon.png', 1024, 'padded'],
+  ['../mobile/assets/brand-mark.png', 512, 'square'],
 ];
 
 for (const [rel, size, mode] of outs) {

@@ -1,6 +1,6 @@
 # VKM Tracker → Uniklife Module Plan
 
-Status: **built and live on 2026-09-11.** The module exists in `packages/`, the
+Status: **built and live on 2026-09-11.** The module exists in `frontend/packages/`, the
 database is installed, the schema is exposed, and both apps mount it. Section C
 records what was built and where it differs from the plan below.
 
@@ -19,16 +19,16 @@ they disagree.
 
 | Package | What it is |
 |---|---|
-| `packages/tracker-core` | Zero-dependency logic: day and week maths, streaks with exemptions, the weekly state machine, points windows, validators, the VKM preset and habit set, and every port interface. 16 unit tests. |
-| `packages/tracker-data` | React hooks over the ports, with a small query cache and realtime invalidation. No client, no UI, no router. |
-| `packages/tracker-adapter-supabase` | The db, auth and profile ports on supabase-js, schema-scoped. |
-| `packages/tracker-adapter-gateway` | The storage port on the existing `storage` edge function, browser and React Native. |
-| `packages/tracker-ui-web` | Habit screen, program screen, grid, water, exemptions, submit sheet. CSS variables from theme tokens. |
-| `packages/tracker-ui-native` | The same screens in React Native, on the same hooks. |
-| `packages/tracker-admin-web` | Staff review queues for weekly, daily and days off, plus the participant viewer. |
-| `packages/tracker-db` | The whole schema in one idempotent file. |
+| `frontend/packages/tracker-core` | Zero-dependency logic: day and week maths, streaks with exemptions, the weekly state machine, points windows, validators, the VKM preset and habit set, and every port interface. 16 unit tests. |
+| `frontend/packages/tracker-data` | React hooks over the ports, with a small query cache and realtime invalidation. No client, no UI, no router. |
+| `frontend/packages/tracker-adapter-supabase` | The db, auth and profile ports on supabase-js, schema-scoped. |
+| `frontend/packages/tracker-adapter-gateway` | The storage port on the existing `storage` edge function, browser and React Native. |
+| `frontend/packages/tracker-ui-web` | Habit screen, program screen, grid, water, exemptions, submit sheet. CSS variables from theme tokens. |
+| `frontend/packages/tracker-ui-native` | The same screens in React Native, on the same hooks. |
+| `frontend/packages/tracker-admin-web` | Staff review queues for weekly, daily and days off, plus the participant viewer. |
+| `frontend/packages/tracker-db` | The whole schema in one idempotent file. |
 
-Host wiring, web: `src/lib/tracker/config.tsx` (the config and the VKM gate),
+Host wiring, web: `frontend/src/lib/tracker/config.tsx` (the config and the VKM gate),
 routes `/habits` and `/progress`, and Admin → Tracker. Mobile: `mobile/lib/tracker.tsx`
 and one `/tracker` route with Habits and Program as tabs. A `metro.config.js`
 now resolves the packages from outside the Expo project.
@@ -81,7 +81,7 @@ live project.
 ### A1. "Uniklife" is not a separate app. It is a level inside Unikbiz.
 
 Uniklife is the five-step member journey BOSS → UBM → MSGB → SIP → VKM
-(`src/lib/uniklife.ts`, mirrored in `mobile/lib/uniklife.ts` and
+(`frontend/src/lib/uniklife.ts`, mirrored in `mobile/lib/uniklife.ts` and
 `uniklife_journey_rank()` in Postgres). VKM is rank 5, the summit. Since
 migration 0195 every member holds one level and it decides what they can see.
 
@@ -129,7 +129,7 @@ R2 binds content-type" note is moot here.
 
 - `xp_ledger` + `streaks` (migration 0001).
 - `learning_xp_events` + `claim_learning_xp()` SECURITY DEFINER RPC (0189),
-  the only writer, feeding the Learning leaderboard (`src/lib/leaderboard.ts`).
+  the only writer, feeding the Learning leaderboard (`frontend/src/lib/leaderboard.ts`).
 - Plus a localStorage gamification cache (`learning-gamification.ts`).
 
 Decision 7.4 in the plan is therefore made: **`features.points: false`**. The
@@ -144,7 +144,7 @@ migrate onto the module (decision 7.2).
 
 ### A4. The `tracker` schema needs a live-project setting and explicit grants.
 
-`supabase/config.toml` exposes only `public` and `graphql_public`. Adding
+`backend/supabase/config.toml` exposes only `public` and `graphql_public`. Adding
 `tracker` to the exposed schemas is a dashboard/API setting on the live project
 (ref `tbajavepfxxgncnfunvz`) as well as a config.toml change, and it has to be
 done before any client call to `.schema('tracker')` works.
@@ -160,7 +160,7 @@ without RLS in the same migration that creates it.
 - Web is one Next.js app at the root; mobile is a separate npm project in
   `mobile/` with its own `node_modules` and `@/*` mapped to `mobile/`. There
   are no npm workspaces. Phase 0 "create the monorepo packages" therefore
-  includes: a `packages/` folder, workspaces in both package.json files, and a
+  includes: a `frontend/packages/` folder, workspaces in both package.json files, and a
   Metro `watchFolders` / resolver change so Expo can bundle a package outside
   `mobile/`. Budget two extra days.
 - Neither app uses TanStack Query or SWR. Data flows through supabase-js
@@ -215,14 +215,14 @@ Audit of the current VKM source, with line counts, so the port has an honest siz
 
 | File | Lines | Role |
 |---|---|---|
-| `src/components/habits/habit-tracker.ts` | 870 | Habit definitions, day math, streaks, all data hooks |
-| `src/components/habits/habit-tracker-page.tsx` | 1003 | Participant screen |
-| `src/components/habits/participant-habits-viewer.tsx` | 1057 | Coach/admin read-only view |
-| `src/components/habits/habit-grid.tsx` | 391 | 90-day grid |
-| `src/components/habits/exemption-request-card.tsx` | 234 | Sick/travel day requests |
-| `src/components/habits/habit-exemptions-data.ts` | 187 | Exemption queries |
-| `src/components/habits/water-tracker.tsx` | 203 | Hydration sub-tracker |
-| `src/components/habits/use-pedometer.ts` | 192 | Step counting |
+| `frontend/src/components/habits/habit-tracker.ts` | 870 | Habit definitions, day math, streaks, all data hooks |
+| `frontend/src/components/habits/habit-tracker-page.tsx` | 1003 | Participant screen |
+| `frontend/src/components/habits/participant-habits-viewer.tsx` | 1057 | Coach/admin read-only view |
+| `frontend/src/components/habits/habit-grid.tsx` | 391 | 90-day grid |
+| `frontend/src/components/habits/exemption-request-card.tsx` | 234 | Sick/travel day requests |
+| `frontend/src/components/habits/habit-exemptions-data.ts` | 187 | Exemption queries |
+| `frontend/src/components/habits/water-tracker.tsx` | 203 | Hydration sub-tracker |
+| `frontend/src/components/habits/use-pedometer.ts` | 192 | Step counting |
 
 Tables: `habit_logs`, `daily_steps`, `daily_water`, `water_events`, `workout_logs`,
 `habit_exemptions`.
@@ -231,10 +231,10 @@ Tables: `habit_logs`, `daily_steps`, `daily_water`, `water_events`, `workout_log
 
 | File | Lines | Role |
 |---|---|---|
-| `src/components/participant/program-progress.tsx` | 1362 | Weekly tasks, week-by-week progress, submission entry point |
-| `src/components/participant/program-plan-data.ts` | 109 | Per-week plan provider |
-| `src/components/coach/coach-data.ts` | 954 | `useMyProofs`, review queries (only part is module-owned) |
-| `src/lib/vkm/program.ts` | 389 | Weeks, phases, points, stages, milestones |
+| `frontend/src/components/participant/program-progress.tsx` | 1362 | Weekly tasks, week-by-week progress, submission entry point |
+| `frontend/src/components/participant/program-plan-data.ts` | 109 | Per-week plan provider |
+| `frontend/src/components/coach/coach-data.ts` | 954 | `useMyProofs`, review queries (only part is module-owned) |
+| `frontend/src/lib/vkm/program.ts` | 389 | Weeks, phases, points, stages, milestones |
 
 Tables: `weekly_progress`, `program_weeks`, `program_settings`, `points_ledger`,
 `milestones`, `milestone_awards`.
@@ -243,10 +243,10 @@ Tables: `weekly_progress`, `program_weeks`, `program_settings`, `points_ledger`,
 
 | File | Lines | Role |
 |---|---|---|
-| `src/components/participant/proof-submit.tsx` | 419 | Submit sheet (daily vs weekly) |
-| `src/components/participant/proof-attachments.tsx` | 528 | File tiles, picker, previews |
-| `src/components/coach/proof-reviews.tsx` | — | Coach approve/reject queue |
-| `src/lib/storage-upload.ts` | — | Upload abstraction, already R2-aware |
+| `frontend/src/components/participant/proof-submit.tsx` | 419 | Submit sheet (daily vs weekly) |
+| `frontend/src/components/participant/proof-attachments.tsx` | 528 | File tiles, picker, previews |
+| `frontend/src/components/coach/proof-reviews.tsx` | — | Coach approve/reject queue |
+| `frontend/src/lib/storage-upload.ts` | — | Upload abstraction, already R2-aware |
 
 Rough total: ~8,000 lines of feature code plus ~15 migrations.
 
@@ -260,7 +260,7 @@ Rough total: ~8,000 lines of feature code plus ~15 migrations.
 | `@/components/ui/*` (shadcn), Tailwind classes, `oklch()` colors | Not portable to React Native | Split UI per platform |
 | `framer-motion`, `recharts`, `lucide-react` | Web-only | Web UI package only |
 | `@/lib/vkm/program.ts` — 16 weeks, 90 days, 250 pts hardcoded | The host's program differs | Config-driven |
-| `src/integrations/supabase/types.ts` (2829 lines, whole DB) | Drags in all of VKM | Module generates types from its own schema |
+| `frontend/src/integrations/supabase/types.ts` (2829 lines, whole DB) | Drags in all of VKM | Module generates types from its own schema |
 | `supabase.functions.invoke("storage")` | Assumes VKM's edge function | Storage port (see A2) |
 
 ### B2. Module architecture
@@ -369,7 +369,7 @@ auth: supabaseAuthPort(client, {
 
 #### Program config
 
-`src/lib/vkm/program.ts` hardcodes 16 weeks, 90 habit days, 250 pts/week for
+`frontend/src/lib/vkm/program.ts` hardcodes 16 weeks, 90 habit days, 250 pts/week for
 14 weeks, 4 phases, named milestones and stage thresholds. All of it moves into
 config, with the VKM values shipped as a preset.
 
@@ -467,7 +467,7 @@ seed/vkm_preset.sql    optional: VKM's 16 weeks as starting content
 ```
 
 On Unikbiz these are applied with the usual `apply-sql.mjs` recipe and also
-recorded as numbered files under `supabase/migrations/` so the history stays in
+recorded as numbered files under `backend/supabase/migrations/` so the history stays in
 one place.
 
 #### Storage

@@ -17,7 +17,7 @@
 # Installed by `npm install` (the `prepare` script points core.hooksPath here),
 # or by hand:  git config core.hooksPath .githooks
 
-CODE_PATHS='^(src|mobile|scripts|supabase|workers|public)/'
+CODE_PATHS='^(frontend|backend|mobile|scripts)/'
 
 # Two flags, both load-bearing, both added after the naive version let a real
 # case through:

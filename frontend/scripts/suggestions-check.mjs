@@ -1,7 +1,7 @@
 /**
  * Checks for the suggestion rules.
  *
- *   node scripts/suggestions-check.mjs
+ *   node frontend/scripts/suggestions-check.mjs
  *
  * These exist because a recommendation fails quietly. A rule that suggests a
  * business its own listing, or fills three slots with unrelated items, does not

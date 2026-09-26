@@ -2,13 +2,13 @@
 node_modules/
 
 # next.js
-/.next/
-/.next-*/
-/out/
+.next/
+.next-*/
+out/
 next-env.d.ts
 
 # production
-/build
+build/
 
 # misc
 .DS_Store
@@ -49,7 +49,7 @@ keystore.properties
 Thumbs.db
 
 # Supabase CLI local state
-supabase/.temp/
+**/.temp/
 
 # Expo export bundles (dist-auth-check, etc.)
 mobile/dist-*/

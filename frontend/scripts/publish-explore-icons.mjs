@@ -2,13 +2,17 @@
  * Convert App Icons to WebP and publish them to Cloudflare R2 + bundle locally in mobile/assets/explore.
  *
  * Usage:
- *   node --env-file=.env.local scripts/publish-explore-icons.mjs
+ *   node --env-file=frontend/.env.local frontend/scripts/publish-explore-icons.mjs
  */
 
 import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
 const ref = process.env.SUPABASE_PROJECT_REF || "tbajavepfxxgncnfunvz";
@@ -16,8 +20,8 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const restUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || `https://${ref}.supabase.co`).replace(/\/+$/, "");
 const mode = token ? "management" : serviceKey ? "service-role" : null;
 
-const SOURCE_DIR = "mobile/App Icons";
-const LOCAL_ASSET_DIR = "mobile/assets/explore";
+const SOURCE_DIR = "../mobile/App Icons";
+const LOCAL_ASSET_DIR = "../mobile/assets/explore";
 
 const ICON_MAPPING = [
   { id: "ai", file: "final_ai.png", out: "ai.webp" },

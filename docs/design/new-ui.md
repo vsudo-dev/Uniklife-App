@@ -1,6 +1,6 @@
 # "New UI" — the de-genericised token set
 
-A parked design direction for the web app. **Not applied.** `src/app/globals.css`
+A parked design direction for the web app. **Not applied.** `frontend/src/app/globals.css`
 is on the original tokens; this is what to change if the direction is ever
 wanted, in whole or in part.
 
@@ -158,7 +158,7 @@ it, then settles — a drawer, not a spring toy.
 
 ## Applying it
 
-Every change lives in `src/app/globals.css`. Nothing else was touched, and no
+Every change lives in `frontend/src/app/globals.css`. Nothing else was touched, and no
 component references a colour outside these tokens.
 
 `new-ui-globals.snapshot.css` beside this file is the full stylesheet exactly

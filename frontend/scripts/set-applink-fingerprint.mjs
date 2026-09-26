@@ -2,10 +2,10 @@
    `public/.well-known/assetlinks.json`, then optionally ask Google whether it
    verifies.
 
-     node scripts/set-applink-fingerprint.mjs add <SHA256>
-     node scripts/set-applink-fingerprint.mjs remove <SHA256>
-     node scripts/set-applink-fingerprint.mjs list
-     node scripts/set-applink-fingerprint.mjs check     # asks Google
+     node frontend/scripts/set-applink-fingerprint.mjs add <SHA256>
+     node frontend/scripts/set-applink-fingerprint.mjs remove <SHA256>
+     node frontend/scripts/set-applink-fingerprint.mjs list
+     node frontend/scripts/set-applink-fingerprint.mjs check     # asks Google
 
    WHY A SCRIPT FOR A FOUR-LINE JSON FILE
      Because getting it wrong is silent. Android App Links do not error when
@@ -39,6 +39,10 @@
    is served from `public/`. Then run `check`. */
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath as __toPath } from "node:url";
+// Paths below are relative to frontend/ — pin the cwd so this runs from anywhere.
+process.chdir(__toPath(new URL("..", import.meta.url)));
+
 
 const FILE = "public/.well-known/assetlinks.json";
 const HOST = "app.uniklife.com";
@@ -125,14 +129,14 @@ if (cmd === "check") {
   console.log(`${cmd === "add" ? "Added" : "Removed"} ${fp}`);
   console.log(`\n${FILE} now lists:`);
   list.forEach((f) => console.log(`  ${f}`));
-  console.log("\nNext: npm run cf:deploy, then `node scripts/set-applink-fingerprint.mjs check`.");
+  console.log("\nNext: npm run cf:deploy, then `node frontend/scripts/set-applink-fingerprint.mjs check`.");
 } else {
   console.log(
     "Usage:\n" +
-      "  node scripts/set-applink-fingerprint.mjs add <SHA256>\n" +
-      "  node scripts/set-applink-fingerprint.mjs remove <SHA256>\n" +
-      "  node scripts/set-applink-fingerprint.mjs list\n" +
-      "  node scripts/set-applink-fingerprint.mjs check",
+      "  node frontend/scripts/set-applink-fingerprint.mjs add <SHA256>\n" +
+      "  node frontend/scripts/set-applink-fingerprint.mjs remove <SHA256>\n" +
+      "  node frontend/scripts/set-applink-fingerprint.mjs list\n" +
+      "  node frontend/scripts/set-applink-fingerprint.mjs check",
   );
   process.exit(1);
 }
