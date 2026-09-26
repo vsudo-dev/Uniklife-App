@@ -80,6 +80,7 @@ import { useTheme } from "@/providers/theme-provider";
 import { useSurfaces } from "@/lib/surfaces";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 type TabId =
   | "overview"
@@ -100,6 +101,7 @@ export default function Profile() {
   const s = useStyles();
 
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
   const { session, patchMe } = useSession();
@@ -280,7 +282,7 @@ export default function Profile() {
          * point of a glass header: real content passes under it.
          */
         contentContainerStyle={{
-          paddingBottom: glassTabBarHeight(insets.bottom) + 16,
+          paddingBottom: glassTabBarHeight(insets.bottom) + 16 + miniInset,
         }}
       >
         {loading ? (

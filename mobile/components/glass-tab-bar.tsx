@@ -9,7 +9,7 @@
  * something you check; a club is somewhere you go.
  */
 import type { ComponentProps, ComponentType } from "react";
-import { Home, Compass, Teacher, Buildings, User } from "@/components/ui/app-icon";
+import { Home, Compass, GraduationCap, Buildings, User } from "@/components/ui/app-icon";
 import { ICON } from "@/lib/design";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
@@ -40,7 +40,7 @@ const ICONS: Record<
   /* "Feed" rather than "Home": the screen is a feed with Explore beside it,
      and naming it for what it shows beats naming it for where it sits. */
   home: { icon: Home, labelKey: "Feed" },
-  learning: { icon: Teacher, labelKey: "Learning" },
+  learning: { icon: GraduationCap, labelKey: "Learning" },
   clubs: { icon: Buildings, labelKey: "Directory" },
   profile: { icon: User, labelKey: "Profile" },
 };

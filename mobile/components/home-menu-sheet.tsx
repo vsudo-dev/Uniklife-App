@@ -395,9 +395,8 @@ export function HomeMenuSheet({
             <View style={s.divider} />
 
             {/* Theme Toggle */}
-            <Touchable
+            <Touchable haptics="selection"
               onPress={() => {
-                haptic("selection");
                 toggle();
               }}
               style={s.themeRow}

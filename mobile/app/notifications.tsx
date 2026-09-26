@@ -46,6 +46,7 @@ import { useSurfaces, type Surfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo } from "@/lib/feedback";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 /* Keyed by string, not by `NoticeType`: rows can still arrive carrying a type
    whose surface has been retired (marketplace), and both maps are read through
@@ -119,6 +120,7 @@ export default function Notifications() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const surfaces = useSurfaces();
@@ -334,7 +336,7 @@ export default function Notifications() {
           scrollEventThrottle={16}
           contentContainerStyle={{
             paddingTop: H,
-            paddingBottom: Math.max(insets.bottom, 24) + 16,
+            paddingBottom: Math.max(insets.bottom, 24) + 16 + miniInset,
             flexGrow: 1,
           }}
           ListHeaderComponent={filterRow}

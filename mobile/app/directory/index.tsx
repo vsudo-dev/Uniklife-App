@@ -67,6 +67,7 @@ import {
   districtIconFor,
   fetchDistrictIcons,
 } from "@/lib/district-icons";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 const FILTERS = ["All", "Verified", "Near Me", "Exporters", "Open Now"] as const;
 type FilterKey = (typeof FILTERS)[number];
@@ -112,6 +113,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg);
 
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   /* The cache key must carry the viewer. fetchDirectoryBusinesses resolves
      currentUserId() and uses it for BOTH the isOwn badge and
      isVisibleInDirectory() — so it decides which rows exist at all, not just
@@ -528,10 +530,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               <View style={[s.mapControls, { bottom: overlayBottom + 74 }]}>
                 <View style={s.modeToggle}>
                   {(["standard", "satellite", "dark"] as const).map((m) => (
-                    <Touchable
+                    <Touchable haptics="selection"
                       key={m}
                       onPress={() => {
-                        haptic("selection");
                         setMapMode(m);
                       }}
                       scaleTo={0.94}
@@ -635,7 +636,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingTop: H,
-            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16,
+            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16 + miniInset,
           }}
           refreshControl={
             <RefreshControl
@@ -731,9 +732,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                     entering={FadeInDown.delay(Math.min(i, 8) * 28).duration(220)}
                     style={s.categoryTileWrap}
                   >
-                    <Touchable
+                    <Touchable haptics="selection"
                       onPress={() => {
-                        haptic("selection");
                         setDistrict(name);
                         setCategory(null);
                       }}
@@ -763,9 +763,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   </Animated.View>
                 ))}
               </View>
-              <Touchable
+              <Touchable haptics="selection"
                 onPress={() => {
-                  haptic("selection");
                   setDistrict(ALL_DISTRICTS);
                 }}
               >
@@ -841,10 +840,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             {FILTERS.map((f) => {
               const active = filter === f;
               return (
-                <Touchable
+                <Touchable haptics="selection"
                   key={f}
                   onPress={() => {
-                    haptic("selection");
                     setFilter(f);
                   }}
                   scaleTo={0.94}
@@ -860,10 +858,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             {SORTS.map((so) => {
               const active = sort === so.id;
               return (
-                <Touchable
+                <Touchable haptics="selection"
                   key={so.id}
                   onPress={() => {
-                    haptic("selection");
                     setSort(so.id);
                   }}
                   scaleTo={0.94}
@@ -891,9 +888,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               {filter !== "All" ? ` · ${filter}` : ""}
             </Text>
 
-            <Touchable
+            <Touchable haptics="light"
               onPress={() => {
-                haptic("light");
                 setView("map");
               }}
               scaleTo={0.94}
@@ -1074,9 +1070,8 @@ function BusinessCard({
         {/* Action Toolbar */}
         <View style={s.cardFooter}>
           {hasCoords(b) ? (
-            <Touchable
+            <Touchable haptics="light"
               onPress={() => {
-                haptic("light");
                 void Linking.openURL(
                   `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`,
                 );

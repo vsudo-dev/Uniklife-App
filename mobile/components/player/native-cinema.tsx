@@ -757,9 +757,8 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <Touchable
+    <Touchable haptics="selection"
       onPress={() => {
-        haptic("selection");
         onPress();
       }}
       style={[styles.chip, on && { backgroundColor: accent, borderColor: accent }]}

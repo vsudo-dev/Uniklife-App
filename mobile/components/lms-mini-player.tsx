@@ -82,6 +82,19 @@ const OFFSCREEN_X = 480;
 /** Gap between the card and whatever is under it. */
 const GAP = 8;
 
+/** Card height (row 62 + progress track) plus the gap above what is under it. */
+const CARD_HEIGHT = 62 + 3;
+
+/**
+ * Extra bottom padding a scrolling screen needs while the mini player is
+ * docked, so its last rows can scroll clear of the card instead of hiding
+ * behind it. Zero when no lesson is minimised.
+ */
+export function useMiniPlayerInset(): number {
+  const { activeLesson, isMinimized } = usePlayer();
+  return activeLesson && isMinimized ? CARD_HEIGHT + GAP + 4 : 0;
+}
+
 export function LmsMiniPlayer() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();

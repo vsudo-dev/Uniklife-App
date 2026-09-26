@@ -7,6 +7,73 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Web ↔ mobile review, batch 1: mobile bugs and parity fixes
+
+A four-way review ran over web vs mobile screens and icons, mirrored data
+libraries, the admin area, and Supabase load at ~1,000 concurrent users. The
+findings were checked against the code before anything was changed. This
+batch is the low-risk, confirmed part. The admin restructure and the database
+work are larger and are proposed separately.
+
+### Fixed — mobile
+
+- **The LMS mini player covered the last rows of lists.** Screens reserved room
+  for the tab bar but not for the 62px card docked above it, so the end of the
+  feed, profile, learning, directory, notifications, events and communities
+  lists sat unreachable behind it. New `useMiniPlayerInset()` (exported from
+  `lms-mini-player.tsx`) adds the card's height only while a lesson is
+  minimised, applied on all seven screens.
+- **The Communities hub hard-coded 96px of bottom padding** and added the safe
+  area twice. It now uses the same tab-bar helper as every other tab.
+- **12 buttons and chips vibrated twice per tap.** `Touchable` already fires a
+  haptic, and these handlers fired a second one. Affected: channel scope chips,
+  directory map modes, district/category tiles and filters, the learning tabs,
+  the theme toggle, the community chips and a player control. The kind moved
+  onto the `Touchable` (`haptics="selection"`), so there is one buzz with the
+  same feel. The reaction tray was left alone: it deliberately turns off the
+  default buzz and plays a "success" one.
+- **Deep links:**
+  - `/products/<id>` redirected to a `/product` screen that doesn't exist, and
+    then showed "Couldn't open this link". The alias is removed.
+  - Three-segment links dropped their last part, so a help article
+    (`/content/help/getting-started`) opened a non-page. Those now say "Not in
+    the app yet" with the full path, so "open on web" works.
+  - `/habits` now opens the Tracker, and `/settings/language` and
+    `/settings/sync` open Settings.
+  - The route manifest no longer claims `/content/:kind/:slug` is supported.
+- **Learning tab icon** now matches the web's graduation cap (it was a
+  "teacher" glyph). Directory already matched: its icon is a storefront on
+  both.
+- **Removed a dead player table** (`FIT_MODES` in `lesson-player.tsx`) whose
+  glyph names didn't exist.
+- **A completed lesson could be marked "not completed" again from the app.** A
+  later partial-progress save wrote `completed: false` over an earlier `true`.
+  The web fixed this long ago; mobile now keeps a completion once it is set.
+- **Removed the free-access banner** from the mobile home feed
+  (`free-access-banner.tsx`, `lib/free-access.ts`). It advertised Pro/Max plans
+  that no longer exist, and the web had already dropped both it and its admin
+  editor.
+
+### Security
+
+- **Reserved usernames are now one list on both platforms.** Mobile reserved
+  22 handles and lacked `staff`, `official`, `moderator`, `root`, `system` and
+  others, so an app signup could claim a handle that impersonates staff. The
+  web lacked the app's own route names (`clubs`, `about`, `you`…). Both now
+  carry the same 61 names. The database still doesn't enforce the list; that
+  is part of the proposed database migration.
+
+### Key files
+
+- `mobile/components/lms-mini-player.tsx` and the seven screens listed above
+- `mobile/app/[feature]/[id].tsx`, `mobile/app/[feature]/[id]/[subroute].tsx`,
+  `mobile/app/+native-intent.ts`, `mobile/lib/route-manifest.ts`
+- `mobile/components/glass-tab-bar.tsx`, `mobile/components/lesson-player.tsx`,
+  `mobile/lib/lms.ts`, `mobile/app/(tabs)/home.tsx`
+- `frontend/src/lib/usernames.ts`, `mobile/lib/onboarding.ts`
+
+---
+
 ## 2026-09-26 — Repository split into frontend/, backend/ and mobile/
 
 ### Changed — repository layout

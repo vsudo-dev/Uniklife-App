@@ -24,7 +24,6 @@ import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
-import { FreeAccessBanner } from "@/components/free-access-banner";
 import { PromoBanner } from "@/components/promo-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
@@ -54,6 +53,7 @@ import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
 import { key, peek, put } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import type { FeedEvent, FeedPost } from "@/lib/types";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 /** Open create tab with post type / media intent pre-selected. */
 function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" }) {
@@ -74,6 +74,7 @@ export default function Home() {
   const surfaces = useSurfaces();
 
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const scrollY = useSharedValue(0);
   const paneProgress = useSharedValue(0);
   const headerH = xTopBarHeight(insets.top);
@@ -534,9 +535,6 @@ export default function Home() {
         maxToRenderPerBatch={4}
         ListHeaderComponent={
           <>
-            {/* Outside the For-you branch: a giveaway the member is already
-                receiving should not be hidden by which tab they left the feed on. */}
-            <FreeAccessBanner />
             {filter === "foryou" ? (
               <>
               <PromoBanner placement="home" />
@@ -605,7 +603,7 @@ export default function Home() {
         }
         contentContainerStyle={{
           paddingTop: headerH,
-          paddingBottom: glassTabBarHeight(insets.bottom) + 16,
+          paddingBottom: glassTabBarHeight(insets.bottom) + 16 + miniInset,
         }}
         refreshControl={
           features.pullToRefresh ? (
@@ -653,7 +651,7 @@ export default function Home() {
       <ExplorePanel
         style={styles.paneFill}
         paddingTop={headerH}
-        paddingBottom={glassTabBarHeight(insets.bottom) + 16}
+        paddingBottom={glassTabBarHeight(insets.bottom) + 16 + miniInset}
         onScroll={onExploreScroll}
         scrollY={exploreY}
       />

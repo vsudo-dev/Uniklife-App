@@ -628,7 +628,7 @@ export async function recordLessonView(input: {
       const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       const { data: existing } = await supabase
         .from("lesson_views")
-        .select("id, watched_seconds")
+        .select("id, watched_seconds, completed")
         .eq("user_id", input.userId)
         .eq("lesson_id", input.lessonId)
         .gte("created_at", since)
@@ -641,7 +641,9 @@ export async function recordLessonView(input: {
           .from("lesson_views")
           .update({
             watched_seconds: Math.max(prev, row.watched_seconds),
-            completed: row.completed || false,
+            // Never un-complete (web fixed the same bug): a later partial flush
+            // used to write false over an earlier true.
+            completed: row.completed || existing.completed === true,
             updated_at: row.updated_at,
           })
           .eq("id", existing.id);

@@ -61,6 +61,8 @@ import { useTheme } from "@/providers/theme-provider";
 import { useSession } from "@/providers/session-provider";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
 
 const PAD = 16;
 const GAP = 10;
@@ -88,6 +90,7 @@ export function CommunitiesHub({ title = "Communities", inTab = false }: { title
   const reduceMotion = useReducedMotion();
   const { me } = useSession();
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const { width } = useWindowDimensions();
   const COMMUNITIES_KEY = key("communities");
 
@@ -195,7 +198,7 @@ export function CommunitiesHub({ title = "Communities", inTab = false }: { title
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.blue} colors={[colors.blue]} progressBackgroundColor={colors.surface} progressViewOffset={H} />
           }
-          contentContainerStyle={{ paddingTop: H + 8, paddingBottom: (inTab ? 96 : 40) + insets.bottom, gap: 22 }}
+          contentContainerStyle={{ paddingTop: H + 8, paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16 + miniInset, gap: 22 }}
           showsVerticalScrollIndicator={false}
         >
           <View style={{ paddingHorizontal: PAD, gap: 10 }}>
@@ -306,7 +309,7 @@ function Chip({ label, Icon, on, count, onPress }: { label: string; Icon: Compon
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Touchable onPress={() => { haptic("selection"); onPress(); }} style={[s.chip, on && { backgroundColor: colors.blue }]} accessibilityRole="button" accessibilityLabel={label} selected={on}>
+    <Touchable haptics="selection" onPress={() => { onPress(); }} style={[s.chip, on && { backgroundColor: colors.blue }]} accessibilityRole="button" accessibilityLabel={label} selected={on}>
       <Icon size={13} color={on ? colors.white : colors.muted} strokeWidth={2.2} />
       <Text style={[s.chipText, on && { color: colors.white }]}>{label}</Text>
       {count ? <Text style={[s.chipCount, on && { color: colors.white, opacity: 0.85 }]}>{count}</Text> : null}

@@ -47,6 +47,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 type Tab = "upcoming" | "past";
 type Filter = "all" | "going" | "online" | "in-person";
@@ -67,6 +68,7 @@ export default function EventsScreen() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const headerHeight = glassHeaderHeight(insets.top, { tabs: true });
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
@@ -136,7 +138,7 @@ export default function EventsScreen() {
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: headerHeight + 8, paddingBottom: 40 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: headerHeight + 8, paddingBottom: 40 + insets.bottom + miniInset }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

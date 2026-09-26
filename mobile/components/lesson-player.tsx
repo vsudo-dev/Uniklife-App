@@ -89,12 +89,6 @@ const SLEEP_OPTIONS = [
   { label: "End of Lesson", minutes: -1 },
 ] as const;
 
-const FIT_MODES: { mode: VideoContentFit; label: string; icon: string }[] = [
-  { mode: "contain", label: "Fit to Screen (16:9)", icon: "fullscreen-exit" },
-  { mode: "cover", label: "Zoom to Fill", icon: "fullscreen" },
-  { mode: "fill", label: "Stretch to Fit", icon: "crop" },
-];
-
 /** Landscape cinema full view (YouTube / Netflix / Hotstar style). */
 async function enterLandscapeFullscreen() {
   try {

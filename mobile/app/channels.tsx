@@ -136,7 +136,7 @@ export default function ChannelsScreen() {
             const on = scope === sc.id;
             const n = sc.id === "discover" ? discoverCount : 0;
             return (
-              <Touchable key={sc.id} onPress={() => { haptic("selection"); setScope(sc.id); }} style={[s.chip, on && { backgroundColor: colors.blue }]} accessibilityRole="button" selected={on}>
+              <Touchable haptics="selection" key={sc.id} onPress={() => { setScope(sc.id); }} style={[s.chip, on && { backgroundColor: colors.blue }]} accessibilityRole="button" selected={on}>
                 <Text style={[s.chipText, on && { color: "#fff" }]}>{sc.label}</Text>
                 {n ? <Text style={[s.chipCount, on && { color: "#fff", opacity: 0.85 }]}>{n}</Text> : null}
               </Touchable>

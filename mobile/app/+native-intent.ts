@@ -54,6 +54,11 @@ const PATH_MAP: Record<string, string> = {
   "/otp": "/(auth)/login",
   // Web's workspace hub is gone; the business list is where editing starts.
   "/workspace": "/businesses",
+  // The web habit tracker is the Tracker screen here.
+  "/habits": "/tracker",
+  // Web settings has sub-pages; the app has one settings screen.
+  "/settings/language": "/settings",
+  "/settings/sync": "/settings",
 };
 
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {

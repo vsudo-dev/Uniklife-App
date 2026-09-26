@@ -72,6 +72,7 @@ import { useMemberLevel } from "@/lib/use-member-level";
 import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
@@ -89,6 +90,7 @@ export function LearningHub({
   const reduceMotion = useReducedMotion();
 
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const memberLevel = useMemberLevel();
@@ -365,7 +367,7 @@ export function LearningHub({
           contentContainerStyle={{
             paddingTop: H,
             // On the tab the floating glass bar sits over the bottom of the page.
-            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16,
+            paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16 + miniInset,
             paddingHorizontal: 14,
           }}
           refreshControl={
@@ -398,10 +400,9 @@ export function LearningHub({
               const on = tab === item.id || (tab === "board" && item.id === "certificates");
               const Icon = item.icon;
               return (
-                <Touchable
+                <Touchable haptics="selection"
                   key={item.id}
                   onPress={() => {
-                    haptic("selection");
                     setTab(item.id);
                   }}
                   selected={on}
