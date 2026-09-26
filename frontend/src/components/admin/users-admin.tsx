@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdminPoll } from "./use-admin-poll";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUrlChoice, useUrlParam } from "@/lib/url-state";
 import {
@@ -374,36 +375,9 @@ export function UsersAdmin() {
     })();
   }, []);
 
-  // Supabase realtime subscription
-  useEffect(() => {
-    let ch: { unsubscribe?: () => void } | null = null;
-    let cancelled = false;
-    (async () => {
-      const { supabase } = await import("@/lib/supabase/client");
-      if (!supabase) return;
-      const channel = supabase
-        .channel("admin-users")
-        .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => {
-          void loadUsers();
-        })
-        .on("postgres_changes", { event: "*", schema: "public", table: "businesses" }, () => {
-          void loadUsers();
-        })
-        .subscribe();
-      ch = channel;
-      if (cancelled) {
-        ch = null;
-        void supabase.removeChannel(channel as Parameters<typeof supabase.removeChannel>[0]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      void (async () => {
-        const { supabase } = await import("@/lib/supabase/client");
-        if (supabase && ch) void supabase.removeChannel(ch as Parameters<typeof supabase.removeChannel>[0]);
-      })();
-    };
-  }, [loadUsers]);
+  // A 60s visibility-aware poll. This was an unfiltered Realtime subscription
+  // to every profiles and businesses change on the platform.
+  useAdminPoll(loadUsers);
 
   // Client-side segment filters for page (business owners, senior levels, ai users)
   const filteredUsers = useMemo(() => {

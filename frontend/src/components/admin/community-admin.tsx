@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdminPoll } from "./use-admin-poll";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUrlChoice } from "@/lib/url-state";
 import {
@@ -239,22 +240,8 @@ export function CommunityAdmin() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    const client = supabase;
-    if (!client) return;
-    const ch = client
-      .channel("admin-communities")
-      .on("postgres_changes", { event: "*", schema: "public", table: "communities" }, () => {
-        void load();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "community_members" }, () => {
-        void load();
-      })
-      .subscribe();
-    return () => {
-      void client.removeChannel(ch);
-    };
-  }, [load]);
+  // A 60s visibility-aware poll rather than an unfiltered Realtime subscription.
+  useAdminPoll(load);
 
   const isMfg = (c: AdminCommunity) =>
     /manuf|industr|textil|fabri|foundr|metal|chem|auto|machin|engineer/i.test(`${c.category} ${c.name} ${c.type}`);

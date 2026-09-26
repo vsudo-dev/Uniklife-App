@@ -14,7 +14,6 @@ import {
   ExternalLink,
   FileText,
   Loader2,
-  MapPin,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -29,7 +28,7 @@ import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 import { cn } from "@/lib/utils";
-import { DistrictIconsAdmin } from "./district-icons-admin";
+import { useAdminPoll } from "./use-admin-poll";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 export type BizStatus = "draft" | "active" | "suspended" | "deleted";
@@ -64,7 +63,6 @@ export type AdminBusiness = {
   healthScore: number;
   followerCount: number;
   fanCount: number;
-  planKey: string;
   years: number;
   ownerId?: string;
   ownerName?: string;
@@ -128,7 +126,6 @@ function mapBiz(r: Record<string, unknown>): AdminBusiness {
     healthScore: n(r.health_score),
     followerCount: n(r.follower_count),
     fanCount: n(r.fan_count),
-    planKey: s(r.plan_key, "free"),
     years: n(r.years),
     ownerId: s(r.owner_id) || undefined,
     createdAt: s(r.created_at) || undefined,
@@ -156,7 +153,6 @@ export function BusinessesAdmin() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<AdminBusiness | null>(null);
   const [q, setQ] = useState("");
-  const [districtIconsOpen, setDistrictIconsOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | BizStatus>("all");
   /* "Show me the pending verifications" is the most-shared admin view here. */
   const writeStatusUrl = useUrlChoice(
@@ -254,22 +250,9 @@ export function BusinessesAdmin() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    const client = supabase;
-    if (!client) return;
-    const ch = client
-      .channel("admin-businesses")
-      .on("postgres_changes", { event: "*", schema: "public", table: "businesses" }, () => {
-        void load();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "business_members" }, () => {
-        void load();
-      })
-      .subscribe();
-    return () => {
-      void client.removeChannel(ch);
-    };
-  }, [load]);
+  // A 60s visibility-aware poll, not an unfiltered Realtime subscription to
+  // every businesses/business_members change on the platform.
+  useAdminPoll(load);
 
   const filtered = useMemo(() => {
     let list = rows;
@@ -314,25 +297,16 @@ export function BusinessesAdmin() {
         sub={
           loading
             ? "Loading businesses…"
-            : `${rows.length} business${rows.length === 1 ? "" : "es"} · live · real-time`
+            : `${rows.length} business${rows.length === 1 ? "" : "es"} · refreshes every minute`
         }
         actions={
           <div className="flex items-center gap-2">
-            <button type="button" className={btn("soft", "sm")} onClick={() => setDistrictIconsOpen(true)}>
-              <MapPin className="size-3.5" />
-              District icons
-            </button>
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
               {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               Refresh
             </button>
           </div>
         }
-      />
-      <DistrictIconsAdmin
-        open={districtIconsOpen}
-        onClose={() => setDistrictIconsOpen(false)}
-        listingPlaces={rows.map((b) => b.district || b.city).filter(Boolean)}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -688,7 +662,6 @@ function BusinessDetail({
             <p className="mt-1 font-mono text-[11px] text-ink-3">/{local.slug}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Pill tone="brand">Trust {local.trustScore}</Pill>
-              <Pill tone="muted">Plan {local.planKey}</Pill>
               {(local.gst || local.gstin) && <Pill tone="info">GST</Pill>}
               {local.msme && <Pill tone="info">MSME</Pill>}
               {local.exporter && <Pill tone="info">Exporter</Pill>}

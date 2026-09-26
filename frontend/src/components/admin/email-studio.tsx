@@ -423,7 +423,6 @@ function EventCatalogue({
 const CUSTOM_GROUPS = [
   { key: "custom", label: "Custom" },
   { key: "lifecycle", label: "Lifecycle" },
-  { key: "subscription", label: "Subscriptions & billing" },
   { key: "engagement", label: "Engagement" },
   { key: "system", label: "System" },
 ];
@@ -1840,7 +1839,7 @@ function SettingsTab({
           className="input"
           value={form.category}
           onChange={(e) => set("category", e.target.value)}
-          placeholder="lifecycle, auth, subscription…"
+          placeholder="lifecycle, auth, engagement…"
         />
       </Field>
 

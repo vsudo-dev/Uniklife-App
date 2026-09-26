@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Shield,
   ShieldCheck,
-  Undo2,
   UserCog,
   UserMinus,
   UserPlus,
@@ -64,23 +63,18 @@ import {
   type StaffMember,
 } from "@/lib/platform-rbac";
 import {
-  AUDIT_ACTIONS,
   decideApproval,
   formatMinutes,
   getSecurityPolicy,
   listApprovalRequests,
   listApprovalWorkflows,
-  listEnrichedAudit,
   listStaffDevices,
   listStaffMetrics,
-  logAuditEvent,
-  rollbackAudit,
   setDeviceStatus,
   submitApproval,
   updateSecurityPolicy,
   type ApprovalRequest,
   type ApprovalWorkflow,
-  type EnrichedAudit,
   type SecurityPolicy,
   type StaffDevice,
   type StaffMetrics,
@@ -105,10 +99,7 @@ export function StaffAdmin() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [teams, setTeams] = useState<PlatformTeam[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
-  const [enriched, setEnriched] = useState<EnrichedAudit[]>([]);
   const [metrics, setMetrics] = useState<StaffMetrics[]>([]);
-  const [policy, setPolicy] = useState<SecurityPolicy | null>(null);
-  const [devices, setDevices] = useState<StaffDevice[]>([]);
   const [workflows, setWorkflows] = useState<ApprovalWorkflow[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +107,7 @@ export function StaffAdmin() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, r, p, pg, d, t, a, en, m, pol, dev, wf, ap] = await Promise.all([
+      const [s, r, p, pg, d, t, a, m, wf, ap] = await Promise.all([
         listStaff(),
         listRoles(),
         listPermissions(),
@@ -124,10 +115,7 @@ export function StaffAdmin() {
         listDepartments(),
         listTeams(),
         listStaffAudit(80),
-        listEnrichedAudit(120),
         listStaffMetrics(),
-        getSecurityPolicy(),
-        listStaffDevices(),
         listApprovalWorkflows(),
         listApprovalRequests(),
       ]);
@@ -138,10 +126,7 @@ export function StaffAdmin() {
       setDepartments(d);
       setTeams(t);
       setAudit(a);
-      setEnriched(en);
       setMetrics(m);
-      setPolicy(pol);
-      setDevices(dev);
       setWorkflows(wf);
       setApprovals(ap);
     } finally {
@@ -168,7 +153,7 @@ export function StaffAdmin() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHead
           title="Staff, roles & permissions"
-          sub="Permission-driven multi-staff access — departments, teams, custom roles and full activity audit."
+          sub="Permission-driven multi-staff access — departments, teams and custom roles. Security policy and the audit log are under Security & Audit."
         />
         <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
           {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
@@ -239,25 +224,6 @@ export function StaffAdmin() {
             label: "Analytics",
             content: (
               <StaffAnalyticsPanel staff={staff} metrics={metrics} loading={loading} />
-            ),
-          },
-          {
-            id: "audit",
-            label: "Audit logs",
-            content: (
-              <EnrichedAuditPanel entries={enriched} loading={loading} can={can} onReload={load} />
-            ),
-          },
-          {
-            id: "security",
-            label: "Security",
-            content: (
-              <SecurityPanel
-                policy={policy}
-                devices={devices}
-                can={can}
-                onReload={load}
-              />
             ),
           },
           {
@@ -1812,144 +1778,27 @@ function StaffAnalyticsPanel({
   );
 }
 
-/* ============================== Audit logs §18 ============================== */
-
-function EnrichedAuditPanel({
-  entries,
-  loading,
-  can,
-  onReload,
-}: {
-  entries: EnrichedAudit[];
-  loading: boolean;
-  can: (p: string) => boolean;
-  onReload: () => Promise<void>;
-}) {
-  const [q, setQ] = useState("");
-  const filtered = useMemo(() => {
-    const n = q.trim().toLowerCase();
-    if (!n) return entries;
-    return entries.filter((e) =>
-      [e.action, e.actorName, e.subjectType, e.subjectId, e.reason, e.locationPath, e.ipAddress]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(n),
-    );
-  }, [entries, q]);
-
-  async function onRollback(id: string) {
-    if (!can("audit.configure") && !can("security.write") && !can("*")) {
-      toast("No permission to rollback", "danger");
-      return;
-    }
-    const res = await rollbackAudit(id, "Manual rollback from admin");
-    if (!res.ok) toast(res.error || "Rollback failed", "danger");
-    else {
-      toast("Audit entry marked rolled back", "success");
-      await onReload();
-    }
-  }
-
-  async function seedDemoActions() {
-    await Promise.all([
-      logAuditEvent({ action: AUDIT_ACTIONS.userViewed, subjectType: "user", subjectId: "demo", locationPath: "/admin/users" }),
-      logAuditEvent({
-        action: AUDIT_ACTIONS.businessEdited,
-        subjectType: "business",
-        subjectId: "demo",
-        oldValue: { city: "Surat" },
-        newValue: { city: "Ahmedabad" },
-        reason: "Address correction",
-      }),
-      logAuditEvent({ action: AUDIT_ACTIONS.communityApproved, subjectType: "community", subjectId: "demo" }),
-      logAuditEvent({ action: AUDIT_ACTIONS.refundIssued, subjectType: "payment", subjectId: "demo", newValue: { amount: 500 } }),
-      logAuditEvent({ action: AUDIT_ACTIONS.subscriptionUpdated, subjectType: "subscription", subjectId: "demo" }),
-      logAuditEvent({ action: AUDIT_ACTIONS.roleChanged, subjectType: "platform_staff", subjectId: "demo", oldValue: { role: "support_executive" }, newValue: { role: "operations_manager" } }),
-    ]);
-    toast("Sample audit events logged", "success");
-    await onReload();
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-12 text-ink-3">
-        <Loader2 className="size-4 animate-spin" /> Loading audit logs…
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="input max-w-sm" placeholder="Search who / what / where…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="button" className={btn("ghost", "sm")} onClick={() => void seedDemoActions()}>
-          Log sample events
-        </button>
-      </div>
-      <Panel title="Audit logs" sub="Who · What · When · Where · Old · New · Reason · IP · Device · Rollback">
-        {!filtered.length ? (
-          <EmptyState
-            title="No audit entries"
-            description="User Viewed, Business Edited, Community Approved, Refund Issued, Subscription Updated, Role Changed — everything is logged."
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1100px] text-left text-[12px]">
-              <thead>
-                <tr className="border-b border-line">
-                  {["When", "Who", "What", "Where", "Old", "New", "Reason", "IP", "Device", ""].map((h) => (
-                    <th key={h} className="px-3 py-2 text-[11px] font-bold uppercase text-ink-3">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.map((e) => (
-                  <tr key={e.id} className={cn(e.rolledBack && "opacity-50")}>
-                    <td className="px-3 py-2 whitespace-nowrap text-ink-3">
-                      {e.createdAt ? new Date(e.createdAt).toLocaleString() : "—"}
-                    </td>
-                    <td className="px-3 py-2 font-semibold">{e.actorName || "—"}</td>
-                    <td className="px-3 py-2">
-                      <span className="font-semibold">{e.action}</span>
-                      {e.subjectType ? (
-                        <span className="block text-[10px] text-ink-3">
-                          {e.subjectType}:{e.subjectId}
-                        </span>
-                      ) : null}
-                      {e.rolledBack ? <Pill tone="muted">rolled back</Pill> : null}
-                    </td>
-                    <td className="px-3 py-2 text-ink-3 font-mono text-[11px]">{e.locationPath || "—"}</td>
-                    <td className="px-3 py-2 max-w-[120px] truncate text-[11px] text-ink-3">
-                      {e.oldValue != null ? JSON.stringify(e.oldValue) : "—"}
-                    </td>
-                    <td className="px-3 py-2 max-w-[120px] truncate text-[11px] text-ink-3">
-                      {e.newValue != null ? JSON.stringify(e.newValue) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-ink-3">{e.reason || "—"}</td>
-                    <td className="px-3 py-2 text-ink-3">{e.ipAddress || "—"}</td>
-                    <td className="px-3 py-2 text-ink-3">{e.device || "—"}</td>
-                    <td className="px-3 py-2">
-                      {!e.rolledBack && (can("audit.configure") || can("security.write") || can("*")) && (
-                        <button type="button" className={btn("ghost", "sm")} onClick={() => void onRollback(e.id)} title="Rollback">
-                          <Undo2 className="size-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-    </div>
-  );
-}
-
 /* ============================== Security §19 ============================== */
+
+/**
+ * Staff sessions & devices — the staff-side security policy (platform_security_policy)
+ * and the device approval list. Rendered inside Security & Audit → Auth policy;
+ * it loads its own data now that it no longer lives on the Staff page.
+ */
+export function StaffSessionsPanel() {
+  const { can } = useStaffAccess();
+  const [policy, setPolicy] = useState<SecurityPolicy | null>(null);
+  const [devices, setDevices] = useState<StaffDevice[]>([]);
+  const load = useCallback(async () => {
+    const [pol, dev] = await Promise.all([getSecurityPolicy(), listStaffDevices()]);
+    setPolicy(pol);
+    setDevices(dev);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return <SecurityPanel policy={policy} devices={devices} can={can} onReload={load} />;
+}
 
 function SecurityPanel({
   policy,

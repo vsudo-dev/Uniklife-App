@@ -42,7 +42,6 @@ import {
 } from "@/lib/communications";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { EmailStudio } from "./email-studio";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 const CHANNELS: { id: CommChannel; label: string; icon: typeof Mail }[] = [
@@ -51,7 +50,15 @@ const CHANNELS: { id: CommChannel; label: string; icon: typeof Mail }[] = [
   { id: "sms", label: "SMS", icon: Smartphone },
 ];
 
-export function CommunicationsAdmin() {
+/**
+ * `providers` — sending providers and delivery logs.
+ * `templates` — WhatsApp & SMS templates.
+ *
+ * Email templates are NOT here: they live only in Communications → Email
+ * templates (EmailStudio). An embedded copy used to sit in this screen, which
+ * let `notifications.view` reach email templates without `communications.read`.
+ */
+export function CommunicationsAdmin({ view = "providers" }: { view?: "providers" | "templates" }) {
   const [providers, setProviders] = useState<CommProvider[]>([]);
   const [templates, setTemplates] = useState<CommTemplate[]>([]);
   const [logs, setLogs] = useState<CommLog[]>([]);
@@ -97,8 +104,8 @@ export function CommunicationsAdmin() {
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Communications"
-        sub="Email, WhatsApp & SMS providers · templates · delivery logs — India-ready stack"
+        title={view === "templates" ? "WhatsApp & SMS templates" : "Providers & delivery"}
+        sub={view === "templates" ? "Short text messages tied to an approved provider template id" : "Email, WhatsApp & SMS providers and delivery logs — India-ready stack"}
         actions={
           <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
@@ -120,8 +127,8 @@ export function CommunicationsAdmin() {
         </div>
       ) : (
         <Tabs
-        urlKey="tab"
-          defaultId="providers"
+          urlKey="tab"
+          defaultId={view === "templates" ? "templates" : "providers"}
           items={[
             {
               id: "providers",
@@ -151,16 +158,6 @@ export function CommunicationsAdmin() {
                   }}
                 />
               ),
-            },
-            {
-              /* Email gets the studio — designer, event tagging, live preview.
-                 WhatsApp and SMS stay on the plain editor below: they are short
-                 text plus an approved provider template id, so a visual email
-                 builder would be the wrong tool. */
-              id: "email-templates",
-              label: "Email templates",
-              badge: templates.filter((t) => t.channel === "email").length || undefined,
-              content: <EmailStudio />,
             },
             {
               id: "templates",
@@ -195,7 +192,7 @@ export function CommunicationsAdmin() {
               badge: logs.length || undefined,
               content: <LogsTab logs={logs} />,
             },
-          ]}
+          ].filter((t) => (view === "templates" ? t.id === "templates" : t.id !== "templates"))}
         />
       )}
 

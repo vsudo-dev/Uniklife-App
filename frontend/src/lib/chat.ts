@@ -910,23 +910,27 @@ export async function searchPeople(
     .filter((p) => p.id && !exclude.has(p.id));
 }
 
-/** Subscribe when the other party updates last_read_at (read receipts). */
+/**
+ * Subscribe when the other party updates last_read_at (read receipts).
+ *
+ * Called when a thread is opened, so the same conversation-filtered channel
+ * also carries that thread's live messages (INSERT) and soft deletes (UPDATE)
+ * to the global message / delete handlers. Bounded to MAX_OPEN_THREADS
+ * channels; the least recently opened is dropped beyond that.
+ */
 export function subscribePeerReadReceipts(
   conversationId: string,
   onPeerRead: (lastReadAt: string | null) => void,
 ): () => void {
   if (!supabase || !conversationId) return () => {};
+  removeOpenThread(conversationId);
   const name = nextChannelName(`read-${conversationId.slice(0, 8)}`);
   const channel = supabase.channel(name);
+  const filter = `conversation_id=eq.${conversationId}`;
   channel
     .on(
       "postgres_changes",
-      {
-        event: "UPDATE",
-        schema: "public",
-        table: "conversation_participants",
-        filter: `conversation_id=eq.${conversationId}`,
-      },
+      { event: "UPDATE", schema: "public", table: "conversation_participants", filter },
       (payload) => {
         void (async () => {
           const { data: auth } = await supabase!.auth.getUser();
@@ -937,8 +941,35 @@ export function subscribePeerReadReceipts(
         })();
       },
     )
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "messages", filter },
+      (payload) => deliverMessage(toInsertPayload(payload.new as Row)),
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "messages", filter },
+      (payload) => {
+        const handler = globalDelHandler;
+        if (!handler) return;
+        const n = payload.new as Row;
+        const body = (n.body && typeof n.body === "object" ? n.body : {}) as Row;
+        if (!isRowDeleted(n, body)) return;
+        const id = s(n.id);
+        if (!id) return;
+        handler({ id, conversation_id: s(n.conversation_id), mode: "tombstone" });
+      },
+    )
     .subscribe();
-  return () => hardRemoveChannel(channel);
+  openThreadChannels.set(conversationId, channel);
+  while (openThreadChannels.size > MAX_OPEN_THREADS) {
+    const oldest = openThreadChannels.keys().next().value as string;
+    removeOpenThread(oldest);
+  }
+  return () => {
+    if (openThreadChannels.get(conversationId) === channel) removeOpenThread(conversationId);
+    else hardRemoveChannel(channel);
+  };
 }
 
 /** Upload a voice blob to storage; returns public URL.
@@ -1395,12 +1426,38 @@ export type MessageDeleteEvent = {
  */
 type RealtimeChannel = ReturnType<NonNullable<typeof supabase>["channel"]>;
 
-let globalMsgsChannel: RealtimeChannel | null = null;
+/*
+ * Scaling rule: no realtime subscription here is platform-wide. Every channel
+ * carries a server-side filter scoped to the signed-in member or to a thread
+ * they have open, so one message does not wake every connected client.
+ *
+ *  - inbox channel: conversation_participants filtered by user_id. The 0181
+ *    trigger bumps unread_count on each incoming message, so this is the
+ *    "something new in conversation X" signal; new rows are then fetched for
+ *    that conversation only (catch-up) and fed to the message handler.
+ *  - open-thread channels: messages filtered by conversation_id, for the
+ *    conversations opened via subscribePeerReadReceipts (bounded, LRU).
+ *  - reactions: message_reactions filtered by message_id=in.(visible ids).
+ */
 let globalMsgsHandler: ((row: MessageInsertPayload) => void) | null = null;
-let globalConvListChannel: RealtimeChannel | null = null;
 let globalConvListHandler: (() => void) | null = null;
-let globalDelChannel: RealtimeChannel | null = null;
 let globalDelHandler: ((row: MessageDeleteEvent) => void) | null = null;
+let inboxChannel: RealtimeChannel | null = null;
+let inboxStarting: Promise<void> | null = null;
+/** Bumped on reset so a slow async start does not resurrect a torn-down bus. */
+let inboxGeneration = 0;
+/** Per conversation: newest created_at already delivered to the handler. */
+const convWatermark = new Map<string, string>();
+/** Lower bound for catch-up of conversations not yet seen (2 min clock-skew margin). */
+let inboxOpenedAt = "";
+const catchUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Conversations with a live, conversation-filtered channel (LRU order). */
+const MAX_OPEN_THREADS = 4;
+const openThreadChannels = new Map<string, RealtimeChannel>();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(v: string): boolean {
+  return UUID_RE.test(v);
+}
 let channelSeq = 0;
 
 function nextChannelName(prefix: string): string {
@@ -1434,6 +1491,7 @@ export async function loadMessageReactions(
 ): Promise<Map<string, MessageReaction[]>> {
   const out = new Map<string, MessageReaction[]>();
   if (!supabase || !messageIds.length) return out;
+  rememberReactionIds(messageIds.slice(0, MAX_REACTION_FILTER_IDS));
 
   const { data, error } = await supabase
     .from("message_reactions")
@@ -1505,38 +1563,167 @@ export async function toggleMessageReaction(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+/* Message ids the open thread(s) are showing — fed by loadMessageReactions. */
+const MAX_REACTION_FILTER_IDS = 100; // realtime "in" filter limit
+let reactionWatchIds: string[] = [];
+const reactionHandlers = new Set<(messageId: string) => void>();
+let reactionChannel: RealtimeChannel | null = null;
+let reactionChannelKey = "";
+
+function rememberReactionIds(ids: string[]) {
+  if (!ids.length) return;
+  const merged = [...reactionWatchIds.filter((id) => !ids.includes(id)), ...ids];
+  reactionWatchIds = merged.slice(-MAX_REACTION_FILTER_IDS);
+  syncReactionChannel();
+}
+
+function syncReactionChannel() {
+  const ids = reactionHandlers.size ? reactionWatchIds.filter((id) => isUuid(id)) : [];
+  const key = ids.join(",");
+  if (key === reactionChannelKey) return;
+  hardRemoveChannel(reactionChannel);
+  reactionChannel = null;
+  reactionChannelKey = key;
+  if (!ids.length || !supabase) return;
+  const channel = supabase.channel(nextChannelName("msg-reactions"));
+  /* INSERT only: Postgres Changes cannot filter DELETE events, so a peer
+     removing a reaction shows on the next thread load / own refresh. */
+  channel.on(
+    "postgres_changes",
+    {
+      event: "INSERT",
+      schema: "public",
+      table: "message_reactions",
+      filter: `message_id=in.(${key})`,
+    },
+    (payload) => {
+      const mid = s((payload.new as Row)?.message_id);
+      if (!mid) return;
+      for (const h of reactionHandlers) h(mid);
+    },
+  );
+  channel.subscribe();
+  reactionChannel = channel;
+}
+
 /**
  * Watch reactions while a thread is open.
  *
- * Unfiltered on purpose: `message_reactions` has no conversation column to
- * filter on, and adding one would be a second copy of a fact that already
- * exists on the message. RLS decides what arrives — only threads this member is
- * in — and the caller ignores ids it is not showing. The alternative, a column
- * duplicated on every reaction row for the sake of one subscription filter, is
- * a worse trade at this size.
+ * Filtered to the message ids the thread has loaded reactions for (the last
+ * 100), rather than the whole table — message_reactions has no conversation
+ * column. The filter follows loadMessageReactions automatically.
  */
 export function subscribeToMessageReactions(onChange: (messageId: string) => void): () => void {
   if (!supabase) return () => {};
-  const channel = supabase.channel(nextChannelName("msg-reactions"));
-  for (const event of ["INSERT", "DELETE"] as const) {
-    channel.on(
-      "postgres_changes",
-      { event, schema: "public", table: "message_reactions" },
-      (payload) => {
-        const row = (event === "INSERT" ? payload.new : payload.old) as Row;
-        const mid = s(row?.message_id);
-        if (mid) onChange(mid);
-      },
-    );
-  }
-  channel.subscribe();
+  reactionHandlers.add(onChange);
+  syncReactionChannel();
   return () => {
-    try {
-      void supabase?.removeChannel(channel);
-    } catch {
-      /* already gone */
-    }
+    reactionHandlers.delete(onChange);
+    syncReactionChannel();
   };
+}
+
+function toInsertPayload(n: Row): MessageInsertPayload {
+  return {
+    id: s(n.id),
+    conversation_id: s(n.conversation_id),
+    sender_id: s(n.sender_id),
+    kind: s(n.kind, "text"),
+    body: (n.body && typeof n.body === "object" ? n.body : {}) as Record<string, unknown>,
+    created_at: s(n.created_at),
+  };
+}
+
+function deliverMessage(row: MessageInsertPayload) {
+  const prev = convWatermark.get(row.conversation_id);
+  if (row.created_at && (!prev || row.created_at > prev)) {
+    convWatermark.set(row.conversation_id, row.created_at);
+  }
+  globalMsgsHandler?.(row);
+}
+
+/** Fetch rows newer than the watermark for ONE conversation (inbox signal). */
+async function catchUpConversation(conversationId: string) {
+  if (!supabase || !globalMsgsHandler || !isUuid(conversationId)) return;
+  // An open thread already streams its own inserts.
+  if (openThreadChannels.has(conversationId)) return;
+  const since = convWatermark.get(conversationId) ?? inboxOpenedAt;
+  let q = supabase
+    .from("messages")
+    .select("id, conversation_id, sender_id, kind, body, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (since) q = q.gt("created_at", since);
+  const { data, error } = await q;
+  if (error || !data) return;
+  for (const r of data as Row[]) deliverMessage(toInsertPayload(r));
+}
+
+function scheduleCatchUp(conversationId: string) {
+  if (!conversationId) return;
+  const prev = catchUpTimers.get(conversationId);
+  if (prev) clearTimeout(prev);
+  catchUpTimers.set(
+    conversationId,
+    setTimeout(() => {
+      catchUpTimers.delete(conversationId);
+      void catchUpConversation(conversationId);
+    }, 150),
+  );
+}
+
+/** One user-filtered conversation_participants channel per client. */
+function ensureInboxChannel(): Promise<void> {
+  if (inboxChannel) return Promise.resolve();
+  if (inboxStarting) return inboxStarting;
+  const gen = inboxGeneration;
+  inboxStarting = (async () => {
+    const client = supabase;
+    if (!client) return;
+    const { data } = await client.auth.getSession();
+    const uid = data.session?.user.id;
+    if (!uid || gen !== inboxGeneration || inboxChannel) return;
+    if (!globalMsgsHandler && !globalConvListHandler) return;
+    inboxOpenedAt = new Date(Date.now() - 120_000).toISOString();
+    const filter = `user_id=eq.${uid}`;
+    const onRow = (payload: { new?: unknown; old?: unknown }) => {
+      const fresh = payload.new as Row | undefined;
+      const row = (fresh && Object.keys(fresh).length ? fresh : (payload.old as Row | undefined)) ?? {};
+      globalConvListHandler?.();
+      scheduleCatchUp(s(row.conversation_id));
+    };
+    const channel = client.channel(nextChannelName(`inbox-${uid.slice(0, 8)}`));
+    for (const event of ["INSERT", "UPDATE", "DELETE"] as const) {
+      channel.on(
+        "postgres_changes",
+        { event, schema: "public", table: "conversation_participants", filter },
+        onRow,
+      );
+    }
+    channel.subscribe();
+    inboxChannel = channel;
+  })()
+    .catch(() => {
+      /* offline — next hydrate retries */
+    })
+    .finally(() => {
+      inboxStarting = null;
+    });
+  return inboxStarting;
+}
+
+function releaseInboxIfIdle() {
+  if (globalMsgsHandler || globalConvListHandler) return;
+  hardRemoveChannel(inboxChannel);
+  inboxChannel = null;
+}
+
+function removeOpenThread(conversationId: string) {
+  const ch = openThreadChannels.get(conversationId);
+  if (!ch) return;
+  openThreadChannels.delete(conversationId);
+  hardRemoveChannel(ch);
 }
 
 export function subscribeToMessages(
@@ -1557,168 +1744,73 @@ export function subscribeToMessages(
         table: "messages",
         filter: `conversation_id=eq.${conversationId}`,
       },
-      (payload) => {
-        const n = payload.new as Row;
-        onInsert({
-          id: s(n.id),
-          conversation_id: s(n.conversation_id),
-          sender_id: s(n.sender_id),
-          kind: s(n.kind, "text"),
-          body: (n.body && typeof n.body === "object" ? n.body : {}) as Record<string, unknown>,
-          created_at: s(n.created_at),
-        });
-      },
+      (payload) => onInsert(toInsertPayload(payload.new as Row)),
     );
     channel.subscribe();
     return () => hardRemoveChannel(channel);
   }
 
-  // Global bus: swap handler if already live — never re-bind .on() after subscribe
+  // Global bus: user-scoped inbox signal + per-conversation catch-up.
   globalMsgsHandler = onInsert;
-  if (globalMsgsChannel) {
-    return () => {
-      if (globalMsgsHandler === onInsert) globalMsgsHandler = null;
-    };
-  }
-
-  hardRemoveChannel(globalMsgsChannel);
-  const channel = supabase.channel(nextChannelName("msgs-all"));
-  channel.on(
-    "postgres_changes",
-    {
-      event: "INSERT",
-      schema: "public",
-      table: "messages",
-    },
-    (payload) => {
-      const handler = globalMsgsHandler;
-      if (!handler) return;
-      const n = payload.new as Row;
-      handler({
-        id: s(n.id),
-        conversation_id: s(n.conversation_id),
-        sender_id: s(n.sender_id),
-        kind: s(n.kind, "text"),
-        body: (n.body && typeof n.body === "object" ? n.body : {}) as Record<string, unknown>,
-        created_at: s(n.created_at),
-      });
-    },
-  );
-  channel.subscribe();
-  globalMsgsChannel = channel;
-
+  void ensureInboxChannel();
   return () => {
-    if (globalMsgsHandler === onInsert) globalMsgsHandler = null;
-    // Only tear down the bus when explicitly closed by messaging teardown
-    if (globalMsgsChannel === channel) {
-      hardRemoveChannel(channel);
-      globalMsgsChannel = null;
+    if (globalMsgsHandler === onInsert) {
+      globalMsgsHandler = null;
+      releaseInboxIfIdle();
     }
   };
 }
 
 /**
- * Subscribe to soft-delete (UPDATE) and hard-delete (DELETE) so peers update
- * live. Soft-delete shows “This message was deleted”; hard-delete removes it.
+ * Soft-delete (UPDATE → tombstone) and hard-delete events so peers update live.
+ *
+ * Delivered only for conversations open in this client (conversation-filtered
+ * channels). Postgres Changes cannot filter DELETE, so hard deletes by a peer
+ * appear when the thread is next loaded rather than live.
  */
 export function subscribeToMessageDeletes(
   onDelete: (row: MessageDeleteEvent) => void,
 ): () => void {
   if (!supabase) return () => {};
   globalDelHandler = onDelete;
-  if (globalDelChannel) {
-    return () => {
-      if (globalDelHandler === onDelete) globalDelHandler = null;
-    };
-  }
-  const channel = supabase.channel(nextChannelName("msgs-del"));
-  channel.on(
-    "postgres_changes",
-    { event: "DELETE", schema: "public", table: "messages" },
-    (payload) => {
-      const handler = globalDelHandler;
-      if (!handler) return;
-      const o = payload.old as Row;
-      const id = s(o.id);
-      if (!id) return;
-      handler({ id, conversation_id: s(o.conversation_id), mode: "remove" });
-    },
-  );
-  channel.on(
-    "postgres_changes",
-    { event: "UPDATE", schema: "public", table: "messages" },
-    (payload) => {
-      const handler = globalDelHandler;
-      if (!handler) return;
-      const n = payload.new as Row;
-      const body = (n.body && typeof n.body === "object" ? n.body : {}) as Row;
-      if (!isRowDeleted(n, body)) return;
-      const id = s(n.id);
-      if (!id) return;
-      handler({
-        id,
-        conversation_id: s(n.conversation_id),
-        mode: "tombstone",
-      });
-    },
-  );
-  channel.subscribe();
-  globalDelChannel = channel;
   return () => {
     if (globalDelHandler === onDelete) globalDelHandler = null;
-    if (globalDelChannel === channel) {
-      hardRemoveChannel(channel);
-      globalDelChannel = null;
-    }
   };
 }
 
 /** Force-close the global message bus (auth logout / full rehydrate). */
 export function resetMessageSubscriptions() {
-  hardRemoveChannel(globalMsgsChannel);
-  globalMsgsChannel = null;
+  inboxGeneration += 1;
+  hardRemoveChannel(inboxChannel);
+  inboxChannel = null;
+  inboxStarting = null;
   globalMsgsHandler = null;
-  hardRemoveChannel(globalDelChannel);
-  globalDelChannel = null;
   globalDelHandler = null;
-  hardRemoveChannel(globalConvListChannel);
-  globalConvListChannel = null;
   globalConvListHandler = null;
+  for (const id of [...openThreadChannels.keys()]) removeOpenThread(id);
+  for (const tm of catchUpTimers.values()) clearTimeout(tm);
+  catchUpTimers.clear();
+  convWatermark.clear();
+  reactionWatchIds = [];
+  syncReactionChannel();
   /* The room shapes belong to the signed-in member — another account must not
      inherit "you are an admin here" from the last one. */
   resetConvMeta();
 }
 
+/**
+ * Inbox list changes (new thread, unread bump, read, left). Driven by the
+ * member's own conversation_participants rows — the 0181 trigger bumps
+ * unread_count for every incoming message, which is the list's signal.
+ */
 export function subscribeToConversationList(onChange: () => void): () => void {
   if (!supabase) return () => {};
-
   globalConvListHandler = onChange;
-  if (globalConvListChannel) {
-    return () => {
-      if (globalConvListHandler === onChange) globalConvListHandler = null;
-    };
-  }
-
-  const channel = supabase.channel(nextChannelName("conv-list"));
-  channel
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "conversations" },
-      () => globalConvListHandler?.(),
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "conversation_participants" },
-      () => globalConvListHandler?.(),
-    );
-  channel.subscribe();
-  globalConvListChannel = channel;
-
+  void ensureInboxChannel();
   return () => {
-    if (globalConvListHandler === onChange) globalConvListHandler = null;
-    if (globalConvListChannel === channel) {
-      hardRemoveChannel(channel);
-      globalConvListChannel = null;
+    if (globalConvListHandler === onChange) {
+      globalConvListHandler = null;
+      releaseInboxIfIdle();
     }
   };
 }

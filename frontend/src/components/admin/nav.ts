@@ -1,21 +1,15 @@
 import type { LucideIcon } from "@/components/ui/icons";
 import { SLUG_PERMISSION, SLUG_TAB_PERMISSIONS } from "@/lib/platform-rbac";
 import {
-  Zap,
-  BarChart3,
   Building2,
-  CalendarDays,
-  Contact,
   GraduationCap,
   LayoutDashboard,
-  LifeBuoy,
   Megaphone,
-  ShieldAlert,
-  ShieldCheck,
+  Newspaper,
   Settings,
-  Target,
-  UsersRound,
+  ShieldCheck,
   Users,
+  UsersRound,
   Wallet,
 } from "@/components/ui/icons";
 
@@ -38,90 +32,107 @@ export type AdminNavTab = { id: string; label: string };
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
 
 /* ===========================================================================
-   The admin console's shape.
+   The admin console's shape — ten top-level areas.
 
-   This was 32 entries across four groups, with "Config" alone holding eleven —
-   Branding, Mobile App, Feed showcase, Levels & features, Database, Storage,
-   CMS, SEO, Reports, API & Integrations and Automations, each a top-level
-   destination. Finding a setting meant knowing which of the eleven someone had
-   filed it under, and "Feed showcase" was not even its own screen: it rendered
-   `<CmsAdmin defaultTab="feed" />`, the CMS section's own tab given a second
-   entry in the sidebar.
+   Overview · People · Community · Business & Directory · Learning & Events ·
+   Content & Engagement · Communications · Money · Platform & Settings ·
+   Security & Audit.
 
-   Now: related work sits together, and everything that configures the platform
-   is under Settings.
+   Before this (2026-09-26) it was 18 entries in four groups, with the same
+   thing reachable in two places (email templates inside Campaigns AND under
+   Messaging; the audit log under Staff AND in Reports AND in Staff's own inner
+   tab; Partner sync under Integrations AND inside API & webhooks) and
+   configuration spread between Settings, Integrations and three top-level
+   screens.
 
    PERMISSIONS ARE NOT MERGED ALONG WITH THE PAGES
 
-   Merging screens is a navigation change, not an access change. Staff & roles,
-   Security and Audit logs share a page now but remain `staff.view`,
-   `security.view` and `audit.view` — three separate grants, which migrations
-   0219-0223 exist to keep apart. So each tab carries its own permission, the
+   Merging screens is a navigation change, not an access change. Each tab
+   carries its own permission (SLUG_TAB_PERMISSIONS in lib/platform-rbac), the
    section shows only the tabs the viewer holds, and the section itself opens
-   for anyone holding ANY of them. Holding `staff.view` gets you the Staff tab
-   and nothing else on that page.
+   for anyone holding ANY of them.
    =========================================================================== */
 
 /* slug "" === /admin (Overview). Everything else is /admin/<slug>. */
 export const ADMIN_NAV: AdminNavGroup[] = [
   {
-    label: "Platform",
-    items: [
-      { slug: "", label: "Overview", icon: LayoutDashboard },
-      { slug: "users", label: "Users", icon: Users },
-      { slug: "businesses", label: "Businesses", icon: Building2 },
-      {
-        slug: "spaces",
-        label: "Spaces",
-        icon: UsersRound,
-        tabs: [
-          { id: "communities", label: "Communities" },
-          { id: "groups", label: "Groups & channels" },
-        ],
-      },
-      { slug: "learning", label: "Learning", icon: GraduationCap },
-      { slug: "events", label: "Events", icon: CalendarDays },
-      { slug: "tracker", label: "Tracker", icon: Target },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { slug: "moderation", label: "Moderation", icon: ShieldAlert },
-      { slug: "support", label: "Support", icon: LifeBuoy },
-      { slug: "crm", label: "CRM", icon: Contact },
-      {
-        slug: "staff",
-        label: "Staff & access",
-        icon: ShieldCheck,
-        tabs: [
-          { id: "staff", label: "Staff & roles" },
-          { id: "security", label: "Security" },
-          { id: "logs", label: "Audit logs" },
-        ],
-      },
-    ],
-  },
-  {
-    label: "Growth",
+    label: "Run",
     items: [
       {
-        slug: "analytics",
-        label: "Analytics & reports",
-        icon: BarChart3,
+        slug: "",
+        label: "Overview",
+        icon: LayoutDashboard,
         tabs: [
+          { id: "overview", label: "Overview" },
           { id: "analytics", label: "Analytics" },
           { id: "reports", label: "Reports" },
         ],
       },
       {
-        slug: "messaging",
-        label: "Messaging",
+        slug: "people",
+        label: "People",
+        icon: Users,
+        tabs: [
+          { id: "members", label: "Members" },
+          { id: "staff", label: "Staff & roles" },
+          { id: "crm", label: "CRM" },
+        ],
+      },
+      {
+        slug: "community",
+        label: "Community",
+        icon: UsersRound,
+        tabs: [
+          { id: "communities", label: "Communities" },
+          { id: "groups", label: "Groups & channels" },
+          { id: "moderation", label: "Moderation" },
+          { id: "support", label: "Support" },
+        ],
+      },
+      {
+        slug: "business",
+        label: "Business & Directory",
+        icon: Building2,
+        tabs: [
+          { id: "businesses", label: "Businesses" },
+          { id: "district-icons", label: "District icons" },
+        ],
+      },
+      {
+        slug: "learning",
+        label: "Learning & Events",
+        icon: GraduationCap,
+        tabs: [
+          { id: "courses", label: "Courses" },
+          { id: "progression", label: "Progression" },
+          { id: "tracker", label: "Tracker" },
+          { id: "events", label: "Events" },
+        ],
+      },
+    ],
+  },
+  {
+    label: "Engage",
+    items: [
+      {
+        slug: "content",
+        label: "Content & Engagement",
+        icon: Newspaper,
+        tabs: [
+          { id: "cms", label: "CMS pages" },
+          { id: "showcase", label: "Home showcase" },
+          { id: "seo", label: "SEO" },
+        ],
+      },
+      {
+        slug: "communications",
+        label: "Communications",
         icon: Megaphone,
         tabs: [
-          { id: "campaigns", label: "Campaigns" },
+          { id: "providers", label: "Providers" },
           { id: "email", label: "Email templates" },
-          { id: "push", label: "Notifications" },
+          { id: "templates", label: "WhatsApp & SMS templates" },
+          { id: "send", label: "Send / Notifications" },
         ],
       },
       {
@@ -129,7 +140,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Money",
         icon: Wallet,
         tabs: [
-          { id: "monetization", label: "Payments & gateways" },
+          { id: "gateways", label: "Gateways" },
           { id: "affiliate", label: "Affiliate" },
         ],
       },
@@ -139,28 +150,28 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "Configure",
     items: [
       {
-        slug: "settings",
-        label: "Settings",
+        slug: "platform",
+        label: "Platform & Settings",
         icon: Settings,
         tabs: [
           { id: "branding", label: "Branding" },
           { id: "mobile", label: "Mobile app" },
-          { id: "content", label: "Content & CMS" },
-          { id: "seo", label: "SEO" },
-          { id: "levels", label: "Levels & features" },
+          { id: "flags", label: "Feature flags & kill-switch" },
           { id: "ai", label: "AI" },
           { id: "storage", label: "Storage" },
           { id: "database", label: "Database" },
-        ],
-      },
-      {
-        slug: "integrations",
-        label: "Integrations",
-        icon: Zap,
-        tabs: [
           { id: "api", label: "API & webhooks" },
           { id: "sync", label: "Partner sync" },
           { id: "automations", label: "Automations" },
+        ],
+      },
+      {
+        slug: "security",
+        label: "Security & Audit",
+        icon: ShieldCheck,
+        tabs: [
+          { id: "auth", label: "Auth policy" },
+          { id: "audit", label: "Audit log" },
         ],
       },
     ],
@@ -188,33 +199,187 @@ export function visibleTabs(slug: string, can: (perm: string) => boolean): Admin
   return item.tabs.filter((t) => can(perms[t.id] ?? SLUG_PERMISSION[slug] ?? "admin.access"));
 }
 
-/**
- * Where a retired slug now lives.
- *
- * The old URLs are in bookmarks, in links people have sent each other and in
- * the odd `href` elsewhere in the app, so they redirect rather than 404. The
- * value is a path with the tab already selected, which is why the tab ids above
- * are worth pinning down.
- */
+/* ===========================================================================
+   Old URLs.
+
+   They are in bookmarks, in links people have sent each other and in `href`s
+   elsewhere in the app (lib/tracker/config.tsx, event links), so they redirect
+   rather than 404. Three layers, most specific first:
+
+     1. ADMIN_TAB_REDIRECTS     — an inner `?tab=` that moved to another place
+     2. ADMIN_SECTION_REDIRECTS — a merged page's old `?section=`
+     3. ADMIN_SLUG_REDIRECTS    — a retired slug
+
+   Every other query parameter (`tab`, `user`, `event`, `new`, `status`…) is
+   carried across, so /admin/tracker?tab=program lands on the Tracker's
+   Programme tab and /admin/events?event=… still opens that event.
+   =========================================================================== */
+
+/** Retired slug → where it lives now. */
 export const ADMIN_SLUG_REDIRECTS: Record<string, string> = {
-  communities: "/admin/spaces?section=communities",
-  groups: "/admin/spaces?section=groups",
-  security: "/admin/staff?section=security",
-  logs: "/admin/staff?section=logs",
-  reports: "/admin/analytics?section=reports",
-  communications: "/admin/messaging?section=campaigns",
-  "email-templates": "/admin/messaging?section=email",
-  notifications: "/admin/messaging?section=push",
-  finance: "/admin/money?section=monetization",
+  // → People
+  users: "/admin/people?section=members",
+  staff: "/admin/people?section=staff",
+  crm: "/admin/people?section=crm",
+  // → Community
+  spaces: "/admin/community?section=communities",
+  communities: "/admin/community?section=communities",
+  groups: "/admin/community?section=groups",
+  moderation: "/admin/community?section=moderation",
+  support: "/admin/community?section=support",
+  // → Business & Directory
+  businesses: "/admin/business?section=businesses",
+  // → Learning & Events
+  tracker: "/admin/learning?section=tracker",
+  events: "/admin/learning?section=events",
+  // → Overview
+  analytics: "/admin?section=analytics",
+  reports: "/admin?section=reports",
+  // → Content & Engagement
+  cms: "/admin/content?section=cms",
+  "feed-promo": "/admin/content?section=showcase",
+  seo: "/admin/content?section=seo",
+  // → Communications
+  messaging: "/admin/communications?section=providers",
+  "email-templates": "/admin/communications?section=email",
+  notifications: "/admin/communications?section=send",
+  // → Money
+  finance: "/admin/money?section=gateways",
   referrals: "/admin/money?section=affiliate",
-  branding: "/admin/settings?section=branding",
-  mobile: "/admin/settings?section=mobile",
-  cms: "/admin/settings?section=content",
-  "feed-promo": "/admin/settings?section=content",
-  seo: "/admin/settings?section=seo",
-  flags: "/admin/settings?section=levels",
-  ai: "/admin/settings?section=ai",
-  storage: "/admin/settings?section=storage",
-  database: "/admin/settings?section=database",
-  automations: "/admin/integrations?section=automations",
+  // → Platform & Settings
+  settings: "/admin/platform?section=branding",
+  branding: "/admin/platform?section=branding",
+  mobile: "/admin/platform?section=mobile",
+  flags: "/admin/platform?section=flags",
+  ai: "/admin/platform?section=ai",
+  storage: "/admin/platform?section=storage",
+  database: "/admin/platform?section=database",
+  integrations: "/admin/platform?section=api",
+  automations: "/admin/platform?section=automations",
+  // → Security & Audit
+  logs: "/admin/security?section=audit",
 };
+
+/** Old merged page + old `?section=` → where that tab lives now. */
+export const ADMIN_SECTION_REDIRECTS: Record<string, Record<string, string>> = {
+  spaces: {
+    communities: "/admin/community?section=communities",
+    groups: "/admin/community?section=groups",
+  },
+  staff: {
+    staff: "/admin/people?section=staff",
+    security: "/admin/security?section=auth",
+    logs: "/admin/security?section=audit",
+  },
+  analytics: {
+    analytics: "/admin?section=analytics",
+    reports: "/admin?section=reports",
+  },
+  messaging: {
+    campaigns: "/admin/communications?section=providers",
+    email: "/admin/communications?section=email",
+    push: "/admin/communications?section=send",
+  },
+  money: {
+    monetization: "/admin/money?section=gateways",
+  },
+  settings: {
+    branding: "/admin/platform?section=branding",
+    mobile: "/admin/platform?section=mobile",
+    content: "/admin/content?section=cms",
+    seo: "/admin/content?section=seo",
+    levels: "/admin/platform?section=flags",
+    ai: "/admin/platform?section=ai",
+    storage: "/admin/platform?section=storage",
+    database: "/admin/platform?section=database",
+  },
+  integrations: {
+    api: "/admin/platform?section=api",
+    sync: "/admin/platform?section=sync",
+    automations: "/admin/platform?section=automations",
+  },
+};
+
+/**
+ * Inner tabs that moved out of the screen they were on. Matched on the slug in
+ * the address bar, the inner `?tab=`, and optionally the `?section=` it sat in.
+ * The matched `tab` is dropped, since it means nothing at the destination.
+ */
+export const ADMIN_TAB_REDIRECTS: { slug: string; section?: string; tab: string; to: string }[] = [
+  // Staff page's inner Audit logs / Security tabs → Security & Audit
+  { slug: "staff", tab: "audit", to: "/admin/security?section=audit" },
+  { slug: "staff", tab: "security", to: "/admin/security?section=auth" },
+  { slug: "people", section: "staff", tab: "audit", to: "/admin/security?section=audit" },
+  { slug: "people", section: "staff", tab: "security", to: "/admin/security?section=auth" },
+  // Learning's XP tab → Progression
+  { slug: "learning", tab: "xp", to: "/admin/learning?section=progression" },
+  // "Levels & features" → Level matrix to Progression; flags/denials stay in Platform
+  { slug: "settings", section: "levels", tab: "levels", to: "/admin/learning?section=progression" },
+  { slug: "flags", tab: "levels", to: "/admin/learning?section=progression" },
+  // CMS's Feed showcase tab → its own tab
+  { slug: "settings", section: "content", tab: "feed", to: "/admin/content?section=showcase" },
+  { slug: "cms", tab: "feed", to: "/admin/content?section=showcase" },
+  { slug: "content", tab: "feed", to: "/admin/content?section=showcase" },
+  // Campaigns screen's inner tabs → Communications tabs
+  { slug: "messaging", section: "campaigns", tab: "email-templates", to: "/admin/communications?section=email" },
+  { slug: "messaging", section: "campaigns", tab: "templates", to: "/admin/communications?section=templates" },
+  { slug: "communications", tab: "email-templates", to: "/admin/communications?section=email" },
+  // Monetization's Revenue tab → Overview → Reports
+  { slug: "money", tab: "revenue", to: "/admin?section=reports" },
+  { slug: "finance", tab: "revenue", to: "/admin?section=reports" },
+  // API & webhooks' duplicate Partner sync tab → the Partner sync tab
+  { slug: "integrations", tab: "partner-sync", to: "/admin/platform?section=sync" },
+  { slug: "platform", section: "api", tab: "partner-sync", to: "/admin/platform?section=sync" },
+];
+
+type Params = Record<string, string | string[] | undefined> | URLSearchParams;
+
+function get(params: Params, key: string): string | null {
+  if (params instanceof URLSearchParams) return params.get(key);
+  const v = params[key];
+  return Array.isArray(v) ? (v[0] ?? null) : (v ?? null);
+}
+
+function entries(params: Params): [string, string][] {
+  if (params instanceof URLSearchParams) return [...params.entries()];
+  return Object.entries(params).flatMap(([k, v]) =>
+    v == null ? [] : Array.isArray(v) ? v.map((x) => [k, x] as [string, string]) : [[k, v] as [string, string]],
+  );
+}
+
+/**
+ * Where an admin URL should be redirected to, or null if it is current.
+ *
+ * Pure, so it is unit-tested; the page calls it with the request's params.
+ */
+export function resolveAdminRedirect(slug: string, params: Params = {}): string | null {
+  const section = get(params, "section");
+  const tab = get(params, "tab");
+
+  let target: string | null = null;
+  let dropTab = false;
+
+  const tabRule =
+    tab != null
+      ? ADMIN_TAB_REDIRECTS.find((r) => r.slug === slug && r.tab === tab && (r.section == null || r.section === section))
+      : undefined;
+  if (tabRule) {
+    target = tabRule.to;
+    dropTab = true;
+  } else if (section != null && ADMIN_SECTION_REDIRECTS[slug]?.[section]) {
+    target = ADMIN_SECTION_REDIRECTS[slug][section];
+  } else if (ADMIN_SLUG_REDIRECTS[slug]) {
+    target = ADMIN_SLUG_REDIRECTS[slug];
+  }
+  if (!target) return null;
+
+  const [path, query = ""] = target.split("?");
+  const out = new URLSearchParams(query);
+  for (const [k, v] of entries(params)) {
+    if (k === "section") continue;
+    if (k === "tab" && dropTab) continue;
+    if (!out.has(k)) out.append(k, v);
+  }
+  const qs = out.toString();
+  return qs ? `${path}?${qs}` : path;
+}

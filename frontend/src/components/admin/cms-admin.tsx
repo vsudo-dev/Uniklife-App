@@ -45,7 +45,6 @@ import {
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { FeedPromoAdmin } from "./feed-promo-admin";
 import { Kpi, Panel, Pill, SectionHead, type Tone } from "./widgets";
 
 const KIND_ICON: Record<CmsKind, typeof FileText> = {
@@ -171,7 +170,7 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
     <div className="space-y-4">
       <SectionHead
         title="CMS"
-        sub="Landing pages, feed showcase, blog, help, legal, banners & email templates — live"
+        sub="Landing pages, blog, help, legal, banners & email templates — live. The home feed showcase has its own tab."
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
@@ -215,27 +214,6 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
                 onOpen={setEditing}
                 onNew={startNew}
               />
-            ),
-          },
-          {
-            id: "feed",
-            label: "Feed showcase",
-            content: (
-              <div className="space-y-3">
-                <div className="card flex flex-wrap items-center gap-3 border border-brand/20 bg-brand/5 p-4">
-                  <span className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
-                    <GalleryHorizontal className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-bold">Home feed showcase</p>
-                    <p className="text-[11px] text-ink-3">
-                      Wide banner, then sliding cards — website and app · press Publish in the editor
-                    </p>
-                  </div>
-                  <Pill tone="brand">Live on the feed</Pill>
-                </div>
-                <FeedPromoAdmin embedded />
-              </div>
             ),
           },
           ...CMS_KINDS.map((k) => ({

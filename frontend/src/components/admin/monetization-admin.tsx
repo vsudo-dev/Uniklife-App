@@ -15,17 +15,14 @@ import {
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
-import { Tabs } from "@/components/ui/tabs";
 import {
   deleteGateway,
   emptyGateway,
   GATEWAY_VENDORS,
   listGateways,
-  listPayments,
   saveGateway,
   testGateway,
   toggleCouponDb,
-  type DbPayment,
   type PaymentGateway,
 } from "@/lib/monetization";
 import { confirmDialog } from "@/lib/confirm";
@@ -35,16 +32,14 @@ import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 export function MonetizationAdmin() {
   const [gateways, setGateways] = useState<PaymentGateway[]>([]);
-  const [payments, setPayments] = useState<DbPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [editGw, setEditGw] = useState<PaymentGateway | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [g, pay] = await Promise.all([listGateways(), listPayments(80)]);
+    const g = await listGateways();
     if (g.error) toast(g.error, "danger");
     setGateways(g.data);
-    setPayments(pay.data);
     setLoading(false);
   }, []);
 
@@ -52,16 +47,12 @@ export function MonetizationAdmin() {
     void load();
   }, [load]);
 
-  const mrr = payments
-    .filter((p) => p.status === "success" && p.cycle === "monthly")
-    .reduce((n, p) => n + p.amount_inr, 0);
-  const successPay = payments.filter((p) => p.status === "success").length;
 
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Monetization"
-        sub="Payment gateways & transactions. Subscriptions were removed from the platform — what is still sold is event tickets, and courses through affiliate links."
+        title="Payment gateways"
+        sub="Where checkout sends money. What is sold today is event tickets, and courses through affiliate links. Revenue reporting is under Overview → Reports."
         actions={
           <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
             {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
@@ -72,7 +63,6 @@ export function MonetizationAdmin() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Gateways" value={String(gateways.filter((g) => g.enabled).length)} icon={Wallet} tone="brand" />
-        <Kpi label="Payments (ok)" value={String(successPay)} icon={IndianRupee} tone="success" />
       </div>
 
       {loading && gateways.length === 0 ? (
@@ -80,47 +70,30 @@ export function MonetizationAdmin() {
           <Loader2 className="size-5 animate-spin" />
         </div>
       ) : (
-        <Tabs
-        urlKey="tab"
-          defaultId="gateways"
-          items={[
-            {
-              id: "gateways",
-              label: "Gateways",
-              content: (
-                <GatewaysTab
-                  gateways={gateways}
-                  onAdd={() => setEditGw(emptyGateway("razorpay"))}
-                  onEdit={setEditGw}
-                  onDelete={async (id) => {
-                    const ok = await confirmDialog({
-                      title: "Remove payment gateway?",
-                      description: "Checkout will fall back to another enabled gateway, or manual if none remain.",
-                      confirmLabel: "Remove gateway",
-                      tone: "danger",
-                    });
-                    if (!ok) return;
-                    const { error } = await deleteGateway(id);
-                    if (error) toast(error, "danger");
-                    else {
-                      toast("Gateway deleted", "info");
-                      await load();
-                    }
-                  }}
-                  onTest={async (g) => {
-                    const r = await testGateway(g);
-                    toast(r.detail, r.ok ? "success" : "danger");
-                    await load();
-                  }}
-                />
-              ),
-            },
-            {
-              id: "revenue",
-              label: "Revenue",
-              content: <RevenueTab payments={payments} mrrHint={mrr} />,
-            },
-          ]}
+        <GatewaysTab
+          gateways={gateways}
+          onAdd={() => setEditGw(emptyGateway("razorpay"))}
+          onEdit={setEditGw}
+          onDelete={async (id) => {
+            const ok = await confirmDialog({
+              title: "Remove payment gateway?",
+              description: "Checkout will fall back to another enabled gateway, or manual if none remain.",
+              confirmLabel: "Remove gateway",
+              tone: "danger",
+            });
+            if (!ok) return;
+            const { error } = await deleteGateway(id);
+            if (error) toast(error, "danger");
+            else {
+              toast("Gateway deleted", "info");
+              await load();
+            }
+          }}
+          onTest={async (g) => {
+            const r = await testGateway(g);
+            toast(r.detail, r.ok ? "success" : "danger");
+            await load();
+          }}
         />
       )}
 
@@ -165,7 +138,7 @@ function GatewaysTab({
       </div>
       {gateways.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
-          Connect Razorpay (recommended for India) or another gateway to collect subscriptions.
+          Connect Razorpay (recommended for India) or another gateway to collect event ticket and course payments.
         </div>
       ) : (
         gateways.map((g) => (
@@ -319,58 +292,6 @@ function GatewayModal({
         </div>
       </div>
     </Modal>
-  );
-}
-
-/* -------------------------------- Revenue --------------------------------- */
-
-function RevenueTab({
-  payments,
-  mrrHint,
-}: {
-  payments: DbPayment[];
-  mrrHint: number;
-}) {
-  const TXN: Record<string, Tone> = {
-    success: "success",
-    refunded: "muted",
-    failed: "danger",
-    disputed: "warning",
-    pending: "warning",
-    comp: "info",
-  };
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Success volume" value={`₹${payments.filter((p) => p.status === "success").reduce((n, p) => n + p.amount_inr, 0).toLocaleString("en-IN")}`} icon={IndianRupee} tone="success" />
-        <Kpi label="Monthly charges" value={`₹${mrrHint.toLocaleString("en-IN")}`} icon={Wallet} tone="info" />
-        <Kpi label="Txns" value={String(payments.length)} icon={CreditCard} tone="brand" />
-        <Kpi label="Failed" value={String(payments.filter((p) => p.status === "failed").length)} icon={Trash2} tone="danger" />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Recent transactions">
-          {payments.length === 0 ? (
-            <p className="py-8 text-center text-[13px] text-ink-3">No payments yet — complete a checkout to see rows.</p>
-          ) : (
-            <Table head={["When", "Plan", "Amount", "Status"]}>
-              {payments.slice(0, 20).map((t) => (
-                <tr key={t.id}>
-                  <td className="px-4 py-2.5 text-[11px] text-ink-3">{new Date(t.created_at).toLocaleString()}</td>
-                  <td className="px-4 py-2.5 text-[12px]">
-                    {t.plan_key} · {t.cycle}
-                    {t.coupon_code ? ` · ${t.coupon_code}` : ""}
-                  </td>
-                  <td className="px-4 py-2.5 font-semibold">₹{t.amount_inr.toLocaleString("en-IN")}</td>
-                  <td className="px-4 py-2.5">
-                    <Pill tone={TXN[t.status] || "muted"}>{t.status}</Pill>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Panel>
-      </div>
-    </div>
   );
 }
 

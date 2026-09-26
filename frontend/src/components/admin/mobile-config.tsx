@@ -345,6 +345,13 @@ export function MobileConfigSection() {
               <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
                 <div className="space-y-4">
                   <Panel title="Identity" sub="What users see on splash, login and headers">
+                    {/* Kept, not removed: the Expo app reads mobile_app.branding
+                        (mobile/lib/mobile-config.ts, mobile/lib/color.ts) and has no
+                        fallback to the web Branding settings. */}
+                    <p className="mb-3 rounded-lg bg-card-2 px-3 py-2 text-[11px] text-ink-3">
+                      Mirrors Branding — the app reads these fields directly, so keep the colours
+                      in step with Platform &amp; Settings → Branding.
+                    </p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Field label="App name">
                         <input className="input h-10 w-full" value={cfg.branding.appName} onChange={(e) => patchBranding({ appName: e.target.value })} />

@@ -208,9 +208,8 @@ const AUDIENCES: { kind: AudienceKind; label: string; hint: string }[] = [
   { kind: "member", label: "One member", hint: "Search and pick" },
   { kind: "all", label: "Everyone", hint: "Every member on the platform" },
   { kind: "community", label: "Community / club", hint: "Members of one community" },
-  { kind: "plan", label: "Specific plan", hint: "Holders of one plan" },
-  { kind: "paid", label: "Paid members", hint: "Any active subscription" },
-  { kind: "free", label: "Free members", hint: "No active subscription" },
+  /* "Specific plan", "Paid members" and "Free members" were removed with
+     subscriptions (2026-09-11): every one of them resolved to nobody. */
 ];
 
 function Composer({ onSent }: { onSent: () => void }) {

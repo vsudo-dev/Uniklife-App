@@ -30,7 +30,6 @@ import { blankOffer } from "./affiliate-offer-modal";
 
 const KINDS: { id: OfferKind; label: string }[] = [
   { id: "course", label: "Course" },
-  { id: "membership", label: "Membership" },
   { id: "programme", label: "Programme" },
   { id: "event", label: "Event" },
   { id: "platform", label: "Platform" },

@@ -115,7 +115,6 @@ export type UserBiz = {
   gst: boolean;
   gstin?: string;
   role: string;
-  planKey: string;
   trustScore: number;
   published: boolean;
   logoUrl?: string;
@@ -194,7 +193,7 @@ export function UserDetail({
       const owned = await supabase
         .from("businesses")
         .select(
-          "id, slug, name, category, city, status, verified, gst, gstin, plan_key, trust_score, published, logo_url, phone, email",
+          "id, slug, name, category, city, status, verified, gst, gstin, trust_score, published, logo_url, phone, email",
         )
         .eq("owner_id", user.id)
         .order("created_at", { ascending: true });
@@ -220,7 +219,6 @@ export function UserDetail({
           gst: row.gst === true,
           gstin: row.gstin ? String(row.gstin) : undefined,
           role: "owner",
-          planKey: String(row.plan_key || "free"),
           trustScore: typeof row.trust_score === "number" ? row.trust_score : 0,
           published: row.published !== false,
           logoUrl: row.logo_url ? String(row.logo_url) : undefined,
@@ -236,7 +234,7 @@ export function UserDetail({
         const { data: team } = await supabase
           .from("businesses")
           .select(
-            "id, slug, name, category, city, status, verified, gst, gstin, plan_key, trust_score, published, logo_url, phone, email",
+            "id, slug, name, category, city, status, verified, gst, gstin, trust_score, published, logo_url, phone, email",
           )
           .in("id", extraIds);
         const roleBy = new Map(
@@ -260,7 +258,6 @@ export function UserDetail({
             gst: row.gst === true,
             gstin: row.gstin ? String(row.gstin) : undefined,
             role: roleBy.get(id) || "member",
-            planKey: String(row.plan_key || "free"),
             trustScore: typeof row.trust_score === "number" ? row.trust_score : 0,
             published: row.published !== false,
             logoUrl: row.logo_url ? String(row.logo_url) : undefined,
@@ -1026,7 +1023,7 @@ function BusinessTab({
                   </Pill>
                 </p>
                 <p className="text-[11px] text-ink-3">
-                  {[b.category, b.city, b.gst || b.gstin ? "GST" : null, `plan ${b.planKey}`, `trust ${b.trustScore}`]
+                  {[b.category, b.city, b.gst || b.gstin ? "GST" : null, `trust ${b.trustScore}`]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
@@ -1173,12 +1170,10 @@ function PaymentsTab({ view, loading, error }: { view: AdminUserView | null; loa
           />
         </div>
         <Panel title="Payment history" sub="Live from payments">
-          <Table head={["Date", "Plan", "Cycle", "Amount", "Method", "Status"]}>
+          <Table head={["Date", "Amount", "Method", "Status"]}>
             {payments.map((p) => (
               <tr key={p.id}>
                 <td className="px-4 py-2.5 text-[12px] whitespace-nowrap text-ink-3">{fmtDate(p.created_at)}</td>
-                <td className="px-4 py-2.5 text-[12px] font-semibold capitalize">{p.plan_key}</td>
-                <td className="px-4 py-2.5 text-[12px] text-ink-3">{p.cycle}</td>
                 <td className="px-4 py-2.5 text-[12px] tabular-nums font-semibold">
                   {INR(p.amount_inr)}
                   {p.discount_inr ? <span className="ml-1 text-[10px] text-success">-{INR(p.discount_inr)}</span> : null}

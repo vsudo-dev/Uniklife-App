@@ -109,7 +109,6 @@ import {
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
-import { LmsXpSettings } from "./lms-xp-settings";
 
 /**
  * Full LMS admin — analytics (enrollments, trending, top videos, learning LB)
@@ -397,11 +396,6 @@ export function LmsAdmin() {
                 </div>
               </div>
             ),
-          },
-          {
-            id: "xp",
-            label: "XP rewards",
-            content: <LmsXpSettings />,
           },
         ]}
       />

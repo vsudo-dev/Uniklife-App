@@ -7,6 +7,119 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Review batch 3: admin reorganised into 10 sections; web realtime rebuilt for scale
+
+### Changed — admin area
+
+The admin had 18 top-level entries, and five screens were reachable twice or
+more: email templates ×2, security ×2, audit log ×3, partner sync ×2, and
+brand colour in two places. It is now 10 sections under three headings (Run /
+Engage / Configure):
+
+1. **Overview**: Overview · Analytics · Reports
+2. **People**: Members (with bulk import) · Staff & roles · CRM
+3. **Community**: Communities · Groups & channels · Moderation · Support
+4. **Business & Directory**: Businesses · District icons (now a page, not a
+   modal)
+5. **Learning & Events**: Courses · Progression (XP rewards and the level
+   matrix, pulled out of Courses and Settings) · Tracker · Events
+6. **Content & Engagement**: CMS · Home showcase · SEO
+7. **Communications**: Providers & logs · Email templates (only here now) ·
+   WhatsApp & SMS · Send
+8. **Money**: Gateways · Affiliate
+9. **Platform & Settings**: Branding · Mobile app · Feature flags · AI ·
+   Storage · Database · API & webhooks · Partner sync · Automations
+10. **Security & Audit**: Auth policy (with "Staff sessions & devices" merged
+    in) · Audit log (with rollback merged in)
+
+- **Every old admin URL still works.** Old paths, old `?section=` values and
+  old inner `?tab=` values redirect to the new place and keep other parameters
+  (`?user=`, `?event=`…). Every tab has a permission entry, so nothing falls
+  through to a generic check. This was verified with a throwaway test covering
+  22 old URLs, and every redirect target is a real section and tab.
+- **Admin screens poll instead of listening to every change.** Moderation,
+  users, businesses and communities used to subscribe to every row change on
+  the platform. They now reload every 60s while the tab is visible, and when
+  you return to it (`components/admin/use-admin-poll.ts`). Refresh buttons are
+  kept.
+
+### Removed — admin
+
+- **The "Log sample events" button wrote fake rows into the live audit log**,
+  including a fake refund. The button and its function are deleted.
+- **Duplicates:**
+  - the second copy of the email studio;
+  - the Staff page's own Audit and Security tabs (both now live under
+    Security & Audit);
+  - the duplicate Partner sync tab inside API & webhooks;
+  - the "Audit trail" export in Reports.
+- **Subscription leftovers:**
+  - the Revenue tab and monthly-charges/MRR figures on the payments screen,
+    which now shows gateway setup only;
+  - the plan column in Businesses, and plan/cycle in a user's payments;
+  - the "Specific plan / Paid / Free members" notification audiences;
+  - the `subscription.updated` automation trigger and default webhook event;
+  - the "subscription" email-template category.
+- Kept on purpose:
+  - The old referral scheme tab stays, with a "settle outstanding earnings
+    only" notice, because earnings under it may still be owed.
+  - The mobile app's brand-colour inputs stay, marked "Mirrors Branding",
+    because the app reads them and has no fallback yet.
+
+### Security
+
+- **Email templates could be opened with only the notifications permission**,
+  through the copy embedded in Campaigns. Template screens now require
+  `communications.read`.
+- **Audit logs and security policy could be reached with only the staff
+  permission**, through the Staff page's own tabs. They now live only under
+  Security & Audit (`audit.view` / `security.view`).
+- Access changes to know about:
+  - Providers and WhatsApp/SMS templates now need `communications.read`
+    instead of `notifications.view`.
+  - Overview opens for `analytics.view` or `reports.view` as well as
+    `overview.read`.
+
+### Changed — web realtime, for ~1,000 concurrent users
+
+**The problem.** Every open tab subscribed to 17 whole tables. Any write
+anywhere made every client re-run about 15 queries (posts, communities,
+businesses, notifications, plus a DELETE). One "like" with 1,000 people online
+meant about 15,000 queries. Chat and the leaderboard worked the same way.
+
+**Now:**
+- **Realtime only for rows that belong to the signed-in user:** their
+  notifications, community memberships, event registrations, enrolments,
+  connections and chat inbox (`conversation_participants`), all filtered by
+  user. An open chat thread gets its own channel filtered by that
+  conversation, with at most 4 at a time.
+- **Shared content refreshes every ~90s (±20% jitter), only while the tab is
+  visible, and on focus.** This covers posts, comments, communities,
+  businesses and the leaderboard. Your own posts still appear immediately.
+- The per-refresh notifications DELETE is gone. The nightly job from 0254
+  does it.
+- The public businesses list selects explicit columns instead of `*`. The
+  login showcase uses estimated counts.
+- **Trade-offs:**
+  - Shared content can be up to ~90s old.
+  - A peer hard-deleting a message, or removing a reaction, shows on the next
+    load rather than live. (Reactions were never in the realtime publication,
+    so they weren't truly live before either.)
+  - System messages ("X was added") reach the inbox on the next refresh.
+
+**Verified:** web typecheck clean, `vitest` 20/20, the Cloudflare deploy build
+(`next build --webpack`) passes. Not yet exercised in a live browser.
+
+### Key files
+
+- `frontend/src/components/admin/nav.ts`, `sections.tsx`,
+  `use-admin-poll.ts` (new), and most `components/admin/*` panels;
+  `frontend/src/lib/platform-rbac.ts`; `frontend/src/app/admin/[[...slug]]/page.tsx`
+- `frontend/src/lib/supabase/live.ts`, `chat.ts`, `leaderboard.ts`,
+  `events.ts`, `auth-showcase.ts`
+
+---
+
 ## 2026-09-26 — Review batch 2: database hardened for ~1,000 users, mobile leftovers removed
 
 ### Database

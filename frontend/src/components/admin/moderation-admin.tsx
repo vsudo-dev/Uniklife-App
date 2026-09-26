@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAdminPoll } from "./use-admin-poll";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   EyeOff,
@@ -150,7 +151,6 @@ function ContentQueue() {
   const [q, setQ] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reviewAt, setReviewAt] = useState<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     const { items: next, error } = await fetchModerationItems(120);
@@ -163,26 +163,10 @@ function ContentQueue() {
     void load();
   }, [load]);
 
-  /* Live — refetch (debounced) on any change to the content tables. The
-     products channel went with migration 0151: subscribing to a dropped table
-     only ever produced an error, never a row. */
-  useEffect(() => {
-    const client = supabase;
-    if (!client) return;
-    const bump = () => {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void load(), 400);
-    };
-    const ch = client
-      .channel("admin-content-moderation")
-      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, bump)
-      .on("postgres_changes", { event: "*", schema: "public", table: "rfqs" }, bump)
-      .subscribe();
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-      void client.removeChannel(ch);
-    };
-  }, [load]);
+  /* A 60s visibility-aware poll. This was an unfiltered Realtime subscription
+     to every posts and rfqs change on the platform — each open console turned
+     the site's whole write traffic into full reloads. */
+  useAdminPoll(load);
 
   const counts = useMemo(
     () => ({

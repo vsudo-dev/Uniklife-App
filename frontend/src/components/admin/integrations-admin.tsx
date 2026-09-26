@@ -26,7 +26,6 @@ import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
-import { PartnerSyncAdmin } from "@/components/admin/partner-sync-admin";
 import { toast } from "@/lib/store";
 import {
   API_GATEWAY_URL,
@@ -145,7 +144,6 @@ export function IntegrationsAdmin() {
           { id: "keys", label: "API Keys", content: <KeysTab catalog={catalog} onChange={loadOverview} /> },
           { id: "webhooks", label: "Webhooks", content: <WebhooksTab catalog={catalog} onChange={loadOverview} /> },
           { id: "connectors", label: "Connectors", content: <ConnectorsTab catalog={catalog} onChange={loadOverview} /> },
-          { id: "partner-sync", label: "Partner sync", content: <PartnerSyncAdmin /> },
           { id: "endpoints", label: "REST API", content: <EndpointsTab /> },
           { id: "events", label: "Events", content: <EventsTab catalog={catalog} /> },
         ]}
@@ -794,7 +792,7 @@ function EmailModal({ catalog, onClose, onSaved }: { catalog: IntegrationsCatalo
   const [apiKey, setApiKey] = useState("");
   const [listId, setListId] = useState("");
   const [dataCenter, setDataCenter] = useState("");
-  const [events, setEvents] = useState<string[]>(["user.created", "subscription.updated"]);
+  const [events, setEvents] = useState<string[]>(["user.created"]);
   const [busy, setBusy] = useState(false);
   async function save() {
     if (!apiKey.trim()) return toast("Enter the provider API key", "info");

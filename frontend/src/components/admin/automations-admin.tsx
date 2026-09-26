@@ -55,7 +55,6 @@ const TRIGGER_TOPICS: { id: string; label: string; hint: string }[] = [
   { id: "rfq.created", label: "Requirement posted", hint: "A buyer posts a requirement" },
   { id: "quote.accepted", label: "Quote accepted", hint: "A buyer accepts a supplier's quote" },
   { id: "payment.succeeded", label: "Payment succeeded", hint: "A payment clears" },
-  { id: "subscription.updated", label: "Plan changed", hint: "A member upgrades, renews or lapses" },
   { id: "post.created", label: "Post published", hint: "Anything posted to the feed" },
 ];
 

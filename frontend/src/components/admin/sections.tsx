@@ -32,6 +32,7 @@ import {
   Tag,
   Trash2,
   TrendingUp,
+  Undo2,
   Upload,
   Users,
   UsersRound,
@@ -94,7 +95,7 @@ import { SECURITY_LEVELS } from "./data";
 import { LmsAdmin } from "./lms-admin";
 import { TrackerAdmin } from "./tracker-admin";
 import { EventsAdmin } from "./events-admin";
-import { StaffAdmin } from "./staff-admin";
+import { StaffAdmin, StaffSessionsPanel } from "./staff-admin";
 import { SecurityAdmin } from "./security-admin";
 import { PartnerSyncAdmin } from "./partner-sync-admin";
 import { SupportAdmin } from "./support-admin";
@@ -102,7 +103,12 @@ import { CrmAdmin } from "./crm-admin";
 import { ReportsAdmin } from "./reports-admin";
 import { useStaffAccess } from "./staff-access";
 import { slugPermissions } from "@/lib/platform-rbac";
-import { visibleTabs } from "./nav";
+import { ADMIN_ITEMS, visibleTabs } from "./nav";
+import { DistrictIconsAdmin } from "./district-icons-admin";
+import { FeedPromoAdmin } from "./feed-promo-admin";
+import { LmsXpSettings } from "./lms-xp-settings";
+import { rollbackAudit } from "@/lib/platform-staff-ops";
+import { confirmDialog } from "@/lib/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 import { Donut, Kpi, Panel, Pill, SectionHead, Table, TrendChart, type Tone } from "./widgets";
@@ -155,7 +161,7 @@ function SectionGuard({ slug, children }: { slug: string; children: React.ReactN
  * dropped rather than rendering an empty shell.
  *
  * `urlKey="tab"` keeps the open tab in the address bar, which is also what the
- * redirects from the old slugs land on (`/admin/logs` → `/admin/staff?tab=logs`).
+ * redirects from the old slugs land on (`/admin/logs` → `/admin/security?section=audit`).
  */
 function MergedSection({
   slug,
@@ -206,59 +212,93 @@ function MergedSection({
 export function AdminSection({ slug }: { slug: string }) {
   let body: React.ReactNode;
   switch (slug) {
-    case "": body = <Overview />; break;
-    case "users": body = <UsersAdmin />; break;
-    case "businesses": body = <BusinessesAdmin />; break;
-    case "learning": body = <LmsAdmin />; break;
-    case "tracker": body = <TrackerAdmin />; break;
-    case "events": body = <EventsAdmin />; break;
-    case "moderation": body = <ModerationAdmin />; break;
-    case "crm": body = <CrmAdmin />; break;
-    case "support": body = <SupportAdmin />; break;
-
-    case "spaces":
+    case "":
       body = (
         <MergedSection
-          slug="spaces"
-          title="Spaces"
-          sub="Communities, and the groups and channels inside them"
-          panels={{ communities: <CommunityAdmin />, groups: <MessagingAdmin /> }}
+          slug=""
+          title="Overview"
+          sub="The platform at a glance, its analytics, and exports"
+          panels={{ overview: <Overview />, analytics: <AnalyticsAdmin />, reports: <ReportsAdmin /> }}
         />
       );
       break;
 
-    case "staff":
+    case "people":
       body = (
         <MergedSection
-          slug="staff"
-          title="Staff & access"
-          sub="Who works on the platform, what they may do, and what they did"
-          panels={{ staff: <StaffAdmin />, security: <SecurityAdmin />, logs: <Logs /> }}
+          slug="people"
+          title="People"
+          sub="Members, the staff who run the platform, and the CRM"
+          panels={{ members: <UsersAdmin />, staff: <StaffAdmin />, crm: <CrmAdmin /> }}
         />
       );
       break;
 
-    case "analytics":
+    case "community":
       body = (
         <MergedSection
-          slug="analytics"
-          title="Analytics & reports"
-          sub="What the platform is doing, and exports of it"
-          panels={{ analytics: <AnalyticsAdmin />, reports: <ReportsAdmin /> }}
-        />
-      );
-      break;
-
-    case "messaging":
-      body = (
-        <MergedSection
-          slug="messaging"
-          title="Messaging"
-          sub="Campaigns, the email templates they send, and push notifications"
+          slug="community"
+          title="Community"
+          sub="Communities, their groups and channels, moderation and support"
           panels={{
-            campaigns: <CommunicationsAdmin />,
+            communities: <CommunityAdmin />,
+            groups: <MessagingAdmin />,
+            moderation: <ModerationAdmin />,
+            support: <SupportAdmin />,
+          }}
+        />
+      );
+      break;
+
+    case "business":
+      body = (
+        <MergedSection
+          slug="business"
+          title="Business & Directory"
+          sub="Businesses, and how the directory presents them"
+          panels={{ businesses: <BusinessesAdmin />, "district-icons": <DistrictIconsAdmin /> }}
+        />
+      );
+      break;
+
+    case "learning":
+      body = (
+        <MergedSection
+          slug="learning"
+          title="Learning & Events"
+          sub="Courses, member progression, the VKM tracker and events"
+          panels={{
+            courses: <LmsAdmin />,
+            progression: <Progression />,
+            tracker: <TrackerAdmin />,
+            events: <EventsAdmin />,
+          }}
+        />
+      );
+      break;
+
+    case "content":
+      body = (
+        <MergedSection
+          slug="content"
+          title="Content & Engagement"
+          sub="Pages, the home feed showcase and search presence"
+          panels={{ cms: <CmsAdmin />, showcase: <FeedPromoAdmin />, seo: <SeoAdmin /> }}
+        />
+      );
+      break;
+
+    case "communications":
+      body = (
+        <MergedSection
+          slug="communications"
+          title="Communications"
+          sub="Providers, the templates they send, and sending itself"
+          panels={{
+            providers: <CommunicationsAdmin view="providers" />,
             email: <EmailStudio />,
-            push: <NotificationsAdmin />,
+            templates: <CommunicationsAdmin view="templates" />,
+            send: <NotificationsAdmin />,
           }}
         />
       );
@@ -269,39 +309,25 @@ export function AdminSection({ slug }: { slug: string }) {
         <MergedSection
           slug="money"
           title="Money"
-          sub="Payments, gateways and the affiliate programme"
-          panels={{ monetization: <Finance />, affiliate: <ReferralsAdmin /> }}
+          sub="Payment gateways and the affiliate programme. Revenue reporting is under Overview → Reports."
+          panels={{ gateways: <MonetizationAdmin />, affiliate: <ReferralsAdmin /> }}
         />
       );
       break;
 
-    case "settings":
+    case "platform":
       body = (
         <MergedSection
-          slug="settings"
-          title="Settings"
-          sub="Everything that configures the platform, in one place"
+          slug="platform"
+          title="Platform & Settings"
+          sub="Everything that configures the platform, and the systems it talks to"
           panels={{
             branding: <BrandingAdmin />,
             mobile: <MobileConfigSection />,
-            content: <CmsAdmin />,
-            seo: <SeoAdmin />,
-            levels: <PlanFeaturesAdmin />,
+            flags: <PlanFeaturesAdmin view="flags" />,
             ai: <AiAdmin />,
             storage: <StorageSection />,
             database: <DatabaseSection />,
-          }}
-        />
-      );
-      break;
-
-    case "integrations":
-      body = (
-        <MergedSection
-          slug="integrations"
-          title="Integrations"
-          sub="Outside systems: the public API, partner sync and automations"
-          panels={{
             api: <IntegrationsAdmin />,
             sync: <PartnerSyncAdmin />,
             automations: <AutomationsAdmin />,
@@ -310,9 +336,64 @@ export function AdminSection({ slug }: { slug: string }) {
       );
       break;
 
-    default: body = <Overview />;
+    case "security":
+      body = (
+        <MergedSection
+          slug="security"
+          title="Security & Audit"
+          sub="How people sign in, how staff sessions are held, and what staff did"
+          panels={{ auth: <AuthPolicy />, audit: <Logs /> }}
+        />
+      );
+      break;
+
+    default:
+      body = (
+        <MergedSection
+          slug=""
+          title="Overview"
+          sub="The platform at a glance, its analytics, and exports"
+          panels={{ overview: <Overview />, analytics: <AnalyticsAdmin />, reports: <ReportsAdmin /> }}
+        />
+      );
   }
-  return <SectionGuard slug={slug === "" ? "" : slug}>{body}</SectionGuard>;
+  return <SectionGuard slug={ADMIN_ITEMS.some((i) => i.slug === slug) ? slug : ""}>{body}</SectionGuard>;
+}
+
+/**
+ * Learning & Events → Progression: XP rewards, and the Uniklife level matrix.
+ *
+ * The matrix was under Settings as `settings.view`; it keeps that gate here, so
+ * opening Progression with `learning.view` alone shows XP rewards only.
+ */
+function Progression() {
+  const { can } = useStaffAccess();
+  return (
+    <div className="space-y-6">
+      <LmsXpSettings />
+      {can("settings.view") ? <PlanFeaturesAdmin view="levels" /> : null}
+    </div>
+  );
+}
+
+/**
+ * Security & Audit → Auth policy: member sign-in methods, then the staff-side
+ * policy (platform_security_policy) and device approvals that used to be the
+ * Staff page's inner "Security" tab.
+ */
+function AuthPolicy() {
+  return (
+    <div className="space-y-6">
+      <SecurityAdmin />
+      <div className="space-y-3">
+        <SectionHead
+          title="Staff sessions & devices"
+          sub="2FA, passkeys, session timeout and IP rules for staff — and which staff devices are approved"
+        />
+        <StaffSessionsPanel />
+      </div>
+    </div>
+  );
 }
 
 /* ================================ Overview ================================ */
@@ -578,7 +659,7 @@ function Overview() {
               ? `Oldest open report waiting ${kpis.reports_oldest_hours}h`
               : "Needs a human"
           }
-          action={<a href="/admin/moderation" className="text-[11px] font-bold text-brand">Open</a>}
+          action={<a href="/admin/community?section=moderation" className="text-[11px] font-bold text-brand">Open</a>}
         >
           {errs.lists ? (
             <PanelError message={errs.lists} />
@@ -608,7 +689,7 @@ function Overview() {
         <Panel
           title="Recent admin activity"
           sub="Staff audit trail"
-          action={<a href="/admin/staff?section=logs" className="text-[11px] font-bold text-brand">All logs</a>}
+          action={<a href="/admin/security?section=audit" className="text-[11px] font-bold text-brand">All logs</a>}
         >
           {errs.lists ? (
             <PanelError message={errs.lists} />
@@ -709,7 +790,7 @@ function Overview() {
         <Panel
           title="Event stream"
           sub="domain_events — the bus webhooks and connectors read"
-          action={<a href="/admin/integrations?section=api" className="text-[11px] font-bold text-brand">Integrations</a>}
+          action={<a href="/admin/platform?section=api" className="text-[11px] font-bold text-brand">Integrations</a>}
         >
           {!lists?.events.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No platform events emitted yet.</p>
@@ -732,7 +813,7 @@ function Overview() {
         <Panel
           title="Newest accounts"
           sub="Signup quality check"
-          action={<a href="/admin/users" className="text-[11px] font-bold text-brand">All users</a>}
+          action={<a href="/admin/people?section=members" className="text-[11px] font-bold text-brand">All users</a>}
         >
           {!lists?.new_users.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No users yet.</p>
@@ -760,7 +841,7 @@ function Overview() {
         <Panel
           title="Clients in the wild"
           sub="Android ships via the in-app manifest, so an old tail means updates are not landing"
-          action={<a href="/admin/settings?section=mobile" className="text-[11px] font-bold text-brand">Mobile</a>}
+          action={<a href="/admin/platform?section=mobile" className="text-[11px] font-bold text-brand">Mobile</a>}
         >
           {!lists?.clients.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No devices registered yet.</p>
@@ -945,6 +1026,11 @@ function OverviewSkeleton() {
 const AUDIT_PAGE = 50;
 
 function Logs() {
+  const { can } = useStaffAccess();
+  /* Rollback came from the Staff page's own "Audit logs" tab (EnrichedAuditPanel),
+     which was a second copy of this log. Same permission gate it had there. */
+  const canRollback = can("audit.configure") || can("security.write") || can("*");
+  const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<AuditRowLive[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -971,7 +1057,22 @@ function Logs() {
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [page, q]);
+  }, [page, q, reloadKey]);
+
+  async function onRollback(id: string) {
+    const ok = await confirmDialog({
+      title: "Mark this action rolled back?",
+      description: "Records a rollback against the audit entry. It does not itself undo the change.",
+      confirmLabel: "Roll back",
+    });
+    if (!ok) return;
+    const res = await rollbackAudit(id, "Manual rollback from admin");
+    if (!res.ok) toast(res.error || "Rollback failed", "danger");
+    else {
+      toast("Audit entry marked rolled back", "success");
+      setReloadKey((k) => k + 1);
+    }
+  }
 
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE));
 
@@ -1030,14 +1131,17 @@ function Logs() {
         />
       ) : (
         <>
-          <Table head={["Time", "Actor", "Action", "Subject", "Where", "Type"]}>
+          <Table head={["Time", "Actor", "Action", "Subject", "Where", "Type", ""]}>
             {rows.map((a) => (
               <tr key={a.id}>
                 <td className="whitespace-nowrap px-4 py-2.5 text-ink-3" title={a.created_at}>
                   {ago(a.created_at)}
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 font-semibold">{a.actor}</td>
-                <td className="px-4 py-2.5">{a.action}</td>
+                <td className="px-4 py-2.5">
+                  {a.action}
+                  {a.reason ? <span className="block text-[10px] text-ink-3">{a.reason}</span> : null}
+                </td>
                 <td className="px-4 py-2.5 text-ink-2">{a.subject_type ?? "—"}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-[11px] text-ink-3">
                   {a.path ?? "—"}
@@ -1049,6 +1153,19 @@ function Logs() {
                   ) : (
                     <Pill tone={toneFor(a.action)}>{a.action.split(".")[0]}</Pill>
                   )}
+                </td>
+                <td className="px-4 py-2.5">
+                  {canRollback && !a.rolled_back ? (
+                    <button
+                      type="button"
+                      className={btn("ghost", "sm")}
+                      title="Roll back"
+                      aria-label="Roll back"
+                      onClick={() => void onRollback(a.id)}
+                    >
+                      <Undo2 className="size-3.5" />
+                    </button>
+                  ) : null}
                 </td>
               </tr>
             ))}
@@ -1091,12 +1208,6 @@ function Logs() {
    wearing invented deltas, and a chart bound to twelve literal zeros. */
 
 /* ================================== AI =================================== */
-
-/* ================================ Finance ================================ */
-
-function Finance() {
-  return <MonetizationAdmin />;
-}
 
 /* =============================== Database ================================= */
 

@@ -28,7 +28,6 @@ import {
   applySessionProfile,
   clearSessionIdentity,
   noticeCutoffIso,
-  purgeExpiredNoticesRemote,
   setAuthUser,
   setCurrency,
   setLocale,
@@ -478,6 +477,10 @@ function mapNotices(rows: Row[]): StoreNotice[] {
 
 /* ------------------------------ fetch + sync ----------------------------- */
 
+/** Only the columns mapBusinesses + the directory visibility filter read. */
+const BUSINESS_LIST_COLUMNS =
+  "id, slug, owner_id, name, category, city, district, response_time, years, gst, exporter, blurb, lat, lng, logo_url, cover_url, address, hours, phone, email, website, verified, trust_score, status, published, created_at";
+
 /** Coalesce concurrent refetchAll (auth + boot + visibility all fire at once). */
 let refetchInflight: Promise<boolean> | null = null;
 let lastRefetchAt = 0;
@@ -559,7 +562,7 @@ async function doRefetchAll(): Promise<boolean> {
       promo,
       mobileCfg,
     ] = await Promise.all([
-      sb.from("businesses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
+      sb.from("businesses").select(BUSINESS_LIST_COLUMNS).order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")
@@ -606,8 +609,8 @@ async function doRefetchAll(): Promise<boolean> {
       })(),
       userId
         ? (async () => {
-            // Drop >15-day rows first so the inbox never rehydrates stale alerts
-            await purgeExpiredNoticesRemote();
+            // Expired (>15-day) rows are purged server-side by a nightly job;
+            // the created_at cutoff below keeps them off screen until then.
             return sb
               .from("notifications")
               .select(
@@ -972,26 +975,29 @@ export async function refetchNow(opts?: { force?: boolean }): Promise<void> {
    "live-content" channels (reusing a subscribed channel throws when .on()
    is called again). Ref-counted cleanup tears down only on the last release. */
 const LIVE_CHANNEL = "live-content";
-const LIVE_TABLES = [
-  "businesses",
-  "communities",
-  "courses",
-  "events",
-  "posts",
-  "post_media",
-  "post_polls",
-  "poll_options",
-  "poll_votes",
-  "comments",
-  "reactions",
+/* Per-user channel topic prefix; the uid is appended. */
+const LIVE_USER_CHANNEL = "live-user";
+
+/*
+ * Realtime is ONLY for rows scoped to the signed-in user (server-side filter),
+ * so a write by one member no longer fans out a full refetch to every client.
+ * Shared content (posts, comments, reactions, polls, businesses, communities,
+ * courses, events) is refreshed by a jittered poll + focus/visibility instead.
+ */
+const USER_SCOPED_TABLES = [
   "notifications",
   "community_members",
   "event_registrations",
   "enrollments",
-  "connections",
-  "system_settings",
 ] as const;
 
+/* Shared-content poll: ~90s ±20% jitter, only while the tab is visible. */
+const CONTENT_POLL_MS = 90_000;
+const CONTENT_POLL_JITTER = 0.2;
+
+/* Unique suffix: a topic reused while the old channel is still leaving
+   resolves to that dying instance. */
+let userChannelSeq = 0;
 let liveRefCount = 0;
 let liveTeardown: (() => void) | null = null;
 let liveConnectPromise: Promise<void> | null = null;
@@ -1008,6 +1014,13 @@ async function openLiveConnection(): Promise<void> {
     }
   }
 
+  // Drop any leftover per-user channel too.
+  for (const ch of sb.getChannels()) {
+    if (ch.topic.includes(`${LIVE_USER_CHANNEL}-`)) {
+      await sb.removeChannel(ch);
+    }
+  }
+
   let timer: number | undefined;
   function scheduleRefetch() {
     if (typeof window === "undefined") return;
@@ -1015,9 +1028,45 @@ async function openLiveConnection(): Promise<void> {
     timer = window.setTimeout(() => void refetchAll(), 350);
   }
 
+  /* One user-filtered channel per signed-in account; swapped on auth change. */
+  let userChannel: ReturnType<typeof sb.channel> | null = null;
+  let userChannelUid: string | null = null;
+  let closed = false;
+  function syncUserChannel(uid: string | null) {
+    if (closed || uid === userChannelUid) return;
+    if (userChannel) {
+      void sb!.removeChannel(userChannel);
+      userChannel = null;
+    }
+    userChannelUid = uid;
+    if (!uid) return;
+    // Register every listener *before* subscribe — never call .on after join.
+    const ch = sb!.channel(`${LIVE_USER_CHANNEL}-${uid}-${++userChannelSeq}`);
+    for (const table of USER_SCOPED_TABLES) {
+      ch.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: `user_id=eq.${uid}` },
+        scheduleRefetch,
+      );
+    }
+    ch.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "connections", filter: `requester_id=eq.${uid}` },
+      scheduleRefetch,
+    );
+    ch.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "connections", filter: `addressee_id=eq.${uid}` },
+      scheduleRefetch,
+    );
+    ch.subscribe();
+    userChannel = ch;
+  }
+
   const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
     const u = session?.user;
     liveUserId = u?.id ?? null;
+    syncUserChannel(liveUserId);
     if (u) {
       setAuthUser({
         id: u.id,
@@ -1120,25 +1169,55 @@ async function openLiveConnection(): Promise<void> {
     /* offline or extension-wrapped fetch — INITIAL_SESSION will set it shortly */
   }
 
+  syncUserChannel(liveUserId);
+
+  function stopUserChannel() {
+    closed = true;
+    if (userChannel) void sb!.removeChannel(userChannel);
+    userChannel = null;
+    userChannelUid = null;
+  }
+
   const ok = await refetchAll();
   if (!ok) {
     authSub.subscription.unsubscribe();
+    stopUserChannel();
     liveTeardown = () => {
       authSub.subscription.unsubscribe();
+      stopUserChannel();
     };
     return;
   }
 
-  // Register every listener *before* subscribe — never call .on after join.
+  // Global, low-write config only (feed promo + mobile config).
   const channel = sb.channel(LIVE_CHANNEL);
-  for (const table of LIVE_TABLES) {
-    channel.on("postgres_changes", { event: "*", schema: "public", table }, scheduleRefetch);
-  }
+  channel.on(
+    "postgres_changes",
+    { event: "*", schema: "public", table: "system_settings", filter: "key=in.(feed_promo,mobile_app)" },
+    scheduleRefetch,
+  );
   channel.subscribe();
+
+  // Shared content: jittered poll while visible, plus refresh on focus.
+  let pollTimer: number | undefined;
+  function schedulePoll() {
+    const jitter = 1 - CONTENT_POLL_JITTER + Math.random() * CONTENT_POLL_JITTER * 2;
+    pollTimer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") void refetchAll();
+      schedulePoll();
+    }, Math.round(CONTENT_POLL_MS * jitter));
+  }
+  schedulePoll();
+  // refetchNow's soft debounce collapses focus + visibilitychange bursts.
+  const onFocus = () => void refetchNow();
+  window.addEventListener("focus", onFocus);
 
   liveTeardown = () => {
     window.clearTimeout(timer);
+    window.clearTimeout(pollTimer);
+    window.removeEventListener("focus", onFocus);
     authSub.subscription.unsubscribe();
+    stopUserChannel();
     messagingTeardown?.();
     messagingTeardown = null;
     void sb.removeChannel(channel);

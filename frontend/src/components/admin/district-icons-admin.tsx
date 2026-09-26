@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ImagePlus, Loader2, MapPin, Search, Trash2 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { supabase } from "@/lib/supabase/client";
+import { SectionHead } from "./widgets";
 import { DISTRICTS, STATE_CODES, STATE_LABEL } from "@/lib/districts";
 import {
   DISTRICT_ICON_RADIUS,
@@ -23,16 +24,11 @@ import {
 import { uploadCmsImage } from "@/lib/cms";
 import { toast } from "@/lib/store";
 
-export function DistrictIconsAdmin({
-  open,
-  onClose,
-  listingPlaces,
-}: {
-  open: boolean;
-  onClose: () => void;
-  /** District/city names businesses actually carry, so nothing browsable is missing. */
-  listingPlaces: string[];
-}) {
+export function DistrictIconsAdmin() {
+  /* District/city names businesses actually carry, so nothing browsable is
+     missing. Read here rather than handed in: this used to be a modal on the
+     Businesses screen borrowing its list, and is its own tab now. */
+  const [listingPlaces, setListingPlaces] = useState<string[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,14 +37,29 @@ export function DistrictIconsAdmin({
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
     setLoading(true);
     void fetchDistrictIcons().then((cfg) => {
       setIcons(cfg.icons);
       setLoading(false);
       setDirty(false);
     });
-  }, [open]);
+    if (supabase) {
+      void supabase
+        .from("businesses")
+        .select("district, city")
+        .limit(2000)
+        .then(({ data }) => {
+          setListingPlaces(
+            (data ?? [])
+              .map((b) => {
+                const r = b as { district?: string | null; city?: string | null };
+                return String(r.district || r.city || "");
+              })
+              .filter(Boolean),
+          );
+        });
+    }
+  }, []);
 
   const groups = useMemo(() => {
     const known = new Set(DISTRICTS.map((d) => d.name));
@@ -100,24 +111,17 @@ export function DistrictIconsAdmin({
   const setCount = Object.keys(icons).length;
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="District icons"
-      sub={`Custom icons for the directory's district tiles · ${setCount} set · square image, shown at ${DISTRICT_ICON_SIZE}×${DISTRICT_ICON_SIZE} on web and app`}
-      size="lg"
-      footer={
-        <div className="flex items-center justify-end gap-2">
-          <button type="button" className={btn("ghost", "md")} onClick={onClose}>
-            Close
-          </button>
-          <button type="button" className={btn("primary", "md")} disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+    <div className="space-y-4">
+      <SectionHead
+        title="District icons"
+        sub={`Custom icons for the directory's district tiles · ${setCount} set · square image, shown at ${DISTRICT_ICON_SIZE}×${DISTRICT_ICON_SIZE} on web and app`}
+        actions={
+          <button type="button" className={btn("primary", "sm")} disabled={!dirty || saving} onClick={() => void save()}>
+            {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
             Save icons
           </button>
-        </div>
-      }
-    >
+        }
+      />
       <div className="space-y-4">
         <label className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
@@ -187,6 +191,6 @@ export function DistrictIconsAdmin({
           ))
         )}
       </div>
-    </Modal>
+    </div>
   );
 }

@@ -1091,18 +1091,28 @@ export async function fetchAdminEventsAnalytics(): Promise<{
   };
 }
 
+/**
+ * Admin events screen refresh. Was an unfiltered realtime subscription on
+ * events + event_registrations (every RSVP on the platform woke every open
+ * admin tab); now a ~30s ±20% poll while visible, plus focus.
+ */
 export function subscribeAdminEvents(onChange: () => void): () => void {
-  if (!supabase) return () => {};
-  const ch = supabase
-    .channel("admin-events-live")
-    .on("postgres_changes", { event: "*", schema: "public", table: "events" }, () => onChange())
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "event_registrations" },
-      () => onChange(),
-    )
-    .subscribe();
+  if (!supabase || typeof window === "undefined") return () => {};
+  let stopped = false;
+  let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  const poll = () => {
+    pollTimer = setTimeout(() => {
+      if (stopped) return;
+      if (document.visibilityState === "visible") onChange();
+      poll();
+    }, Math.round(30_000 * (0.8 + Math.random() * 0.4)));
+  };
+  poll();
+  const onFocus = () => onChange();
+  window.addEventListener("focus", onFocus);
   return () => {
-    void supabase?.removeChannel(ch);
+    stopped = true;
+    if (pollTimer) clearTimeout(pollTimer);
+    window.removeEventListener("focus", onFocus);
   };
 }

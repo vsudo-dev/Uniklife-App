@@ -497,25 +497,22 @@ export async function fetchLeaderboardFromSupabase(): Promise<LeaderboardFetchRe
   return { leaders };
 }
 
-const LEADERBOARD_LIVE_TABLES = [
-  "profiles",
-  "posts",
-  "follows",
-  "businesses",
-  "community_members",
-  "enrollments",
-  "event_registrations",
-] as const;
+/* Shared ranking inputs are refreshed by polling, not realtime: a
+   subscription to whole tables made every write on the platform trigger a full
+   recompute on every open leaderboard. ~90s ±20% jitter, only while visible,
+   plus focus / becoming visible. */
+const LEADERBOARD_POLL_MS = 90_000;
+const LEADERBOARD_POLL_JITTER = 0.2;
 
 /**
- * Realtime refresh when ranking inputs change in Supabase.
- * Debounced so bursts of writes collapse into one refetch.
+ * Periodic refresh of ranking inputs (signature kept from the realtime era).
+ * Debounced so focus + visibility bursts collapse into one refetch.
  */
 export function subscribeToLeaderboard(onChange: () => void): () => void {
-  // Dynamic import keeps this module usable without a client in SSR contexts
+  if (typeof window === "undefined") return () => {};
   let cancelled = false;
-  let channel: { unsubscribe?: () => void } | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   const schedule = () => {
     if (cancelled) return;
@@ -525,34 +522,27 @@ export function subscribeToLeaderboard(onChange: () => void): () => void {
     }, 400);
   };
 
-  void (async () => {
-    const { supabase } = await import("@/lib/supabase/client");
-    if (!supabase || cancelled) return;
+  const poll = () => {
+    const jitter = 1 - LEADERBOARD_POLL_JITTER + Math.random() * LEADERBOARD_POLL_JITTER * 2;
+    pollTimer = setTimeout(() => {
+      if (cancelled) return;
+      if (document.visibilityState === "visible") schedule();
+      poll();
+    }, Math.round(LEADERBOARD_POLL_MS * jitter));
+  };
+  poll();
 
-    const ch = supabase.channel(`leaderboard-live-${Date.now()}`);
-    for (const table of LEADERBOARD_LIVE_TABLES) {
-      ch.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        () => schedule(),
-      );
-    }
-    ch.subscribe();
-    channel = ch;
-  })();
+  const onVisible = () => {
+    if (document.visibilityState === "visible") schedule();
+  };
+  window.addEventListener("focus", schedule);
+  document.addEventListener("visibilitychange", onVisible);
 
   return () => {
     cancelled = true;
     if (timer) clearTimeout(timer);
-    void (async () => {
-      const { supabase } = await import("@/lib/supabase/client");
-      if (supabase && channel) {
-        try {
-          await supabase.removeChannel(channel as Parameters<typeof supabase.removeChannel>[0]);
-        } catch {
-          /* channel already gone */
-        }
-      }
-    })();
+    if (pollTimer) clearTimeout(pollTimer);
+    window.removeEventListener("focus", schedule);
+    document.removeEventListener("visibilitychange", onVisible);
   };
 }

@@ -56,7 +56,15 @@ import { JOURNEY_STAGES, journeyStage, type JourneyKey } from "@/lib/uniklife";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
-export function PlanFeaturesAdmin() {
+/**
+ * Two views over the same data.
+ *
+ * `flags` — Platform & Settings → Feature flags & kill-switch: enforcement mode,
+ * the per-feature global switch and the denial log.
+ * `levels` — Learning & Events → Progression: the Uniklife level matrix, which is
+ * member progression rather than platform configuration.
+ */
+export function PlanFeaturesAdmin({ view = "flags" }: { view?: "flags" | "levels" }) {
   const [features, setFeatures] = useState<PlatformFeature[]>([]);
   const [ents, setEnts] = useState<LevelEntitlement[]>([]);
   const [mode, setMode] = useState<EnforcementMode>("warn");
@@ -99,11 +107,23 @@ export function PlanFeaturesAdmin() {
     );
   }
 
+  if (view === "levels") {
+    return (
+      <div className="space-y-4">
+        <SectionHead
+          title="Level matrix"
+          sub="What each Uniklife level can do and how much of it — live, no deploy. Enforcement mode lives under Platform & Settings → Feature flags."
+        />
+        <LevelsTab features={features} ents={ents} onSaved={load} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Member levels & feature flags"
-        sub="What each Uniklife level can do, how much of it, and whether limits are enforced — live, no deploy. Every flag listed here is read by something real: a database trigger, an edge function or a screen."
+        title="Feature flags & kill-switch"
+        sub="Whether limits are enforced and which features are switched on — live, no deploy. Every flag listed here is read by something real: a database trigger, an edge function or a screen. The level matrix is under Learning & Events → Progression."
       />
 
       <EnforcementBanner mode={mode} onChange={changeMode} />
@@ -117,11 +137,6 @@ export function PlanFeaturesAdmin() {
       <Tabs
         urlKey="tab"
         items={[
-          {
-            id: "levels",
-            label: "Level matrix",
-            content: <LevelsTab features={features} ents={ents} onSaved={load} />,
-          },
           {
             id: "flags",
             label: "Feature flags",

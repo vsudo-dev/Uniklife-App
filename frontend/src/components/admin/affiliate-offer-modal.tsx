@@ -114,7 +114,12 @@ export function OfferModal({
         <Section title="What it is">
           <Field label="Kind">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {(Object.keys(OFFER_KINDS) as OfferKind[]).map((k) => {
+              {/* "membership" (a subscription plan) is no longer offered for new
+                  offers — subscriptions were removed 2026-09-11. It still shows
+                  on an existing offer of that kind so it can be edited or retired. */}
+              {(Object.keys(OFFER_KINDS) as OfferKind[])
+                .filter((k) => k !== "membership" || form.kind === "membership")
+                .map((k) => {
                 const m = OFFER_KINDS[k];
                 const Icon = m.icon;
                 const on = form.kind === k;

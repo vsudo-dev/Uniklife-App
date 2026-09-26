@@ -304,11 +304,11 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
     ] = await Promise.all([
       sb
         .from("businesses")
-        .select("id", { count: "exact", head: true })
+        .select("id", { count: "estimated", head: true })
         .eq("status", "active")
         .eq("published", true),
-      sb.from("profiles").select("id", { count: "exact", head: true }),
-      sb.from("communities").select("id", { count: "exact", head: true }),
+      sb.from("profiles").select("id", { count: "estimated", head: true }),
+      sb.from("communities").select("id", { count: "estimated", head: true }),
       sb
         .from("businesses")
         .select("id, name, city, category, industry, verified, gst, trust_score")

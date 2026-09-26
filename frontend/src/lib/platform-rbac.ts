@@ -113,62 +113,74 @@ export type AuditEntry = {
   actorName?: string;
 };
 
-/** Admin nav slug → permission required to see the section. */
+/**
+ * Admin nav slug → permission required to see the section.
+ *
+ * Every current section has tabs, so this is only the fail-closed default for a
+ * tab missing from SLUG_TAB_PERMISSIONS, and for "" (Overview).
+ */
 export const SLUG_PERMISSION: Record<string, string> = {
   "": "overview.read",
-  users: "users.view",
-  businesses: "businesses.view",
-  learning: "learning.view",
-  events: "events.view",
-  tracker: "learning.view",
-  moderation: "moderation.view",
-  crm: "crm.view",
-  support: "support.view",
 };
 
 /**
- * Tab → permission, for the sections that merge several areas onto one page.
+ * Tab → permission, for every admin section.
  *
  * Merging screens is a navigation change and must not become an access change.
- * Staff & roles, Security and Audit logs now share a page, but they remain
- * `staff.view`, `security.view` and `audit.view` — three separate grants that
- * migrations 0219-0223 exist to keep apart. So the permission stays attached to
- * the TAB, not the page: a section opens for anyone holding any of its tabs'
- * permissions, and then shows only the tabs they actually hold. Somebody with
- * `staff.view` alone gets the Staff tab and no sight of Security or the audit
- * trail.
+ * The permission stays attached to the TAB, not the page: a section opens for
+ * anyone holding any of its tabs' permissions, and then shows only the tabs
+ * they actually hold. Staff & roles (staff.view), Auth policy (security.view)
+ * and the Audit log (audit.view) sit in different sections AND stay three
+ * separate grants — migrations 0219-0223 exist to keep them apart.
  *
  * This lives here rather than beside the labels in `components/admin/nav.ts`
  * because it is access control, and because `canAccessAdminSlug` has to agree
- * with the tab strip. One table, both readers.
+ * with the tab strip. One table, both readers. A tab missing here fails closed.
  */
 export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
+  "": { overview: "overview.read", analytics: "analytics.view", reports: "reports.view" },
+  people: { members: "users.view", staff: "staff.view", crm: "crm.view" },
   /* Groups and channels are community management by another name — the same
-     people run both, so they share a permission rather than inventing one that
-     no existing role has been granted. */
-  spaces: { communities: "communities.view", groups: "communities.view" },
-  staff: { staff: "staff.view", security: "security.view", logs: "audit.view" },
-  analytics: { analytics: "analytics.view", reports: "reports.view" },
-  messaging: {
-    campaigns: "notifications.view",
-    email: "communications.read",
-    push: "notifications.view",
+     people run both, so they share a permission. */
+  community: {
+    communities: "communities.view",
+    groups: "communities.view",
+    moderation: "moderation.view",
+    support: "support.view",
   },
-  money: { monetization: "finance.view_revenue", affiliate: "finance.view_revenue" },
-  settings: {
+  business: { businesses: "businesses.view", "district-icons": "businesses.view" },
+  /* Progression holds XP rewards (learning) and the Level matrix; the matrix is
+     additionally gated on settings.view inside the tab, as it was before. */
+  learning: {
+    courses: "learning.view",
+    progression: "learning.view",
+    tracker: "learning.view",
+    events: "events.view",
+  },
+  content: { cms: "content.view", showcase: "content.view", seo: "content.view" },
+  /* One permission per tab. Providers and WhatsApp/SMS templates used to be
+     reachable with notifications.view, and so were email templates through an
+     embedded copy — now every configuration tab is communications.read and only
+     sending is notifications.view. */
+  communications: {
+    providers: "communications.read",
+    email: "communications.read",
+    templates: "communications.read",
+    send: "notifications.view",
+  },
+  money: { gateways: "finance.view_revenue", affiliate: "finance.view_revenue" },
+  platform: {
     branding: "settings.view",
     mobile: "settings.view",
-    content: "content.view",
-    seo: "content.view",
-    levels: "settings.view",
+    flags: "settings.view",
     ai: "ai.view",
     storage: "settings.view",
     database: "settings.view",
+    api: "api.view",
+    sync: "api.view",
+    automations: "api.view",
   },
-  /* Automations previously had no entry at all and fell through to the
-     `admin.access` default, so any staff member could open it. It is an
-     integration surface, so it takes the integration permission. */
-  integrations: { api: "api.view", sync: "api.view", automations: "api.view" },
+  security: { auth: "security.view", audit: "audit.view" },
 };
 
 /** Every permission that can open a section: one, or one per tab. */

@@ -359,7 +359,19 @@ export function ReferralsAdmin() {
           {
             id: "old-scheme",
             label: "Old referral scheme",
-            content: <LegacyReferralsPanel />,
+            content: (
+              <div className="space-y-3">
+                {/* Kept, not removed: earnings under the old scheme may still be
+                    pending payout. Settle what is owed here; new growth runs on
+                    the affiliate programme in the other tabs. */}
+                <div className="card border-warning/30 bg-warning/5 p-3 text-[12px] text-ink-2">
+                  <b className="font-bold">Legacy scheme.</b> Kept only so outstanding referral
+                  earnings can be settled. Do not start new campaigns here — use Offers and
+                  Partners instead.
+                </div>
+                <LegacyReferralsPanel />
+              </div>
+            ),
           },
         ]}
       />

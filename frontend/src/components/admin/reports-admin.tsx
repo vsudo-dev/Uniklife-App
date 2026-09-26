@@ -200,19 +200,8 @@ const REPORTS: ReportDef[] = [
       };
     },
   },
-  {
-    id: "audit",
-    label: "Audit trail",
-    sub: "What staff did, and when",
-    permission: "audit.view",
-    run: async () => {
-      const rows = await grab("audit_logs", "action, entity, entity_id, actor_id, created_at", "created_at");
-      return {
-        head: ["Action", "Entity", "Entity id", "Actor", "When"],
-        rows: rows.map((r) => [v(r.action), v(r.entity), v(r.entity_id), v(r.actor_id), v(r.created_at)]),
-      };
-    },
-  },
+  /* The "Audit trail" export lived here too. It is removed: the audit log has one
+     home, Security & Audit → Audit log, which has its own search and export. */
 ];
 
 export function ReportsAdmin() {

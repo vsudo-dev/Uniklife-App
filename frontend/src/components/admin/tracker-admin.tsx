@@ -12,7 +12,7 @@
  * that same programme: review, follow the cohort, edit the plan.
  */
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TrackerHost } from "@/lib/tracker/config";
 import { ReviewQueue, ParticipantsList, ParticipantViewer, ProgramEditor } from "@uniklife/tracker-admin-web";
 
@@ -28,6 +28,9 @@ const TABS: Array<{ key: Tab; label: string; hint: string }> = [
 
 export function TrackerAdmin() {
   const router = useRouter();
+  // Relative to wherever the tracker is mounted (Learning & Events → Tracker),
+  // so switching its tabs does not bounce through the old /admin/tracker redirect.
+  const pathname = usePathname();
   const params = useSearchParams();
   const raw = params.get("tab");
   const tab: Tab = TABS.some((t) => t.key === raw) ? (raw as Tab) : "weekly";
@@ -38,13 +41,13 @@ export function TrackerAdmin() {
     const q = new URLSearchParams(params.toString());
     q.set("tab", next);
     q.delete("user");
-    router.replace(`/admin/tracker?${q.toString()}`);
+    router.replace(`${pathname}?${q.toString()}`);
   }
 
   function clearMember() {
     const q = new URLSearchParams(params.toString());
     q.delete("user");
-    router.replace(`/admin/tracker?${q.toString()}`);
+    router.replace(`${pathname}?${q.toString()}`);
   }
 
   return (
