@@ -7,6 +7,30 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Web deployed to Cloudflare
+
+- `npm run cf:deploy` from `frontend/`, Worker version `be05c073-4609-44d7-95d1-6f9be82c0b63`.
+  The website now carries everything from today up to the one-prompt AI
+  affiliate setup:
+  - the realtime rewrite for scale;
+  - the admin restructure (10 sections, Affiliate & sales, Devices &
+    streaming, Analytics, the LMS course builder);
+  - live communities;
+  - Drip v2 and the watch-% gate;
+  - device and video limits;
+  - the Membership page and paid courses;
+  - analytics scripts (GA4, Meta, PostHog), loaded once switched on in
+    Admin → Analytics.
+- **Smoke-checked after deploy:** `/`, `/login`, `/membership`, `/refer`,
+  `/admin` and `/learning` all return 200 on the workers.dev host. The
+  public domains `app.uniklife.com` and `unikbiz.com` serve the new build,
+  since the new `/membership` route returns 200 there.
+- **Now in effect for web members:** device check-in and the "Too many
+  devices" gate, video-slot limits, the level lock on Edit Profile, and "Buy
+  course" on paid courses. **Mobile needs a new app release** to match.
+
+---
+
 ## 2026-09-26 — One-prompt AI affiliate setup
 
 ### Added
