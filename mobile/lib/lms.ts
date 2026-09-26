@@ -47,6 +47,10 @@ export type LmsLesson = {
    */
   locked: boolean;
   lockReason: string | null;
+  /** Drip: when the schedule releases it (ISO), null when unscheduled. See 0252. */
+  availableAt?: string | null;
+  /** Sequential: the lesson that has to be finished first. */
+  blockedBy?: string | null;
 };
 
 export type LmsModule = {
@@ -355,7 +359,7 @@ async function fetchCourseTree(
       const mid = s(raw.module_id);
       const full = byId.get(id);
       if (full && raw.unlocked === true) {
-        pushLesson(mid, { ...mapLesson(full, resByLesson.get(id) ?? []), locked: false, lockReason: null });
+        pushLesson(mid, { ...mapLesson(full, resByLesson.get(id) ?? []), locked: false, lockReason: null, availableAt: s(raw.available_at) || null });
         continue;
       }
       pushLesson(mid, {
@@ -374,6 +378,8 @@ async function fetchCourseTree(
         resources: [],
         locked: true,
         lockReason: s(raw.lock_reason) || "Locked",
+        availableAt: s(raw.available_at) || null,
+        blockedBy: s(raw.blocked_by) || null,
       });
     }
   } else {
@@ -748,4 +754,43 @@ export function lessonTypeIcon(
 export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string {
   if (c.isFree || !c.price) return "Free";
   return `₹${c.price.toLocaleString("en-IN")}`;
+}
+
+/**
+ * What a locked lesson says, in words a learner can act on — the same copy on
+ * web and mobile (mirrored in mobile/lib/lms.ts and src/lib/lms.ts).
+ *
+ *   not enrolled         "Enroll to unlock"
+ *   drip schedule        "Opens in 3 days · Sat, 12 Oct"   (0252)
+ *   sequential           "Finish “Intro to pricing” first" (0236)
+ */
+export function lessonLockCopy(
+  lesson: Pick<LmsLesson, "locked" | "lockReason" | "availableAt" | "blockedBy" | "isPreview">,
+  opts: { enrolled: boolean; lessons?: Pick<LmsLesson, "id" | "title">[]; now?: Date },
+): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
+  if (!opts.enrolled && !lesson.isPreview) return { label: "Enroll to unlock", kind: "enroll" };
+  if (!lesson.locked) return null;
+  if (lesson.lockReason === "scheduled" && lesson.availableAt) {
+    return { label: `Opens ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+  }
+  if (lesson.blockedBy) {
+    const prev = opts.lessons?.find((l) => l.id === lesson.blockedBy);
+    return { label: prev ? `Finish “${prev.title}” first` : "Finish the previous lesson first", kind: "sequence" };
+  }
+  const r = lesson.lockReason || "Locked";
+  return { label: r.charAt(0).toUpperCase() + r.slice(1), kind: "other" };
+}
+
+/** "today at 6:00 PM", "tomorrow", "in 3 days · Sat, 12 Oct", "on 2 Dec". */
+export function releaseLabel(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "soon";
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(at) - day(now)) / 86_400_000);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const date = at.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  if (days <= 14) return `in ${days} days · ${date}`;
+  return `on ${date}`;
 }

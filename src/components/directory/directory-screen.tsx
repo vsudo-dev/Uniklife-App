@@ -31,6 +31,13 @@ import {
 } from "@/lib/store";
 import type { Business } from "@/lib/mock";
 import { cn } from "@/lib/utils";
+import {
+  DISTRICT_ICON_RADIUS,
+  DISTRICT_ICON_SIZE,
+  districtIconFor,
+  fetchDistrictIcons,
+  type DistrictIconConfig,
+} from "@/lib/district-icons";
 
 const FILTERS = [
   { id: "All", label: "All" },
@@ -125,6 +132,15 @@ export function DirectoryScreen() {
      same reason category does: "Packaging suppliers in Guntur" is a thing
      people send each other. */
   const [district, setDistrict] = useState<string | null>(null);
+  /* Custom tile icons set in admin (0253); a district without one keeps the pin. */
+  const [districtIcons, setDistrictIcons] = useState<DistrictIconConfig | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchDistrictIcons().then((cfg) => alive && setDistrictIcons(cfg));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const writeDistrictUrl = useUrlParam("district", (value) => setDistrict(value));
 
   function selectDistrict(next: string | null) {
@@ -445,8 +461,21 @@ export function DirectoryScreen() {
                       className="flex items-center gap-2.5 rounded-2xl border border-line bg-bg p-3 text-left transition hover:border-line-strong hover:bg-card-2"
                       aria-label={`Open ${name}, ${count} business${count === 1 ? "" : "es"}`}
                     >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
-                        <MapPin className="size-4 text-brand" />
+                      <span
+                        className="flex shrink-0 items-center justify-center overflow-hidden bg-brand-soft"
+                        style={{ width: DISTRICT_ICON_SIZE, height: DISTRICT_ICON_SIZE, borderRadius: DISTRICT_ICON_RADIUS }}
+                      >
+                        {districtIconFor(districtIcons, name) ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={districtIconFor(districtIcons, name) as string}
+                            alt=""
+                            loading="lazy"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <MapPin className="size-4 text-brand" />
+                        )}
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-[12.5px] leading-tight font-extrabold text-ink">

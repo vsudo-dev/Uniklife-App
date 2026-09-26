@@ -52,6 +52,7 @@ import {
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
+  lessonLockCopy,
 } from "@/lib/lms";
 import { useMemberLevel } from "@/lib/use-member-level";
 import {
@@ -359,7 +360,7 @@ export function CourseDetail({
   */
   const canPlay = (l: LmsLesson) => (enrolled || l.isPreview) && !l.locked;
   const lockNote = (l: LmsLesson) =>
-    l.locked ? (l.lockReason || "Locked") : "Enroll to unlock";
+    lessonLockCopy(l, { enrolled, lessons: tree?.modules.flatMap((m) => m.lessons) })?.label ?? "Locked";
   const resumed = useRef(false);
   useEffect(() => {
     if (loading || !enrolled || resumed.current || new URLSearchParams(window.location.search).get("watch") !== "1") return;

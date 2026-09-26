@@ -17,7 +17,7 @@
  * The gestures are composed with `Race`, so exactly one wins: a vertical swipe
  * cannot also scrub, and a double tap cannot also toggle the chrome.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Gesture } from "react-native-gesture-handler";
 import { runOnJS, type SharedValue } from "react-native-reanimated";
 
@@ -45,10 +45,40 @@ export function usePlayerGestures(
   scrubActive: SharedValue<number>,
 ) {
   const { width, height } = layout;
+  const { locked } = h;
+
+  /*
+   * THE CONTINUOUS-VIBRATION BUG
+   *
+   * The handlers used to be memo dependencies. Several of them close over
+   * playback state that changes on every timeUpdate (4×/s), so the whole
+   * gesture was rebuilt four times a second. Rebuilding a gesture while a
+   * finger is down cancels it and starts it again: a held 2× fired
+   * onLongPressEnd + onLongPressStart (and its haptic) over and over, and a
+   * scrub re-fired onScrubStart's haptic — the phone buzzed for as long as you
+   * held. The gesture now reads the latest handlers through a ref and is
+   * rebuilt only when the layout or lock actually changes.
+   */
+  const ref = useRef(h);
+  ref.current = h;
+  const js = useMemo(
+    () => ({
+      onSingleTap: () => ref.current.onSingleTap(),
+      onDoubleSeek: (side: "left" | "right", count: number) => ref.current.onDoubleSeek(side, count),
+      onLongPressStart: () => ref.current.onLongPressStart(),
+      onLongPressEnd: () => ref.current.onLongPressEnd(),
+      onBrightness: (d: number) => ref.current.onBrightness(d),
+      onVolume: (d: number) => ref.current.onVolume(d),
+      onScrubStart: () => ref.current.onScrubStart(),
+      onScrubMove: (r: number) => ref.current.onScrubMove(r),
+      onScrubEnd: (r: number) => ref.current.onScrubEnd(r),
+    }),
+    [],
+  );
   const {
     onSingleTap, onDoubleSeek, onLongPressStart, onLongPressEnd,
-    onBrightness, onVolume, onScrubStart, onScrubMove, onScrubEnd, locked,
-  } = h;
+    onBrightness, onVolume, onScrubStart, onScrubMove, onScrubEnd,
+  } = js;
 
   return useMemo(() => {
     const single = Gesture.Tap()
@@ -128,9 +158,7 @@ export function usePlayerGestures(
     /* Order matters: the double tap must be offered the touch before the
        single, or every double registers as two singles and the chrome blinks. */
     return Gesture.Race(pan, hold, Gesture.Exclusive(double, single));
-  }, [
-    width, height, locked, scrubActive,
-    onSingleTap, onDoubleSeek, onLongPressStart, onLongPressEnd,
-    onBrightness, onVolume, onScrubStart, onScrubMove, onScrubEnd,
-  ]);
+    // js.* are stable for the component's life; see the ref note above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, height, locked, scrubActive]);
 }

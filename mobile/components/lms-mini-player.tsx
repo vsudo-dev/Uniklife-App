@@ -25,8 +25,24 @@
  * past a threshold (or flick it) to dismiss, the way Reels' mini player
  * does. A tap still expands, because the pan only activates once the finger
  * has actually moved downward; a plain tap never crosses that threshold.
+ *
+ * SECOND PASS (2026-09-26) — lag, and the card sitting on the tab bar
+ *
+ *  - Swiping DOWN to dismiss dragged the card over the tab bar, and the drag
+ *    offset / "dismissing" flag were never reset: the component stays mounted
+ *    (it only returns null), so the next lesson's mini player came back 160px
+ *    low and half transparent — on top of the tab bar. Dismiss is now a
+ *    sideways swipe (YouTube / Spotify), swipe UP expands, and the shared
+ *    values reset every time the card appears.
+ *  - "Is this a tab screen" was a pathname string match, which misfired on
+ *    nested routes and put the card at the wrong height. It now reads the
+ *    router segments: inside (tabs) it sits above the bar, never over it.
+ *  - Lag: position ticks moved to their own context (see player-provider),
+ *    only <Progress/> subscribes to them, and the gesture is memoised instead
+ *    of rebuilt every render. The Android BlurView at intensity 0 was pure
+ *    cost and is gone.
  */
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { StyleSheet, Text, View, Platform } from "react-native";
 import { Image } from "expo-image";
 import { BlurView } from "expo-blur";
@@ -48,31 +64,33 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { usePathname } from "expo-router";
+import { useSegments } from "expo-router";
 import { Touchable } from "@/components/ui/press";
 import { PlaySolid, PauseSolid } from "@/components/player/player-icons";
 import { X, GraduationCap } from "@/components/ui/app-icon";
-import { usePlayer } from "@/providers/player-provider";
+import { usePlayer, usePlayerProgress } from "@/providers/player-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import { shadow } from "@/lib/shadow";
 import { haptic } from "@/lib/haptics";
 
-const TAB_ROUTES = ["/home", "/learning", "/clubs", "/profile", "/"];
-
-/** How far down the card must travel — by drag or by flick — to dismiss. */
-const DISMISS_DISTANCE = 64;
+/** Sideways travel (or flick speed) that dismisses; upward travel that expands. */
+const DISMISS_DISTANCE = 96;
 const DISMISS_VELOCITY = 900;
-const DRAG_CLEARANCE = 160;
+const EXPAND_DISTANCE = 36;
+const OFFSCREEN_X = 480;
+/** Gap between the card and whatever is under it. */
+const GAP = 8;
 
 export function LmsMiniPlayer() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const pathname = usePathname();
-  const { activeLesson, isPlaying, isMinimized, progressPct, togglePlay, expand, close } = usePlayer();
+  const segments = useSegments();
+  const { activeLesson, isPlaying, isMinimized, togglePlay, expand, close } = usePlayer();
 
-  const isTabScreen = TAB_ROUTES.some((r) => pathname === r || pathname.endsWith(r));
-  const bottomTarget = isTabScreen ? glassTabBarHeight(insets.bottom) + 8 : insets.bottom + 12;
+  const isTabScreen = segments[0] === "(tabs)";
+  const bottomTarget = isTabScreen ? glassTabBarHeight(insets.bottom) + GAP : insets.bottom + 12;
+  const visible = !!activeLesson && isMinimized;
 
   // Eased, not snapped — see the file doc for why this shared value exists.
   const bottomSV = useSharedValue(bottomTarget);
@@ -80,48 +98,66 @@ export function LmsMiniPlayer() {
     bottomSV.value = withTiming(bottomTarget, { duration: 260 });
   }, [bottomTarget, bottomSV]);
 
+  const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
-  const dismissing = useSharedValue(false);
 
-  const onDismiss = () => {
+  // A fresh card every time it appears — never the last one's leftover drag.
+  useEffect(() => {
+    if (!visible) return;
+    dragX.value = 0;
+    dragY.value = 0;
+  }, [visible, activeLesson?.lessonId, dragX, dragY]);
+
+  const onDismiss = useCallback(() => {
     haptic("light");
     close();
-  };
+  }, [close]);
 
-  const pan = Gesture.Pan()
-    .activeOffsetY([12, 1000])
-    .failOffsetX([-16, 16])
-    .onUpdate((e) => {
-      if (e.translationY <= 0) {
-        // A slight rubber-band upward, never past 0 — this card lives at
-        // the bottom of the stack and has nowhere real to go but down.
-        dragY.value = e.translationY * 0.25;
-        return;
-      }
-      dragY.value = e.translationY;
-    })
-    .onEnd((e) => {
-      const shouldDismiss = e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY;
-      if (shouldDismiss) {
-        dismissing.value = true;
-        dragY.value = withTiming(DRAG_CLEARANCE, { duration: 180 }, (finished) => {
-          if (finished) runOnJS(onDismiss)();
-        });
-      } else {
-        dragY.value = withSpring(0, { damping: 20, stiffness: 260 });
-      }
-    });
+  const onExpand = useCallback(() => {
+    haptic("selection");
+    expand();
+  }, [expand]);
+
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        // Sideways either way, or upward. A downward drag never activates, so
+        // the card cannot be pulled down over the tab bar.
+        .activeOffsetX([-12, 12])
+        .activeOffsetY([-12, 10_000])
+        .onUpdate((e) => {
+          if (Math.abs(e.translationX) >= Math.abs(e.translationY)) {
+            dragX.value = e.translationX;
+            dragY.value = 0;
+          } else {
+            dragX.value = 0;
+            dragY.value = Math.min(0, e.translationY) * 0.35; // rubber-band up
+          }
+        })
+        .onEnd((e) => {
+          const sideways = Math.abs(e.translationX) >= Math.abs(e.translationY);
+          if (sideways && (Math.abs(e.translationX) > DISMISS_DISTANCE || Math.abs(e.velocityX) > DISMISS_VELOCITY)) {
+            const dir = e.translationX + e.velocityX * 0.1 < 0 ? -1 : 1;
+            dragX.value = withTiming(dir * OFFSCREEN_X, { duration: 180 }, (finished) => {
+              if (finished) runOnJS(onDismiss)();
+            });
+            return;
+          }
+          if (!sideways && e.translationY < -EXPAND_DISTANCE) runOnJS(onExpand)();
+          dragX.value = withSpring(0, { damping: 20, stiffness: 260 });
+          dragY.value = withSpring(0, { damping: 20, stiffness: 260 });
+        }),
+    [dragX, dragY, onDismiss, onExpand],
+  );
 
   const dockStyle = useAnimatedStyle(() => ({
     bottom: bottomSV.value,
-    transform: [{ translateY: dragY.value }],
-    opacity: dismissing.value
-      ? interpolate(dragY.value, [0, DRAG_CLEARANCE], [1, 0], Extrapolation.CLAMP)
-      : 1,
+    transform: [{ translateX: dragX.value }, { translateY: dragY.value }],
+    opacity: interpolate(Math.abs(dragX.value), [0, OFFSCREEN_X * 0.6], [1, 0], Extrapolation.CLAMP),
   }));
 
   // Don't show if no active lesson or if player is not minimized
-  if (!activeLesson || !isMinimized) {
+  if (!visible || !activeLesson) {
     return null;
   }
 
@@ -145,13 +181,11 @@ export function LmsMiniPlayer() {
               borderColor: isDark ? "rgba(255,255,255,0.10)" : "rgba(20,28,44,0.06)",
             },
           ]}
-          accessibilityLabel={`Now playing: ${activeLesson.lessonTitle}. Tap to expand, swipe down to dismiss.`}
+          accessibilityLabel={`Now playing: ${activeLesson.lessonTitle}. Tap to expand, swipe sideways to dismiss.`}
         >
-          <BlurView
-            intensity={Platform.OS === "ios" ? 60 : 0}
-            tint={isDark ? "dark" : "light"}
-            style={StyleSheet.absoluteFill}
-          />
+          {Platform.OS === "ios" ? (
+            <BlurView intensity={60} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+          ) : null}
           {/* A hairline top highlight is what makes a translucent card read
               as glass instead of as a flat grey rectangle. */}
           <LinearGradient
@@ -159,10 +193,6 @@ export function LmsMiniPlayer() {
             style={styles.topHighlight}
             pointerEvents="none"
           />
-
-          <View style={styles.grabber} pointerEvents="none">
-            <View style={[styles.grabberBar, { backgroundColor: isDark ? "rgba(255,255,255,0.22)" : "rgba(20,28,44,0.14)" }]} />
-          </View>
 
           <View style={styles.row}>
             {/* 16:9 video thumbnail preview */}
@@ -191,10 +221,8 @@ export function LmsMiniPlayer() {
             {/* Player actions */}
             <View style={styles.actions}>
               <Touchable
-                onPress={() => {
-                  haptic("selection");
-                  togglePlay();
-                }}
+                onPress={togglePlay}
+                haptics="selection"
                 hitSlop={8}
                 scaleTo={0.86}
                 style={[styles.playBtn, { backgroundColor: colors.blue, boxShadow: shadow(0, 3, 10, colors.blue, 0.4) }]}
@@ -204,10 +232,7 @@ export function LmsMiniPlayer() {
               </Touchable>
 
               <Touchable
-                onPress={() => {
-                  haptic("light");
-                  close();
-                }}
+                onPress={close}
                 hitSlop={8}
                 scaleTo={0.86}
                 style={styles.closeBtn}
@@ -219,12 +244,20 @@ export function LmsMiniPlayer() {
           </View>
 
           {/* Micro progress bar along the bottom edge */}
-          <View style={[styles.track, { backgroundColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(20,28,44,0.08)" }]}>
-            <View style={[styles.fill, { width: `${progressPct}%`, backgroundColor: colors.blue }]} />
-          </View>
+          <Progress track={isDark ? "rgba(255,255,255,0.12)" : "rgba(20,28,44,0.08)"} color={colors.blue as string} />
         </Touchable>
       </GestureDetector>
     </Animated.View>
+  );
+}
+
+/** The only part that re-renders with playback position. */
+function Progress({ track, color }: { track: string; color: string }) {
+  const { progressPct } = usePlayerProgress();
+  return (
+    <View style={[styles.track, { backgroundColor: track }]} pointerEvents="none">
+      <View style={[styles.fill, { width: `${progressPct}%`, backgroundColor: color }]} />
+    </View>
   );
 }
 
@@ -296,7 +329,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   row: {
-    height: 58,
+    height: 62,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 10,

@@ -3732,6 +3732,8 @@ function ChapterEditorModal({
 }) {
   const [title, setTitle] = useState(chapter.title);
   const [description, setDescription] = useState(chapter.description || "");
+  const [dripDays, setDripDays] = useState<number | null>(chapter.dripDays ?? null);
+  const [dripAt, setDripAt] = useState<string | null>(chapter.dripAt ?? null);
   const [saving, setSaving] = useState(false);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string>(() => {
     const withVid = chapter.lessons.find((l) => l.contentUrl);
@@ -3753,6 +3755,8 @@ function ChapterEditorModal({
     const ok = await updateModule(chapter.id, {
       title: title.trim() || chapter.title,
       description: description.trim(),
+      dripDays,
+      dripAt,
     });
     setSaving(false);
     if (!ok) toast("Could not save chapter", "danger");
@@ -3944,10 +3948,60 @@ function ChapterEditorModal({
             placeholder="Key concepts, goals, and what learners master in this chapter..."
           />
         </div>
+        <DripFields days={dripDays} at={dripAt} onDays={setDripDays} onAt={setDripAt} scope="chapter" />
       </div>
     </Modal>
   );
 }
+
+/* Drip schedule (0252): the TagMango / Kajabi / Teachable model — N days after
+   enrolment, or a fixed date. Empty = no schedule. When both a chapter and a
+   lesson have one, the later wins. */
+function DripFields({
+  days,
+  at,
+  onDays,
+  onAt,
+  scope,
+}: {
+  days: number | null;
+  at: string | null;
+  onDays: (v: number | null) => void;
+  onAt: (v: string | null) => void;
+  scope: "chapter" | "lesson";
+}) {
+  const local = at ? new Date(new Date(at).getTime() - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  return (
+    <div className="rounded-xl border border-line p-3">
+      <div className="mb-2 text-[13px] font-semibold">Drip schedule</div>
+      <p className="mb-3 text-[12px] text-muted">
+        Release this {scope} on a timetable. Leave both empty to open it straight away.
+        {scope === "lesson" ? " The chapter's schedule also applies — the later one wins." : ""}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Days after enrolment">
+          <input
+            type="number"
+            min={0}
+            className="input w-full"
+            value={days ?? ""}
+            placeholder="e.g. 7"
+            onChange={(e) => onDays(e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))))}
+          />
+        </Field>
+        <Field label="Or on a fixed date">
+          <input
+            type="datetime-local"
+            className="input w-full"
+            value={local}
+            onChange={(e) => onAt(e.target.value ? new Date(e.target.value).toISOString() : null)}
+          />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
 
 /* ===========================================================================
    LessonEditorModal: Enhanced with AI Description & AI Assessment Shortcuts
@@ -3984,6 +4038,8 @@ function LessonEditorModal({
   const [manualOverride, setManualOverride] = useState(false);
   const [bodyMd, setBodyMd] = useState(lesson.bodyMd);
   const [isPreview, setIsPreview] = useState(lesson.isPreview);
+  const [dripDays, setDripDays] = useState<number | null>(lesson.dripDays ?? null);
+  const [dripAt, setDripAt] = useState<string | null>(lesson.dripAt ?? null);
   const [saving, setSaving] = useState(false);
 
   const detected = useMemo(() => {
@@ -4032,6 +4088,8 @@ function LessonEditorModal({
       posterUrl,
       bodyMd,
       isPreview,
+      dripDays,
+      dripAt,
     });
     setSaving(false);
     if (!ok) toast("Could not save lesson", "danger");
@@ -4331,6 +4389,10 @@ function LessonEditorModal({
           <Switch on={isPreview} onToggle={() => setIsPreview((v) => !v)} label="Preview" />
           Free preview (available without course enrollment)
         </label>
+
+        {!isPreview && (
+          <DripFields days={dripDays} at={dripAt} onDays={setDripDays} onAt={setDripAt} scope="lesson" />
+        )}
 
         {/* Relatable Files & Resources */}
         <div className="border-t border-line pt-3">

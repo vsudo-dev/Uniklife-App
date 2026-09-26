@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -40,9 +41,6 @@ interface PlayerContextValue {
   player: VideoPlayer | null;
   isPlaying: boolean;
   isMinimized: boolean;
-  currentTime: number;
-  duration: number;
-  progressPct: number;
   openLesson: (lesson: ActiveLessonInfo, startAt?: number) => void;
   setMinimized: (minimized: boolean) => void;
   minimize: () => void;
@@ -58,6 +56,24 @@ interface PlayerContextValue {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
+/*
+ * WHY PROGRESS HAS ITS OWN CONTEXT
+ *
+ * Position updates arrive ~4×/s (and twice per tick for an embed, once from
+ * the WebView bridge and once from onProgress). They used to live in the one
+ * context value, which was also a fresh object every render — so every
+ * usePlayer() consumer, the whole 1,500-line course screen included,
+ * re-rendered four times a second for as long as a lesson played. That was
+ * the mini player lag and the course page jank. Only the progress bar needs
+ * the position; it reads it from here, and nothing else re-renders.
+ */
+export interface PlayerProgress {
+  currentTime: number;
+  duration: number;
+  progressPct: number;
+}
+const PlayerProgressContext = createContext<PlayerProgress>({ currentTime: 0, duration: 0, progressPct: 0 });
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [activeLesson, setActiveLesson] = useState<ActiveLessonInfo | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -69,6 +85,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playerRef = useRef<VideoPlayer | null>(null);
   const playerSubsRef = useRef<{ remove: () => void }[]>([]);
   const controllerRef = useRef<PlayerController | null>(null);
+  /** What the active lesson plays through — decides who answers the mini player. */
+  const modeRef = useRef<"native" | "embed">("native");
+  /** Guards against a slow replaceAsync landing after a newer lesson was opened. */
+  const openSeq = useRef(0);
 
   // Initialize audio session for sustained background playback & lockscreen controls
   useEffect(() => {
@@ -119,12 +139,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setActiveLesson(lesson);
       setIsMinimizedState(false);
       setIsPlaying(true);
-      if (typeof startAt === "number" && startAt > 0) {
-        setCurrentTime(startAt);
+      setCurrentTime(typeof startAt === "number" && startAt > 0 ? startAt : 0);
+      setDuration(0);
+      const seq = ++openSeq.current;
+      modeRef.current = lesson.mode === "embed" ? "embed" : "native";
+
+      /*
+       * An embed (YouTube/Vimeo) plays in its own WebView. The native decoder
+       * from the previous lesson must stop, or its audio keeps running under
+       * the new lesson — and the mini player's controls would drive it.
+       */
+      if (lesson.mode === "embed") {
+        try {
+          playerRef.current?.pause();
+        } catch {}
+        return;
       }
 
       // Initialize persistent native player for direct video streams
-      if (lesson.mode !== "embed" && lesson.videoUrl) {
+      if (lesson.videoUrl) {
         const mediaSource = {
           uri: lesson.videoUrl,
           metadata: {
@@ -135,12 +168,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         };
 
         if (playerRef.current) {
+          const p = playerRef.current;
           try {
-            playerRef.current.replace(mediaSource);
-            if (typeof startAt === "number" && startAt > 0) {
-              playerRef.current.currentTime = startAt;
-            }
-            playerRef.current.play();
+            /*
+             * WHY TAPPING A LESSON SOMETIMES DID NOT PLAY
+             *
+             * The sync `replace()` returns before the new source is loaded;
+             * setting currentTime and calling play() straight after raced the
+             * load, and on Android the play request was dropped with the old
+             * item — the lesson opened paused on its poster. replaceAsync
+             * resolves once the item is in, so resume + play land on it.
+             */
+            p.pause();
+            void p
+              .replaceAsync(mediaSource)
+              .then(() => {
+                if (seq !== openSeq.current) return;
+                if (typeof startAt === "number" && startAt > 0) p.currentTime = startAt;
+                p.play();
+              })
+              .catch((err: unknown) => {
+                if (__DEV__) console.warn("[PlayerProvider] replaceAsync failed:", err);
+                try {
+                  p.replace(mediaSource);
+                  p.play();
+                } catch {}
+              });
             return;
           } catch (err) {
             if (__DEV__) console.warn("[PlayerProvider] replace error, recreating player:", err);
@@ -176,8 +229,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           playerRef.current = p;
           setPlayer(p);
 
+          /* Seek once the source is ready — a seek before load is ignored. */
           if (typeof startAt === "number" && startAt > 0) {
-            p.currentTime = startAt;
+            const ready = p.addListener("statusChange", ({ status }) => {
+              if (status !== "readyToPlay") return;
+              ready.remove();
+              if (seq === openSeq.current) p.currentTime = startAt;
+            });
           }
           p.play();
         } catch (err) {
@@ -215,7 +273,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const togglePlay = useCallback(() => {
-    if (playerRef.current) {
+    if (modeRef.current === "embed" && controllerRef.current) {
+      controllerRef.current.togglePlay();
+    } else if (playerRef.current) {
       if (playerRef.current.playing) {
         playerRef.current.pause();
       } else {
@@ -229,7 +289,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const seekTo = useCallback((seconds: number) => {
-    if (playerRef.current) {
+    if (modeRef.current === "embed" && controllerRef.current) {
+      controllerRef.current.seekTo(seconds);
+    } else if (playerRef.current) {
       playerRef.current.currentTime = seconds;
       setCurrentTime(seconds);
     } else if (controllerRef.current) {
@@ -262,17 +324,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [cleanPlayerSubs]);
 
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const progress = useMemo(
+    () => ({ currentTime, duration, progressPct }),
+    [currentTime, duration, progressPct],
+  );
 
-  return (
-    <PlayerContext.Provider
-      value={{
+  const value = useMemo<PlayerContextValue>(
+    () => ({
         activeLesson,
         player,
         isPlaying,
         isMinimized,
-        currentTime,
-        duration,
-        progressPct,
         openLesson,
         setMinimized: setIsMinimizedState,
         minimize,
@@ -284,11 +346,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         updatePlayback,
         registerController,
         unregisterController,
-      }}
-    >
-      {children}
+    }),
+    [
+      activeLesson, player, isPlaying, isMinimized, openLesson, minimize, expand,
+      close, togglePlay, seekTo, updatePlayback, registerController, unregisterController,
+    ],
+  );
+
+  return (
+    <PlayerContext.Provider value={value}>
+      <PlayerProgressContext.Provider value={progress}>{children}</PlayerProgressContext.Provider>
     </PlayerContext.Provider>
   );
+}
+
+/** Playback position — subscribe only where a bar or clock is drawn. */
+export function usePlayerProgress() {
+  return useContext(PlayerProgressContext);
 }
 
 export function usePlayer() {

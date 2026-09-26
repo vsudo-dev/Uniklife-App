@@ -111,7 +111,20 @@ export function NativeCinema({
   const accent = (colors.learn as string) || "#14406E";
   const accentInk = onColor(accent);
 
-  const pb = usePlayback(player, { onProgress, onEnded });
+  const sleepAtEndRef = useRef(false);
+  const pb = usePlayback(player, {
+    onProgress,
+    onEnded: () => {
+      if (sleepAtEndRef.current) {
+        // The sleep timer asked to stop here: finish the lesson, don't advance.
+        sleepAtEndRef.current = false;
+        setSleepMinutes(0);
+        toastInfo("Sleep timer", "Stopped at the end of the lesson.");
+        return;
+      }
+      onEnded?.();
+    },
+  });
 
   /**
    * A lesson is watched, not read: the screen must not dim out mid-sentence.
@@ -260,7 +273,7 @@ export function NativeCinema({
 
   const skip = useCallback(
     (delta: number) => {
-      haptic("light");
+      // No haptic here: the skip buttons are Touchables and already give one.
       pb.skipBy(delta);
       flashSeek(delta < 0 ? "left" : "right", Math.abs(delta));
       showChrome();
@@ -401,7 +414,12 @@ export function NativeCinema({
   const armSleep = useCallback(
     (minutes: number) => {
       setSleepMinutes(minutes);
+      sleepAtEndRef.current = minutes < 0;
       if (sleepTimer.current) clearTimeout(sleepTimer.current);
+      if (minutes < 0) {
+        /* "End of lesson": nothing to time — the flag is read on playToEnd. */
+        return;
+      }
       if (minutes > 0) {
         sleepTimer.current = setTimeout(() => {
           player.pause();

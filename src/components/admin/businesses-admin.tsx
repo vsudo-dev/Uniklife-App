@@ -14,6 +14,7 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  MapPin,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -28,6 +29,7 @@ import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 import { cn } from "@/lib/utils";
+import { DistrictIconsAdmin } from "./district-icons-admin";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 export type BizStatus = "draft" | "active" | "suspended" | "deleted";
@@ -43,6 +45,7 @@ export type AdminBusiness = {
   industry: string;
   businessType: string;
   city: string;
+  district: string;
   blurb: string;
   logoUrl?: string;
   coverUrl?: string;
@@ -106,6 +109,7 @@ function mapBiz(r: Record<string, unknown>): AdminBusiness {
     industry: s(r.industry) || s(r.category) || "",
     businessType: s(r.business_type),
     city: s(r.city),
+    district: s(r.district),
     blurb: s(r.blurb),
     logoUrl: s(r.logo_url) || undefined,
     coverUrl: s(r.cover_url) || undefined,
@@ -152,6 +156,7 @@ export function BusinessesAdmin() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<AdminBusiness | null>(null);
   const [q, setQ] = useState("");
+  const [districtIconsOpen, setDistrictIconsOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | BizStatus>("all");
   /* "Show me the pending verifications" is the most-shared admin view here. */
   const writeStatusUrl = useUrlChoice(
@@ -312,11 +317,22 @@ export function BusinessesAdmin() {
             : `${rows.length} business${rows.length === 1 ? "" : "es"} · live · real-time`
         }
         actions={
-          <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
-            {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" className={btn("soft", "sm")} onClick={() => setDistrictIconsOpen(true)}>
+              <MapPin className="size-3.5" />
+              District icons
+            </button>
+            <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              Refresh
+            </button>
+          </div>
         }
+      />
+      <DistrictIconsAdmin
+        open={districtIconsOpen}
+        onClose={() => setDistrictIconsOpen(false)}
+        listingPlaces={rows.map((b) => b.district || b.city).filter(Boolean)}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

@@ -57,6 +57,13 @@ export type LmsLesson = {
   locked: boolean;
   /** Why, in words a learner can act on. Null when open. */
   lockReason: string | null;
+  /** Drip: when the schedule releases it (ISO), null when unscheduled. See 0252. */
+  availableAt?: string | null;
+  /** Drip settings as authored (admin only reads these; learners get availableAt). */
+  dripDays?: number | null;
+  dripAt?: string | null;
+  /** Sequential: the lesson that has to be finished first. */
+  blockedBy?: string | null;
 };
 
 export type LmsModule = {
@@ -66,6 +73,10 @@ export type LmsModule = {
   description: string;
   position: number;
   lessons: LmsLesson[];
+  /** Drip: opens this many days after enrolment (0252). Null = no delay. */
+  dripDays?: number | null;
+  /** Drip: opens at this moment for everyone (ISO). Null = no date. */
+  dripAt?: string | null;
 };
 
 /**
@@ -245,6 +256,8 @@ function mapLesson(r: Record<string, unknown>, resources: LmsResource[] = []): L
     // overrides this for the ones it has to synthesise as locked.
     locked: false,
     lockReason: null,
+    dripDays: r.drip_days == null ? null : n(r.drip_days),
+    dripAt: s(r.drip_at) || null,
   };
 }
 
@@ -394,6 +407,7 @@ async function fetchCourseTree(
       if (full && unlocked) {
         pushLesson(mid, {
           ...mapLesson(full, resByLesson.get(id) ?? []),
+          availableAt: s(raw.available_at) || null,
           locked: false,
           lockReason: null,
         });
@@ -417,6 +431,8 @@ async function fetchCourseTree(
         resources: [],
         locked: true,
         lockReason: s(raw.lock_reason) || "Locked",
+        availableAt: s(raw.available_at) || null,
+        blockedBy: s(raw.blocked_by) || null,
       });
     }
   } else {
@@ -440,6 +456,8 @@ async function fetchCourseTree(
       description: s((m as Record<string, unknown>).description),
       position: n(m.position),
       lessons: (lessonsByMod.get(s(m.id)) ?? []).sort((a, b) => a.position - b.position),
+      dripDays: (m as Record<string, unknown>).drip_days == null ? null : n((m as Record<string, unknown>).drip_days),
+      dripAt: s((m as Record<string, unknown>).drip_at) || null,
     })),
     resources: (cRes.data ?? []).map((r) => mapResource(r as Record<string, unknown>)),
   };
@@ -591,10 +609,12 @@ export async function addModule(
 
 export async function updateModule(
   id: string,
-  patch: { title?: string; description?: string; position?: number },
+  patch: { title?: string; description?: string; position?: number; dripDays?: number | null; dripAt?: string | null },
 ): Promise<boolean> {
   if (!supabase) return false;
   const fields: Record<string, unknown> = {};
+  if (patch.dripDays !== undefined) fields.drip_days = patch.dripDays;
+  if (patch.dripAt !== undefined) fields.drip_at = patch.dripAt;
   if (patch.title != null) fields.title = patch.title;
   if (patch.description != null) fields.description = patch.description;
   if (patch.position != null) fields.position = patch.position;
@@ -670,10 +690,14 @@ export async function updateLesson(
     bodyMd: string;
     isPreview: boolean;
     position: number;
+    dripDays: number | null;
+    dripAt: string | null;
   }>,
 ): Promise<boolean> {
   if (!supabase) return false;
   const fields: Record<string, unknown> = {};
+  if (patch.dripDays !== undefined) fields.drip_days = patch.dripDays;
+  if (patch.dripAt !== undefined) fields.drip_at = patch.dripAt;
   if (patch.title != null) fields.title = patch.title;
   if (patch.type != null) fields.type = patch.type;
   if (patch.description != null) fields.description = patch.description;
@@ -1705,3 +1729,42 @@ export async function autoDetectVideoDuration(url: string): Promise<string | nul
   return null;
 }
 
+
+/**
+ * What a locked lesson says, in words a learner can act on — the same copy on
+ * web and mobile (mirrored in mobile/lib/lms.ts and src/lib/lms.ts).
+ *
+ *   not enrolled         "Enroll to unlock"
+ *   drip schedule        "Opens in 3 days · Sat, 12 Oct"   (0252)
+ *   sequential           "Finish “Intro to pricing” first" (0236)
+ */
+export function lessonLockCopy(
+  lesson: Pick<LmsLesson, "locked" | "lockReason" | "availableAt" | "blockedBy" | "isPreview">,
+  opts: { enrolled: boolean; lessons?: Pick<LmsLesson, "id" | "title">[]; now?: Date },
+): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
+  if (!opts.enrolled && !lesson.isPreview) return { label: "Enroll to unlock", kind: "enroll" };
+  if (!lesson.locked) return null;
+  if (lesson.lockReason === "scheduled" && lesson.availableAt) {
+    return { label: `Opens ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+  }
+  if (lesson.blockedBy) {
+    const prev = opts.lessons?.find((l) => l.id === lesson.blockedBy);
+    return { label: prev ? `Finish “${prev.title}” first` : "Finish the previous lesson first", kind: "sequence" };
+  }
+  const r = lesson.lockReason || "Locked";
+  return { label: r.charAt(0).toUpperCase() + r.slice(1), kind: "other" };
+}
+
+/** "today at 6:00 PM", "tomorrow", "in 3 days · Sat, 12 Oct", "on 2 Dec". */
+export function releaseLabel(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "soon";
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(at) - day(now)) / 86_400_000);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const date = at.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  if (days <= 14) return `in ${days} days · ${date}`;
+  return `on ${date}`;
+}

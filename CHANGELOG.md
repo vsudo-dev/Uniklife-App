@@ -7,6 +7,149 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Drip schedule for courses, and the mobile lesson player fixed
+
+### Added
+
+- **Drip schedule (web + mobile).** A chapter or a single lesson can now open
+  *N days after the learner enrolled* or *on a fixed date*. This matches what
+  TagMango (unlock by date, enrolment or progress), Kajabi, Teachable and
+  Thinkific offer. When a chapter and a lesson inside it both have a schedule,
+  the later one wins. The schedule works alongside the existing "finish the
+  previous lesson" rule (0236): a lesson has to be released by the schedule
+  *and*, on a sequential course, have the lesson before it finished. The
+  database enforces this in the same `lesson_access_state` that RLS uses, so
+  the app and the API cannot disagree. Authors set it in the admin **Edit
+  Chapter** and **Edit Episode** dialogs.
+- Locked lessons now explain themselves on both apps, from one shared helper
+  (`lessonLockCopy`): "Enroll to unlock", "Opens in 3 days · Sat, 12 Oct", or
+  "Finish “Intro to pricing” first". Before, a bare padlock sat next to the
+  database's raw reason text.
+
+### Fixed — sequential unlock
+
+- Authors and learning staff saw their own course as locked in the curriculum,
+  even though they could read every lesson. The access check now lets them
+  through, matching the read policy.
+- A **free preview lesson blocked the next lesson** until the learner
+  "completed" the preview. The sequence now skips previews when it looks for
+  the lesson that must be finished first.
+- Mobile: tapping a lesson locked by the sequence showed "Enroll in this
+  course…" to people already enrolled. It now names the lesson to finish and
+  takes them to it.
+- Mobile: finishing a lesson on a sequential course re-read the course but left
+  the learner on the finished lesson. The app now moves on to the next lesson
+  as soon as the fresh data shows it is open. If the next lesson is scheduled,
+  the app says when it opens.
+
+### Fixed — mobile lesson player
+
+- **Continuous vibration while holding for 2× or scrubbing.** The gesture tree
+  depended on playback state that changes four times a second, so it was
+  rebuilt mid-touch. Each rebuild cancelled and restarted the hold or drag,
+  which fired its haptic again and flipped 2× on and off. The gestures now read
+  their handlers through a ref and are rebuilt only when the layout changes.
+- **The skip ±10s buttons vibrated twice per tap.** The button's own haptic and
+  an explicit one both fired. Now there is one.
+- **Tapping a lesson sometimes did not play.** The player swapped the video
+  with the synchronous `replace()` and then called play and seek straight
+  away. That raced the load: on Android the play request was dropped and the
+  lesson sat paused on its poster. The player now uses `replaceAsync`. The
+  resume position and play are applied once the new video is in, and a stale
+  load cannot override a lesson picked after it.
+- **Opening a YouTube/Vimeo lesson after a regular video lesson left the
+  previous video playing underneath**, and the mini player's controls drove
+  that hidden video. The previous video now stops, and the mini player
+  controls the lesson on screen.
+- Opening an article lesson now stops the course video instead of letting it
+  keep playing.
+- The "End of lesson" sleep timer did nothing. It now stops playback at the
+  end without moving on to the next lesson.
+
+### Fixed — mobile LMS mini player
+
+- **The mini player sat on top of the tab bar.** Swiping down to dismiss
+  dragged the card over the bar. The drag offset was also never reset, so the
+  next lesson's card came back low and half transparent, over the bar. The card
+  now stays above the bar. Swipe sideways to dismiss (as in YouTube and
+  Spotify), swipe up to open the lesson, and every new card starts in place.
+- The check for "is this a tab screen" matched URL strings and sometimes chose
+  the wrong height. It now uses the router's route groups.
+- **Lag.** The playback position (updated about four times a second, twice per
+  tick for YouTube/Vimeo lessons) lived in the same player state as everything
+  else. So the whole course screen and every player component redrew four
+  times a second while a lesson played. The position now has its own context
+  (`usePlayerProgress`), and only the mini player's progress bar reads it. The
+  remaining player state is memoised, the swipe gesture is no longer rebuilt
+  on every render, and the Android blur layer (which drew nothing) is removed.
+- The play and close buttons vibrated twice per tap; now once.
+
+### Added — custom district icons for the business directory
+
+- The directory's **Browse by district** tiles all showed the same map pin.
+  Staff can now give each district its own icon in **Admin → Business
+  management → District icons**. The editor lists all 58 registry districts,
+  grouped by state, plus any other place name that listings actually use. It
+  has search, upload, replace and remove, and a live preview at the exact size
+  the directory draws.
+- The icon appears at **the same 36 × 36 size** on the website and in the app.
+  One constant, `DISTRICT_ICON_SIZE`, is mirrored in `src/lib/district-icons.ts`
+  and `mobile/lib/district-icons.ts`, and the image fills the tile. The mobile
+  tile grew from 32 to 36 to match. A district without an icon keeps the pin.
+- Uploads go to Cloudflare R2 through the storage gateway (PNG, JPEG or WebP;
+  square works best). The app keeps the icon list on disk, so tiles don't
+  flash the pin before the icons load.
+- Stored as one `system_settings` row, `directory_districts` →
+  `{ icons: { "<official district name>": url } }`. Aliases such as
+  "Rajahmundry" resolve to the official name, so a listing's spelling still
+  finds its icon.
+
+### Database
+
+- `supabase/migrations/0253_directory_district_icons.sql` — seeds the
+  `directory_districts` row and a public read policy. Writing uses the
+  existing staff policy from 0219 (`settings.configure`). **Not pushed yet.**
+  Until it is, the tiles keep the pin and the admin editor can't load or save.
+
+### Changed — mobile profile header
+
+- The top-right button on the Profile tab now shows a settings cog instead of
+  the three-line "menu" icon. It opens Settings, and the hamburger icon made
+  people expect a navigation drawer that doesn't exist.
+  (`mobile/app/(tabs)/profile.tsx`)
+
+### Changed — mobile learning page (small touches)
+
+- Chapter headers show a thin progress bar. A chapter that is entirely on a
+  drip schedule shows its opening date instead of "0/5 complete".
+- The playing lesson reads "Now playing". Locked rows are dimmed and show why
+  they are locked, and screen readers announce the lock state.
+
+### Database
+
+- `supabase/migrations/0252_drip_schedule.sql` — adds `drip_days` and
+  `drip_at` to `course_modules` and `lessons`, adds `lesson_release_at()`,
+  rewrites `lesson_access_state()`, and recreates `course_curriculum()` with a
+  new `available_at` column. **Not pushed yet.** Until it is, both apps behave
+  as before, because the new fields read as empty.
+
+### Key files
+
+- `supabase/migrations/0252_drip_schedule.sql`
+- `mobile/components/player/player-gestures.tsx`, `native-cinema.tsx`
+- `mobile/components/lesson-player.tsx`, `mobile/providers/player-provider.tsx`,
+  `mobile/components/lms-mini-player.tsx`
+- `src/lib/district-icons.ts`, `mobile/lib/district-icons.ts`,
+  `src/components/admin/district-icons-admin.tsx`,
+  `src/components/admin/businesses-admin.tsx`,
+  `src/components/directory/directory-screen.tsx`,
+  `mobile/app/directory/index.tsx`
+- `mobile/app/course/[slug].tsx`, `mobile/lib/lms.ts`
+- `src/lib/lms.ts`, `src/components/learning/course-detail.tsx`,
+  `src/components/admin/lms-admin.tsx`
+
+---
+
 ## 2026-09-23 — Google sign-in broken by the custom-domain move
 
 ### Added — `scripts/set-applink-fingerprint.mjs`

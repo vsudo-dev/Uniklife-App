@@ -55,6 +55,8 @@ import {
   courseAudienceLabel,
   detectVideoProvider,
   resolvePlayback,
+  lessonLockCopy,
+  releaseLabel,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -79,6 +81,7 @@ import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { usePlayer } from "@/providers/player-provider";
+import { haptic } from "@/lib/haptics";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
@@ -92,6 +95,7 @@ export default function CourseDetailScreen() {
     openLesson,
     minimize,
     updatePlayback,
+    close: closePlayer,
   } = usePlayer();
 
   const { slug, watch } = useLocalSearchParams<{ slug: string; watch?: string }>();
@@ -226,6 +230,21 @@ export default function CourseDetailScreen() {
       }
     }
   }
+  const advanceAfterRefresh = useRef<string | null>(null);
+  useEffect(() => {
+    const id = advanceAfterRefresh.current;
+    if (!id) return;
+    const fresh = lessonsFlat.find((l) => l.id === id);
+    if (!fresh) return;
+    advanceAfterRefresh.current = null;
+    if (!fresh.locked) {
+      watchPct.current = 0;
+      setActiveLessonId(id);
+    } else if (fresh.lockReason === "scheduled") {
+      toastInfo("Next lesson is scheduled", lessonLockCopy(fresh, { enrolled: true })?.label ?? "");
+    }
+  }, [lessonsFlat]);
+
   const resumed = useRef(false);
   useEffect(() => {
     if (loading || !enrolled || watch !== "1" || resumed.current) return;
@@ -306,6 +325,14 @@ export default function CourseDetailScreen() {
     activeLesson?.lessonId,
     playbackMode,
   ]);
+
+  /* An article or an unplayable lesson has nothing to play: stop this
+     course's video instead of letting it keep talking under the page. */
+  useEffect(() => {
+    if (!watching || !active || !tree) return;
+    if ((isReader || !canPlay(active)) && activeLesson && activeLesson.courseId === tree.id) closePlayer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching, active?.id, isReader, tree?.id]);
 
   const watchingRef = useRef(watching);
   const activeRef = useRef(active);
@@ -410,6 +437,10 @@ export default function CourseDetailScreen() {
          lesson until they pulled to refresh. Re-read only when the next lesson
          is actually being held back; on an ordinary course nothing changed. */
       if (nextLesson && !canPlay(nextLesson) && tree.sequentialUnlock) {
+        /* Re-read, then move on once the fresh tree has the next lesson open.
+           Advancing by id is safe: the remount keys on it and canPlay reads
+           the new tree on the next render. */
+        advanceAfterRefresh.current = nextLesson.id;
         await refreshCourse();
       } else if (nextLesson && canPlay(nextLesson)) {
         setActiveLessonId(nextLesson.id);
@@ -422,14 +453,28 @@ export default function CourseDetailScreen() {
 
   async function selectLesson(l: LmsLesson) {
     if (!canPlay(l)) {
-      const ok = await confirm({
-        title: "Lesson Locked",
-        message: "Enroll in this course to unlock all lessons and chapters.",
-        confirmLabel: "Enroll",
-        cancelLabel: "Cancel",
-        tone: "brand",
-      });
-      if (ok) void onEnroll();
+      const copy = lessonLockCopy(l, { enrolled, lessons: lessonsFlat });
+      if (!enrolled || copy?.kind === "enroll") {
+        const ok = await confirm({
+          title: "Lesson locked",
+          message: "Enroll in this course to unlock all lessons and chapters.",
+          confirmLabel: "Enroll",
+          cancelLabel: "Cancel",
+          tone: "brand",
+        });
+        if (ok) void onEnroll();
+        return;
+      }
+      haptic("warning");
+      if (copy?.kind === "sequence" && l.blockedBy) {
+        /* Take them to the lesson that is holding things up — the one action
+           that actually opens this one. */
+        const blocker = lessonsFlat.find((x) => x.id === l.blockedBy);
+        toastInfo("Not yet", copy.label);
+        if (blocker && canPlay(blocker)) void selectLesson(blocker);
+        return;
+      }
+      toastInfo(copy?.kind === "scheduled" ? "Coming soon" : "Locked", copy?.label ?? "This lesson is not open yet.");
       return;
     }
     setWatching(true);
@@ -734,6 +779,7 @@ export default function CourseDetailScreen() {
                 enrolled={enrolled}
                 onSelect={selectLesson}
                 coverUrl={tree.coverUrl}
+                allLessons={lessonsFlat}
               />
             ))}
           </View>
@@ -978,6 +1024,7 @@ export default function CourseDetailScreen() {
                   enrolled={enrolled}
                   onSelect={selectLesson}
                   coverUrl={tree.coverUrl}
+                  allLessons={lessonsFlat}
                 />
               ))
             )}
@@ -1113,7 +1160,9 @@ function ModuleBlock({
   enrolled,
   onSelect,
   coverUrl,
+  allLessons,
 }: {
+  allLessons: LmsLesson[];
   module: LmsModule;
   index: number;
   open: boolean;
@@ -1128,6 +1177,14 @@ function ModuleBlock({
   const s = useStyles();
 
   const modDone = module.lessons.filter((l) => done.has(l.id)).length;
+  const modPct = module.lessons.length ? modDone / module.lessons.length : 0;
+  /* A whole chapter on a drip schedule reads as one date on its header,
+     not the same padlock repeated on every row. */
+  const modRelease =
+    module.lessons.length > 0 &&
+    module.lessons.every((l) => l.locked && l.lockReason === "scheduled" && l.availableAt)
+      ? module.lessons.map((l) => l.availableAt as string).sort()[0]
+      : null;
 
   return (
     <View style={s.mod}>
@@ -1139,9 +1196,19 @@ function ModuleBlock({
           <Text style={s.modTitle} numberOfLines={2}>
             {module.title}
           </Text>
-          <Text style={s.modMeta}>
-            {modDone}/{module.lessons.length} complete
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {modRelease ? <Clock size={11} color={colors.learn} strokeWidth={2.4} /> : null}
+            <Text style={[s.modMeta, modRelease ? { color: colors.learn } : null]}>
+              {modRelease
+                ? `Opens ${releaseLabel(modRelease)}`
+                : `${modDone}/${module.lessons.length} complete`}
+            </Text>
+          </View>
+          {!modRelease && modDone > 0 ? (
+            <View style={s.modTrack}>
+              <View style={[s.modFill, { width: `${Math.round(modPct * 100)}%` }]} />
+            </View>
+          ) : null}
         </View>
         {open ? (
           <ChevronUp size={18} color={colors.muted} strokeWidth={2.2} />
@@ -1157,6 +1224,7 @@ function ModuleBlock({
           const locked = (!enrolled && !l.isPreview) || l.locked;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
+          const lockCopy = locked ? lessonLockCopy(l, { enrolled, lessons: allLessons }) : null;
           const ytMatch = l.contentUrl
             ? l.contentUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
               l.contentUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1]
@@ -1170,7 +1238,8 @@ function ModuleBlock({
             <Touchable
               key={l.id}
               onPress={() => onSelect(l)}
-              style={[s.lessonRow, isActive && s.lessonRowActive]}
+              style={[s.lessonRow, isActive && s.lessonRowActive, locked && !isActive && { opacity: 0.72 }]}
+              accessibilityLabel={`${l.title}${lockCopy ? `, locked. ${lockCopy.label}` : isDone ? ", completed" : ""}`}
             >
               {/* 16:9 Lesson Thumbnail */}
               <View
@@ -1239,11 +1308,28 @@ function ModuleBlock({
                 >
                   {li + 1}. {l.title}
                 </Text>
-                <Text style={s.lessonMeta}>
-                  {l.type === "article" ? "Article" : "Video"}
-                  {l.durationLabel ? ` · ${l.durationLabel}` : ""}
-                  {l.isPreview ? " · Free Preview" : ""}
-                </Text>
+                {lockCopy ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+                    {lockCopy.kind === "scheduled" ? (
+                      <Clock size={11} color={colors.learn} strokeWidth={2.4} />
+                    ) : (
+                      <Lock size={10} color={colors.muted} strokeWidth={2.4} />
+                    )}
+                    <Text
+                      style={[s.lessonMeta, { marginTop: 0 }, lockCopy.kind === "scheduled" && { color: colors.learn, fontWeight: "700" }]}
+                      numberOfLines={1}
+                    >
+                      {lockCopy.label}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[s.lessonMeta, isActive && { color: colors.learn, fontWeight: "700" }]}>
+                    {isActive ? "Now playing · " : ""}
+                    {l.type === "article" ? "Article" : "Video"}
+                    {l.durationLabel ? ` · ${l.durationLabel}` : ""}
+                    {l.isPreview ? " · Free Preview" : ""}
+                  </Text>
+                )}
               </View>
               {!locked && (
                 <Play
@@ -1265,6 +1351,8 @@ const useStyles = createThemedStyles((colors) => ({
   centered: { alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
   emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
+  modTrack: { height: 3, borderRadius: 2, backgroundColor: alpha(colors.learn, 0.14), marginTop: 6, overflow: "hidden", maxWidth: 160 },
+  modFill: { height: "100%", backgroundColor: colors.learn, borderRadius: 2 },
 
   pctPill: {
     backgroundColor: alpha(colors.learn, 0.12),

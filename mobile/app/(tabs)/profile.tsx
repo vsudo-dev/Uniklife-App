@@ -619,12 +619,11 @@ export default function Profile() {
         title="Profile"
         back={false}
         scrollY={scrollY}
-        /* The same "menu" glyph the home top bar uses, rather than a cog. Home and
-           Profile are the two places a user goes looking for their own settings, and
-           two different marks for it made them look unrelated. */
+        /* A settings cog, not the three-line "menu" glyph: this button opens
+           Settings, and the hamburger read as a navigation drawer that isn't there. */
         actions={
           <GlassHeaderAction
-            name="menu"
+            name="settings-outline"
             onPress={() => router.push("/settings")}
             label="Settings"
           />

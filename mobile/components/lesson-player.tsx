@@ -614,7 +614,7 @@ function InteractiveEmbedCinema({
   }
 
   function skip(dir: -1 | 1) {
-    haptic("light");
+    // The skip buttons are Touchables and already buzz once; no second haptic.
     seekTo(time + dir * SKIP);
     setSeekFlash(dir < 0 ? "left" : "right");
     if (seekFlashTimer.current) clearTimeout(seekFlashTimer.current);

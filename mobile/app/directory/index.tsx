@@ -61,6 +61,12 @@ import { alpha, onColor, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { haptic } from "@/lib/haptics";
+import {
+  DISTRICT_ICON_RADIUS,
+  DISTRICT_ICON_SIZE,
+  districtIconFor,
+  fetchDistrictIcons,
+} from "@/lib/district-icons";
 
 const FILTERS = ["All", "Verified", "Near Me", "Exporters", "Open Now"] as const;
 type FilterKey = (typeof FILTERS)[number];
@@ -122,6 +128,11 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   /* First step of the drill-down: district, then trade. Members look for
      suppliers near them, and the platform is already organised by district. */
   const [district, setDistrict] = useState<string | null>(null);
+  /* Custom tile icons set in admin (0253); kept on disk so tiles never flash the pin. */
+  const { data: districtIcons } = useCached("directory-district-icons", fetchDistrictIcons, {
+    ttl: 10 * 60_000,
+    persist: true,
+  });
 
   const {
     data: rows = [],
@@ -730,7 +741,17 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                       accessibilityLabel={`Open ${name}, ${count} business${count === 1 ? "" : "es"}`}
                     >
                       <View style={[s.districtPin, { backgroundColor: alpha(colors.blue, 0.12) }]}>
-                        <MapPin size={15} color={colors.blue} strokeWidth={2.2} />
+                        {districtIconFor(districtIcons, name) ? (
+                          <Image
+                            source={{ uri: districtIconFor(districtIcons, name) as string }}
+                            style={{ width: "100%", height: "100%" }}
+                            contentFit="cover"
+                            cachePolicy="memory-disk"
+                            transition={120}
+                          />
+                        ) : (
+                          <MapPin size={15} color={colors.blue} strokeWidth={2.2} />
+                        )}
                       </View>
                       <Text style={s.districtName} numberOfLines={1}>
                         {name}
@@ -1176,9 +1197,11 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 6,
   },
   districtPin: {
-    width: 32,
-    height: 32,
-    borderRadius: 11,
+    // Same tile as the web (src/lib/district-icons.ts) so a custom icon is one size everywhere.
+    width: DISTRICT_ICON_SIZE,
+    height: DISTRICT_ICON_SIZE,
+    borderRadius: DISTRICT_ICON_RADIUS,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
