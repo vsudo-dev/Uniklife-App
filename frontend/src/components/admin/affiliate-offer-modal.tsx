@@ -30,12 +30,11 @@ export function blankOffer(): OfferDraft {
   return {
     slug: "",
     title: "",
-    kind: "course",
+    kind: "event",
     summary: "",
     priceInr: 0,
     commissionKind: "percent",
-    commissionValue: OFFER_KINDS.course.recommended,
-    recurringMonths: 12,
+    commissionValue: OFFER_KINDS.event.recommended,
     cookieDays: 60,
     holdDays: 30,
     requiresApplication: true,
@@ -114,11 +113,11 @@ export function OfferModal({
         <Section title="What it is">
           <Field label="Kind">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {/* "membership" (a subscription plan) is no longer offered for new
-                  offers — subscriptions were removed 2026-09-11. It still shows
-                  on an existing offer of that kind so it can be edited or retired. */}
+              {/* Membership levels and courses are priced under "Pricing & commission"
+                  (sold offline, confirmed by staff). They only show here on an
+                  existing offer of that kind so it can be read or retired. */}
               {(Object.keys(OFFER_KINDS) as OfferKind[])
-                .filter((k) => k !== "membership" || form.kind === "membership")
+                .filter((k) => (k !== "membership" && k !== "course") || form.kind === k)
                 .map((k) => {
                 const m = OFFER_KINDS[k];
                 const Icon = m.icon;
@@ -350,22 +349,6 @@ export function OfferModal({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            {meta.recurring && (
-              <Field label="Pays for" hint="Renewals">
-                <select
-                  className="input"
-                  value={form.recurringMonths === null ? "forever" : String(form.recurringMonths ?? 12)}
-                  onChange={(e) =>
-                    set("recurringMonths", e.target.value === "forever" ? null : Number(e.target.value))
-                  }
-                >
-                  <option value="0">First payment only</option>
-                  <option value="12">12 months</option>
-                  <option value="24">24 months</option>
-                  <option value="forever">As long as they stay</option>
-                </select>
-              </Field>
-            )}
             <Field label="Cookie window (days)" hint="1–365">
               <input
                 className="input"

@@ -1,12 +1,16 @@
 "use client";
 
 /**
- * The affiliate console.
+ * Affiliate & sales.
  *
- * Six tabs, in the order the work actually happens: set up what can be sold
- * (Offers), decide who may sell it (Applications), manage the people
- * (Partners), keep the money honest (Ledger), pay it out (Payouts) — and, kept
- * deliberately separate, the old referral scheme that still runs.
+ * Levels and courses are sold OFFLINE: a member requests, staff confirm the
+ * payment, and the level/course is granted with the affiliate's one-time
+ * commission credited automatically. Tabs, in the order the work happens:
+ * price what is sold (Pricing & commission), confirm sales (Sales), other
+ * offers such as events and programmes (Offers), decide who may sell
+ * (Applications), manage the people (Partners), keep the money honest
+ * (Ledger), pay it out (Payouts) — and, kept deliberately separate, the old
+ * referral scheme whose earnings may still be owed.
  *
  * TWO THINGS THIS SCREEN REFUSES TO DO
  *
@@ -93,6 +97,9 @@ import {
 import { blankOffer, OfferModal, type OfferDraft } from "./affiliate-offer-modal";
 import { AffiliatePlanner } from "./affiliate-planner";
 import { LegacyReferralsPanel } from "./legacy-referrals";
+import { PricingTab } from "./sales/pricing-tab";
+import { SalesTab } from "./sales/sales-tab";
+import { useStaffAccess } from "./staff-access";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 /* ========================================================== the screen ==== */
@@ -100,7 +107,9 @@ import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 export function ReferralsAdmin() {
   const [data, setData] = useState<AffiliateAdminData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState("offers");
+  const [tab, setTab] = useState("sales");
+  /* Seeing Money needs finance.view_revenue; every write here needs finance.write. */
+  const canWrite = useStaffAccess().can("finance.write");
   const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
   const events = useStore((s) => s.events);
 
@@ -180,17 +189,19 @@ export function ReferralsAdmin() {
   return (
     <div className="space-y-5">
       <SectionHead
-        title="Affiliate programme"
-        sub="What partners may sell, what each sale pays them, who is approved to sell it, and what has actually been paid."
+        title="Affiliate & sales"
+        sub="Price levels and courses, confirm offline sales, and keep affiliate commission honest — from credit to payout."
         actions={
           <>
-            <button
-              type="button"
-              className={btn("primary", "sm")}
-              onClick={() => setOfferDraft({ draft: blankOffer(), isNew: true })}
-            >
-              <Plus className="size-3.5" /> New offer
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                className={btn("soft", "sm")}
+                onClick={() => setOfferDraft({ draft: blankOffer(), isNew: true })}
+              >
+                <Plus className="size-3.5" /> New offer
+              </button>
+            )}
             <button type="button" className={btn("soft", "sm")} onClick={() => void load()}>
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> Refresh
             </button>
@@ -249,27 +260,24 @@ export function ReferralsAdmin() {
         onChange={setTab}
         items={[
           {
-            id: "planner",
-            label: "Plan with AI",
-            content: (
-              /* Its own tab rather than a button on the Offers list: planning a
-                 programme is a different job from maintaining the ones that
-                 exist, and the panel is too tall to sit above the table. */
-              <AffiliatePlanner
-                onUseDraft={(draft) => {
-                  setOfferDraft({ draft, isNew: true });
-                  setTab("offers");
-                }}
-              />
-            ),
+            id: "pricing",
+            label: "Pricing & commission",
+            content: <PricingTab offers={offers} canWrite={canWrite} onSaved={() => void load()} />,
+          },
+          {
+            id: "sales",
+            label: "Sales",
+            content: <SalesTab canWrite={canWrite} onChanged={() => void load()} />,
           },
           {
             id: "offers",
             label: "Offers",
-            badge: offers.filter((o) => o.active).length,
+            badge: offers.filter((o) => o.active && o.kind !== "membership" && o.kind !== "course").length,
             content: (
               <OffersTab
                 offers={offers}
+                canWrite={canWrite}
+                onPricing={() => setTab("pricing")}
                 onNew={() => setOfferDraft({ draft: blankOffer(), isNew: true })}
                 onEdit={(o) => setOfferDraft({ draft: { ...o }, isNew: false })}
                 onToggle={async (o) => {
@@ -352,6 +360,32 @@ export function ReferralsAdmin() {
                     toast("Marked as processing", "info");
                     void load();
                   }
+                }}
+              />
+            ),
+          },
+          {
+            id: "planner",
+            label: "Plan with AI",
+            content: (
+              /* Its own tab rather than a button on the Offers list: planning a
+                 programme is a different job from maintaining the ones that
+                 exist, and the panel is too tall to sit above the table. */
+              <AffiliatePlanner
+                onUseDraft={(draft) => {
+                  /* Levels and courses are priced in Pricing & commission, not
+                     as free-standing offers. */
+                  if (draft.kind === "membership" || draft.kind === "course") {
+                    const c =
+                      draft.commissionKind === "flat"
+                        ? `${formatInr(draft.commissionValue ?? 0)} flat`
+                        : `${draft.commissionValue ?? 0}%`;
+                    toast(`Suggested ${c} commission, ${draft.holdDays ?? 14}-day hold — apply it in Pricing & commission.`, "info");
+                    setTab("pricing");
+                    return;
+                  }
+                  setOfferDraft({ draft, isNew: true });
+                  setTab("offers");
                 }}
               />
             ),
@@ -557,39 +591,64 @@ export function ReferralsAdmin() {
 
 /* ============================================================== offers ==== */
 
+/** Priced and sold through Pricing & commission + Sales, not edited here. */
+const PRICED_ELSEWHERE: OfferKind[] = ["membership", "course"];
+
 function OffersTab({
-  offers,
+  offers: allOffers,
+  canWrite,
+  onPricing,
   onNew,
   onEdit,
   onToggle,
 }: {
   offers: AffiliateOffer[];
+  canWrite: boolean;
+  onPricing: () => void;
   onNew: () => void;
   onEdit: (o: AffiliateOffer) => void;
   onToggle: (o: AffiliateOffer) => void;
 }) {
   const [kind, setKind] = useState<OfferKind | "all">("all");
+  const offers = allOffers.filter((o) => !PRICED_ELSEWHERE.includes(o.kind));
+  const pricedElsewhere = (
+    <div className="card flex flex-wrap items-center justify-between gap-2 border-info/30 bg-info/5 p-3 text-[12px] text-ink-2">
+      <span>
+        Membership levels and courses are priced, and their commission set, under{" "}
+        <b>Pricing &amp; commission</b>. This list is for events, programmes and platform offers.
+      </span>
+      <button type="button" className={btn("soft", "sm")} onClick={onPricing}>
+        Open Pricing &amp; commission
+      </button>
+    </div>
+  );
   const shown = offers.filter((o) => kind === "all" || o.kind === kind);
 
   if (!offers.length) {
     return (
-      <EmptyState
-        icon={Tag}
-        title="Nothing is on offer yet"
-        description="An offer is one thing a partner can sell — a course, an event, a cohort, a membership. It carries the commission, the approval rule and the payment link."
-        action={
-          <button type="button" className={btn("primary", "sm")} onClick={onNew}>
-            <Plus className="size-3.5" /> Create the first offer
-          </button>
-        }
-      />
+      <div className="space-y-3">
+        {pricedElsewhere}
+        <EmptyState
+          icon={Tag}
+          title="No other offers yet"
+          description="An offer here is an event, a cohort or programme, or a platform referral a partner can sell. It carries the commission, the approval rule and the payment link."
+          action={
+            canWrite ? (
+              <button type="button" className={btn("primary", "sm")} onClick={onNew}>
+                <Plus className="size-3.5" /> Create an offer
+              </button>
+            ) : undefined
+          }
+        />
+      </div>
     );
   }
 
   return (
     <div className="space-y-3">
+      {pricedElsewhere}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", ...(Object.keys(OFFER_KINDS) as OfferKind[])] as const).map((k) => (
+        {(["all", ...(Object.keys(OFFER_KINDS) as OfferKind[]).filter((k) => !PRICED_ELSEWHERE.includes(k))] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -674,12 +733,19 @@ function OffersTab({
                 )}
               </td>
               <td className="px-4 py-3">
-                <Switch on={o.active} onToggle={() => onToggle(o)} label={`${o.title} is live`} />
+                <Switch
+                  on={o.active}
+                  disabled={!canWrite}
+                  onToggle={() => onToggle(o)}
+                  label={`${o.title} is live`}
+                />
               </td>
               <td className="px-4 py-3 text-right">
-                <button type="button" className={btn("soft", "sm")} onClick={() => onEdit(o)}>
-                  Edit
-                </button>
+                {canWrite && (
+                  <button type="button" className={btn("soft", "sm")} onClick={() => onEdit(o)}>
+                    Edit
+                  </button>
+                )}
               </td>
             </tr>
           );

@@ -90,6 +90,7 @@ import { key as qkey } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 import { useTheme } from "@/providers/theme-provider";
 
 type Tab = "offers" | "earnings" | "payouts";
@@ -224,7 +225,8 @@ export default function AffiliateScreen() {
   const headerHeight = glassHeaderHeight(insets.top, { tabs: isActive });
   // Room for the sticky join bar, which only exists before someone has joined.
   const joinBarVisible = !!myId && !partner;
-  const bottomPad = Math.max(insets.bottom, 12) + (joinBarVisible ? 92 : 28);
+  const miniInset = useMiniPlayerInset();
+  const bottomPad = Math.max(insets.bottom, 12) + (joinBarVisible ? 92 : 28) + miniInset;
 
   const offers = home.offers;
   const promotable = useMemo(() => offers.filter((o) => o.canPromote).length, [offers]);
@@ -307,6 +309,19 @@ export default function AffiliateScreen() {
           </>
         ) : null}
 
+        {/* Membership levels are bought (offline, confirmed by our team) — the
+            same levels a partner earns on, so link straight to them. */}
+        <Touchable
+          onPress={() => router.push("/membership" as never)}
+          accessibilityLabel="Membership levels and prices"
+          style={[s.memberLink, { borderColor: colors.hairline, backgroundColor: colors.card }]}
+        >
+          <AppIcon name="ribbon-outline" size={16} color={colors.blue} />
+          <Text style={[s.memberLinkText, { color: colors.text }]}>Membership levels & prices</Text>
+          <ArrowRight size={16} color={colors.muted} strokeWidth={2} />
+        </Touchable>
+        <View style={{ height: 14 }} />
+
         {/* ------------------------------------------------ not joined yet -- */}
         {!partner ? (
           <>
@@ -325,7 +340,7 @@ export default function AffiliateScreen() {
                   Get paid for the recommendations you already make.
                 </Text>
                 <Text style={s.heroBody}>
-                  Share a course, an event or a cohort with your own people. When
+                  Share a membership level, a course or an event with your own people. When
                   someone buys through your link, a share of that sale is credited
                   to you and paid out to your bank.
                 </Text>
@@ -690,6 +705,16 @@ function HowItWorks() {
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
   centre: { flex: 1, alignItems: "center", justifyContent: "center" },
+  memberLink: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  memberLinkText: { flex: 1, fontSize: 14, fontWeight: "700" as const },
 
   mark: {
     width: 76,

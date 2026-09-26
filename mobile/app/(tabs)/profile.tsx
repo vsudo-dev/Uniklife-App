@@ -538,6 +538,18 @@ export default function Profile() {
                 <Text style={s.growthTitle}>Affiliate</Text>
                 <Text style={s.growthSub}>Earn on real sales</Text>
               </Touchable>
+              <Touchable
+                style={s.growthCard}
+                onPress={() => router.push("/membership" as never)}
+                scaleTo={0.96}
+                accessibilityLabel="Membership — your level and how to upgrade"
+              >
+                <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
+                  <Trophy size={18} color={colors.gold} strokeWidth={2} />
+                </View>
+                <Text style={s.growthTitle}>Membership</Text>
+                <Text style={s.growthSub}>Your level</Text>
+              </Touchable>
             </View>
 
             {/* Tabs — seven of them, so the row always overflows. EdgeFadeRow adds
@@ -1246,8 +1258,8 @@ function EditProfileModal({
       skills: form.skills,
       certifications: form.certifications,
       availableForWork: !!form.availableForWork,
-      uniklifeEnrolled: !!form.uniklifeEnrolled,
-      uniklifeJourney: form.uniklifeJourney ?? null,
+      // Level fields are locked server-side (staff confirm a paid membership),
+      // so the profile save never sends them.
     });
     setSaving(false);
     if (res.error) {
@@ -1434,61 +1446,29 @@ function EditProfileModal({
             />
           </View>
 
-          {/* Uniklife — the switch answers "are you enrolled", the chips answer
-              "how far". Collapsing them would make enrolment unanswerable for
-              anyone who has joined but not finished a stage. */}
-          <View style={s.switchRow}>
-            <Text style={s.fieldLabel}>Enrolled with Uniklife</Text>
-            <Switch
-              value={!!form.uniklifeEnrolled}
-              onValueChange={(v) => {
-                setField("uniklifeEnrolled", v);
-                // Leaving clears the stage — a badge must never outlive the claim.
-                if (!v) setField("uniklifeJourney", null);
-              }}
-              trackColor={{ true: colors.blue, false: colors.hairline }}
-            />
-          </View>
-
-          {form.uniklifeEnrolled ? (
-            <Field label="Stage reached">
-              <View style={s.chipWrap}>
-                {JOURNEY_STAGES.map((stage) => {
-                  const on = form.uniklifeJourney === stage.key;
-                  const tone = readableOn(stage.color, colors.bg);
-                  return (
-                    <Touchable
-                      key={stage.key}
-                      onPress={() => setField("uniklifeJourney", on ? null : stage.key)}
-                      scaleTo={0.96}
-                      style={[
-                        s.journeyChip,
-                        on
-                          ? { backgroundColor: tone, borderColor: tone }
-                          : { borderColor: colors.hairline },
-                      ]}
-                      accessibilityLabel={`Uniklife ${stage.code}`}
-                    >
-                      <JourneyIcon
-                        journey={stage.key}
-                        size={13}
-                        color={on ? "#FFFFFF" : tone}
-                      />
-                      <Text
-                        style={[
-                          s.journeyChipText,
-                          { color: on ? "#FFFFFF" : tone },
-                        ]}
-                      >
-                        {stage.code}
-                      </Text>
-                    </Touchable>
-                  );
-                })}
-              </View>
-              <Text style={s.journeyHint}>BOSS is the first stage, VKM the last. Tap again to clear.</Text>
-            </Field>
-          ) : null}
+          {/* Member level — read-only; it changes only when our team confirms
+              a paid membership. The upgrade path lives on /membership. */}
+          <Field label="Member level">
+            {(() => {
+              const stage =
+                JOURNEY_STAGES.find((st) => st.key === (form.uniklifeJourney ?? "boss")) ?? JOURNEY_STAGES[0];
+              const tone = readableOn(stage.color, colors.bg);
+              return (
+                <View style={s.chipWrap}>
+                  <View style={[s.journeyChip, { backgroundColor: tone, borderColor: tone }]}>
+                    <JourneyIcon journey={stage.key} size={13} color="#FFFFFF" />
+                    <Text style={[s.journeyChipText, { color: "#FFFFFF" }]}>{stage.code}</Text>
+                  </View>
+                </View>
+              );
+            })()}
+            <Touchable
+              onPress={() => router.push("/membership" as never)}
+              accessibilityLabel="How to upgrade your member level"
+            >
+              <Text style={[s.journeyHint, { color: colors.blue, fontWeight: "700" }]}>How to upgrade →</Text>
+            </Touchable>
+          </Field>
 
           <Field label="Skills">
             <View style={s.chipWrap}>

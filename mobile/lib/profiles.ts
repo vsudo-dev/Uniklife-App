@@ -259,7 +259,7 @@ export async function updateMyProfile(
   }
   // undefined means "this edit did not touch Uniklife"; null means "clear the stage".
   if (patch.uniklifeEnrolled !== undefined) body.uniklife_enrolled = !!patch.uniklifeEnrolled;
-  if (patch.uniklifeJourney !== undefined) body.uniklife_journey = patch.uniklifeJourney ?? null;
+  // uniklife_journey is never sent: levels change only by purchase or staff grant (0260).
 
   const { error } = await supabase.from("profiles").update(body).eq("id", userId);
   return error ? { error: error.message } : {};

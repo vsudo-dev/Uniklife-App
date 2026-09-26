@@ -167,12 +167,16 @@ export async function setUserLevel(input: {
   if (!supabase) return { error: "Service unavailable" };
   if (!input.userId) return { error: "This member has no linked account id yet." };
 
-  const { error } = await supabase
-    .from("profiles")
-    .update({ uniklife_journey: input.level })
-    .eq("id", input.userId);
-
+  // Through staff_grant_level (users.write): members' levels are locked (0260)
+  // and a direct profiles update is refused unless this flag-setting RPC does it.
+  const { data, error } = await supabase.rpc("staff_grant_level", {
+    p_user: input.userId,
+    p_level: input.level,
+    p_reason: input.reason ?? null,
+  });
+  const res = (data ?? {}) as { ok?: boolean; reason?: string };
   if (error) return { error: error.message || "Could not set the member level" };
+  if (res.ok === false) return { error: res.reason === "no_user" ? "No such member" : "Could not set the member level" };
 
   void logAuditEvent({
     action: "Member Level Changed",

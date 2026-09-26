@@ -91,10 +91,15 @@ export function OfferCard({
   const known = perSale > 0;
   const enrollment = offer.enrollment;
 
-  const recurring =
-    (offer.kind === "membership" || offer.kind === "programme") &&
-    offer.commissionKind === "percent" &&
-    offer.recurringMonths !== 0;
+  // Membership offers sell a member LEVEL; every offer pays once per purchase.
+  const levelCode = offer.kind === "membership" && offer.level ? offer.level.toUpperCase() : null;
+  const earnLine = !known
+    ? null
+    : levelCode
+      ? `Earn ${formatInr(perSale)} when someone you refer buys ${levelCode}.`
+      : offer.kind === "course"
+        ? `Earn ${formatInr(perSale)} when someone you refer buys this course${offer.priceInr > 0 ? ` (${formatInr(offer.priceInr)})` : ""}.`
+        : null;
 
   return (
     <Animated.View
@@ -113,7 +118,8 @@ export function OfferCard({
         ) : null}
       </View>
 
-      <Text style={s.title}>{offer.title}</Text>
+      <Text style={s.title}>{levelCode ? `${levelCode} membership` : offer.title}</Text>
+      {earnLine ? <Text style={[s.summary, { fontWeight: "700" }]}>{earnLine}</Text> : null}
       {offer.summary ? (
         <Text style={s.summary} numberOfLines={3}>
           {offer.summary}
@@ -140,8 +146,8 @@ export function OfferCard({
         perSale={known ? perSale : null}
         accent={accent}
         caption={
-          known && recurring
-            ? `Sell ${sales} this month and you earn ${formatInr(perSale * sales)} — and again each month they stay.`
+          known
+            ? `${sales} ${sales === 1 ? "sale" : "sales"} × ${formatInr(perSale)} = ${formatInr(perSale * sales)}, paid once per purchase.`
             : undefined
         }
       />

@@ -185,11 +185,19 @@ function NoOffers({ joined }: { joined: boolean }) {
 
 function OfferTerms({ offer, clicks }: { offer: OfferWithStanding; clicks: number | null }) {
   const earn = estimatedEarning(offer);
-  const recurring =
-    (offer.kind === "membership" || offer.kind === "programme") && offer.recurringMonths !== 0;
+  const levelCode = offer.kind === "membership" && offer.level ? offer.level.toUpperCase() : null;
 
   return (
     <>
+      {/* One-time commission on a single purchase — a membership offer sells a
+          member level, a course offer sells that course. */}
+      {earn > 0 && (levelCode || offer.kind === "course") && (
+        <p className="mt-2 text-[12.5px] font-semibold leading-snug text-ink-2">
+          {levelCode
+            ? `Earn ${formatInr(earn)} when someone you refer buys ${levelCode}.`
+            : `Earn ${formatInr(earn)} when someone you refer buys this course${offer.priceInr > 0 ? ` (${formatInr(offer.priceInr)})` : ""}.`}
+        </p>
+      )}
       <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-card-2 px-3 py-2.5">
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">Commission</p>
@@ -207,12 +215,6 @@ function OfferTerms({ offer, clicks }: { offer: OfferWithStanding; clicks: numbe
         <Pill tone="muted">
           <Clock className="size-3" /> {offer.cookieDays}-day click window
         </Pill>
-        {recurring && (
-          <Pill tone="brand">
-            <RefreshCw className="size-3" />
-            {offer.recurringMonths === null ? "Recurring" : `Recurring ${offer.recurringMonths} months`}
-          </Pill>
-        )}
         {offer.holdDays > 0 && <Pill tone="muted">Clears after {offer.holdDays} days</Pill>}
         {offer.badgeLabel && <Pill tone="info">{offer.badgeLabel}</Pill>}
         {/* Zero is worth showing — "nobody has opened this link" is the single
@@ -306,7 +308,9 @@ function OfferCard({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">{meta.label}</p>
-            <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">{offer.title}</h3>
+            <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">
+              {offer.kind === "membership" && offer.level ? `${offer.level.toUpperCase()} membership` : offer.title}
+            </h3>
           </div>
           {offer.priceInr > 0 && (
             <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink-2">

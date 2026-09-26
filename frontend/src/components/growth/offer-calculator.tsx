@@ -5,7 +5,7 @@
  *
  * WHY THIS EXISTS
  *
- * A commission line like "20% for 6 months" is a rate, not an answer. The
+ * A commission line like "20% of the price" is a rate, not an answer. The
  * question a partner is actually asking is whether this is worth their evening,
  * and that question has a number in it. Letting them set the number themselves
  * — and watching the total move — is the difference between reading a rate and
@@ -14,7 +14,7 @@
  * WHY THE ARITHMETIC HERE IS ONLY MULTIPLICATION
  *
  * Everything about the rate — percent versus flat, the per-sale cap, what a
- * recurring offer pays on the first payment — is decided by `estimatedEarning`
+ * offer pays on one purchase — is decided by `estimatedEarning`
  * in the data layer, and this component multiplies its answer by a count. That
  * is deliberate: a second implementation of the rate maths is a second answer
  * to "what am I owed", and the partner finds the disagreement before we do.
@@ -26,9 +26,8 @@
  * gets a sentence instead of a calculator. Multiplying zero by twenty sales and
  * showing ₹0 beside "you earn" is worse than saying nothing.
  *
- * Renewals are named, never multiplied. The ledger credits a renewal when the
- * renewal is actually paid; predicting six of them on a slider would be putting
- * a number on the screen that nothing has agreed to pay.
+ * Every offer pays once per purchase (a member level or a course is bought
+ * once), so the total is simply price × commission × sales.
  */
 
 import { useId, useState } from "react";
@@ -71,8 +70,6 @@ export function OfferCalculator({
 
   const n = Math.min(Math.max(sales, 1), MAX_SALES);
   const total = perSale * n;
-  const recurring =
-    (offer.kind === "membership" || offer.kind === "programme") && offer.recurringMonths !== 0;
 
   return (
     <div className={cn("rounded-xl border border-line bg-card-2 px-3 py-2.5", className)}>
@@ -123,7 +120,7 @@ export function OfferCalculator({
       <p className="mt-0.5 text-[11px] text-ink-3">
         {n} × {formatInr(perSale)} a sale
         {offer.maxCommissionInr != null && ` · capped at ${formatInr(offer.maxCommissionInr)} per sale`}
-        {recurring && " · renewals pay again on top of this"}
+        {" · paid once per purchase"}
       </p>
     </div>
   );

@@ -84,6 +84,7 @@ import { useLearningPlayer } from "./learning-player-context";
 import { LessonPlayer } from "./lesson-player";
 import { StreamLimitPanel, useStreamGate } from "./stream-gate";
 import { supabase } from "@/lib/supabase/client";
+import { cancelPurchase, myPurchases, requestPurchase } from "@/lib/purchases";
 
 type StageMode = "video" | "listen" | "reader";
 
@@ -141,6 +142,8 @@ export function CourseDetail({
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [enrolled, setEnrolled] = useState(false);
+  const [pendingBuyId, setPendingBuyId] = useState<string | null>(null);
+  const [buyBusy, setBuyBusy] = useState(false);
   const [openMods, setOpenMods] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<DetailTab>("overview");
   /* A course link can now point at its curriculum or resources. */
@@ -418,6 +421,25 @@ export function CourseDetail({
      a course the member's level would not normally reach, and revoking it
      mid-course by a rule change would be worse than letting them finish. */
   const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
+  const isPaid = !!tree && !tree.isFree && tree.price > 0;
+  const buyLabel = isPaid && tree ? `Buy course · ₹${tree.price.toLocaleString("en-IN")}` : "";
+
+  /* A pending purchase request for this course, so the CTA shows
+     "Payment pending" (with Cancel) instead of offering to buy twice. */
+  useEffect(() => {
+    if (!isPaid || enrolled || !authUser?.id || !tree?.id) return;
+    let alive = true;
+    void myPurchases()
+      .then(({ data: rows }) => {
+        if (!alive) return;
+        const hit = rows.find((row) => row.kind === "course" && row.courseId === tree.id && row.status === "pending");
+        setPendingBuyId(hit ? hit.id : null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isPaid, enrolled, authUser?.id, tree?.id]);
   /* Naming the audience turns a dead end into something the member can act on —
      they can see it is a SIP course and ask about SIP, rather than wondering
      whether the button is broken. */
@@ -484,6 +506,35 @@ export function CourseDetail({
     }
   }
 
+  async function onBuy() {
+    if (!tree || buyBusy) return;
+    setBuyBusy(true);
+    try {
+      const res = await requestPurchase({ kind: "course", courseId: tree.id });
+      if (res.ok) {
+        setPendingBuyId(res.requestId ?? null);
+        toast("Request sent — our team will contact you with payment details.", "success");
+      } else toast(res.error || "Could not send your request", "danger");
+    } finally {
+      setBuyBusy(false);
+    }
+  }
+
+  async function onCancelBuy() {
+    if (!pendingBuyId || buyBusy) return;
+    setBuyBusy(true);
+    try {
+      const res = await cancelPurchase(pendingBuyId);
+      if (!res.ok) throw new Error(res.error);
+      setPendingBuyId(null);
+      toast("Request cancelled", "info");
+    } catch {
+      toast("Could not cancel — try again", "danger");
+    } finally {
+      setBuyBusy(false);
+    }
+  }
+
   async function onEnroll() {
     if (!authUser?.id || !tree) {
       toast("Sign in to enroll", "danger");
@@ -491,6 +542,13 @@ export function CourseDetail({
     }
     if (locked) {
       toast(lockedMessage, "danger");
+      return;
+    }
+    /* Paid courses cannot be self-enrolled (DB-enforced): the member asks to
+       buy, staff confirm the offline payment, and that creates the enrolment. */
+    if (isPaid) {
+      if (pendingBuyId) toast("Payment pending — you'll get access once confirmed.", "info");
+      else void onBuy();
       return;
     }
     const ok = await enrollInCourse(authUser.id, tree.id);
@@ -1155,11 +1213,13 @@ export function CourseDetail({
               <div className="p-6 space-y-5">
                 <div className="flex items-baseline justify-between">
                   <span className="text-2xl font-black text-ink">
-                    {tree.isFree ? "Free" : "Included in Plan"}
+                    {isPaid ? `₹${tree.price.toLocaleString("en-IN")}` : "Free"}
                   </span>
-                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                    100% Free Access
-                  </span>
+                  {!isPaid && (
+                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                      100% Free Access
+                    </span>
+                  )}
                 </div>
 
                 {/* Progress bar if enrolled */}
@@ -1185,7 +1245,7 @@ export function CourseDetail({
                 <div className="space-y-2">
                   <button
                     type="button"
-                    disabled={!total}
+                    disabled={!total || (isPaid && !enrolled && (buyBusy || !!pendingBuyId))}
                     onClick={() => {
                       if (enrolled) {
                         if (resumeLesson) selectLesson(resumeLesson.id);
@@ -1207,8 +1267,25 @@ export function CourseDetail({
                             : "Start Course Now"
                         : locked
                           ? `For ${courseAudienceLabel(tree)}`
-                          : "Enroll in Course — Free"}
+                          : isPaid
+                            ? pendingBuyId
+                              ? "Payment pending"
+                              : buyLabel
+                            : "Enroll in Course — Free"}
                   </button>
+                  {isPaid && !enrolled && pendingBuyId && (
+                    <div className="rounded-2xl border border-line bg-card-2 p-3 text-[12px] text-ink-2">
+                      <p>Payment pending — you&apos;ll get access once confirmed. Our team will contact you with payment details.</p>
+                      <button
+                        type="button"
+                        disabled={buyBusy}
+                        onClick={() => void onCancelBuy()}
+                        className={cn(btn("outline", "sm"), "mt-2")}
+                      >
+                        Cancel request
+                      </button>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2">
                     <button
@@ -1355,8 +1432,13 @@ export function CourseDetail({
             </button>
 
             {!enrolled ? (
-              <button type="button" className={btn("primary", "sm")} onClick={() => void onEnroll()}>
-                Enroll
+              <button
+                type="button"
+                className={btn("primary", "sm")}
+                disabled={isPaid && (buyBusy || !!pendingBuyId)}
+                onClick={() => void onEnroll()}
+              >
+                {isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll"}
               </button>
             ) : (
               <span

@@ -60,7 +60,7 @@ import {
 } from "@/lib/business-profiles";
 import { checkProfileHandleAvailable, suggestUsername } from "@/lib/usernames";
 import { JourneyIcon, JourneyRail } from "@/components/profile/journey-rail";
-import { JOURNEY_STAGES, type JourneyKey } from "@/lib/uniklife";
+import { JOURNEY_STAGES } from "@/lib/uniklife";
 import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
@@ -1136,8 +1136,13 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
         return;
       }
       // Await cloud write so username rename is committed before UI closes
+      // Level fields are locked server-side (changed only by staff), so the
+      // profile save never sends them.
+      const { uniklifeJourney: _lvl, uniklifeEnrolled: _enr, ...editable } = form;
+      void _lvl;
+      void _enr;
       const res = await updateUserProfile({
-        ...form,
+        ...editable,
         name: form.name.trim(),
         handle: chk.normalized,
         role: form.role.trim(),
@@ -1148,8 +1153,6 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
         phone: form.phone.trim(),
         email: form.email.trim(),
         website: form.website.trim().replace(/^https?:\/\//, ""),
-        uniklifeEnrolled: !!form.uniklifeEnrolled,
-        uniklifeJourney: form.uniklifeJourney ?? null,
       });
       if (res && typeof res === "object" && "ok" in res && res.ok === false) {
         return;
@@ -1270,57 +1273,31 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
           />
         </div>
 
-        {/* Uniklife — the toggle owns the question, the picker owns how far.
-            Asking both at once would make "enrolled" unanswerable for anyone who
-            has joined but not yet finished a stage. */}
+        {/* Member level — read-only. It changes only when our team confirms a
+            paid membership purchase (the DB locks profiles.uniklife_journey),
+            so the profile editor shows it and points at /membership. */}
         <div className="rounded-xl border border-line bg-card-2/40 px-3 py-2.5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[13px] font-semibold">Enrolled with Uniklife</p>
-              <p className="text-[11px] text-ink-3">Shows your journey on your profile</p>
+              <p className="text-[13px] font-semibold">Member level</p>
+              <p className="text-[11px] text-ink-3">Upgraded once your membership payment is confirmed</p>
             </div>
-            <Switch
-              label="Enrolled with Uniklife"
-              on={!!form.uniklifeEnrolled}
-              onToggle={() => {
-                const next = !form.uniklifeEnrolled;
-                set("uniklifeEnrolled", next);
-                // Leaving the programme clears the stage; keeping a stale one
-                // would put a badge on a profile that no longer claims it.
-                if (!next) set("uniklifeJourney", null);
-              }}
-            />
+            {(() => {
+              const stage = JOURNEY_STAGES.find((st) => st.key === (form.uniklifeJourney ?? "boss")) ?? JOURNEY_STAGES[0];
+              return (
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wider text-white"
+                  style={{ backgroundColor: stage.color }}
+                >
+                  <JourneyIcon journey={stage.key} size={13} />
+                  {stage.code}
+                </span>
+              );
+            })()}
           </div>
-
-          {form.uniklifeEnrolled ? (
-            <div className="mt-3">
-              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Stage reached</p>
-              <div className="flex flex-wrap gap-1.5">
-                {JOURNEY_STAGES.map((stage) => {
-                  const on = form.uniklifeJourney === stage.key;
-                  return (
-                    <button
-                      key={stage.key}
-                      type="button"
-                      onClick={() => set("uniklifeJourney", (on ? null : stage.key) as JourneyKey | null)}
-                      aria-pressed={on}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold tracking-wider transition",
-                        on ? "border-transparent text-white" : "border-line hover:border-line-strong",
-                      )}
-                      style={on ? { backgroundColor: stage.color } : { color: stage.color }}
-                    >
-                      <JourneyIcon journey={stage.key} size={13} />
-                      {stage.code}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-1.5 text-[11px] text-ink-3">
-                BOSS is the first stage, VKM the last. Tap again to clear.
-              </p>
-            </div>
-          ) : null}
+          <Link href="/membership" onClick={onClose} className="mt-2 inline-block text-[12px] font-semibold text-brand hover:underline">
+            How to upgrade →
+          </Link>
         </div>
 
         <TagEditor

@@ -29,6 +29,7 @@ import type { OfferDraft } from "./affiliate-offer-modal";
 import { blankOffer } from "./affiliate-offer-modal";
 
 const KINDS: { id: OfferKind; label: string }[] = [
+  { id: "membership", label: "Membership level" },
   { id: "course", label: "Course" },
   { id: "programme", label: "Programme" },
   { id: "event", label: "Event" },
@@ -46,7 +47,6 @@ export function draftToOffer(d: ProgrammeDraft, priceInr: number): OfferDraft {
     priceInr,
     commissionKind: d.commissionKind,
     commissionValue: d.commissionValue,
-    recurringMonths: d.recurringMonths ?? undefined,
     maxCommissionInr: d.maxCommissionInr ?? undefined,
     cookieDays: d.cookieDays,
     holdDays: d.holdDays,
@@ -197,8 +197,8 @@ export function AffiliatePlanner({ onUseDraft }: { onUseDraft: (o: OfferDraft) =
                 ? `${draft.commissionValue}%`
                 : `${money(draft.commissionValue)} flat`}
             </Stat>
-            <Stat label="Recurring">
-              {draft.recurringMonths ? `${draft.recurringMonths} months` : "One-time"}
+            <Stat label="Paid">
+              One-time, on the sale
             </Stat>
             <Stat label="Max per sale">
               {draft.maxCommissionInr ? money(draft.maxCommissionInr) : "Uncapped"}

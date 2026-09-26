@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
   ChevronDown,
+  Crown,
   Languages,
   LogIn,
   LogOut,
@@ -211,6 +212,7 @@ export function AccountMenu() {
               long: /settings/[[...tab]] falls back to the Account tab for an
               unknown tab, so both quietly opened the wrong page. */}
           <div className="py-1.5">
+            <MenuLink href="/membership" icon={Crown} label="Membership" onNavigate={() => setOpen(false)} />
             <MenuLink href="/settings" icon={Settings} label="Settings & privacy" onNavigate={() => setOpen(false)} />
             <button
               type="button"

@@ -78,6 +78,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { usePlayer } from "@/providers/player-provider";
 import { haptic } from "@/lib/haptics";
+import { cancelPurchase, myPurchases, requestPurchase } from "@/lib/purchases";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
@@ -377,6 +378,55 @@ export default function CourseDetailScreen() {
      again by the database trigger. Already-enrolled members are never locked
      out: that access was a deliberate staff grant. */
   const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
+  /* Paid courses cannot be self-enrolled (DB-enforced): the member asks to
+     buy, staff confirm the offline payment, and that creates the enrolment. */
+  const isPaid = !!tree && !tree.isFree && tree.price > 0;
+  const buyLabel = isPaid && tree ? `Buy course · ₹${tree.price.toLocaleString("en-IN")}` : "";
+  const [pendingBuyId, setPendingBuyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPaid || enrolled || !userId || !tree?.id) return;
+    let alive = true;
+    void myPurchases()
+      .then(({ data: rows }) => {
+        if (!alive) return;
+        const hit = rows.find((row) => row.kind === "course" && row.courseId === tree.id && row.status === "pending");
+        setPendingBuyId(hit ? hit.id : null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isPaid, enrolled, userId, tree?.id]);
+
+  async function onBuy() {
+    if (!tree || enrolling) return;
+    setEnrolling(true);
+    try {
+      const res = await requestPurchase({ kind: "course", courseId: tree.id });
+      if (res.ok) {
+        setPendingBuyId(res.requestId ?? null);
+        toastSuccess("Request sent", "Our team will contact you with payment details. You'll get access once it's confirmed.");
+      } else toastError("Could not send your request", res.error || "Try again in a moment.");
+    } finally {
+      setEnrolling(false);
+    }
+  }
+
+  async function onCancelBuy() {
+    if (!pendingBuyId || enrolling) return;
+    setEnrolling(true);
+    try {
+      const res = await cancelPurchase(pendingBuyId);
+      if (!res.ok) throw new Error(res.error);
+      setPendingBuyId(null);
+      toastInfo("Request cancelled", "You can ask again any time.");
+    } catch {
+      toastError("Could not cancel", "Try again in a moment.");
+    } finally {
+      setEnrolling(false);
+    }
+  }
 
   useEffect(() => {
     if (!watching || !active || !tree || !canPlay(active)) return;
@@ -391,6 +441,11 @@ export default function CourseDetailScreen() {
   async function onEnroll() {
     if (!userId || !tree) {
       toastInfo("Sign in required", "Sign in to enroll in this course.");
+      return;
+    }
+    if (isPaid) {
+      if (pendingBuyId) toastInfo("Payment pending", "You'll get access once your payment is confirmed.");
+      else void onBuy();
       return;
     }
     setEnrolling(true);
@@ -848,14 +903,21 @@ export default function CourseDetailScreen() {
             <Text style={{ fontSize: 14, fontWeight: "900", color: colors.text }}>
               {enrolled
                 ? `${completed} of ${total} done`
-                : tree.isFree
-                  ? "Free Masterclass"
-                  : "Masterclass"}
+                : isPaid
+                  ? pendingBuyId
+                    ? "Payment pending — you'll get access once confirmed"
+                    : `₹${tree.price.toLocaleString("en-IN")}`
+                  : "Free Masterclass"}
             </Text>
+            {!enrolled && isPaid && pendingBuyId ? (
+              <Touchable onPress={() => void onCancelBuy()} disabled={enrolling} accessibilityLabel="Cancel purchase request">
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.danger, marginTop: 2 }}>Cancel request</Text>
+              </Touchable>
+            ) : null}
           </View>
 
           <Touchable
-            disabled={enrolling || !total}
+            disabled={enrolling || !total || (isPaid && !enrolled && !!pendingBuyId)}
             style={[s.dockCompleteBtn, { flex: 1.5, minHeight: 46 }]}
             onPress={() => {
               if (enrolled) {
@@ -883,7 +945,11 @@ export default function CourseDetailScreen() {
                         : "Start masterclass"
                     : locked
                       ? `For ${courseAudienceLabel(tree)}`
-                      : "Enroll in course"}
+                      : isPaid
+                        ? pendingBuyId
+                          ? "Payment pending"
+                          : buyLabel
+                        : "Enroll in course"}
             </Text>
           </Touchable>
         </View>
@@ -990,7 +1056,7 @@ export default function CourseDetailScreen() {
               {!enrolled && (
                 <Touchable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
-                    {enrolling ? "Enrolling…" : "Enroll free"}
+                    {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll free"}
                   </Text>
                 </Touchable>
               )}
@@ -1160,7 +1226,7 @@ export default function CourseDetailScreen() {
             disabled={enrolling}
           >
             <Text style={s.dockCompleteText}>
-              {enrolling ? "Enrolling…" : "Enroll free"}
+              {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll free"}
             </Text>
           </Touchable>
         )}

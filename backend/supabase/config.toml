@@ -415,7 +415,7 @@ enabled = true
 
 # ── Uniklife edge functions ───────────────────────────────────────────────────
 # Browser + webhook callers use publishable keys / provider signatures, not user
-# JWTs. Each function validates its own inputs; payments-webhook checks HMAC.
+# JWTs. Each function validates its own inputs; each webhook checks its own signature.
 # Lock these down (verify_jwt = true + per-function auth) before production.
 [functions.ai-gateway]
 verify_jwt = false
@@ -424,9 +424,6 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.send-notification]
-verify_jwt = false
-
-[functions.payments-webhook]
 verify_jwt = false
 
 [functions.storage]

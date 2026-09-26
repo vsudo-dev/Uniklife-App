@@ -80,8 +80,6 @@ export type OfferKindMeta = {
   ceiling: number;
   /** Why that band, so the person setting it can disagree knowingly. */
   why: string;
-  /** Offers of this kind can pay across renewals. */
-  recurring: boolean;
 };
 
 export const OFFER_KINDS: Record<OfferKind, OfferKindMeta> = {
@@ -93,7 +91,6 @@ export const OFFER_KINDS: Record<OfferKind, OfferKindMeta> = {
     recommended: 30,
     ceiling: 50,
     why: "20–40% is the documented norm for recorded course products; 30% matches Teachable, Thinkific and Podia.",
-    recurring: false,
   },
   programme: {
     label: "Cohort / programme",
@@ -103,17 +100,15 @@ export const OFFER_KINDS: Record<OfferKind, OfferKindMeta> = {
     recommended: 15,
     ceiling: 25,
     why: "Delivery cost rises with each seat, so a course-sized 30–50% band would take the margin with it.",
-    recurring: true,
   },
   membership: {
     label: "Membership",
     icon: Star,
     tone: "ai",
-    blurb: "A subscription plan. Pays across renewals for the months you set.",
+    blurb: "A membership level. One-time commission when the level is bought.",
     recommended: 20,
     ceiling: 30,
-    why: "20% for 12 months matches Circle's band and Teachable's first-year shape, without unbounded lifetime liability.",
-    recurring: true,
+    why: "Paid once, on the sale. Levels are sold offline and confirmed by staff — set the price and commission under Pricing & commission.",
   },
   event: {
     label: "Event",
@@ -123,7 +118,6 @@ export const OFFER_KINDS: Record<OfferKind, OfferKindMeta> = {
     recommended: 10,
     ceiling: 20,
     why: "Events carry real per-head cost against a fixed ticket price — a flat rupee amount per ticket is often the safer choice.",
-    recurring: false,
   },
   platform: {
     label: "Platform",
@@ -132,8 +126,7 @@ export const OFFER_KINDS: Record<OfferKind, OfferKindMeta> = {
     blurb: "Bringing a seller or creator onto Uniklife itself.",
     recommended: 20,
     ceiling: 20,
-    why: "20% of platform fees for 12 months. This one is set by the platform, not by a creator.",
-    recurring: true,
+    why: "20% of the platform fee, paid once. This one is set by the platform, not by a creator.",
   },
 };
 

@@ -141,7 +141,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         icon: Wallet,
         tabs: [
           { id: "gateways", label: "Gateways" },
-          { id: "affiliate", label: "Affiliate" },
+          { id: "affiliate", label: "Affiliate & sales" },
         ],
       },
     ],

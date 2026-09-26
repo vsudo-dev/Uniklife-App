@@ -1,7 +1,6 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
-import { peekAffiliate } from "@/lib/affiliates";
 import type { BillingCycle, Plan, PlanId } from "@/lib/plans";
 
 /* ---------------------------------------------------------------------------
@@ -825,121 +824,6 @@ export async function listPayments(limit = 50): Promise<{ data: DbPayment[]; err
       };
     }),
   };
-}
-
-/** Complete a checkout: re-check coupon, record payment, redeem, set subscription. */
-export async function completeCheckout(input: {
-  planKey: string;
-  cycle: BillingCycle;
-  /** amount/discount/listAmount/gatewayVendor are accepted for call-site
-      compatibility but are IGNORED — the server re-derives price + discount.
-      A trusted client price is exactly the free-upgrade hole we're closing. */
-  amount?: number;
-  discount?: number;
-  listAmount?: number;
-  couponCode?: string | null;
-  couponId?: string | null;
-  method?: string;
-  gatewayVendor?: string | null;
-}): Promise<{
-  error?: string;
-  paymentId?: string;
-  /** true when a $0 (free/full-comp) subscription was activated server-side. */
-  activated?: boolean;
-  /** true when a paid amount is due — subscription NOT granted; needs a real
-      gateway payment (completed via payments-webhook). */
-  requiresPayment?: boolean;
-  amount?: number;
-  /** Razorpay order to open Standard Checkout with (null if RZP not configured). */
-  razorpayOrderId?: string | null;
-  razorpayKeyId?: string | null;
-}> {
-  if (!supabase) return { error: "Service unavailable" };
-
-  // Server-authoritative: all pricing, coupon validation, payment recording and
-  // subscription granting happen in the `checkout` edge function under the
-  // service role. The browser can no longer write payments / user_subscriptions
-  // (RLS 0051), so a plan cannot be self-granted for free.
-  /* Who sent this buyer, if anyone did.
-   *
-   * Read here rather than passed in, so every existing call site attributes
-   * correctly without being touched. The server does not trust it: it resolves
-   * the code against an active partner with an approved enrolment, and drops it
-   * otherwise. A stale link can therefore never fail a purchase. */
-  const attribution = peekAffiliate();
-
-  const { data, error } = await supabase.functions.invoke("checkout", {
-    body: {
-      planKey: input.planKey,
-      cycle: input.cycle,
-      couponCode: input.couponCode ?? null,
-      affiliateCode: attribution?.code ?? null,
-      affiliateOffer: attribution?.offer ?? null,
-    },
-  });
-  if (error) {
-    // functions.invoke surfaces non-2xx as an error with the JSON body attached.
-    const msg =
-      (data as { error?: string } | null)?.error ||
-      (await extractFnError(error)) ||
-      "Checkout failed";
-    return { error: msg };
-  }
-  const res = (data ?? {}) as {
-    error?: string;
-    activated?: boolean;
-    requiresPayment?: boolean;
-    paymentId?: string;
-    amount?: number;
-    razorpayOrderId?: string | null;
-    razorpayKeyId?: string | null;
-  };
-  if (res.error) return { error: res.error };
-
-  return {
-    paymentId: res.paymentId,
-    activated: !!res.activated,
-    requiresPayment: !!res.requiresPayment,
-    amount: res.amount,
-    razorpayOrderId: res.razorpayOrderId ?? null,
-    razorpayKeyId: res.razorpayKeyId ?? null,
-  };
-}
-
-/**
- * Verify a Razorpay Standard Checkout success server-side (HMAC signature) and
- * grant the subscription. The KEY_SECRET check happens in the verify-payment
- * edge function — the browser only forwards the three Razorpay tokens.
- */
-export async function verifyRazorpayPayment(input: {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-  payment_id: string;
-}): Promise<{ success: boolean; error?: string; planKey?: string }> {
-  if (!supabase) return { success: false, error: "Billing offline" };
-  const { data, error } = await supabase.functions.invoke("verify-payment", { body: input });
-  if (error) {
-    const msg = (data as { error?: string } | null)?.error || "Payment verification failed";
-    return { success: false, error: msg };
-  }
-  const res = (data ?? {}) as { success?: boolean; error?: string; planKey?: string };
-  if (!res.success) return { success: false, error: res.error || "Payment verification failed" };
-  return { success: true, planKey: res.planKey };
-}
-
-/** Pull the error string out of a Supabase FunctionsHttpError response body. */
-async function extractFnError(err: unknown): Promise<string | null> {
-  try {
-    const ctx = (err as { context?: Response }).context;
-    if (ctx && typeof ctx.json === "function") {
-      const body = await ctx.json();
-      if (body && typeof body.error === "string") return body.error;
-    }
-  } catch {
-    /* ignore */
-  }
-  return (err as { message?: string })?.message ?? null;
 }
 
 export async function loadUserSubscription(): Promise<{

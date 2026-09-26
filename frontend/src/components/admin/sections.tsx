@@ -311,7 +311,7 @@ export function AdminSection({ slug }: { slug: string }) {
         <MergedSection
           slug="money"
           title="Money"
-          sub="Payment gateways and the affiliate programme. Revenue reporting is under Overview → Reports."
+          sub="Payment gateways, offline sales of levels and courses, and the affiliate programme. Revenue reporting is under Overview → Reports."
           panels={{ gateways: <MonetizationAdmin />, affiliate: <ReferralsAdmin /> }}
         />
       );

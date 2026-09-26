@@ -7,6 +7,150 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Affiliate programme rebuilt for membership levels and courses (offline sales); plans removed
+
+**Why.** The affiliate programme was built around subscription plans, which
+were removed on 2026-09-11. Its only automatic commission path hung off the
+subscription checkout, which nothing called any more, so **no sale in the app
+could earn an affiliate anything**. Commissions only existed if staff typed
+them in. Membership levels had no price and no way to buy them. Members could
+even pick their own level on Edit Profile. Courses had a `price` column that
+nothing enforced.
+
+**Owner's decisions:** payment is offline and staff confirm it; a level changes
+only through a purchase or a staff grant; commission is set per offer and paid
+once; plan pieces are removed fully.
+
+### Added — selling levels and courses (web + mobile)
+
+- **Ticket prices.** Admin → Money → **Affiliate & sales → Pricing &
+  commission** has:
+  - one row per level (BOSS, UBM, MSGB, SIP, VKM) and one per course, each
+    with a price, a commission (% or flat ₹), an optional cap, hold days and
+    an on/off switch;
+  - a line on each row: "Affiliate earns ₹X on a ₹Y sale".
+  - A course's price is one number. Saving it also sets the course's own
+    price, so the "Buy" button always shows what is charged. Saving **₹0
+    makes the course free again** and switches its offer off.
+- **Members request, staff confirm.**
+  - **The Membership page** (`/membership` on web, a new Membership screen on
+    mobile; reached from the account menu, Profile and Refer):
+    - shows the member's level and all five levels with their prices;
+    - **"Get <level>"** sends a request: "Request sent — our team will
+      confirm your payment";
+    - pending requests can be cancelled, and "My purchases" lists them all.
+  - **Paid courses** show **"Buy course · ₹X"** instead of Enroll, then
+    "Payment pending — you'll get access once confirmed". Free courses are
+    unchanged.
+  - **Affiliate & sales → Sales**: a pending queue with **Mark paid**
+    (amount, method, reference) or Reject. **Record a sale** handles walk-in
+    and cash sales, and **Refund** is available on paid sales.
+- **When staff confirm a sale**, the database in one step:
+  - grants the level (with the usual history and programme-group updates) or
+    enrols the member in the course;
+  - **books the referring affiliate's commission**: pending, released after
+    the hold period, capped as set, never for the buyer's own code, and never
+    twice.
+- **A refund** reverses a commission that hasn't been paid out yet. It
+  deliberately **does not take the level or course back**.
+- **The affiliate screens** (Refer on web and mobile) now describe level and
+  course offers ("Earn ₹X when someone you refer buys UBM"), and the
+  calculator is one-time per sale. The broken mobile `/pricing` link now goes
+  to Membership.
+
+### Security
+
+- **Levels are locked in the database.** A member can no longer change their
+  own level. Only a confirmed purchase, a staff grant (`staff_grant_level`,
+  requires `users.write`) or the service role (imports, partner sync) can.
+  Both apps' Edit Profile now show the level read-only with "How to upgrade",
+  and profile saves no longer send it. **Checked live after applying: a
+  member's ordinary profile edit still saves.**
+- **Paid courses can't be self-enrolled.** Staff, the author, a confirmed
+  purchase and existing enrolments still work.
+- Sales functions need `finance.write`. Signed-out visitors can see prices but
+  not request a purchase.
+
+### Removed
+
+- **Plan and subscription pieces:**
+  - The old plan offers are switched off, not deleted.
+  - Renewal ("recurring months") logic and wording.
+  - The plan fallback in commission capture.
+  - Plan fields in the offer editor and the planner.
+  - "Paid / Free / Specific plan" wording.
+- **The subscription checkout code:** the `checkout`, `verify-payment` and
+  `payments-webhook` edge functions, `_shared/grant.ts`, and the unused web
+  checkout client. These are **removed from the repo only; the deployed
+  functions are still live**. The unikbiz.com Razorpay webhook route still
+  forwards to the deployed `payments-webhook`, so remove that route and the
+  Razorpay dashboard webhook in the same step if the deployed function is
+  ever deleted.
+- **Past commissions and payouts are untouched.** There were none: 0
+  conversions and 1 partner, checked live.
+
+### Database
+
+- `backend/supabase/migrations/0260_affiliate_levels_courses.sql`, **applied
+  live** and recorded in the ledger.
+  - `affiliate_offers.level`.
+  - One active offer per level and per course.
+  - A new `purchase_requests` table.
+  - A `'sale'` commission source.
+  - The level-lock and paid-course triggers.
+  - Functions: `purchasable_catalog`, `request_purchase`,
+    `cancel_my_purchase`, `staff_confirm_purchase`, `staff_record_sale`,
+    `staff_reject_purchase`, `staff_refund_purchase`, `staff_grant_level`.
+- **Pre-flight checks, live:** 0 paid courses and 0 enrolments in them, so
+  nobody is locked out; no duplicate course offers; the constraint shape was
+  as expected; no partners enrolled in plan offers.
+- **Dry run as a real member, staff and partner, rolled back — all correct:**
+  - Requesting UBM at ₹10,000 created a pending request, and a repeat request
+    reused it.
+  - Self-upgrading the level was **refused**.
+  - Self-enrolling in a ₹500 course was **refused**; a free course was
+    allowed.
+  - A member calling the staff grant was refused.
+  - Staff confirmation made the member **UBM** and booked a **₹1,500
+    commission** (20% capped), pending.
+  - A second confirmation created nothing new.
+  - A refund reversed the commission and kept the level.
+  - Signed-out visitors cannot request purchases.
+  - **Not verified:** the self-referral step (a buyer using their own
+    referral code) didn't run in the dry run. The block is in the database
+    code (a buyer's own code is dropped at request and at confirmation) but
+    hasn't been exercised.
+- **Checked before commit:** web and mobile typecheck, 45/45 tests, and the
+  web deploy build.
+
+### Decisions to know
+
+- A partner must be **approved for that level's or course's offer** to earn
+  on it (the existing rule, kept).
+- Buying a **lower** level is allowed; only your current level is refused.
+- Buying a level does not set "enrolled in Uniklife".
+- Refunds keep access.
+
+### Key files
+
+- Admin: `frontend/src/components/admin/referrals-admin.tsx`,
+  `sales/pricing-tab.tsx`, `sales/sales-tab.tsx`, `sales/sales-shared.tsx`
+  (new), `affiliate-bits.tsx`, `affiliate-offer-modal.tsx`,
+  `affiliate-planner.tsx`
+- Libs: `frontend/src/lib/purchases.ts`, `purchases-admin.ts`,
+  `mobile/lib/purchases.ts` (new); `affiliates.ts`, `affiliates-admin.ts`,
+  `admin-user.ts`, `store.ts`, `monetization.ts`; `mobile/lib/affiliates.ts`,
+  `mobile/lib/profiles.ts`
+- Member: `frontend/src/app/(app)/membership/page.tsx`,
+  `frontend/src/components/growth/membership-screen.tsx`,
+  `mobile/app/membership.tsx` (new); `profile-screen.tsx`,
+  `course-detail.tsx`, `growth-screen.tsx`, `offer-calculator.tsx`,
+  `account-menu.tsx`; `mobile/app/(tabs)/profile.tsx`,
+  `mobile/app/course/[slug].tsx`, `mobile/app/refer/index.tsx`,
+  `mobile/components/affiliate/offer-card.tsx`
+
+---
+
 ## 2026-09-26 — Device limits and simultaneous-video limits (Netflix / Hotstar style), web + mobile
 
 Members could sign in on any number of devices and watch lessons on all of

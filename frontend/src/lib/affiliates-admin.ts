@@ -26,6 +26,7 @@ import type {
   OfferKind,
   PartnerStatus,
 } from "@/lib/affiliates";
+import { parseOfferLevel } from "@/lib/affiliates";
 
 export type AdminPartnerRow = {
   id: string;
@@ -205,11 +206,10 @@ export async function loadAffiliateAdmin(): Promise<AffiliateAdminData> {
         kind: (str(o.kind) || "platform") as OfferKind,
         courseId: (o.course_id as string) ?? null,
         eventId: (o.event_id as string) ?? null,
-        planKey: (o.plan_key as string) ?? null,
+        level: parseOfferLevel(o.level),
         priceInr: num(o.price_inr),
         commissionKind: (str(o.commission_kind) === "flat" ? "flat" : "percent") as CommissionKind,
         commissionValue: num(o.commission_value),
-        recurringMonths: o.recurring_months == null ? null : num(o.recurring_months),
         maxCommissionInr: o.max_commission_inr == null ? null : num(o.max_commission_inr),
         cookieDays: num(o.cookie_days) || 60,
         holdDays: num(o.hold_days),
@@ -383,11 +383,10 @@ export async function saveOffer(offer: Partial<AffiliateOffer> & { slug: string;
     kind: offer.kind,
     course_id: offer.courseId || null,
     event_id: offer.eventId || null,
-    plan_key: offer.planKey?.trim() || null,
+    level: offer.kind === "membership" ? offer.level ?? null : null,
     price_inr: offer.priceInr ?? 0,
     commission_kind: offer.commissionKind ?? "percent",
     commission_value: offer.commissionValue ?? 0,
-    recurring_months: offer.recurringMonths === undefined ? 12 : offer.recurringMonths,
     max_commission_inr: offer.maxCommissionInr ?? null,
     cookie_days: offer.cookieDays ?? 60,
     hold_days: offer.holdDays ?? 30,

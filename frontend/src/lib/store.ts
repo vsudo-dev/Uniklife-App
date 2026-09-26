@@ -3487,7 +3487,8 @@ export async function persistUserProfileRemote(): Promise<{
     // both are undefined, and sending false/null then would un-enrol someone
     // whose avatar upload happened to fire first.
     if (p.uniklifeEnrolled !== undefined) payload.uniklife_enrolled = !!p.uniklifeEnrolled;
-    if (p.uniklifeJourney !== undefined) payload.uniklife_journey = p.uniklifeJourney ?? null;
+    // uniklife_journey is never sent: a member level changes only by purchase or
+    // staff grant (0260 lock trigger). Sending a stale copy would be refused.
     // Always write handle when valid so renames stick (old slug must stop working)
     if (handleOk?.ok) payload.handle = handleOk.value;
 
