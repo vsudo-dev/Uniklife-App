@@ -98,6 +98,7 @@ import { TrackerAdmin } from "./tracker-admin";
 import { EventsAdmin } from "./events-admin";
 import { StaffAdmin, StaffSessionsPanel } from "./staff-admin";
 import { SecurityAdmin } from "./security-admin";
+import { DevicesStreamingAdmin } from "./security/devices-streaming-admin";
 import { PartnerSyncAdmin } from "./partner-sync-admin";
 import { SupportAdmin } from "./support-admin";
 import { CrmAdmin } from "./crm-admin";
@@ -344,7 +345,7 @@ export function AdminSection({ slug }: { slug: string }) {
           slug="security"
           title="Security & Audit"
           sub="How people sign in, how staff sessions are held, and what staff did"
-          panels={{ auth: <AuthPolicy />, audit: <Logs /> }}
+          panels={{ auth: <AuthPolicy />, devices: <DevicesStreamingAdmin />, audit: <Logs /> }}
         />
       );
       break;

@@ -7,6 +7,118 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Device limits and simultaneous-video limits (Netflix / Hotstar style), web + mobile
+
+Members could sign in on any number of devices and watch lessons on all of
+them at once. Now both are limited. The limits are set by staff, with
+per-level overrides for BOSS, UBM, MSGB, SIP and VKM.
+
+### Added — Admin → Security & Audit → Devices & streaming
+
+- **Settings:**
+  - An "Enforce limits" switch, and "Staff are exempt".
+  - **Devices per account** (default **5**, range 1–20) and **videos playing
+    at once** (default **2**, range 1–10).
+  - **What happens at the device limit:** "Ask the member to sign out a
+    device (like Netflix)", or "Sign out their oldest device automatically".
+  - **Free a video slot after** N minutes of inactivity (default **5**). A
+    device that closes without stopping holds its slot this long; members
+    can always take over sooner.
+  - A row per membership level to override either limit. Empty means use the
+    default.
+  - Live counts: members at their device limit, and videos playing now.
+- It shows a plain-language summary and has a sticky Save bar. Viewing needs
+  `security.view`, changing needs `security.write`. If the saved settings fail
+  to load, the page shows Retry instead of a default form, so nobody can save
+  defaults over the real settings.
+
+### Added — member experience (web + mobile)
+
+- **Devices:**
+  - Every sign-in, and app or tab return (at most every 10 minutes), checks
+    the device in.
+  - Over the limit, a full **"Too many devices"** screen lists the account's
+    devices with Sign out on each, or offers "Sign out of this device
+    instead". In the sign-out-oldest mode, a notice says the oldest device
+    was signed out.
+  - A signed-out device loses its login session for real and is logged out
+    within about an hour. It then sees "You were signed out from another
+    device".
+  - If the check can't reach the server, the app still opens.
+- **Videos:**
+  - Starting a lesson video claims a slot, and the device keeps it alive
+    every 30s while playing.
+  - Over the limit, the player pauses and shows **"Watching on 2 other
+    devices"** with "Stop it and watch here" for each.
+  - The device that gets taken over pauses with **"Playback stopped — this
+    account started watching on another device"** and a "Watch here" button.
+  - This covers the full player, fullscreen and the mini player, on web and
+    mobile. Articles and signed-out previews don't use slots.
+- **Settings → Devices** on both apps now lists the account's devices, with
+  "This device" marked and Sign out on the others. It replaces the older
+  sessions list, which is only shown if the new list is empty.
+
+### Security — how firm each limit is
+
+- **Device limit: enforced.** Signing a device out deletes its login session
+  and refresh token on the server.
+- **Video limit: enforced by the apps against server-side slots.** The video
+  files themselves aren't tied to a slot, so a modified app could still play
+  them. Making that airtight would need signed video links that only work
+  while a slot is held.
+
+### Database
+
+- `backend/supabase/migrations/0259_access_limits.sql`, **applied live** and
+  recorded in the ledger. It adds the `access_limits` settings row (staff
+  only), the `access_devices` and `stream_leases` tables (members read only
+  their own rows; all writes go through functions), and the functions
+  `my_access_limits`, `device_checkin`, `device_sign_out`, `stream_start`,
+  `stream_heartbeat`, `stream_stop`, `stream_end_other` and
+  `admin_access_overview`. The existing session functions are reused
+  unchanged.
+- **Dry-run as a regular member in a rolled-back transaction — all 17 checks
+  passed:**
+  - Devices 1–5 were allowed. The 6th was refused (`device_limit`). An
+    existing device was allowed again.
+  - In sign-out-oldest mode the 6th got in and device 1 was revoked.
+  - Two streams were allowed and a third refused, listing the two. A device
+    restarting reused its slot.
+  - Taking over stream A made A's heartbeat report `taken_over`, and the
+    third stream then started.
+  - Signing a device out ended its stream (`device_signed_out`).
+  - A member was refused the admin overview, and signed-out visitors can call
+    none of it.
+- **Checked before commit:** web and mobile typecheck, 45/45 tests, and the
+  web deploy build (146 pages).
+- **Needs a device test:**
+  - Being blocked on a new device, then signing one out and getting in.
+  - "Stop it and watch here" on native video and on YouTube/Vimeo, including
+    fullscreen and the mini player.
+  - Dark mode.
+- **Known small gaps:**
+  - Video starts about a second before the server answers.
+  - Mobile Google Drive embeds can't be paused, so the overlay covers them
+    but their sound may continue.
+- **Mobile ships with the next app release.**
+
+### Key files
+
+- `frontend/src/components/admin/security/devices-streaming-admin.tsx` (new),
+  `nav.ts`, `sections.tsx`, `frontend/src/lib/platform-rbac.ts`
+- `frontend/src/lib/access-limits.ts`, `mobile/lib/access-limits.ts` (new)
+- `frontend/src/components/layout/device-limit-gate.tsx`,
+  `frontend/src/components/learning/stream-gate.tsx`,
+  `frontend/src/lib/signout-tracker.ts` (new), `course-detail.tsx`,
+  `mini-player.tsx`, `security-screen.tsx`, `auth-gate.tsx`, `login-card.tsx`
+- `mobile/components/device-limit-gate.tsx`,
+  `mobile/components/stream-limit-overlay.tsx` (new),
+  `mobile/providers/player-provider.tsx`, `session-provider.tsx`,
+  `lesson-player.tsx`, `lms-mini-player.tsx`, `mobile/app/settings.tsx`,
+  `mobile/app/_layout.tsx`
+
+---
+
 ## 2026-09-26 — Database ledger reconciled; all edge functions redeployed
 
 - **Migration ledger:** `migration repair --linked --status applied` for

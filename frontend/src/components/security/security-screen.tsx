@@ -53,6 +53,7 @@ import {
 } from "@/lib/user-settings";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
+import { deviceSignOut, listMyDevices, type AccessDevice } from "@/lib/access-limits";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
@@ -142,6 +143,10 @@ export function SecurityScreen() {
   >([]);
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
   const [sessionBusy, setSessionBusy] = useState<string | null>(null);
+  /* Devices that count toward the device limit (0259). When present they ARE
+     the Devices list; raw auth sessions are only the fallback for an account
+     with no registered device yet — never two lists side by side. */
+  const [devices, setDevices] = useState<AccessDevice[]>([]);
   const [loading, setLoading] = useState(true);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -169,7 +174,7 @@ export function SecurityScreen() {
       return;
     }
     setLoading(true);
-    const [s, a, sess, cfg, keys, mfa, code] = await Promise.all([
+    const [s, a, sess, cfg, keys, mfa, code, devs] = await Promise.all([
       loadUserSettings(authUser.id),
       loadAuthSessionInfo(),
       listAuthSessions(),
@@ -177,7 +182,9 @@ export function SecurityScreen() {
       listUserPasskeys(authUser.id),
       listMfaFactors(),
       loadMemberCode(authUser.id),
+      listMyDevices().catch(() => [] as AccessDevice[]),
     ]);
+    setDevices(devs);
     setSettings(s);
     setAuthInfo(a);
     setSessions(sess);
@@ -204,8 +211,57 @@ export function SecurityScreen() {
     toast("Device signed out", "info");
   }
 
+  async function endAccessDevice(deviceId: string) {
+    setSessionBusy(deviceId);
+    try {
+      await deviceSignOut(deviceId);
+      setDevices((prev) => prev.filter((x) => x.device_id !== deviceId));
+      toast("Device signed out", "info");
+    } catch {
+      toast("Could not sign out that device", "danger");
+    } finally {
+      setSessionBusy(null);
+    }
+  }
+
+  const rows = useMemo(
+    () =>
+      devices.length
+        ? devices.map((d) => {
+            const mobile = d.platform === "android" || d.platform === "ios";
+            const where = mobile ? (d.platform === "ios" ? "iPhone app" : "Android app") : "Web browser";
+            return {
+              key: d.device_id,
+              title: d.name || where,
+              meta: [where, d.current ? "Active now" : `Last active ${timeAgo(d.last_seen_at)}`].join(" · "),
+              mobile,
+              current: d.current,
+              end: () => endAccessDevice(d.device_id),
+            };
+          })
+        : sessions.map((s) => {
+            const d = describeDevice(s);
+            return {
+              key: s.id,
+              title: d.title,
+              meta: [d.osLine, s.current ? "Active now" : s.lastSeen ? `Active ${timeAgo(s.lastSeen)}` : "Signed in"]
+                .filter(Boolean)
+                .join(" · "),
+              mobile: d.mobile,
+              current: s.current,
+              end: () => endOneDevice(s.id),
+            };
+          }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [devices, sessions],
+  );
+
   async function endOtherDevices() {
     setSessionBusy("others");
+    await Promise.all(
+      devices.filter((d) => !d.current).map((d) => deviceSignOut(d.device_id).catch(() => null)),
+    );
+    setDevices((prev) => prev.filter((d) => d.current));
     const res = await revokeOtherSessions();
     setSessionBusy(null);
     if (!res.ok) {
@@ -710,16 +766,16 @@ export function SecurityScreen() {
           },
           {
             id: "devices",
-            label: `Devices${sessions.length ? ` (${sessions.length})` : ""}`,
+            label: `Devices${rows.length ? ` (${rows.length})` : ""}`,
             content: (
               <div className="space-y-3">
                 <div className="flex items-center justify-between px-1">
                   <p className="text-[12px] text-ink-3">
-                    {sessions.length === 0
+                    {rows.length === 0
                       ? "No active devices."
-                      : `${sessions.length} device${sessions.length === 1 ? "" : "s"} signed in to your account.`}
+                      : `${rows.length} device${rows.length === 1 ? "" : "s"} signed in to your account.`}
                   </p>
-                  {sessions.some((s) => !s.current) && (
+                  {rows.some((s) => !s.current) && (
                     <button
                       type="button"
                       disabled={sessionBusy === "others"}
@@ -737,24 +793,15 @@ export function SecurityScreen() {
                 </div>
 
                 <div className="card divide-y divide-line overflow-hidden">
-                  {sessions.length === 0 ? (
+                  {rows.length === 0 ? (
                     <p className="px-4 py-8 text-center text-[13px] text-ink-3">No active session.</p>
                   ) : (
-                    sessions.map((s) => {
-                      const d = describeDevice(s);
+                    rows.map((s) => {
+                      const d = s;
                       const Icon = d.mobile ? Smartphone : Monitor;
-                      const meta = [
-                        d.osLine,
-                        s.current
-                          ? "Active now"
-                          : s.lastSeen
-                            ? `Active ${timeAgo(s.lastSeen)}`
-                            : "Signed in",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ");
+                      const meta = s.meta;
                       return (
-                        <div key={s.id} className="flex items-start gap-3 px-4 py-3.5">
+                        <div key={s.key} className="flex items-start gap-3 px-4 py-3.5">
                           <span className="flex size-10 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
                             <Icon className="size-4" />
                           </span>
@@ -781,16 +828,16 @@ export function SecurityScreen() {
                           ) : (
                             <button
                               type="button"
-                              disabled={sessionBusy === s.id}
+                              disabled={sessionBusy === s.key}
                               className={cn(btn("soft", "sm"), "text-danger")}
-                              onClick={() => void endOneDevice(s.id)}
+                              onClick={() => void s.end()}
                             >
-                              {sessionBusy === s.id ? (
+                              {sessionBusy === s.key ? (
                                 <Loader2 className="size-3.5 animate-spin" />
                               ) : (
                                 <Trash2 className="size-3.5" />
                               )}
-                              End
+                              Sign out
                             </button>
                           )}
                         </div>

@@ -12,6 +12,8 @@ import { Platform } from "react-native";
 import { setAudioModeAsync } from "expo-audio";
 import { createVideoPlayer, type VideoPlayer } from "expo-video";
 import { router } from "expo-router";
+import { useStreamLease, type ActiveStream, type StreamLeaseState } from "@/lib/access-limits";
+import { useSession } from "@/providers/session-provider";
 
 export interface ActiveLessonInfo {
   courseId: string;
@@ -52,6 +54,18 @@ interface PlayerContextValue {
   updatePlayback: (currentTime: number, duration: number, isPlaying?: boolean) => void;
   registerController: (controller: PlayerController) => void;
   unregisterController: () => void;
+  /** Concurrent-stream lease for the active lesson (migration 0259). */
+  stream: StreamGate;
+}
+
+export interface StreamGate {
+  state: StreamLeaseState;
+  /** Other streams holding the account's slots (when blocked). */
+  active: ActiveStream[];
+  /** End another device's stream, then start playing here. */
+  takeOverAndPlay: (leaseId: string) => Promise<void>;
+  /** After "ended": ask for a slot again and play (may land on "blocked"). */
+  watchHere: () => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -323,6 +337,61 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [cleanPlayerSubs]);
 
+  /*
+   * STREAM LIMIT
+   *
+   * The provider owns the lease because it owns playback: the full player and
+   * the mini player are two views of the same stream. Signed-out previews
+   * never ask (no auth). While blocked or ended, anything that starts playback
+   * is paused straight back; the overlay on the player (and the note in the
+   * mini player) is the way forward.
+   */
+  const { session } = useSession();
+  const leaseLessonId = session && activeLesson ? activeLesson.lessonId : null;
+  const lease = useStreamLease(leaseLessonId, isPlaying);
+  const { takeOver, retry } = lease;
+
+  const pauseAll = useCallback(() => {
+    try {
+      controllerRef.current?.pause();
+    } catch {}
+    try {
+      playerRef.current?.pause();
+    } catch {}
+    setIsPlaying(false);
+  }, []);
+
+  const playActive = useCallback(() => {
+    try {
+      if (modeRef.current === "embed" && controllerRef.current) controllerRef.current.play();
+      else if (playerRef.current) playerRef.current.play();
+      else controllerRef.current?.play();
+    } catch {}
+    setIsPlaying(true);
+  }, []);
+
+  const gated = lease.state === "blocked" || lease.state === "ended";
+  useEffect(() => {
+    if (gated && isPlaying) pauseAll();
+  }, [gated, isPlaying, pauseAll]);
+
+  const takeOverAndPlay = useCallback(
+    async (leaseId: string) => {
+      await takeOver(leaseId);
+      playActive();
+    },
+    [takeOver, playActive],
+  );
+  const watchHere = useCallback(() => {
+    retry();
+    playActive();
+  }, [retry, playActive]);
+
+  const stream = useMemo<StreamGate>(
+    () => ({ state: lease.state, active: lease.active, takeOverAndPlay, watchHere }),
+    [lease.state, lease.active, takeOverAndPlay, watchHere],
+  );
+
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
   const progress = useMemo(
     () => ({ currentTime, duration, progressPct }),
@@ -346,10 +415,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         updatePlayback,
         registerController,
         unregisterController,
+        stream,
     }),
     [
       activeLesson, player, isPlaying, isMinimized, openLesson, minimize, expand,
       close, togglePlay, seekTo, updatePlayback, registerController, unregisterController,
+      stream,
     ],
   );
 

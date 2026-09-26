@@ -4,6 +4,23 @@ import { supabase } from "@/lib/supabase";
 import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 import { registerThisDevice } from "@/lib/device-register";
 import { clearUserScopedData } from "@/lib/session-teardown";
+import { toastInfo } from "@/lib/feedback";
+
+/*
+ * Tell a local sign-out apart from one the server forced (this device signed
+ * out from another device, or evicted by the device limit): every sign-out in
+ * the app goes through supabase.auth.signOut, so stamping it once here means a
+ * SIGNED_OUT with no recent stamp came from a failed token refresh.
+ */
+let localSignOutAt = 0;
+if (supabase) {
+  const auth = supabase.auth;
+  const original = auth.signOut.bind(auth);
+  auth.signOut = (opts) => {
+    localSignOutAt = Date.now();
+    return original(opts);
+  };
+}
 
 /** The signed-in user's live profile chrome — name + DP shown app-wide. */
 export type MeProfile = {
@@ -133,6 +150,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const uid = next?.user?.id ?? null;
       // Only when the person changes — TOKEN_REFRESHED fires with the same user
       // and must not wipe the caches out from under a screen that is using them.
+      if (event === "SIGNED_OUT" && cachedFor && Date.now() - localSignOutAt > 15_000) {
+        toastInfo("You were signed out", "This device was signed out, possibly from another device. Sign in again to continue.");
+      }
       if (cachedFor && uid !== cachedFor) clearUserScopedData();
       cachedFor = uid;
       setSession(next);

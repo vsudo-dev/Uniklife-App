@@ -99,7 +99,16 @@ export function LmsMiniPlayer() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const segments = useSegments();
-  const { activeLesson, isPlaying, isMinimized, togglePlay, expand, close } = usePlayer();
+  const { activeLesson, isPlaying, isMinimized, togglePlay, expand, close, stream } = usePlayer();
+  /* Stream limit: the full player carries the choices; the card just says why
+     it stopped, and play opens the player (blocked) or asks again (ended). */
+  const streamNote =
+    stream.state === "blocked"
+      ? `Watching on ${stream.active.length} other device${stream.active.length === 1 ? "" : "s"} · tap to choose`
+      : stream.state === "ended"
+        ? "Playback moved to another device"
+        : null;
+  const onPlayPress = stream.state === "blocked" ? expand : stream.state === "ended" ? stream.watchHere : togglePlay;
 
   const isTabScreen = segments[0] === "(tabs)";
   const bottomTarget = isTabScreen ? glassTabBarHeight(insets.bottom) + GAP : insets.bottom + 12;
@@ -225,16 +234,22 @@ export function LmsMiniPlayer() {
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                 {activeLesson.lessonTitle}
               </Text>
-              <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>
-                {activeLesson.mentorName ? `${activeLesson.mentorName} · ` : ""}
-                {activeLesson.courseTitle}
-              </Text>
+              {streamNote ? (
+                <Text style={[styles.subtitle, { color: colors.orange }]} numberOfLines={1}>
+                  {streamNote}
+                </Text>
+              ) : (
+                <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>
+                  {activeLesson.mentorName ? `${activeLesson.mentorName} · ` : ""}
+                  {activeLesson.courseTitle}
+                </Text>
+              )}
             </View>
 
             {/* Player actions */}
             <View style={styles.actions}>
               <Touchable
-                onPress={togglePlay}
+                onPress={onPlayPress}
                 haptics="selection"
                 hitSlop={8}
                 scaleTo={0.86}

@@ -181,7 +181,7 @@ export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
     sync: "api.view",
     automations: "api.view",
   },
-  security: { auth: "security.view", audit: "audit.view" },
+  security: { auth: "security.view", devices: "security.view", audit: "audit.view" },
 };
 
 /** Every permission that can open a section: one, or one per tab. */

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { AuthGate } from "@/components/layout/auth-gate";
 import { AppShell } from "@/components/layout/app-shell";
 import { NavProvider } from "@/components/layout/nav-progress";
+import { DeviceLimitGate } from "@/components/layout/device-limit-gate";
 
 /* Full app chrome OR public share shell (post links) — decided in AppShell. */
 export default function AppLayout({
@@ -16,9 +17,11 @@ export default function AppLayout({
       }
     >
       <AuthGate>
-        <NavProvider>
-          <AppShell>{children}</AppShell>
-        </NavProvider>
+        <DeviceLimitGate>
+          <NavProvider>
+            <AppShell>{children}</AppShell>
+          </NavProvider>
+        </DeviceLimitGate>
       </AuthGate>
     </Suspense>
   );

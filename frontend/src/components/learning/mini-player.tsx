@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLearningPlayer } from "@/components/learning/learning-player-context";
 import { LessonPlayer } from "@/components/learning/lesson-player";
+import { StreamLimitPanel, useStreamGate } from "@/components/learning/stream-gate";
 import { saveWatchProgress } from "@/lib/lms-watch-progress";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,8 @@ export function LearningMiniPlayer() {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
   const { session, poppedOut, dock, close, updateSessionTime } = useLearningPlayer();
+  /* While popped out the mini player owns playback, so it owns the stream lease. */
+  const streamGate = useStreamGate(authUser?.id && poppedOut && session ? session.lessonId : null);
   const shellRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const dragState = useRef<{
@@ -156,8 +159,11 @@ export function LearningMiniPlayer() {
 
       {/* Minimal player surface */}
       <div data-mini-no-drag className="relative w-full bg-black">
+        {streamGate.gated ? (
+          <StreamLimitPanel gate={streamGate} compact />
+        ) : (
         <LessonPlayer
-          key={`mini-${session.lessonId}`}
+          key={`mini-${session.lessonId}:${streamGate.playerKey}`}
           url={session.url}
           provider={session.provider}
           title={session.lessonTitle}
@@ -168,7 +174,8 @@ export function LearningMiniPlayer() {
           className="!rounded-none !shadow-none !ring-0"
           onClose={persistAndClose}
           onExpand={expandToCourse}
-          onProgress={({ currentTime, duration }) => {
+          onProgress={({ currentTime, duration, playing }) => {
+            streamGate.report(playing);
             playheadRef.current = currentTime;
             updateSessionTime(currentTime);
             saveWatchProgress(
@@ -180,6 +187,7 @@ export function LearningMiniPlayer() {
             );
           }}
         />
+        )}
       </div>
     </div>
   );

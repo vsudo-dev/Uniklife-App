@@ -82,6 +82,7 @@ import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useLearningPlayer } from "./learning-player-context";
 import { LessonPlayer } from "./lesson-player";
+import { StreamLimitPanel, useStreamGate } from "./stream-gate";
 import { supabase } from "@/lib/supabase/client";
 
 type StageMode = "video" | "listen" | "reader";
@@ -720,6 +721,31 @@ export function CourseDetail({
       /* cancelled */
     }
   }
+
+  /* Concurrent-stream limit (0259). Only signed-in members playing real media
+     hold a lease — previews for visitors and article-only lessons never ask,
+     and while the mini player owns this lesson it holds the lease instead. */
+  const streamGate = useStreamGate(
+    authUser?.id && active?.contentUrl && !(poppedOut && miniSession?.lessonId === active.id)
+      ? active.id
+      : null,
+  );
+  const streamGated = streamGate.gated;
+  useEffect(() => {
+    if (!streamGated) return;
+    audioElementRef.current?.pause();
+    setIsPlayingAudio(false);
+  }, [streamGated]);
+  const reportAudio = streamGate.report;
+  useEffect(() => {
+    if (!isPlayingAudio) {
+      reportAudio(false);
+      return;
+    }
+    reportAudio(true);
+    const t = window.setInterval(() => reportAudio(true), 2000);
+    return () => window.clearInterval(t);
+  }, [isPlayingAudio, reportAudio]);
 
   if (loading) {
     return (
@@ -1388,9 +1414,12 @@ export function CourseDetail({
                           </button>
                         </div>
                       </div>
+                    ) : streamGate.gated ? (
+                      <StreamLimitPanel gate={streamGate} />
                     ) : (
                       <LessonPlayer
-                        key={active.id}
+                        key={`${active.id}:${streamGate.playerKey}`}
+                        autoplay={streamGate.autoplay || undefined}
                         url={active.contentUrl}
                         provider={active.videoProvider}
                         title={active.title}
@@ -1411,8 +1440,9 @@ export function CourseDetail({
                           }
                           if (!done.has(active.id)) void onComplete({ ended: true });
                         }}
-                        onProgress={({ currentTime, duration }) => {
+                        onProgress={({ currentTime, duration, playing }) => {
                           handleLocalProgress(currentTime, duration);
+                          streamGate.report(playing);
                         }}
                       />
                     )}
@@ -1424,8 +1454,13 @@ export function CourseDetail({
                     animated bars are gone: they moved whether or not the audio
                     had any amplitude, so they encoded nothing while being the
                     loudest thing on a screen meant for listening. */}
+                {mode === "listen" && streamGate.gated && (
+                  <div className="aspect-video w-full bg-black">
+                    <StreamLimitPanel gate={streamGate} />
+                  </div>
+                )}
                 {mode === "listen" && (
-                  <div className="bg-ink px-5 py-8 text-white sm:px-8 sm:py-10">
+                  <div className={cn("bg-ink px-5 py-8 text-white sm:px-8 sm:py-10", streamGate.gated && "hidden")}>
                     {active.contentUrl && (
                       <audio
                         ref={audioElementRef}

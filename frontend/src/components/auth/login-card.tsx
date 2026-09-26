@@ -151,6 +151,9 @@ export function LoginCard() {
   }, []);
 
   useEffect(() => {
+    if (searchParams.get("signed_out") === "remote") {
+      toast("You were signed out from another device. Sign in again to continue.", "info");
+    }
     const err = searchParams.get("error");
     const desc = searchParams.get("error_description");
     if (err || desc) {

@@ -71,6 +71,8 @@ import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 import { useLocale, useT } from "@/providers/locale-provider";
 import { supabase } from "@/lib/supabase";
+import { deviceSignOut, listMyDevices, type AccessDevice } from "@/lib/access-limits";
+import { agoLabel, isMobilePlatform, platformLabel } from "@/components/device-limit-gate";
 
 /** Only the two languages the app is actually translated into today. */
 const APP_LANGUAGES = LANGUAGES.filter((l) => l.id === "en" || l.id === "te");
@@ -548,6 +550,10 @@ function SettingsPanel({
   const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
   const [sessionBusy, setSessionBusy] = useState<string | null>(null);
+  /* Devices that count toward the device limit (0259). When present they ARE
+     the list; the raw auth-session list is only the fallback for accounts with
+     no registered device yet. */
+  const [devices, setDevices] = useState<AccessDevice[]>([]);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
@@ -558,8 +564,13 @@ function SettingsPanel({
     let alive = true;
     void (async () => {
       setAuthLoading(true);
-      const [a, sess] = await Promise.all([loadAuthSessionInfo(), listAuthSessions()]);
+      const [a, sess, devs] = await Promise.all([
+        loadAuthSessionInfo(),
+        listAuthSessions(),
+        listMyDevices().catch(() => [] as AccessDevice[]),
+      ]);
       if (!alive) return;
+      setDevices(devs);
       setAuthInfo(a);
       setSessions(sess);
       setAuthLoading(false);
@@ -628,6 +639,28 @@ function SettingsPanel({
     toastSuccess("Device signed out");
   }
 
+  async function endAccessDevice(d: AccessDevice) {
+    const ok = await confirm({
+      title: "Sign out this device?",
+      message: "It frees a device slot now; that device is logged out within about an hour.",
+      confirmLabel: "Sign out device",
+      cancelLabel: "Cancel",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (!ok) return;
+    setSessionBusy(d.device_id);
+    try {
+      await deviceSignOut(d.device_id);
+      setDevices((prev) => prev.filter((x) => x.device_id !== d.device_id));
+      toastSuccess("Device signed out");
+    } catch {
+      toastError("Could not sign out that device", "Try again.");
+    } finally {
+      setSessionBusy(null);
+    }
+  }
+
   async function endOtherDevices() {
     const ok = await confirm({
       title: "Log out all other devices?",
@@ -639,6 +672,10 @@ function SettingsPanel({
     });
     if (!ok) return;
     setSessionBusy("others");
+    await Promise.all(
+      devices.filter((d) => !d.current).map((d) => deviceSignOut(d.device_id).catch(() => null)),
+    );
+    setDevices((prev) => prev.filter((d) => d.current));
     const res = await revokeOtherSessions();
     setSessionBusy(null);
     if (!res.ok) {
@@ -792,7 +829,7 @@ function SettingsPanel({
         </View>
       ) : (
         <SettingsGroup
-          title={`Devices${sessions.length ? ` (${sessions.length})` : ""}`}
+          title={`Devices${(devices.length || sessions.length) ? ` (${devices.length || sessions.length})` : ""}`}
           hint="Where you're signed in"
           accent="green"
         >
@@ -804,7 +841,43 @@ function SettingsPanel({
               accent="green"
             />
           ) : null}
-          {sessions.map((sess, i) => {
+          {devices.map((d, i) => (
+            <View key={d.device_id} style={[s.sessionRow, i < devices.length - 1 && s.rowLine]}>
+              <View style={s.sessionIcon}>
+                {isMobilePlatform(d.platform) ? (
+                  <Smartphone size={18} color={colors.green} strokeWidth={2} />
+                ) : (
+                  <Laptop size={18} color={colors.green} strokeWidth={2} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.payTitle}>{d.name || platformLabel(d.platform)}</Text>
+                <Text style={s.payMeta} numberOfLines={2}>
+                  {`${platformLabel(d.platform)} · ${d.current ? "Active now" : agoLabel(d.last_seen_at)}`}
+                </Text>
+              </View>
+              {d.current ? (
+                <StatusChip label="This device" tone="green" />
+              ) : (
+                <Touchable
+                  hitSlop={8}
+                  disabled={sessionBusy === d.device_id}
+                  onPress={() => endAccessDevice(d)}
+                  haptics="warning"
+                  scaleTo={0.94}
+                  accessibilityLabel={`Sign out ${d.name ?? "that device"}`}
+                  style={[s.sessRevoke, sessionBusy === d.device_id && { opacity: 0.6 }]}
+                >
+                  {sessionBusy === d.device_id ? (
+                    <ActivityIndicator size="small" color={colors.danger} />
+                  ) : (
+                    <Text style={s.sessRevokeText}>Sign out</Text>
+                  )}
+                </Touchable>
+              )}
+            </View>
+          ))}
+          {(devices.length ? [] : sessions).map((sess, i) => {
             const dev = mobileDeviceLabel(sess);
             const meta = [
               dev.osLine,
@@ -853,7 +926,7 @@ function SettingsPanel({
               </View>
             );
           })}
-          {sessions.some((x) => !x.current) ? (
+          {(devices.length ? devices.some((x) => !x.current) : sessions.some((x) => !x.current)) ? (
             <Touchable
               disabled={sessionBusy === "others"}
               onPress={endOtherDevices}

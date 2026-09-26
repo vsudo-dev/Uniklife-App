@@ -23,6 +23,7 @@ import { THEME_CHROME } from "@/lib/theme";
 import { BackProvider } from "@/providers/back-provider";
 import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
+import { DeviceLimitGate } from "@/components/device-limit-gate";
 import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
 import { PlayerProvider } from "@/providers/player-provider";
@@ -51,6 +52,7 @@ function ThemedShell() {
        */}
       <StatusBar style={barStyle} />
       <AppGate>
+        <DeviceLimitGate>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -80,6 +82,7 @@ function ThemedShell() {
             headerShadowVisible: false,
           }}
         />
+        </DeviceLimitGate>
       </AppGate>
       <LmsMiniPlayer />
       {/* A transparent gradient over the status bar — nothing more. The chrome

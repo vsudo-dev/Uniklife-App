@@ -1,3 +1,4 @@
+import { StreamLimitOverlay } from "@/components/stream-limit-overlay";
 import {
   useCallback,
   useEffect,
@@ -308,6 +309,7 @@ function CinemaWithPlayer(props: ShellProps) {
     <>
       <View style={[styles.stage, fullscreen && styles.stageHidden]} pointerEvents={fullscreen ? "none" : "auto"}>
         {!fullscreen ? playerComponent : <View style={styles.stagePlaceholder} />}
+        {!fullscreen ? <StreamLimitOverlay /> : null}
       </View>
 
       <Modal
@@ -330,6 +332,7 @@ function CinemaWithPlayer(props: ShellProps) {
             ]}
           >
             {playerComponent}
+            <StreamLimitOverlay />
           </View>
         </GestureHandlerRootView>
       </Modal>
@@ -385,6 +388,7 @@ function CinemaWithEmbed(props: ShellProps) {
     <>
       <View style={[styles.stage, fullscreen && styles.stageHidden]} pointerEvents={fullscreen ? "none" : "auto"}>
         {!fullscreen ? playerComponent : <View style={styles.stagePlaceholder} />}
+        {!fullscreen ? <StreamLimitOverlay /> : null}
       </View>
 
       <Modal
@@ -407,6 +411,7 @@ function CinemaWithEmbed(props: ShellProps) {
             ]}
           >
             {playerComponent}
+            <StreamLimitOverlay />
           </View>
         </GestureHandlerRootView>
       </Modal>

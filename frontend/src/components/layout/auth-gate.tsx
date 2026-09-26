@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { isGuestAllowedPath, safeNextPath } from "@/lib/business-mode";
 import { supabase } from "@/lib/supabase/client";
+import { wasRemoteSignOut } from "@/lib/signout-tracker";
 
 function loginWithReturn(path: string, search: string) {
   const next = safeNextPath(`${path}${search || ""}`, "/");
@@ -97,7 +98,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       if (event === "SIGNED_OUT") {
         setAuthed(false);
         void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
-        router.replace(loginWithReturn(pathname, search));
+        // Session ended without a sign-out here: most likely signed out from
+        // another device (Settings → Devices, or the device limit).
+        router.replace(
+          loginWithReturn(pathname, search) + (wasRemoteSignOut() ? "&signed_out=remote" : ""),
+        );
         return;
       }
       if (!session && authedRef.current !== true) {

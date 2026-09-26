@@ -172,6 +172,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         icon: ShieldCheck,
         tabs: [
           { id: "auth", label: "Auth policy" },
+          { id: "devices", label: "Devices & streaming" },
           { id: "audit", label: "Audit log" },
         ],
       },
