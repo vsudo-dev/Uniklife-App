@@ -7,6 +7,28 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-26 — Release 1.5.4 (213)
+
+- **Android sideload APK built locally and published to R2:**
+  - `https://storage.uniklife.dev/app/android/unikbiz-1.5.4-213.apk` (158 MB);
+  - 1.5.3-212 was removed from R2;
+  - `system_settings.app_update` advertises **1.5.4 (213)**.
+  - Checked: the new file downloads (200, full size), the old one returns 404,
+    and the manifest reads 1.5.4 / 213.
+- **Version:** `build.gradle` and `app.json` were bumped together, and
+  `apk:check` confirmed they agree. `runtimeVersion` stays `1.5.0`, since
+  `mobile/package.json` hasn't changed since 1.5.3. The bundle cache was
+  cleared, and the new artwork fallbacks were confirmed inside the APK.
+- **Carries:**
+  - the mini player docking on the tab bar's measured height and visibility,
+    so it no longer covers the tabs;
+  - calm motion, with no spring bounce;
+  - lesson artwork (poster → cover → video frame) on the lock screen,
+    notification, mini player and lesson list.
+- **Not submitted to Play.**
+
+---
+
 ## 2026-09-26 — Mini player off the tab bar, calmer motion, real lesson artwork on the lock screen
 
 ### Fixed
