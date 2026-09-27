@@ -7,11 +7,6 @@
     "version": "1.5.4",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "backgroundColor": "#050E21",
-      "image": "./assets/brand-mark.png",
-      "resizeMode": "contain"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.uniklife.app",
@@ -143,7 +138,10 @@
         {
           "motionPermission": "Uniklife counts your steps for the daily walk habit on the 90-day programme."
         }
-      ]
+      ],
+      "expo-audio",
+      "expo-image",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
@@ -157,7 +155,7 @@
       }
     },
     "icon": "./assets/icon.png",
-    "runtimeVersion": "1.5.0",
+    "runtimeVersion": "1.6.0",
     "updates": {
       "url": "https://u.expo.dev/909fbf05-fd99-4101-a0d6-3ea929c0b85b",
       "enabled": true,

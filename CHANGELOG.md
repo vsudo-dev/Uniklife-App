@@ -7,6 +7,76 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-27 — EAS ready for one-line Android + iOS builds; Expo SDK patch upgrade
+
+### Added
+
+- **One-line cloud builds** (run from `mobile/`, guide in
+  `docs/EAS_BUILD.md`):
+  - `npm run eas:android` — Play App Bundle
+  - `npm run eas:ios` — App Store / TestFlight build
+  - `npm run eas:all` — both platforms
+  - `npm run eas:ship` — both, then auto-submit
+  - `npm run eas:preview` / `npm run eas:dev` — internal and dev-client
+    builds
+  - `npm run submit:android` / `npm run submit:ios` — submit the latest
+    build
+- **Every EAS build profile is pinned to its environment**
+  (development / preview / production). `mobile/.env` is gitignored and never
+  uploaded, so builds rely on EAS-stored variables. The development
+  environment had none; it now has the same public Supabase URL and
+  publishable key as preview and production (public values that ship inside
+  the app anyway).
+
+### Fixed — would have hurt store builds
+
+- **`expo-constants` was missing.** Expo Router requires it, and Expo warns
+  the app "may crash outside of Expo Go", which means in real store builds.
+  It is now installed.
+- **Hermes memory regression.** Expo 57.0.6 / React Native 0.86.0 shipped a
+  Hermes build with a known memory regression. It is upgraded to **Expo
+  57.0.25 / React Native 0.86.3** (fixed Hermes), with the SDK packages
+  aligned (`expo install --fix`).
+- **`app.json` failed schema validation** on a dead top-level `splash` block.
+  It is removed; the splash comes from the `expo-splash-screen` plugin as
+  before.
+
+### Changed
+
+- **`runtimeVersion` 1.5.0 → 1.6.0** (`app.json` and the local
+  AndroidManifest). The upgrade and the new native module are native changes.
+  An OTA built on 1.6.0 must not reach a 1.5.x binary, so installed 1.5.x apps
+  need one new binary (APK or store build) before they receive OTAs again.
+
+### Verified
+
+- `expo-doctor` **20/21**. The remaining check is the intentional Metro
+  `unstable_enableSymlinks`, which is how the app loads the shared
+  `@uniklife/tracker-*` packages.
+- Typecheck clean.
+- Production JS bundles built for **Android (4,413 modules) and iOS (4,345)**.
+- EAS resolves both production profiles: `com.uniklife.app`, the Associated
+  Domains, and the env vars.
+- The local sideload APK still builds with React Native 0.86.3.
+
+### Needs a person (see docs/EAS_BUILD.md → One-time setup)
+
+1. `npx eas-cli build:version:set -p android`, entering **213**. EAS only
+   accepts this interactively; its counter is at 211 while installed APKs are
+   at 213.
+2. **The first `npm run eas:ios`** signs in to Apple and lets EAS create the
+   certificates and push key.
+3. **Apple details** (Apple ID, Team ID, App Store Connect app ID) for
+   `eas.json` submit, and the **`apple-app-site-association`** file for iOS
+   Universal Links. Both are waiting on the Team ID.
+
+### Key files
+
+- `mobile/eas.json`, `mobile/package.json`, `mobile/package-lock.json`,
+  `mobile/app.json`, `docs/EAS_BUILD.md` (new)
+
+---
+
 ## 2026-09-26 — Release 1.5.4 (213)
 
 - **Android sideload APK built locally and published to R2:**
