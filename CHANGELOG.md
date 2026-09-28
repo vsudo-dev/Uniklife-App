@@ -9,6 +9,17 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-28 — Explore industries fixed; Communities hide deployed
 
+### Shipped — commit and deploy
+- All of 2026-09-27/28 committed as `c0d9b67` on
+  `feature/clubs-and-requirement-redesign` and pushed to GitHub. That's 105
+  files: migrations 0261–0267, web, mobile and docs. Scanned for keys before
+  commit; `*-service-account.json`, `.env*` and `mobile/android/` stay
+  ignored.
+- Web redeployed from that commit: `cf:deploy` version
+  `954f0bbd-c895-4853-978c-361926a12ea8`. `/login`, `/home`, `/explore`,
+  `/channels`, `/directory`, `/learning`, `/events`, `/ai` and
+  `/leaderboard` return 200.
+
 ### Fixed — Explore "Browse by industry" and stats (web)
 - It said "61 businesses across industries" and used its own 8-industry list,
   so every other category got the same generic building icon and a grey tile.
