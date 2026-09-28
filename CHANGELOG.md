@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable product and engineering changes for Uniklife.
 
