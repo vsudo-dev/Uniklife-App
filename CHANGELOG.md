@@ -9,6 +9,14 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-28 — Airtel IQ SMS; Explore industries fixed; Communities hide deployed
 
+### Fixed — Import welcome emails
+
+The import refused to send welcome emails ("INTERNAL_FUNCTION_SECRET is
+missing") because that server secret had never been set. The owner added it
+in Supabase → Edge Functions → Secrets (confirmed present). It is only used
+server-to-server (admin-import → comm-gateway, send-notification); unsubscribe
+links keep their own `UNSUBSCRIBE_SECRET`, so none break. No code change.
+
 ### Changed — Login page simplified (web, not yet deployed)
 
 The left panel of the login page had too much going on at once: header pillars,
