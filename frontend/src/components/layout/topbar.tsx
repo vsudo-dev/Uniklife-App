@@ -45,8 +45,11 @@ function TopTab({ item }: { item: (typeof topNav)[number] }) {
       )}
     >
       <Icon
-        className={cn("size-[22px]", active && item.accent)}
-        strokeWidth={active ? 2.1 : 1.85}
+        /* Same 20px / 1.85 scale as the search, messages and bell icons beside
+           it: the active tab reads through colour and the underline, not a
+           bigger, heavier glyph. */
+        className={cn("size-[20px]", active && item.accent)}
+        strokeWidth={1.85}
         aria-hidden
       />
       <span
@@ -258,7 +261,7 @@ export function TopBar() {
 }
 
 const iconClass = cn(
-  /* size-10 from md up: the action icons sit beside 22px tab glyphs in an 80px
+  /* size-10 from md up: the action icons sit beside 20px tab glyphs in an 80px
      bar, and a 36px target next to those reads as a smaller class of control
      than it is. The phone bar is unchanged. */
   "relative inline-flex size-9 md:size-10 items-center justify-center rounded-[12px] text-ink-2",

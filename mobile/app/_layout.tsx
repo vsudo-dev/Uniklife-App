@@ -24,6 +24,7 @@ import { BackProvider } from "@/providers/back-provider";
 import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
 import { DeviceLimitGate } from "@/components/device-limit-gate";
+import { FirstPasswordGate } from "@/components/first-password-gate";
 import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
 import { PlayerProvider } from "@/providers/player-provider";
@@ -53,6 +54,7 @@ function ThemedShell() {
       <StatusBar style={barStyle} />
       <AppGate>
         <DeviceLimitGate>
+        <FirstPasswordGate>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -82,6 +84,7 @@ function ThemedShell() {
             headerShadowVisible: false,
           }}
         />
+        </FirstPasswordGate>
         </DeviceLimitGate>
       </AppGate>
       <LmsMiniPlayer />

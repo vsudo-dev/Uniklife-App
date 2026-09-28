@@ -155,9 +155,12 @@ export function BusinessCard({ business }: { business: Business }) {
               {business.response}
             </span>
           ) : null}
+          {/* An imported listing sits on its city centre, not an address —
+              "Mapped" would promise a pin that is only the town. */}
           {business.lat !== 0 && business.lng !== 0 ? (
             <span className="inline-flex items-center gap-0.5">
-              <MapPin className="size-3 shrink-0" /> Mapped
+              <MapPin className="size-3 shrink-0" />
+              {business.approximate ? `Approx. · ${business.city || "city"}` : "Mapped"}
             </span>
           ) : null}
         </div>

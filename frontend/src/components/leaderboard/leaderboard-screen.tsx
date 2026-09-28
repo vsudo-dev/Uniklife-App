@@ -25,6 +25,7 @@ import { CountUp } from "@/components/ui/count-up";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";
+import { useSurfaces } from "@/lib/surfaces";
 import {
   fanLevel,
   fetchLeaderboardFromSupabase,
@@ -92,7 +93,11 @@ const FILTERS: {
  */
 export function LeaderboardScreen() {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<BoardFilter>("all");
+  const [rawFilter, setFilter] = useState<BoardFilter>("all");
+  /* The Community board belongs to the held-back Communities section. */
+  const { communities: communitiesOn } = useSurfaces();
+  const filter: BoardFilter = rawFilter === "community" && !communitiesOn ? "all" : rawFilter;
+  const shownFilters = FILTERS.filter((f) => f.id !== "community" || communitiesOn);
   /* The learning board and the verified board are different answers to "who is
      doing well", and both are things people send to each other. */
   const writeFilterUrl = useUrlChoice(
@@ -112,6 +117,9 @@ export function LeaderboardScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  /* True once the first fetch has settled — until then the summary cards show
+     skeletons, so "loading" is never confused with a real 0. */
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
@@ -128,6 +136,7 @@ export function LeaderboardScreen() {
       setLeaders([]);
     } finally {
       if (!opts?.quiet) setLoading(false);
+      setHasLoaded(true);
     }
   }, []);
 
@@ -253,21 +262,21 @@ export function LeaderboardScreen() {
           <StatChip
             icon={Users}
             label="Ranked"
-            value={loading && !leaders.length ? "—" : String(stats.total)}
+            value={hasLoaded && !(loading && !leaders.length) ? String(stats.total) : null}
             tone="text-brand"
             tint="bg-brand/10"
           />
           <StatChip
             icon={Award}
             label="Verified"
-            value={loading && !leaders.length ? "—" : String(stats.verified)}
+            value={hasLoaded && !(loading && !leaders.length) ? String(stats.verified) : null}
             tone="text-community"
             tint="bg-community/10"
           />
           <StatChip
             icon={Sparkles}
             label="Top rep"
-            value={loading && !leaders.length ? "—" : String(stats.topRep)}
+            value={hasLoaded && !(loading && !leaders.length) ? String(stats.topRep) : null}
             tone="text-gold"
             tint="bg-gold/12"
           />
@@ -315,7 +324,7 @@ export function LeaderboardScreen() {
           role="tablist"
           aria-label="Leaderboard filters"
         >
-          {FILTERS.map((f) => {
+          {shownFilters.map((f) => {
             const Icon = f.icon;
             const on = filter === f.id;
             return (
@@ -440,7 +449,8 @@ function StatChip({
 }: {
   icon: typeof Users;
   label: string;
-  value: string;
+  /** null = still loading (renders a skeleton, never a fake 0). */
+  value: string | null;
   tone: string;
   tint: string;
 }) {
@@ -452,9 +462,16 @@ function StatChip({
         </span>
         <div className="min-w-0">
           <p className="text-[10px] font-medium text-ink-3">{label}</p>
-          <p className="text-[15px] font-extrabold tabular-nums tracking-tight text-ink">
-            {value === "—" ? "—" : <CountUp value={value} />}
-          </p>
+          {value === null ? (
+            <span
+              aria-hidden
+              className="mt-1 block h-[15px] w-10 animate-pulse rounded-[5px] bg-ink/10"
+            />
+          ) : (
+            <p className="text-[15px] font-extrabold tabular-nums tracking-tight text-ink">
+              <CountUp value={value} />
+            </p>
+          )}
         </div>
       </div>
     </div>

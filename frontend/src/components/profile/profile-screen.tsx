@@ -668,6 +668,7 @@ export function ProfileScreen() {
 
   const [otherBusinesses, setOtherBusinesses] = useState<MyBusiness[]>([]);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
   /**
    * /profile is my own profile, so every control here is owner-only.
@@ -803,12 +804,26 @@ export function ProfileScreen() {
       <div ref={heroRef} className="card overflow-hidden">
         {/* Cover */}
         <div className="relative h-[7.5rem] sm:h-40">
-          {profile.coverUrl ? (
+          {/* Designed default cover (navy → gold) always sits underneath, so a
+              missing or failing cover URL never shows a broken-image icon. */}
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(120% 140% at 85% 0%, rgba(217,119,6,0.55) 0%, rgba(217,119,6,0) 55%), linear-gradient(135deg, #0B1B3F 0%, #13295C 55%, #1E3A8A 100%)",
+            }}
+          />
+          {profile.coverUrl && failedCoverUrl !== profile.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={profile.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-brand/18 via-card-2 to-ai/8" />
-          )}
+            <img
+              key={profile.coverUrl}
+              src={profile.coverUrl}
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+              onError={() => setFailedCoverUrl(profile.coverUrl)}
+            />
+          ) : null}
           <div className="absolute inset-0 bg-gradient-to-t from-card via-card/20 to-transparent" />
           {canEdit && (
             <PhotoSlot
@@ -931,9 +946,16 @@ export function ProfileScreen() {
                   <MapPin className="size-3 shrink-0 text-ink-3" /> {business.city}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-medium text-ink-2">
-                <Clock className="size-3 shrink-0 text-ink-3" /> {metrics.responseLabel}
-              </span>
+              {/* Average reply time — only once there are real reply samples;
+                  a "No data yet" pill beside real ones read as broken. */}
+              {metrics.responseMinutes != null && Number.isFinite(metrics.responseMinutes) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-medium text-ink-2"
+                  title="Average reply time"
+                >
+                  <Clock className="size-3 shrink-0 text-ink-3" /> Replies {metrics.responseLabel}
+                </span>
+              )}
               {otherBusinesses.length > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-semibold text-ink-2">
                   <Building2 className="size-3 shrink-0 text-ink-3" /> +{otherBusinesses.length} more

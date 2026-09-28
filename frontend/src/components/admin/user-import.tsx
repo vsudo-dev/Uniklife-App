@@ -36,6 +36,7 @@ import {
   Download,
   FileSpreadsheet,
   Loader2,
+  Mail,
   MapPin,
   Upload,
   Users,
@@ -47,6 +48,7 @@ import { toast } from "@/lib/store";
 import { IMPORT_FIELDS, guessMapping, parseCsv, toCsv, type ImportFieldKey } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { parseJourney } from "@/lib/uniklife";
+import { cleanImportRows } from "@/lib/import-clean";
 
 /* The tally key for rows whose level cell is empty. A sentinel rather than ""
    so it reads as itself in the chip, and so it can never collide with a real
@@ -55,6 +57,15 @@ const BLANK_LEVEL_KEY = "(blank → BOSS)";
 
 /** Rows per request. The server caps this at 200; 100 keeps each round trip short. */
 const CHUNK = 100;
+/**
+ * Rows per request when welcome emails are on. The server sends them one at a
+ * time 1.2s apart INSIDE the chunk request, so 100 rows would be two minutes of
+ * sending in one edge-function call — past its wall clock. 20 rows is ~25s.
+ */
+const CHUNK_WITH_WELCOME = 20;
+
+const CORE_FIELDS = IMPORT_FIELDS.filter((f) => !("detail" in f));
+const DETAIL_FIELDS = IMPORT_FIELDS.filter((f) => "detail" in f);
 
 type Outcome = {
   row: number;
@@ -75,6 +86,9 @@ type Counts = {
   groupsUnmatched: number;
   /** The distinct names that matched nothing, so the typo is visible. */
   unmatchedGroupNames?: string[];
+  /** Rows that named a community nothing matched, and the names. */
+  communitiesUnmatched: number;
+  unmatchedCommunityNames?: string[];
 };
 
 const ZERO: Counts = {
@@ -84,29 +98,44 @@ const ZERO: Counts = {
   failed: 0,
   districtUnmatched: 0,
   groupsUnmatched: 0,
+  communitiesUnmatched: 0,
 };
 
-const TEMPLATE_HEADER = [
-  "name",
-  "email",
-  "phone",
-  "business_name",
-  "business_type",
-  "city",
-  "district",
-  "uniklife_journey",
-  "groups",
-];
+/* The template carries every column the import understands, in the order the
+   dialog maps them, so a sheet built from it maps with no manual step. Only
+   name and email are required; every other column can be deleted or left
+   blank, and a blank cell never overwrites existing data. */
+const TEMPLATE_HEADER: string[] = IMPORT_FIELDS.map((f) => f.key);
 
-// The sample rows carry two levels and one blank, so whoever fills the sheet
-// can see both the accepted values and that a blank is allowed (it becomes
-// BOSS) without reading a separate note. The groups column shows the same
-// three cases: two names in one cell, one name, and empty.
-const TEMPLATE_ROWS = [
-  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "VKM", "BOSS cohort, Vijayawada"],
-  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "BOSS", "Vijayawada"],
-  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "", ""],
+// The sample rows show the accepted forms without a separate note: two levels
+// and one blank (blank becomes BOSS), several groups in one cell, lists split
+// by commas, yes/no flags, and a row that fills in only the basics.
+const SAMPLE: Record<string, string>[] = [
+  {
+    name: "Ravi Kumar", email: "ravi@example.com", phone: "9876543210",
+    business_name: "Kumar Traders", business_type: "Wholesale", city: "Kochi", district: "Ernakulam",
+    uniklife_journey: "VKM", groups: "Vijayawada", communities: "Hyderabad Hub",
+    state: "Kerala", country: "India", headline: "Founder, Kumar Traders",
+    about: "Spice wholesaler for 15 years, supplying 200+ retailers across Kerala.",
+    website: "https://linkedin.com/in/ravikumar", languages: "Malayalam, English, Hindi",
+    skills: "Sourcing, Distribution", interests: "Exports, Franchising",
+    business_description: "Wholesale spices and dry fruits.", business_address: "12 MG Road, Kochi 682011",
+    business_phone: "04841234567", business_email: "sales@kumartraders.in",
+    business_website: "https://kumartraders.in", gstin: "32ABCDE1234F1Z5", msme: "yes", exporter: "no",
+    years_in_business: "15",
+  },
+  {
+    name: "Asha Nair", email: "asha@example.com", phone: "9876543211",
+    business_type: "Retail", city: "Kollam", district: "Kollam", uniklife_journey: "BOSS", groups: "Vijayawada",
+    state: "Kerala", headline: "Boutique owner", languages: "Malayalam, English", msme: "yes",
+  },
+  {
+    name: "Deepak Menon", email: "deepak@example.com", phone: "9876543212",
+    business_name: "Menon Exports, Ltd", business_type: "Export", city: "Kozhikode", district: "Kozhikode",
+    exporter: "yes", years_in_business: "8",
+  },
 ];
+const TEMPLATE_ROWS = SAMPLE.map((r) => TEMPLATE_HEADER.map((k) => r[k] ?? ""));
 
 function download(name: string, body: string, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
@@ -136,6 +165,13 @@ export function UserImportModal({
   const [pasted, setPasted] = useState("");
 
   const [joinDistrict, setJoinDistrict] = useState(true);
+  // Off by default, on purpose: see the note on the checkbox.
+  const [sendWelcome, setSendWelcome] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  // On by default: fixes email typos, phone formats and name casing before
+  // anything is sent. Every change is counted and downloadable.
+  const [autoClean, setAutoClean] = useState(true);
+  const [welcomeCounts, setWelcomeCounts] = useState({ sent: 0, failed: 0 });
 
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
@@ -157,6 +193,8 @@ export function UserImportModal({
     setCounts(ZERO);
     setFailures([]);
     setFinished(false);
+    setSendWelcome(false);
+    setWelcomeCounts({ sent: 0, failed: 0 });
     cancelRef.current = false;
   }, []);
 
@@ -266,17 +304,32 @@ export function UserImportModal({
    * The FIRST occurrence wins, so the count also tells the admin how many rows their
    * sheet is going to lose before they run it.
    */
+  /* The rows as they will actually be sent: cleaned when the option is on.
+     Everything below — de-duplication, counts, preview, the import itself —
+     reads `data`, so the dry run and the real run see the same values. */
+  const cleaned = useMemo(() => {
+    if (!autoClean) return { rows, changes: [], suspectPhones: 0 };
+    return cleanImportRows(rows, {
+      name: mapping.name,
+      email: mapping.email,
+      phone: mapping.phone,
+      business_phone: mapping.business_phone,
+      business_email: mapping.business_email,
+    });
+  }, [rows, mapping, autoClean]);
+  const data = cleaned.rows;
+
   const validity = useMemo(() => {
     const iName = mapping.name ?? -1;
     const iEmail = mapping.email ?? -1;
     if (iName < 0 || iEmail < 0) {
-      return { ok: 0, bad: rows.length, dupes: 0, missingCols: true, keep: [] as number[] };
+      return { ok: 0, bad: data.length, dupes: 0, missingCols: true, keep: [] as number[] };
     }
     const seen = new Set<string>();
     const keep: number[] = [];
     let bad = 0;
     let dupes = 0;
-    rows.forEach((r, i) => {
+    data.forEach((r, i) => {
       const email = (r[iEmail] ?? "").trim().toLowerCase();
       const name = (r[iName] ?? "").trim();
       if (!name || !email.includes("@")) {
@@ -295,18 +348,18 @@ export function UserImportModal({
       keep.push(i);
     });
     return { ok: keep.length - bad, bad, dupes, missingCols: false, keep };
-  }, [rows, mapping]);
+  }, [data, mapping]);
 
   const districts = useMemo(() => {
     const i = mapping.district ?? -1;
     if (i < 0) return [];
     const set = new Set<string>();
-    for (const r of rows) {
+    for (const r of data) {
       const d = (r[i] ?? "").trim();
       if (d) set.add(d);
     }
     return [...set].sort();
-  }, [rows, mapping]);
+  }, [data, mapping]);
 
   /* What levels this sheet will produce. A blank cell is counted separately
      from a recognised level and from a misspelling, because the three need
@@ -315,32 +368,23 @@ export function UserImportModal({
   const levelTally = useMemo(() => {
     const i = mapping.uniklife_journey ?? -1;
     const t: Record<string, number> = {};
-    for (const r of rows) {
+    for (const r of data) {
       const raw = i < 0 ? "" : (r[i] ?? "").trim();
       const parsed = parseJourney(raw);
       const key = !raw ? BLANK_LEVEL_KEY : parsed ? parsed.toUpperCase() : "?" + raw;
       t[key] = (t[key] ?? 0) + 1;
     }
     return t;
-  }, [rows, mapping]);
+  }, [data, mapping]);
 
   function rowToPayload(r: string[], rowNumber: number) {
     const at = (k: ImportFieldKey) => {
       const i = mapping[k] ?? -1;
       return i >= 0 ? (r[i] ?? "").trim() : "";
     };
-    return {
-      row_number: rowNumber,
-      name: at("name"),
-      email: at("email"),
-      phone: at("phone"),
-      business_name: at("business_name"),
-      business_type: at("business_type"),
-      city: at("city"),
-      district: at("district"),
-      uniklife_journey: at("uniklife_journey"),
-      groups: at("groups"),
-    };
+    const out: Record<string, string | number> = { row_number: rowNumber };
+    for (const f of IMPORT_FIELDS) out[f.key] = at(f.key);
+    return out as Record<ImportFieldKey, string> & { row_number: number };
   }
 
   async function run(dryRun: boolean) {
@@ -362,7 +406,11 @@ export function UserImportModal({
     setCounts(ZERO);
     setFailures([]);
     setFinished(false);
+    setWelcomeCounts({ sent: 0, failed: 0 });
     cancelRef.current = false;
+    const welcome = sendWelcome && !dryRun;
+    const chunk = welcome ? CHUNK_WITH_WELCOME : CHUNK;
+    const mail = { sent: 0, failed: 0 };
 
     const call = async (body: Record<string, unknown>) => {
       const { data, error } = await supabase.functions.invoke("admin-import", { body });
@@ -386,6 +434,7 @@ export function UserImportModal({
     let jobId = "";
     const allFailures: Outcome[] = [];
     const badGroupNames = new Set<string>();
+    const badCommNames = new Set<string>();
     const total = { ...ZERO };
 
     try {
@@ -394,21 +443,24 @@ export function UserImportModal({
         source_name: sourceName || "pasted rows",
         total_rows: rows.length,
         dry_run: dryRun,
-        options: { join_district: joinDistrict },
+        options: { join_district: joinDistrict, send_welcome: welcome },
       });
       jobId = String(started.jobId ?? "");
       if (!jobId) throw new Error("The import job could not be started");
 
       // Only the de-duplicated rows go up, but each keeps its ORIGINAL row number so
       // the failure report points at the right line of the admin's file.
-      const send = validity.keep.map((i) => rowToPayload(rows[i], i + 1));
+      const send = validity.keep.map((i) => rowToPayload(data[i], i + 1));
       total.skipped += validity.dupes;
       setCounts({ ...total });
 
-      for (let i = 0; i < send.length; i += CHUNK) {
+      for (let i = 0; i < send.length; i += chunk) {
         if (cancelRef.current) break;
-        const slice = send.slice(i, i + CHUNK);
-        const res = await call({ action: "chunk", jobId, rows: slice });
+        const slice = send.slice(i, i + chunk);
+        const res = await call({ action: "chunk", jobId, rows: slice, send_welcome: welcome });
+        mail.sent += Number(res.welcomeSent ?? 0);
+        mail.failed += Number(res.welcomeFailed ?? 0);
+        setWelcomeCounts({ ...mail });
         const c = (res.counts ?? {}) as Counts;
         total.created += c.created ?? 0;
         total.updated += c.updated ?? 0;
@@ -420,6 +472,9 @@ export function UserImportModal({
         // thing to fix, and it is the name the admin needs to see.
         for (const n of c.unmatchedGroupNames ?? []) badGroupNames.add(n);
         total.unmatchedGroupNames = [...badGroupNames];
+        total.communitiesUnmatched += c.communitiesUnmatched ?? 0;
+        for (const n of c.unmatchedCommunityNames ?? []) badCommNames.add(n);
+        total.unmatchedCommunityNames = [...badCommNames];
         const results = (res.results ?? []) as Outcome[];
         for (const o of results) if (o.status === "failed") allFailures.push(o);
 
@@ -427,7 +482,7 @@ export function UserImportModal({
         // Cap what is kept in state: a pathological file could fail every row, and
         // holding 10,000 objects to render 20 of them is pointless.
         setFailures(allFailures.slice(0, 500));
-        setDone(Math.min(i + CHUNK, send.length));
+        setDone(Math.min(i + chunk, send.length));
       }
 
       await call({ action: "finish", jobId, status: cancelRef.current ? "cancelled" : "done" });
@@ -445,7 +500,11 @@ export function UserImportModal({
           total.failed > 0 ? "danger" : total.groupsUnmatched > 0 ? "info" : "success",
         );
       } else {
-        toast(`Imported ${total.created} new and updated ${total.updated}`, "success");
+        toast(
+          `Imported ${total.created} new and updated ${total.updated}` +
+            (welcome ? ` · ${mail.sent} welcome email${mail.sent === 1 ? "" : "s"} sent` : ""),
+          mail.failed ? "info" : "success",
+        );
         onDone();
       }
     } catch (e) {
@@ -461,6 +520,40 @@ export function UserImportModal({
     } finally {
       setRunning(false);
     }
+  }
+
+  /* Every accepted level, district, community, group and channel name, live
+     from the server, as one CSV — so the sheet is filled with names that
+     actually match instead of guesses. */
+  async function downloadNames() {
+    const { supabase } = await import("@/lib/supabase/client");
+    if (!supabase) return toast("Service unavailable", "danger");
+    const { data, error } = await supabase.functions.invoke("admin-import", { body: { action: "names" } });
+    if (error || !data) return toast("Could not load the names list", "danger");
+    const d = data as {
+      levels: string[];
+      conversations: { kind: string; name: string; slug: string; note: string }[];
+      communities: { name: string; slug: string; district: string; official: boolean }[];
+    };
+    const out: string[][] = [];
+    for (const l of d.levels) out.push(["uniklife_journey", l, "", "Member level"]);
+    for (const c of d.communities) {
+      if (c.official && c.district) out.push(["district", c.district, c.slug, "Official district community"]);
+    }
+    for (const c of d.communities) {
+      out.push(["communities", c.name, c.slug, c.official ? "Official district community" : "Community"]);
+    }
+    for (const g of d.conversations) {
+      out.push(["groups", g.name, g.slug, [g.kind === "channel" ? "Channel" : "Group", g.note].filter(Boolean).join(" — ")]);
+    }
+    download("uniklife-import-valid-names.csv", toCsv(["column", "name", "slug", "notes"], out));
+  }
+
+  function downloadCleanups() {
+    download(
+      `import-cleanups-${cleaned.changes.length}.csv`,
+      toCsv(["row", "column", "before", "after"], cleaned.changes.map((c) => [c.row, c.field, c.from, c.to])),
+    );
   }
 
   function downloadFailures() {
@@ -512,7 +605,10 @@ export function UserImportModal({
                   onClick={() => download("uniklife-import-template.csv", toCsv(TEMPLATE_HEADER, TEMPLATE_ROWS))}
                   className={btn("soft", "sm")}
                 >
-                  <Download className="size-3.5" /> Template
+                  <Download className="size-3.5" /> Template (opens in Excel)
+                </button>
+                <button type="button" onClick={() => void downloadNames()} className={btn("soft", "sm")}>
+                  <Download className="size-3.5" /> Valid names
                 </button>
               </div>
             </div>
@@ -561,7 +657,7 @@ export function UserImportModal({
             <div>
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Columns</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                {IMPORT_FIELDS.map((f) => {
+                {CORE_FIELDS.map((f) => {
                   const value = mapping[f.key] ?? -1;
                   const missing = f.required && value < 0;
                   return (
@@ -593,6 +689,58 @@ export function UserImportModal({
                 })}
               </div>
             </div>
+
+            {/* Optional details. Collapsed by default so the core mapping stays
+                readable, but it opens itself when the sheet carries any of them
+                and says how many were found, so nothing maps silently. */}
+            {(() => {
+              const found = DETAIL_FIELDS.filter((f) => (mapping[f.key] ?? -1) >= 0).length;
+              return (
+                <div className="rounded-xl border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setShowDetails((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+                  >
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                      Profile &amp; business details
+                    </span>
+                    <span className="text-[11px] text-ink-3">
+                      {found} of {DETAIL_FIELDS.length} found · {showDetails ? "Hide" : "Show"}
+                    </span>
+                  </button>
+                  {showDetails && (
+                    <div className="space-y-2 border-t border-line p-3">
+                      <p className="text-[11px] text-ink-3">
+                        Optional. Filled into the member&rsquo;s profile and business page. A blank
+                        cell never overwrites what is already there. Lists (languages, skills,
+                        interests) are comma separated; MSME and Exporter take yes / no.
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {DETAIL_FIELDS.map((f) => (
+                          <label key={f.key} className="flex items-center gap-2">
+                            <span className="w-28 shrink-0 text-[12px] text-ink-2">{f.label}</span>
+                            <select
+                              value={mapping[f.key] ?? -1}
+                              disabled={running}
+                              onChange={(e) => setMapping((m) => ({ ...m, [f.key]: Number(e.target.value) }))}
+                              className="input min-w-0 flex-1 py-1.5 text-[12px]"
+                            >
+                              <option value={-1}>— not in file —</option>
+                              {header.map((h, i) => (
+                                <option key={`${h}-${i}`} value={i}>
+                                  {h || `Column ${i + 1}`}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* What the import will do, in numbers, before it does it. */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -666,9 +814,80 @@ export function UserImportModal({
                   separate several with a comma. Anyone who left a group stays out.
                 </span>
               </p>
-              <p className="text-[11px] text-ink-3">
-                Nobody is emailed — users sign in with the usual email code.
-              </p>
+              <label className="flex items-start gap-2 text-[12px] text-ink-2">
+                <input
+                  type="checkbox"
+                  checked={autoClean}
+                  disabled={running}
+                  onChange={(e) => setAutoClean(e.target.checked)}
+                  className="mt-0.5 size-3.5 accent-[var(--brand)]"
+                />
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
+                <span>
+                  Clean up data before importing
+                  <span className="block text-[11px] text-ink-3">
+                    Fixes email typos (gmail.con, gmail.co, gamil.com → gmail.com), writes mobiles
+                    as +91XXXXXXXXXX, removes repeated words in names (Sai Sai Saikanth → Sai
+                    Saikanth) and fixes ALL-CAPS names (SAIKANTH VANGA → Saikanth Vanga).
+                    {autoClean && (
+                      <>
+                        {" "}
+                        <b>
+                          {cleaned.changes.length.toLocaleString("en-IN")} value
+                          {cleaned.changes.length === 1 ? "" : "s"} will be changed
+                        </b>
+                        {cleaned.changes.length > 0 && (
+                          <>
+                            {" — "}
+                            <button type="button" onClick={downloadCleanups} className="font-semibold text-brand underline">
+                              see every change
+                            </button>
+                          </>
+                        )}
+                        {cleaned.suspectPhones > 0 && (
+                          <>
+                            . {cleaned.suspectPhones.toLocaleString("en-IN")} phone number
+                            {cleaned.suspectPhones === 1 ? " doesn't" : "s don't"} look like a mobile
+                            and {cleaned.suspectPhones === 1 ? "is" : "are"} kept as typed
+                          </>
+                        )}
+                        .
+                      </>
+                    )}
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-[12px] text-ink-2">
+                <input
+                  type="checkbox"
+                  checked={sendWelcome}
+                  disabled={running}
+                  onChange={(e) => setSendWelcome(e.target.checked)}
+                  className="mt-0.5 size-3.5 accent-[var(--brand)]"
+                />
+                <Mail className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
+                <span>
+                  Send a welcome email to each <b>new</b> member
+                  <span className="block text-[11px] text-ink-3">
+                    {sendWelcome ? (
+                      <>
+                        Each new member gets their sign-in email, a one-time temporary password
+                        and the sign-in link, and must choose their own password at first sign-in.
+                        Members who already have an account are not emailed. Emails go out one
+                        at a time (about 50 a minute), so{" "}
+                        <b>
+                          {validity.ok.toLocaleString("en-IN")} rows take about{" "}
+                          {Math.max(1, Math.ceil((validity.ok * 1.3) / 60)).toLocaleString("en-IN")} min
+                        </b>{" "}
+                        — keep this tab open. The dry run never sends anything.
+                      </>
+                    ) : (
+                      <>Off: nobody is emailed. Tell members to sign in with their email — they get
+                      a one-time code, then set their password.</>
+                    )}
+                  </span>
+                </span>
+              </label>
             </div>
 
             {/* First few rows, as mapped. Catches a wrong mapping instantly. */}
@@ -676,7 +895,7 @@ export function UserImportModal({
               <table className="w-full text-[11px]">
                 <thead className="bg-card-2 text-left text-ink-3">
                   <tr>
-                    {IMPORT_FIELDS.map((f) => (
+                    {CORE_FIELDS.map((f) => (
                       <th key={f.key} className="whitespace-nowrap px-2 py-1.5 font-semibold">
                         {f.label}
                       </th>
@@ -684,11 +903,11 @@ export function UserImportModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.slice(0, 8).map((r, i) => {
+                  {data.slice(0, 8).map((r, i) => {
                     const p = rowToPayload(r, i + 1);
                     return (
                       <tr key={i} className="border-t border-line">
-                        {IMPORT_FIELDS.map((f) => (
+                        {CORE_FIELDS.map((f) => (
                           <td key={f.key} className="max-w-32 truncate px-2 py-1.5">
                             {p[f.key] || <span className="text-ink-3">—</span>}
                           </td>
@@ -727,7 +946,21 @@ export function UserImportModal({
                   <Count label={lastWasDry ? "would update" : "updated"} n={counts.updated} tone="info" />
                   <Count label="skipped" n={counts.skipped} />
                   <Count label="failed" n={counts.failed} tone="bad" />
+                  {!lastWasDry && (welcomeCounts.sent > 0 || welcomeCounts.failed > 0) && (
+                    <>
+                      <Count label="emails sent" n={welcomeCounts.sent} tone="good" />
+                      <Count label="emails failed" n={welcomeCounts.failed} tone="bad" />
+                    </>
+                  )}
                 </div>
+                {!lastWasDry && welcomeCounts.failed > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    {welcomeCounts.failed.toLocaleString("en-IN")} welcome email
+                    {welcomeCounts.failed === 1 ? "" : "s"} could not be sent. Those accounts work —
+                    the members can sign in with an email code and will be asked to set a password.
+                  </p>
+                )}
                 {counts.groupsUnmatched > 0 && (
                   <p className="flex items-start gap-1.5 text-[11px] text-warn">
                     <AlertTriangle className="mt-0.5 size-3 shrink-0" />
@@ -748,6 +981,23 @@ export function UserImportModal({
                       . {lastWasDry
                         ? "Fix the spelling, or create the group, before importing."
                         : "Those members were imported but not added — fix the name and re-run the same file."}
+                    </span>
+                  </p>
+                )}
+                {counts.communitiesUnmatched > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    <span>
+                      {counts.communitiesUnmatched.toLocaleString("en-IN")} row
+                      {counts.communitiesUnmatched === 1 ? "" : "s"} named a community that does not
+                      exist
+                      {(counts.unmatchedCommunityNames ?? []).length > 0 &&
+                        ": " +
+                          (counts.unmatchedCommunityNames ?? [])
+                            .slice(0, 6)
+                            .map((n) => `“${n}”`)
+                            .join(", ")}
+                      . Use “Valid names” for the exact spelling.
                     </span>
                   </p>
                 )}
@@ -823,6 +1073,7 @@ export function UserImportModal({
                   >
                     <Upload className="size-4" />
                     Import {validity.ok.toLocaleString("en-IN")} user{validity.ok === 1 ? "" : "s"}
+                    {sendWelcome ? " + email" : ""}
                   </button>
                 </>
               )}

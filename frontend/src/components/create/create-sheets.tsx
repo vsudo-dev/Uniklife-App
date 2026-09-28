@@ -26,6 +26,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSurfaces } from "@/lib/surfaces";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
@@ -513,7 +514,11 @@ const SHEET_META = {
 } as const;
 
 export function CreateSheets() {
-  const kind = useStore((s) => s.createSheet.kind);
+  const rawKind = useStore((s) => s.createSheet.kind);
+  /* Communities is held back behind surface.communities — never open its
+     create sheet while the section is off, whatever triggered it. */
+  const { communities } = useSurfaces();
+  const kind = rawKind === "community" && !communities ? null : rawKind;
   const meta = useMemo(() => (kind ? SHEET_META[kind] : null), [kind]);
 
   return (

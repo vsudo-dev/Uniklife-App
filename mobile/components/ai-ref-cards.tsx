@@ -8,6 +8,7 @@
  * Hrefs come from the query that grounded the answer, never from the model —
  * a route a model writes is a route that can 404.
  */
+import { useSurfaces } from "@/lib/surfaces";
 import { Text, View } from "react-native";
 import { AppIcon, ExternalLink } from "@/components/ui/app-icon";
 import { router } from "expo-router";
@@ -41,10 +42,13 @@ function metaFor(type: AiRef["type"], c: AppColors) {
  * have to stay out of the way of the reply. A wrapped row of pills does that
  * in a fraction of the height a stack of cards took.
  */
-export function AiRefCards({ refs }: { refs: AiRef[] }) {
+export function AiRefCards({ refs: allRefs }: { refs: AiRef[] }) {
   const s = useStyles();
   const { colors } = useTheme();
-  if (!refs?.length) return null;
+  // Communities is opt-in (lib/surfaces.ts): no chip into a hidden section.
+  const communitiesOn = useSurfaces().communities;
+  const refs = (allRefs ?? []).filter((r) => r.type !== "community" || communitiesOn);
+  if (!refs.length) return null;
 
   return (
     <View style={s.wrap}>

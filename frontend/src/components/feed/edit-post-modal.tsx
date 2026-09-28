@@ -1,5 +1,6 @@
 "use client";
 
+import { useSurfaces } from "@/lib/surfaces";
 import { useEffect, useState } from "react";
 import { Loader2, Pencil } from "@/components/ui/icons";
 import { Field, Modal } from "@/components/ui/modal";
@@ -26,6 +27,7 @@ export function EditPostModal({
 }) {
   const [text, setText] = useState(post.text || "");
   const [visibility, setVisibility] = useState<Visibility>(post.visibility ?? "public");
+  const { communities: communitiesOn } = useSurfaces();
   const [qty, setQty] = useState("");
   const [budget, setBudget] = useState("");
   const [city, setCity] = useState("");
@@ -154,7 +156,11 @@ export function EditPostModal({
 
         <Field label="Who can see this">
           <div className="flex flex-wrap gap-1.5">
-            {VIS_OPTIONS.map((v) => {
+            {/* Communities audience only while the section is on (or the post
+                already uses it, so its current setting stays visible). */}
+            {VIS_OPTIONS.filter(
+              (v) => v.id !== "communities" || communitiesOn || visibility === "communities",
+            ).map((v) => {
               const active = visibility === v.id;
               return (
                 <button

@@ -182,6 +182,53 @@ export const IMPORT_FIELDS = [
     aliases: ["group", "groups", "channel", "channels", "groupname", "groupnames",
       "channelname", "channelnames", "whatsappgroup", "whatsappgroups", "telegramchannel",
       "telegramchannels", "groupsandchannels", "groupschannels"] },
+  // Communities to join by name or slug, beyond the district's official one
+  // (migration 0262). Joining a community also joins its chat group.
+  { key: "communities", label: "Communities", required: false,
+    aliases: ["communities", "community", "communitynames", "communityname", "hub", "hubs",
+      "chapter", "chapters", "club", "clubs"] },
+
+  /* ---- optional details (migration 0261) --------------------------------
+     `detail: true` puts them in the dialog's "Profile & business details"
+     block. All optional, and a blank cell never overwrites existing data.
+     Listed AFTER the core fields on purpose: the loose containment pass runs
+     in this order, so "Business email" is claimed by its exact alias before
+     Email's looser "email" could reach it, and so on. Keep the keys in step
+     with DETAIL_KEYS in backend/supabase/functions/admin-import. */
+  { key: "state", label: "State", required: false, detail: true,
+    aliases: ["state", "statename", "province"] },
+  { key: "country", label: "Country", required: false, detail: true,
+    aliases: ["country", "countryname", "nation"] },
+  { key: "headline", label: "Headline", required: false, detail: true,
+    aliases: ["headline", "designation", "title", "jobtitle", "role", "position", "tagline"] },
+  { key: "about", label: "About", required: false, detail: true,
+    aliases: ["about", "bio", "aboutme", "profile", "summary", "introduction", "intro"] },
+  { key: "website", label: "Personal website", required: false, detail: true,
+    aliases: ["website", "personalwebsite", "linkedin", "url", "profileurl"] },
+  { key: "languages", label: "Languages", required: false, detail: true,
+    aliases: ["languages", "language", "languagesknown", "speaks"] },
+  { key: "skills", label: "Skills", required: false, detail: true,
+    aliases: ["skills", "skill", "expertise", "services"] },
+  { key: "interests", label: "Interests", required: false, detail: true,
+    aliases: ["interests", "interest", "hobbies", "lookingfor"] },
+  { key: "business_description", label: "Business description", required: false, detail: true,
+    aliases: ["businessdescription", "companydescription", "description", "aboutbusiness", "businessabout", "products"] },
+  { key: "business_address", label: "Business address", required: false, detail: true,
+    aliases: ["businessaddress", "companyaddress", "officeaddress", "shopaddress", "address", "fulladdress"] },
+  { key: "business_phone", label: "Business phone", required: false, detail: true,
+    aliases: ["businessphone", "companyphone", "officephone", "landline", "shopphone"] },
+  { key: "business_email", label: "Business email", required: false, detail: true,
+    aliases: ["businessemail", "companyemail", "officeemail", "workemail"] },
+  { key: "business_website", label: "Business website", required: false, detail: true,
+    aliases: ["businesswebsite", "companywebsite", "companyurl", "businessurl", "web"] },
+  { key: "gstin", label: "GSTIN", required: false, detail: true,
+    aliases: ["gstin", "gst", "gstno", "gstnumber", "gstregistration"] },
+  { key: "msme", label: "MSME (yes/no)", required: false, detail: true,
+    aliases: ["msme", "udyam", "msmeregistered", "ismsme"] },
+  { key: "exporter", label: "Exporter (yes/no)", required: false, detail: true,
+    aliases: ["exporter", "exports", "isexporter", "export"] },
+  { key: "years_in_business", label: "Years in business", required: false, detail: true,
+    aliases: ["yearsinbusiness", "years", "experience", "businessage", "yearsofexperience"] },
 ] as const;
 
 export type ImportFieldKey = (typeof IMPORT_FIELDS)[number]["key"];

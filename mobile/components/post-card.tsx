@@ -210,7 +210,8 @@ export const PostCard = memo(function PostCard({
   const bylineAvatar = biz ? biz.logoUrl : author.avatar_url;
   const bylineVerified = biz ? !!biz.verified : !!author.verified;
   const linkedEvent = post.event;
-  const linkedCommunity = post.community;
+  // Communities is opt-in (lib/surfaces.ts): no "Club" chip or link while it is off.
+  const linkedCommunity = surfaces.communities ? (post.community ?? null) : null;
   const kind = poll ? "poll" : post.kind;
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
   const rawBody = (liveText || "").trim();

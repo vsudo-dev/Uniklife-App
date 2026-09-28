@@ -412,7 +412,7 @@ export function ExplorePanel({
     setSearchLoading(true);
     let alive = true;
     const handle = setTimeout(() => {
-      void liveSearch(term, { selfId, limitPerKind: 8 }).then((r) => {
+      void liveSearch(term, { selfId, limitPerKind: 8, communities: surfaces.communities }).then((r) => {
         if (!alive) return;
         setResults(r);
         setSearchLoading(false);
@@ -422,7 +422,7 @@ export function ExplorePanel({
       alive = false;
       clearTimeout(handle);
     };
-  }, [query, selfId]);
+  }, [query, selfId, surfaces.communities]);
 
   useEffect(() => {
     let alive = true;

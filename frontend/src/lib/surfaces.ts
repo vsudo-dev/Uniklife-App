@@ -78,7 +78,14 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
        Flip `surface.tracker` in Admin → Plan features to release it; the
        switch governs web and the app together. */
     tracker: actionOn(access, FEATURE.surfaceTracker),
-    communities: sectionOn(access, FEATURE.surfaceCommunities),
+    /* COMMUNITIES IS OPT-IN too, for the tracker's reason. The section is
+       held back for a later public launch, so "unknown" — first paint before
+       the resolve lands, offline, a failed resolve — must read as HIDDEN.
+       With sectionOn it flashed into the nav on every load and stayed visible
+       whenever the resolve failed. Flip `surface.communities` in Admin →
+       Member levels & feature flags → Feature flags to release it on web,
+       mobile web and the apps together. */
+    communities: actionOn(access, FEATURE.surfaceCommunities),
     /**
      * Posting is a child of the section it fills.
      *

@@ -11,6 +11,7 @@
  * composer stays pinned so replying never means hunting for a button. Chat is the
  * other tab and is deliberately a different thing — see the community screen.
  */
+import { CommunityGate } from "@/components/community-gate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -45,7 +46,17 @@ import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-export default function ThreadScreen() {
+/* Nothing community-shaped mounts (or queries) until surface.communities is
+   positively on — see components/community-gate.tsx. */
+export default function ThreadScreenGated() {
+  return (
+    <CommunityGate>
+      <ThreadScreen />
+    </CommunityGate>
+  );
+}
+
+function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = String(id ?? "");
   const { session } = useSession();

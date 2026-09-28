@@ -57,6 +57,7 @@ import {
   type Visibility,
 } from "@/lib/store";
 import { useRouter } from "next/navigation";
+import { useSurfaces } from "@/lib/surfaces";
 import { handleRichPaste } from "@/lib/rich-paste";
 import { cn } from "@/lib/utils";
 
@@ -140,7 +141,12 @@ export function ComposerModal() {
   const profile = useStore((s) => s.userProfile);
   const communities = useStore((s) => s.communities);
   const joined = useStore((s) => s.joined);
-  const joinedCommunities = communities.filter((c) => joined[c.id] || c.joined);
+  /* Communities is held back behind surface.communities: while it is off the
+     composer offers no community audience, community picker or community type. */
+  const { communities: communitiesOn } = useSurfaces();
+  const joinedCommunities = communitiesOn
+    ? communities.filter((c) => joined[c.id] || c.joined)
+    : [];
 
   const router = useRouter();
   const [current, setCurrent] = useState<CreateType>(type);
@@ -216,7 +222,7 @@ export function ComposerModal() {
 
   useEffect(() => {
     if (open) {
-      setCurrent(type);
+      setCurrent(type === "community" && !communitiesOn ? "update" : type);
       setEventStep(0);
       // Opened from a community page — preselect it for community events.
       setEventCommunityId(type === "event" ? (prefillCommunityId ?? "") : "");
@@ -228,7 +234,7 @@ export function ComposerModal() {
         setDeadline((d) => d || "7 days left");
       }
     }
-  }, [open, type, profile.city, prefillCommunityId]);
+  }, [open, type, profile.city, prefillCommunityId, communitiesOn]);
 
   const clearMedia = useCallback(() => {
     revokeDrafts(media);
@@ -1217,7 +1223,9 @@ function AudienceMenu({
     };
   }, [open]);
 
-  const current = VIS_OPTIONS.find((o) => o.id === value) ?? VIS_OPTIONS[0];
+  const { communities: communitiesOn } = useSurfaces();
+  const options = VIS_OPTIONS.filter((o) => o.id !== "communities" || communitiesOn);
+  const current = options.find((o) => o.id === value) ?? options[0];
   const CurrentIcon = current.icon;
 
   return (
@@ -1283,7 +1291,7 @@ function AudienceMenu({
             wrong — so the help moved to a single line at the foot, describing
             whatever the pointer or selection is on. Short menu, no lost meaning.
           */}
-          {VIS_OPTIONS.map((o) => {
+          {options.map((o) => {
             const Icon = o.icon;
             const active = o.id === value;
             return (

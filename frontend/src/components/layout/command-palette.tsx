@@ -166,13 +166,13 @@ export function CommandPalette() {
       ...(surfaces.productCreate ? [{ key: "c-product", label: "New product", sub: "Add to your catalogue", group: "Create", icon: Package, cls: "bg-market/10 text-market", run: create("product") }] : []),
       { key: "c-event", label: "New event", sub: "Host a meetup or webinar", group: "Create", icon: CalendarPlus, cls: "bg-events/10 text-events", run: create("event") },
       { key: "c-poll", label: "New poll", sub: "Take the market's pulse", group: "Create", icon: Vote, cls: "bg-analytics/10 text-analytics", run: create("poll") },
-      { key: "c-community", label: "New community", sub: "Start a trusted group", group: "Create", icon: Users, cls: "bg-community/10 text-community", run: create("community") },
+      ...(surfaces.communities ? [{ key: "c-community", label: "New community", sub: "Start a trusted group", group: "Create", icon: Users, cls: "bg-community/10 text-community", run: create("community") }] : []),
 
       { key: "n-home", label: "Home", group: "Go to", icon: Home, cls: "bg-brand/10 text-brand", run: go("/") },
       { key: "n-explore", label: "Explore", group: "Go to", icon: Compass, cls: "bg-analytics/10 text-analytics", run: go("/explore") },
       { key: "n-messages", label: "Messages", group: "Go to", icon: MessageSquare, cls: "bg-msg/10 text-msg", run: go("/messages") },
       { key: "n-notif", label: "Notifications", group: "Go to", icon: Bell, cls: "bg-events/10 text-events", run: go("/notifications") },
-      { key: "n-comm", label: "Communities", group: "Go to", icon: Users, cls: "bg-community/10 text-community", run: go("/communities") },
+      ...(surfaces.communities ? [{ key: "n-comm", label: "Communities", group: "Go to", icon: Users, cls: "bg-community/10 text-community", run: go("/communities") }] : []),
       { key: "n-events", label: "Events", group: "Go to", icon: CalendarDays, cls: "bg-events/10 text-events", run: go("/events") },
       ...(surfaces.learning ? [{ key: "n-learn", label: "Learning", group: "Go to", icon: GraduationCap, cls: "bg-learn/10 text-learn", run: go("/learning") }] : []),
       { key: "n-dir", label: "Business Directory", group: "Go to", icon: Building2, cls: "bg-brand/10 text-brand", run: go("/directory") },
@@ -194,7 +194,7 @@ export function CommandPalette() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, navGo, surfaces.requirements, surfaces.productCreate, surfaces.learning],
+    [router, navGo, surfaces.requirements, surfaces.productCreate, surfaces.learning, surfaces.communities],
   );
 
   const q = query.trim().toLowerCase();
@@ -259,7 +259,7 @@ export function CommandPalette() {
         score: 25,
       });
     }
-    for (const c of storeCommunities) {
+    for (const c of surfaces.communities ? storeCommunities : []) {
       const hay = `${c.name} ${c.category} ${c.location ?? ""} ${c.blurb ?? ""}`.toLowerCase();
       if (!hay.includes(q)) continue;
       const slug = c.slug || c.id;
@@ -304,6 +304,7 @@ export function CommandPalette() {
     storeSuggestions,
     storeBusinesses,
     storeCommunities,
+    surfaces.communities,
     storeEvents,
     storeCourses,
   ]);
@@ -445,7 +446,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             className="min-w-0 flex-1 bg-transparent text-[15px] leading-snug text-ink outline-none placeholder:text-ink-3"
-            placeholder="Search people, businesses, communities…"
+            placeholder={surfaces.communities ? "Search people, businesses, communities…" : "Search people, businesses, events…"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
@@ -473,7 +474,7 @@ export function CommandPalette() {
 
         {q && (
           <div className="scroll-rail flex gap-1 border-b border-line px-2 py-2">
-            {CATEGORIES.map((c) => {
+            {CATEGORIES.filter((c) => (c !== "Communities" || surfaces.communities) && (c !== "Learning" || surfaces.learning)).map((c) => {
               const count =
                 c === "All"
                   ? results.length
@@ -570,7 +571,7 @@ export function CommandPalette() {
 
           {q && results.length === 0 && !searching && (
             <p className="px-3 py-10 text-center text-sm text-ink-3">
-              No matches for “{query}”. Try a name, city, or community.
+              No matches for “{query}”. Try a name, city, or {surfaces.communities ? "community" : "business"}.
             </p>
           )}
           {q &&

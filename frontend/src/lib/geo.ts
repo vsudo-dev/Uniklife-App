@@ -21,6 +21,8 @@ export type MapPin = {
   real?: boolean;
   /** businesses.logo_url — rendered as a circular map marker when present. */
   logoUrl?: string;
+  /** City-centre pin, not a real address (bulk import, 0264). */
+  approximate?: boolean;
 };
 
 export const ME_LOCATION = { lat: 17.385, lng: 78.4867, city: "Hyderabad" }; // Venu's base

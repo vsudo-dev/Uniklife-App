@@ -18,7 +18,7 @@ export function AuthCard({
       page chrome and the login Logo since the container supplies them. */
   embedded = false,
 }: {
-  title: string;
+  title: React.ReactNode;
   sub?: string;
   eyebrow?: string;
   children: React.ReactNode;

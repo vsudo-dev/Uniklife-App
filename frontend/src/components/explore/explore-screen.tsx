@@ -1,5 +1,6 @@
 "use client";
 
+import { useSurfaces } from "@/lib/surfaces";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
@@ -31,7 +32,10 @@ import type { Person } from "@/lib/mock";
 import { useStore } from "@/lib/store";
 import { refetchNow } from "@/lib/supabase/live";
 import { cn } from "@/lib/utils";
+import { ScrollChips } from "@/components/ui/scroll-chips";
 import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
+import { BUSINESS_CATEGORIES, OTHER_CATEGORY, bucketOf } from "@/lib/business-categories";
+import { fetchCategoryCounts } from "@/lib/directory-data";
 
 /** Category chrome only — labels/icons. Counts come from live businesses. */
 const CATEGORY_META: { label: string; icon: LucideIcon; cls: string; match: RegExp }[] = [
@@ -124,7 +128,14 @@ function SectionTitle({
 }
 
 export function ExploreScreen() {
-  const communities = useStore((s) => s.communities);
+  /* Communities is held back behind surface.communities (opt-in): while off,
+     Explore shows no community tile, stat, section or search match. */
+  const { communities: communitiesOn, learning: learningOn } = useSurfaces();
+  const storeCommunities = useStore((s) => s.communities);
+  const communities = useMemo(
+    () => (communitiesOn ? storeCommunities : []),
+    [communitiesOn, storeCommunities],
+  );
   const businesses = useStore((s) => s.businesses);
   const suggestions = useStore((s) => s.suggestions);
   const authUser = useStore((s) => s.authUser);
@@ -184,6 +195,60 @@ export function ExploreScreen() {
       window.clearTimeout(t);
     };
   }, [q, query, authUser?.id]);
+
+  /* "Browse by industry" — the Directory's own 18 industries, with their own
+     icons, and real counts from the database (0266). It used to count the
+     ~60 businesses the page had loaded ("61 businesses across industries")
+     and knew only 8 industries, so every other category got the same generic
+     building icon. Each tile opens that industry in the Directory, where the
+     list is paged from the server. */
+  const [industries, setIndustries] = useState<
+    { key: string; label: string; icon: LucideIcon; color: string; count: number }[] | null
+  >(null);
+  useEffect(() => {
+    let alive = true;
+    fetchCategoryCounts(null)
+      .then((rows) => {
+        if (!alive) return;
+        const byKey = new Map<string, number>();
+        for (const r of rows) {
+          const k = bucketOf(r.name).key;
+          byKey.set(k, (byKey.get(k) ?? 0) + r.count);
+        }
+        const all = [...BUSINESS_CATEGORIES, OTHER_CATEGORY];
+        setIndustries(
+          all
+            .filter((c) => (byKey.get(c.key) ?? 0) > 0)
+            .map((c) => ({ key: c.key, label: c.label, icon: c.icon, color: c.color, count: byKey.get(c.key) ?? 0 }))
+            // "Other" always last, whatever its size.
+            .sort((a, b) => Number(a.key === OTHER_CATEGORY.key) - Number(b.key === OTHER_CATEGORY.key) || b.count - a.count),
+        );
+      })
+      .catch(() => {
+        if (alive) setIndustries([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const industryTotal = useMemo(() => (industries ?? []).reduce((n, c) => n + c.count, 0), [industries]);
+
+  /* The stats strip used to count what the page had loaded ("60 Businesses ·
+     12 People"). Real totals: businesses from the industry counts above,
+     members from public_community_stats (0267, rounded down to the hundred). */
+  const [memberTotal, setMemberTotal] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void import("@/lib/supabase/client").then(({ supabase }) =>
+      supabase?.rpc("public_community_stats").then(({ data }) => {
+        const m = (data as { members?: number } | null)?.members;
+        if (alive && typeof m === "number") setMemberTotal(m);
+      }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -293,7 +358,9 @@ export function ExploreScreen() {
               Explore
             </h1>
             <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3 sm:text-[13px]">
-              Discover businesses, communities and people in your network.
+              {communitiesOn
+                ? "Discover businesses, communities and people in your network."
+                : "Discover businesses and people in your network."}
             </p>
           </div>
         </div>
@@ -339,11 +406,12 @@ export function ExploreScreen() {
         </div>
 
         {quickChips.length > 0 && !category ? (
-          <div className="scroll-rail -mx-0.5 flex gap-1.5 px-0.5">
+          <ScrollChips activeKey={query} className="-mx-0.5 gap-1.5 px-0.5">
             {quickChips.map((chip) => (
               <button
                 key={chip}
                 type="button"
+                aria-pressed={query === chip}
                 onClick={() => {
                   setQuery(chip);
                   setCategory(null);
@@ -358,14 +426,14 @@ export function ExploreScreen() {
                 {chip}
               </button>
             ))}
-          </div>
+          </ScrollChips>
         ) : null}
 
         {/* Live stats strip */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line/70 pt-3">
-          <StatPill label="Businesses" value={businesses.length} />
-          <StatPill label="Communities" value={communities.length} />
-          <StatPill label="People" value={suggestions.length} />
+          <StatPill label="Businesses" value={industries ? industryTotal : businesses.length} />
+          {communitiesOn && <StatPill label="Communities" value={communities.length} />}
+          <StatPill label="Members" value={memberTotal ?? suggestions.length} />
           {isSearching ? (
             <button
               type="button"
@@ -388,7 +456,9 @@ export function ExploreScreen() {
           {!isSearching ? (
             <section aria-label="Quick destinations">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                {DESTINATIONS.map((d) => (
+                {DESTINATIONS.filter(
+                  (d) => (d.id !== "community" || communitiesOn) && (d.id !== "learning" || learningOn),
+                ).map((d) => (
                   <Link
                     key={d.href}
                     href={d.href}
@@ -418,57 +488,50 @@ export function ExploreScreen() {
             </section>
           ) : null}
 
-          {/* ── Categories ─────────────────────────────────────── */}
-          {categories.length > 0 ? (
+          {/* ── Industries ─────────────────────────────────────── */}
+          {industries === null || industries.length > 0 ? (
             <section>
               <SectionTitle
                 title="Browse by industry"
                 sub={
-                  category
-                    ? `Showing ${category}`
-                    : `${businesses.length} business${businesses.length === 1 ? "" : "es"} across industries`
+                  industries === null
+                    ? "Loading…"
+                    : `${industryTotal.toLocaleString("en-IN")} businesses across ${industries.length} industries`
                 }
+                href="/directory"
               />
 
               {/* Mobile: horizontal snap rail · Tablet+: dense grid */}
               <div className="scroll-rail -mx-1 flex gap-2 px-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-2.5 sm:overflow-visible sm:px-0 md:grid-cols-4">
-                {categories.map((c) => {
-                  const Icon = c.icon;
-                  const on = category === c.label;
-                  return (
-                    <button
-                      key={c.label}
-                      type="button"
-                      onClick={() => {
-                        setCategory(on ? null : c.label);
-                        setQuery("");
-                      }}
-                      className={cn(
-                        "flex w-[9.5rem] shrink-0 items-center gap-2.5 rounded-2xl border p-3 text-left transition sm:w-auto",
-                        on
-                          ? "border-brand/35 bg-brand/[0.06] shadow-soft ring-1 ring-brand/20"
-                          : "border-line bg-card hover:border-line-strong hover:shadow-soft",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                          c.cls,
-                        )}
-                      >
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[12.5px] font-extrabold leading-tight text-ink">
-                          {c.label}
-                        </span>
-                        <span className="text-[11px] font-medium text-ink-3">
-                          {formatCount(c.count)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
+                {industries === null
+                  ? Array.from({ length: 8 }, (_, i) => (
+                      <div key={i} className="h-[62px] w-40 shrink-0 animate-pulse rounded-2xl bg-card-2 sm:w-auto" />
+                    ))
+                  : industries.map((c) => {
+                      const Icon = c.icon;
+                      return (
+                        <Link
+                          key={c.key}
+                          href={`/directory?category=${encodeURIComponent(c.key)}`}
+                          className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-line bg-card p-3 text-left transition hover:border-line-strong hover:shadow-soft sm:w-auto"
+                        >
+                          <span
+                            className="flex size-9 shrink-0 items-center justify-center rounded-xl"
+                            style={{ backgroundColor: `${c.color}1a`, color: c.color }}
+                          >
+                            <Icon className="size-[18px]" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block whitespace-nowrap text-[12.5px] font-extrabold leading-tight text-ink sm:whitespace-normal">
+                              {c.label}
+                            </span>
+                            <span className="text-[11px] font-medium text-ink-3">
+                              {c.count.toLocaleString("en-IN")} business{c.count === 1 ? "" : "es"}
+                            </span>
+                          </span>
+                        </Link>
+                      );
+                    })}
               </div>
             </section>
           ) : null}
@@ -515,6 +578,7 @@ export function ExploreScreen() {
           </section>
 
           {/* ── Communities ────────────────────────────────────── */}
+          {communitiesOn && (
           <section>
             <SectionTitle
               title={isSearching ? "Matching communities" : "Communities for you"}
@@ -561,6 +625,7 @@ export function ExploreScreen() {
               </>
             )}
           </section>
+          )}
 
           {/* ── People ─────────────────────────────────────────── */}
           <section>

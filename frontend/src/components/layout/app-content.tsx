@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useNav } from "@/components/layout/nav-progress";
 import { RightRail, RAIL_HIDDEN_PREFIXES } from "@/components/layout/right-rail";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,13 @@ import { cn } from "@/lib/utils";
  */
 export function AppContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  /* While a navigation has been in flight for more than a beat, the outgoing
+     page dims so the click reads as "loading" rather than "ignored". */
+  const { isPending } = useNav();
+  const pendingCls = cn(
+    "transition-opacity duration-200",
+    isPending && "pointer-events-none opacity-55",
+  );
   const businessMode = isBusinessWorkspacePath(pathname);
   const hideRail =
     businessMode ||
@@ -39,7 +47,7 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname?.startsWith("/ai/");
 
   if (fullBleed) {
-    return <main className="min-h-0 w-full flex-1">{children}</main>;
+    return <main aria-busy={isPending || undefined} className={cn("min-h-0 w-full flex-1", pendingCls)}>{children}</main>;
   }
 
   const wideManage =
@@ -64,7 +72,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
 
   return (
     <main
+      aria-busy={isPending || undefined}
       className={cn(
+        pendingCls,
         /* Phone: tighter app padding; tab bar clearance.
            Desktop top padding came down from 20px to 12px — the shell already
            has the top bar's border as a separator, so the extra band above the

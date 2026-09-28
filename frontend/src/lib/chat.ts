@@ -424,19 +424,19 @@ export async function loadMyConversations(opts?: {
     }
   }
 
+  /* Every room gets a real count. This used to count only the first 40 rooms
+     (the rest read as 0 → "No members yet"), and counted through RLS, which
+     runs can_access_conversation() once per row — thousands of times for a
+     broadcast channel. countRoomMembers() goes through the definer helper. */
   const memberCountByConv = new Map<string, number>();
   if (roomIds.length) {
-    const counts = await Promise.all(
-      roomIds.slice(0, 40).map(async (id) => {
-        const { count } = await supabase!
-          .from("conversation_participants")
-          .select("user_id", { count: "exact", head: true })
-          .eq("conversation_id", id)
-          .is("left_at", null);
-        return [id, count ?? 0] as const;
-      }),
-    );
-    for (const [id, count] of counts) memberCountByConv.set(id, count);
+    for (let i = 0; i < roomIds.length; i += 20) {
+      const chunk = roomIds.slice(i, i + 20);
+      const counts = await Promise.all(
+        chunk.map(async (id) => [id, await countRoomMembers(id)] as const),
+      );
+      for (const [id, count] of counts) memberCountByConv.set(id, count);
+    }
   }
 
   const peerIds = [...new Set(peerIdByConv.values())];
@@ -625,7 +625,9 @@ export async function getPeerLastReadAt(
     .from("conversation_participants")
     .select("user_id, last_read_at")
     .eq("conversation_id", conversationId)
-    .is("left_at", null);
+    .neq("user_id", uid)
+    .is("left_at", null)
+    .limit(1);
   const peer = (parts ?? []).find((p) => s((p as Row).user_id) !== uid) as
     | Row
     | undefined;
@@ -663,6 +665,25 @@ function rpcResult(data: unknown, error: { message: string } | null): {
 }
 
 /**
+ * Live member count of a room. Uses the SECURITY DEFINER
+ * conversation_member_count() (0179) — one indexed count instead of an
+ * RLS check per participant row — and falls back to a head count.
+ */
+export async function countRoomMembers(conversationId: string): Promise<number> {
+  if (!supabase) return 0;
+  const { data, error } = await supabase.rpc("conversation_member_count", {
+    cid: conversationId,
+  });
+  if (!error && data != null) return Number(data) || 0;
+  const { count } = await supabase
+    .from("conversation_participants")
+    .select("user_id", { count: "exact", head: true })
+    .eq("conversation_id", conversationId)
+    .is("left_at", null);
+  return count ?? 0;
+}
+
+/**
  * Everyone currently in a group or channel, with the reason each of them is
  * there.
  *
@@ -672,6 +693,7 @@ function rpcResult(data: unknown, error: { message: string } | null): {
 export async function loadConversationMembers(
   conversationId: string,
   limit = 300,
+  offset = 0,
 ): Promise<{ members: ConvMember[]; total: number; error?: string }> {
   if (!supabase) return { members: [], total: 0, error: "Service unavailable" };
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { members: [], total: 0 };
@@ -679,19 +701,18 @@ export async function loadConversationMembers(
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id || "";
 
-  const [{ data: rows, error }, { count }] = await Promise.all([
+  /* Paged: a broadcast channel holds thousands of people. Stable order
+     (joined_at, user_id) so "load more" never repeats or skips anyone. */
+  const [{ data: rows, error }, count] = await Promise.all([
     supabase
       .from("conversation_participants")
       .select("user_id, role, join_source, joined_at, added_by")
       .eq("conversation_id", conversationId)
       .is("left_at", null)
       .order("joined_at", { ascending: true })
-      .limit(limit),
-    supabase
-      .from("conversation_participants")
-      .select("user_id", { count: "exact", head: true })
-      .eq("conversation_id", conversationId)
-      .is("left_at", null),
+      .order("user_id", { ascending: true })
+      .range(offset, offset + limit - 1),
+    countRoomMembers(conversationId),
   ]);
   if (error) return { members: [], total: 0, error: error.message };
 

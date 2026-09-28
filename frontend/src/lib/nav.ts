@@ -202,7 +202,9 @@ export const sidebarGroups: NavGroup[] = [
   {
     id: "connect",
     label: "Connect",
-    icon: Handshake,
+    /* Users, not Handshake: the handshake glyph in this set draws as a dense
+       waving hand that reads filled beside the thin trophy and compass. */
+    icon: Users,
     /* Communities, Events, Learning, Directory and Unik AI moved to the top
        bar (see `topNav`). Repeating them here would put the same destinations
        on screen twice, and the duplicate is the one that scrolls away and

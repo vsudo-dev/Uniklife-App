@@ -45,6 +45,8 @@ import { confirmDialog } from "@/lib/confirm";
 import {
   addCommunityMember,
   communityInviteUrl,
+  fetchMyCommunityRole,
+  listCommunityMembers,
   createDiscussion,
   ensureGeneralChannel,
   listChannelMessages,
@@ -124,6 +126,9 @@ export function CommunityProfile({ community: initial }: { community: Community 
   const [menuOpen, setMenuOpen] = useState(false);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
+  const [membersTotal, setMembersTotal] = useState<number | null>(null);
+  const [membersHasMore, setMembersHasMore] = useState(false);
+  const [myRole, setMyRole] = useState<string | null>(null);
 
   const isUuid = /^[0-9a-f-]{36}$/i.test(community.id);
   /** Events posted into this community (community-scoped events). */
@@ -155,54 +160,48 @@ export function CommunityProfile({ community: initial }: { community: Community 
     () => liveEvents ?? allEvents.filter((e) => e.communityId === community.id),
     [liveEvents, allEvents, community.id],
   );
-  const isMember = joined || members.some((m) => m.userId === authUser?.id);
+  /* Membership and rank come from the member's own row, not from the loaded
+     roster page — with a paged roster they may not be on page one. */
+  const isMember = joined || !!myRole;
   const isOwner =
     !!authUser?.id &&
     (!!community.ownerId
       ? community.ownerId === authUser.id
-      : members.some((m) => m.userId === authUser.id && (m.role === "owner" || m.role === "admin")));
-  const canManage = isOwner || members.some((m) => m.userId === authUser?.id && ["owner", "admin", "moderator"].includes(m.role));
+      : myRole === "owner" || myRole === "admin");
+  const canManage = isOwner || (!!myRole && ["owner", "admin", "moderator"].includes(myRole));
 
+  /* The roster is paged (see MEMBER_PAGE_SIZE): the first page plus the true
+     total, and "Load more" appends. Reloading (after a role change, a removal,
+     a realtime event) starts again from page one. */
   const loadMembers = useCallback(async () => {
     if (!supabase || !isUuid) {
       setMembers([]);
+      setMembersTotal(0);
+      setMembersHasMore(false);
       setLoadingMembers(false);
       return;
     }
     setLoadingMembers(true);
-    const plain = await supabase
-      .from("community_members")
-      .select("user_id, role, badge")
-      .eq("community_id", community.id);
-    if (!plain.data?.length) {
-      setMembers([]);
-      setLoadingMembers(false);
-      return;
-    }
-    const ids = plain.data.map((r) => String((r as { user_id: string }).user_id));
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, name, role, company, city, avatar_url")
-      .in("id", ids);
-    const byId = new Map((profiles ?? []).map((p) => [String((p as { id: string }).id), p as Record<string, unknown>]));
-    setMembers(
-      plain.data.map((r) => {
-        const row = r as { user_id: string; role: string; badge?: string };
-        const p = byId.get(row.user_id) ?? {};
-        return {
-          userId: row.user_id,
-          role: row.role,
-          badge: row.badge,
-          name: String(p.name ?? "Member"),
-          roleLabel: p.role ? String(p.role) : undefined,
-          company: p.company ? String(p.company) : undefined,
-          city: p.city ? String(p.city) : undefined,
-          avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
-        };
-      }),
-    );
+    const [page, role] = await Promise.all([
+      listCommunityMembers(community.id, 0),
+      fetchMyCommunityRole(community.id, authUser?.id),
+    ]);
+    setMembers(page.rows);
+    setMembersTotal(page.total);
+    setMembersHasMore(page.hasMore);
+    setMyRole(role);
     setLoadingMembers(false);
-  }, [community.id, isUuid]);
+  }, [community.id, isUuid, authUser?.id]);
+
+  const loadMoreMembers = useCallback(async () => {
+    const page = await listCommunityMembers(community.id, members.length);
+    setMembers((prev) => {
+      const seen = new Set(prev.map((m) => m.userId));
+      return [...prev, ...page.rows.filter((m) => !seen.has(m.userId))];
+    });
+    if (page.total != null) setMembersTotal(page.total);
+    setMembersHasMore(page.hasMore);
+  }, [community.id, members.length]);
 
   useEffect(() => {
     void loadMembers();
@@ -279,7 +278,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
   }, [community.id, isUuid, loadMembers, loadPosts, loadEvents]);
 
   const membership = community.membership ?? "Public";
-  const memberCount = members.length || Number(String(community.members).replace(/[^\d.]/g, "")) || 0;
+  const memberCount = membersTotal || members.length || Number(String(community.members).replace(/[^\d.]/g, "")) || 0;
   const participating = isMember || isOwner;
   const defaultBlurb =
     (community.type || "").toLowerCase() === "district" || community.district
@@ -568,10 +567,13 @@ export function CommunityProfile({ community: initial }: { community: Community 
           {
             id: "members",
             label: "Members",
-            badge: members.length || undefined,
+            badge: memberCount || undefined,
             content: (
               <MembersTab
                 members={members}
+                total={membersTotal ?? members.length}
+                hasMore={membersHasMore}
+                onLoadMore={loadMoreMembers}
                 loading={loadingMembers}
                 communityId={community.id}
                 canManage={canManage}
@@ -663,6 +665,9 @@ function JoinCommunityPanel({
 
 function MembersTab({
   members,
+  total,
+  hasMore,
+  onLoadMore,
   loading,
   communityId,
   canManage,
@@ -671,6 +676,9 @@ function MembersTab({
   onChanged,
 }: {
   members: MemberRow[];
+  total: number;
+  hasMore: boolean;
+  onLoadMore: () => Promise<void>;
   loading: boolean;
   communityId: string;
   canManage: boolean;
@@ -679,6 +687,7 @@ function MembersTab({
   onChanged: () => void;
 }) {
   const router = useRouter();
+  const [loadingMore, setLoadingMore] = useState(false);
 
   async function remove(userId: string, name: string) {
     if (userId === myId) {
@@ -736,7 +745,7 @@ function MembersTab({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-bold">{members.length} members</p>
+        <p className="text-[13px] font-bold">{total.toLocaleString("en-IN")} members</p>
         {canManage ? (
           <button type="button" className={btn("community", "sm")} onClick={onAdd}>
             <UserPlus className="size-3.5" /> Add members
@@ -857,6 +866,21 @@ function MembersTab({
           })}
         </div>
       )}
+      {hasMore ? (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className={btn("outline", "sm")}
+            disabled={loadingMore}
+            onClick={() => {
+              setLoadingMore(true);
+              void onLoadMore().finally(() => setLoadingMore(false));
+            }}
+          >
+            {loadingMore ? "Loading…" : `Load more (${Math.max(total - members.length, 0).toLocaleString("en-IN")} more)`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

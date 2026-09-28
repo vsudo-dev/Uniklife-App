@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { key as qkey } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   RefreshControl,
   ScrollView,
   Text,
@@ -19,19 +20,15 @@ import {
   Search,
   XCircle,
   MapPin,
-  CheckCircle2,
   X,
   Navigation,
   ArrowRight,
   Phone,
-  Sparkles,
-  Building2,
   ChevronRight,
 } from "@/components/ui/app-icon";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
-  FadeInDown,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
@@ -44,20 +41,29 @@ import { PromoBanner } from "@/components/promo-banner";
 import {
   buildMapHtml,
   businessPathSlug,
+  directionsUrl,
   distanceKm,
-  fetchDirectoryBusinesses,
-  filterDirectory,
+  distanceLabel,
+  fetchBusinessesByIds,
+  fetchDirectoryIndex,
+  formatPhone,
   hasCoords,
   isOpenNow,
   kindOf,
   KIND_META,
+  mapPinsScript,
+  searchDirectory,
+  fetchCategoryCounts,
+  fetchDistrictCounts,
+  fetchMyDistrict,
+  type FacetCount,
   type DirectoryBusiness,
   type MapPinLite,
   type PinKind,
 } from "@/lib/businesses";
 import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import { ScreenEmpty } from "@/components/ui/layout";
-import { alpha, onColor, readableOn } from "@/lib/color";
+import { alpha, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { haptic } from "@/lib/haptics";
@@ -68,6 +74,10 @@ import {
   fetchDistrictIcons,
 } from "@/lib/district-icons";
 import { useMiniPlayerInset } from "@/components/lms-mini-player";
+
+/* A render error on this screen (one malformed imported row) shows the error
+   screen for this route instead of unwinding the whole app. */
+export { ErrorBoundary } from "expo-router";
 
 const FILTERS = ["All", "Verified", "Near Me", "Exporters", "Open Now"] as const;
 type FilterKey = (typeof FILTERS)[number];
@@ -86,11 +96,46 @@ const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
   { id: "map", label: "Map View" },
 ];
 
+type BrowseBy = "category" | "district";
+
+type Tile = {
+  kind: "district" | "category";
+  key: string;
+  /** Bucket key, for a category tile. */
+  id?: string;
+  label: string;
+  count: number;
+  icon?: string;
+  color?: string;
+  /** The viewer's own district — pinned first. */
+  mine?: boolean;
+};
+
+type Row =
+  | { kind: "tiles"; key: string; tiles: (Tile | null)[] }
+  | { kind: "biz"; key: string; b: DirectoryBusiness };
+
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
+
+/** Cards per page, list and search alike. */
+const PAGE = 30;
 
 /* The explicit "every district" choice. A sentinel rather than null, because
    null means "has not chosen yet" and still shows the district step. */
 const ALL_DISTRICTS = "__all__";
+
+/**
+ * Full card rows already fetched this session, by id. Module-level so a
+ * revisit paints instantly; in memory only — nothing of the directory is
+ * written to disk any more (it was 200 full rows serialised on every refresh).
+ */
+const cardCache = new Map<string, DirectoryBusiness>();
+
+function openUrl(url: string) {
+  Linking.openURL(url).catch(() => {
+    /* no handler (no maps / dialer app) — nothing useful to do */
+  });
+}
 
 /**
  * Where a business sits, for browsing: its district, or its city when it has
@@ -103,27 +148,26 @@ const ALL_DISTRICTS = "__all__";
  * because they would belong to no tile at all. Mirrors the web.
  */
 function placeOf(b: { district?: string; city?: string }): string {
-  return (b.district || b.city || "").trim();
+  const v = (b.district || (b.city && b.city !== "—" ? b.city : "") || "").trim();
+  return v;
 }
 
 export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
-  const kindTone = (kind?: PinKind | null) =>
-    readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg);
+  const kindTone = useCallback(
+    (kind?: PinKind | null) => readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg),
+    [colors.blue, colors.bg],
+  );
 
   const insets = useSafeAreaInsets();
   const miniInset = useMiniPlayerInset();
-  /* The cache key must carry the viewer. fetchDirectoryBusinesses resolves
-     currentUserId() and uses it for BOTH the isOwn badge and
-     isVisibleInDirectory() — so it decides which rows exist at all, not just
-     how they are decorated. Cached globally AND with persist: true, one
-     account's filtered directory was being written to disk under a key any
-     other account on the device would read. The invalidate() on sign-out is
-     what has been covering this; a crash mid-sign-out would not. */
+  /* The cache key must carry the viewer: fetchDirectoryIndex resolves
+     currentUserId() for both the isOwn badge and isVisibleInDirectory(). */
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const [view, setView] = useState<ViewMode>("list");
+  const [browseBy, setBrowseBy] = useState<BrowseBy>("district");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("All");
   const [category, setCategory] = useState<string | null>(null);
@@ -136,14 +180,20 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     persist: true,
   });
 
+  /**
+   * The lightweight index of every visible business (~5,000 since the import):
+   * tile counts, map pins and list order all come from it. Memory only, never
+   * persisted; the full card columns are fetched a page at a time below.
+   */
   const {
-    data: rows = [],
+    data: index = [],
     loading,
     refresh: load,
-  } = useCached(myId ? qkey("directory", myId) : null, fetchDirectoryBusinesses, {
-    ttl: 60_000,
-    persist: true,
+  } = useCached(myId ? qkey("directory-index", myId) : null, () => fetchDirectoryIndex(), {
+    ttl: 5 * 60_000,
+    revalidateOnFocus: true,
   });
+  const indexById = useMemo(() => new Map(index.map((b) => [b.id, b])), [index]);
 
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -165,18 +215,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const H = glassHeaderHeight(insets.top, { tabs: true });
 
   /* The map overlays are absolutely positioned, and this screen is the
-     Directory TAB — so `bottom: 16` put the selected-business card, and its
-     whole Directions / Call / View Profile row, underneath the floating tab
-     bar. The list branch already cleared the bar; the map branch never did.
-     glassTabBarHeight() already includes the safe-area inset, so it must not
-     be added again on top. */
+     Directory TAB — so they must clear the floating tab bar.
+     glassTabBarHeight() already includes the safe-area inset. */
   const overlayBottom = (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 12;
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
 
   // GPS fix
   useEffect(() => {
@@ -208,68 +249,153 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     };
   }, []);
 
-  // Fallback to own business location
+  // Fallback to own business location (only a real one — not a city centre).
   useEffect(() => {
     if (meReal) return;
-    const own = rows.find((b) => b.isOwn && hasCoords(b));
+    const own = index.find((b) => b.isOwn && hasCoords(b) && !b.approxLocation);
     if (own) {
       setMe({ lat: own.lat, lng: own.lng });
       setMeReal(true);
     }
-  }, [rows, meReal]);
+  }, [index, meReal]);
 
-  async function refresh() {
-    setRefreshing(true);
-    try {
-      await load();
-    } finally {
-      setRefreshing(false);
+  /* ── One universal search ──
+     Debounced, server-side (search_directory RPC): business name, owner name,
+     mobile number in any format, category, city, district. It is deliberately
+     NOT scoped by the district or category chips — a typed query searches
+     everything. */
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const h = setTimeout(() => setDebounced(query.trim()), 300);
+    return () => clearTimeout(h);
+  }, [query]);
+  const searching = debounced.length >= 2;
+  const [hits, setHits] = useState<DirectoryBusiness[]>([]);
+  const [hitsMore, setHitsMore] = useState(false);
+  const [hitsLoading, setHitsLoading] = useState(false);
+  const searchToken = useRef(0);
+
+  useEffect(() => {
+    const tok = ++searchToken.current;
+    if (!searching) {
+      setHits([]);
+      setHitsMore(false);
+      setHitsLoading(false);
+      return;
     }
-  }
+    setHitsLoading(true);
+    void searchDirectory(debounced, PAGE, 0)
+      .then((r) => {
+        if (tok !== searchToken.current) return;
+        setHits(r);
+        setHitsMore(r.length >= PAGE);
+      })
+      .finally(() => {
+        if (tok === searchToken.current) setHitsLoading(false);
+      });
+  }, [debounced, searching]);
 
-  /* Districts that actually have a listing, biggest first.
+  const loadMoreHits = useCallback(() => {
+    if (!searching || !hitsMore || hitsLoading) return;
+    const tok = searchToken.current;
+    setHitsLoading(true);
+    void searchDirectory(debounced, PAGE, hits.length)
+      .then((r) => {
+        if (tok !== searchToken.current) return;
+        setHits((prev) => {
+          const seen = new Set(prev.map((b) => b.id));
+          return [...prev, ...r.filter((b) => !seen.has(b.id))];
+        });
+        setHitsMore(r.length >= PAGE);
+      })
+      .finally(() => {
+        if (tok === searchToken.current) setHitsLoading(false);
+      });
+  }, [searching, hitsMore, hitsLoading, debounced, hits.length]);
 
-     Derived from the businesses themselves rather than from the 58-district
-     catalog the communities use, so a tile can never promise rows that tapping
-     it will not show. Empty means no business carries a district yet — the
-     state today — and the browse step then skips this level entirely rather
-     than showing 58 empty tiles. Mirrors the web. */
-  const districtCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const b of rows) {
-      const name = placeOf(b);
-      if (name) counts.set(name, (counts.get(name) || 0) + 1);
-    }
-    return [...counts.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  }, [rows]);
-
-  /* Within the chosen district, so the category counts match what tapping one
-     actually shows. */
-  const inDistrict = useMemo(
-    () =>
-      !district || district === ALL_DISTRICTS
-        ? rows
-        : rows.filter((b) => placeOf(b) === district),
-    [rows, district],
+  /* ── Browse facets ──
+     Counts come from the server (0266: directory_district_counts /
+     directory_category_counts) so a tile shows the real number however many
+     rows exist; counting the loaded index is only the fallback. */
+  const { data: districtRpc, loading: districtRpcLoading } = useCached(
+    "directory-district-counts",
+    fetchDistrictCounts,
+    { ttl: 5 * 60_000, persist: true },
   );
+  const districtKey = district && district !== ALL_DISTRICTS ? district : null;
+  const { data: categoryRpc, loading: categoryRpcLoading } = useCached(
+    qkey("directory-category-counts", districtKey ?? "all"),
+    () => fetchCategoryCounts(districtKey),
+    { ttl: 5 * 60_000, persist: true },
+  );
+  const { data: myDistrictRaw } = useCached(
+    myId ? qkey("directory-my-district", myId) : null,
+    fetchMyDistrict,
+    { ttl: 30 * 60_000 },
+  );
+  /* The member's own district: their profile's, else their business's. */
+  const myDistrict = useMemo(() => {
+    if (myDistrictRaw) return myDistrictRaw;
+    const own = index.find((b) => b.isOwn && placeOf(b));
+    return own ? placeOf(own) : "";
+  }, [myDistrictRaw, index]);
 
-  /* Every business bucketed into one of the 13 industry categories (see
-     business-categories.ts) — this drives both the browsing tile grid and
-     the category filter, so a tile's count and what tapping it shows are
-     always the same set of rows. Empty buckets don't get a tile. */
+  const districtCounts = useMemo(() => {
+    let list: FacetCount[];
+    if (districtRpc && districtRpc.length) {
+      list = districtRpc;
+    } else {
+      const counts = new Map<string, number>();
+      for (const b of index) {
+        const name = placeOf(b);
+        if (name) counts.set(name, (counts.get(name) || 0) + 1);
+      }
+      list = [...counts.entries()].map(([name, count]) => ({ name, count }));
+    }
+    const mine = myDistrict.toLowerCase();
+    return [...list].sort((a, b) => {
+      const am = Number(a.name.toLowerCase() === mine);
+      const bm = Number(b.name.toLowerCase() === mine);
+      if (am !== bm) return bm - am;
+      return b.count - a.count || a.name.localeCompare(b.name);
+    });
+  }, [districtRpc, index, myDistrict]);
+
+  /* Within the chosen district, so the list matches the tile that was tapped. */
+  const inDistrict = useMemo(() => {
+    if (!districtKey) return index;
+    const want = districtKey.toLowerCase();
+    return index.filter((b) => placeOf(b).toLowerCase() === want);
+  }, [index, districtKey]);
+
+  /* Bucket per business, computed once per index (13 regexes × 5,000 rows is
+     too much to redo on every render). The bucket is only for chips, tiles,
+     colour and icon — cards show the business's own category text. */
+  const bucketById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of index) m.set(b.id, bucketOf(b.category).key);
+    return m;
+  }, [index]);
+
+  /* Raw categories summed into the buckets, biggest first. */
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const b of inDistrict) {
-      const k = bucketOf(b.category).key;
-      counts.set(k, (counts.get(k) || 0) + 1);
+    if (categoryRpc && categoryRpc.length) {
+      for (const r of categoryRpc) {
+        const k = bucketOf(r.name).key;
+        counts.set(k, (counts.get(k) || 0) + r.count);
+      }
+    } else {
+      for (const b of inDistrict) {
+        const k = bucketById.get(b.id) ?? OTHER_CATEGORY.key;
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
     }
     return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
       .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
       .filter((x) => x.count > 0)
       .sort((a, b) => b.count - a.count);
-  }, [inDistrict]);
+  }, [categoryRpc, inDistrict, bucketById]);
 
   const selectedCategory = categoryByKey(category);
 
@@ -280,132 +406,161 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     [me],
   );
 
-  /* ── Filtered listings ── */
-  const filtered = useMemo(() => {
-    let list = rows;
+  /* ── Browse list: ids from the index, in one pass ── */
+  const browseIds = useMemo(() => {
+    let list = inDistrict;
+    if (category) list = list.filter((b) => bucketById.get(b.id) === category);
+    if (filter === "Verified") list = list.filter((b) => b.gst || b.verified);
+    else if (filter === "Near Me") list = list.filter((b) => hasCoords(b) && distanceOf(b) < 100);
+    else if (filter === "Exporters") list = list.filter((b) => b.exporter);
+    else if (filter === "Open Now") list = list.filter((b) => isOpenNow(b.hours) === true);
 
-    // Search query
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      list = list.filter(
-        (b) =>
-          b.name.toLowerCase().includes(q) ||
-          (b.category || "").toLowerCase().includes(q) ||
-          (b.city || "").toLowerCase().includes(q) ||
-          (b.blurb || "").toLowerCase().includes(q),
-      );
+    if (sort !== "relevance") {
+      const own = (b: DirectoryBusiness) => Number(!!b.isOwn);
+      const trust = (b: DirectoryBusiness) => (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
+      const time = (b: DirectoryBusiness) => (b.updatedAt ? Date.parse(b.updatedAt) || 0 : 0);
+      list = [...list].sort((a, b) => {
+        if (own(a) !== own(b)) return own(b) - own(a);
+        if (sort === "trusted") return trust(b) - trust(a);
+        if (sort === "recent") return time(b) - time(a);
+        return distanceOf(a) - distanceOf(b);
+      });
     }
+    return list.map((b) => b.id);
+    // distanceOf only matters for Near Me / Closest — avoid re-sorting on every GPS tick otherwise.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inDistrict, category, bucketById, filter, sort, filter === "Near Me" || sort === "nearest" ? distanceOf : null]);
 
-    // Category filter — by bucket, so "Technology & IT" catches "software",
-    // "IT services", "digital agency" etc., not just literal text matches.
-    if (category) {
-      list = list.filter((b) => bucketOf(b.category).key === category);
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [district, category, filter, sort]);
+  const wanted = useMemo(() => browseIds.slice(0, limit), [browseIds, limit]);
+
+  /* Full card rows for the visible page; the index row stands in meanwhile. */
+  const [cardsVersion, setCardsVersion] = useState(0);
+  const [pageLoading, setPageLoading] = useState(false);
+  useEffect(() => {
+    const missing = wanted.filter((id) => !cardCache.has(id));
+    if (!missing.length) return;
+    let alive = true;
+    setPageLoading(true);
+    void fetchBusinessesByIds(missing)
+      .then((rows) => {
+        for (const r of rows) cardCache.set(r.id, r);
+        if (alive) setCardsVersion((v) => v + 1);
+      })
+      .finally(() => {
+        if (alive) setPageLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [wanted]);
+
+  const items = useMemo<DirectoryBusiness[]>(() => {
+    if (searching) return hits;
+    const out: DirectoryBusiness[] = [];
+    for (const id of wanted) {
+      const b = cardCache.get(id) ?? indexById.get(id);
+      if (b) out.push(b);
     }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching, hits, wanted, indexById, cardsVersion]);
 
-    // Search cuts across the district on purpose: somebody typing a business
-    // name wants that business, not "nothing in Guntur".
-    if (district && district !== ALL_DISTRICTS && !query.trim()) {
-      list = list.filter((b) => placeOf(b) === district);
+  const onEndReached = useCallback(() => {
+    if (searching) loadMoreHits();
+    else if (limit < browseIds.length) setLimit((l) => l + PAGE);
+  }, [searching, loadMoreHits, limit, browseIds.length]);
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      cardCache.clear();
+      setCardsVersion((v) => v + 1);
+      await load();
+    } finally {
+      setRefreshing(false);
     }
+  }
 
-    // Secondary filters
-    if (filter === "Verified") {
-      list = list.filter((b) => b.gst || b.verified);
-    } else if (filter === "Near Me") {
-      list = list.filter((b) => hasCoords(b) && distanceOf(b) < 100);
-    } else if (filter === "Exporters") {
-      list = list.filter((b) => b.exporter);
-    } else if (filter === "Open Now") {
-      list = list.filter((b) => isOpenNow(b.hours) === true);
-    }
-
-    return list;
-  }, [rows, query, category, filter, distanceOf]);
-
-  const shown = useMemo(() => {
-    const arr = [...filtered];
-    const own = (b: DirectoryBusiness) => Number(!!b.isOwn);
-    const trust = (b: DirectoryBusiness) => (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
-    const time = (b: DirectoryBusiness) => (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
-
-    arr.sort((a, b) => {
-      if (own(a) !== own(b)) return own(b) - own(a);
-      if (sort === "trusted") return trust(b) - trust(a);
-      if (sort === "recent") return time(b) - time(a);
-      if (sort === "nearest") return distanceOf(a) - distanceOf(b);
-      return 0;
-    });
-    return arr;
-  }, [filtered, sort, distanceOf]);
-
-  /* ── Map view pins & filtering ── */
-  const mapBusinesses = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows.filter((b) => {
-      if (!hasCoords(b)) return false;
-      if (category && bucketOf(b.category).key !== category) {
-        return false;
+  /* ── Map pins: every mapped business in the index, not just a page ── */
+  const pins = useMemo<MapPinLite[]>(() => {
+    const hitIds = searching ? new Set(hits.map((b) => b.id)) : null;
+    const src = hitIds ? hits.map((b) => indexById.get(b.id) ?? b) : index;
+    const out: MapPinLite[] = [];
+    for (const b of src) {
+      if (!hasCoords(b)) continue;
+      if (!hitIds) {
+        if (category && bucketById.get(b.id) !== category) continue;
+        if (filter === "Verified" && !(b.gst || b.verified)) continue;
+        if (filter === "Exporters" && !b.exporter) continue;
+        if (filter === "Open Now" && isOpenNow(b.hours) === false) continue;
       }
-      if (filter === "Verified" && !(b.gst || b.verified)) return false;
-      if (filter === "Open Now" && isOpenNow(b.hours) === false) return false;
-      if (
-        q &&
-        !(
-          b.name.toLowerCase().includes(q) ||
-          (b.category || "").toLowerCase().includes(q) ||
-          (b.city || "").toLowerCase().includes(q)
-        )
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [rows, category, filter, query]);
+      const kind = kindOf(b.category);
+      out.push({
+        id: b.id,
+        name: b.name,
+        lat: b.lat,
+        lng: b.lng,
+        kind,
+        color: kindTone(kind),
+        verified: b.gst || b.verified,
+        open: null,
+        logoUrl: b.logoUrl,
+        city: placeOf(b),
+        approx: !!b.approxLocation,
+      });
+    }
+    return out;
+  }, [index, indexById, hits, searching, category, bucketById, filter, kindTone]);
 
-  const pins = useMemo<MapPinLite[]>(
-    () =>
-      mapBusinesses.map((b) => {
-        const kind = kindOf(b.category);
-        const open = isOpenNow(b.hours);
-        return {
-          id: b.id,
-          name: b.name,
-          lat: b.lat,
-          lng: b.lng,
-          kind,
-          color: kindTone(kind),
-          verified: b.gst || b.verified,
-          open: open === null ? true : open,
-          logoUrl: b.logoUrl,
-        };
-      }),
-    [mapBusinesses],
-  );
-
-  const selected = selectedId ? rows.find((b) => b.id === selectedId) ?? null : null;
-  const selectedKind = selected ? kindOf(selected.category) : null;
-  const selectedOpen = selected ? isOpenNow(selected.hours) : null;
+  const selected = selectedId
+    ? cardCache.get(selectedId) ?? hits.find((b) => b.id === selectedId) ?? indexById.get(selectedId) ?? null
+    : null;
   const selectedDist =
     selected && hasCoords(selected)
       ? distanceKm(me, { lat: selected.lat, lng: selected.lng })
       : null;
 
-  const pinSig = useMemo(
-    () =>
-      pins.map((p) => `${p.id}:${p.open ? 1 : 0}:${p.logoUrl ? 1 : 0}`).join(",") +
-      `|${meReal ? 1 : 0}|${me.lat.toFixed(3)},${me.lng.toFixed(3)}`,
-    [pins, me, meReal],
-  );
+  /* The selected pin's card needs the phone, which the index does not carry. */
+  useEffect(() => {
+    if (!selectedId || cardCache.has(selectedId)) return;
+    let alive = true;
+    void fetchBusinessesByIds([selectedId]).then((rows) => {
+      for (const r of rows) cardCache.set(r.id, r);
+      if (alive && rows.length) setCardsVersion((v) => v + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedId]);
 
-  const mapHtml = useMemo(() => {
-    const center = pins.length === 1 ? { lat: pins[0].lat, lng: pins[0].lng } : me;
-    return buildMapHtml(pins, center, meReal ? me : null, mapMode, selectedId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinSig]);
+  /* The map page is built ONCE and, once opened, stays mounted (hidden while
+     the list shows) — switching tabs never reloads Leaflet or the pins. */
+  const mapSource = useMemo(() => ({ html: buildMapHtml(INDIA_CENTER, "standard") }), []);
+  const [mapOpened, setMapOpened] = useState(false);
+  if (view === "map" && !mapOpened) setMapOpened(true);
 
   useEffect(() => {
-    setMapReady(false);
-  }, [mapHtml]);
+    if (!mapReady) return;
+    webRef.current?.injectJavaScript(mapPinsScript(pins, true));
+  }, [pins, mapReady]);
+
+  /* Showing the map tab: re-measure (it may have been laid out while hidden
+     or mid-transition) and re-fit. Twice, because the tab switch animates. */
+  useEffect(() => {
+    if (!mapReady || view !== "map") return;
+    const js = "window.__refresh&&window.__refresh(true);true;";
+    webRef.current?.injectJavaScript(js);
+    const t = setTimeout(() => webRef.current?.injectJavaScript(js), 350);
+    return () => clearTimeout(t);
+  }, [view, mapReady]);
+
+  useEffect(() => {
+    if (mapReady && meReal) {
+      webRef.current?.injectJavaScript(`window.__setMe&&window.__setMe(${me.lat},${me.lng});true;`);
+    }
+  }, [me, meReal, mapReady]);
 
   useEffect(() => {
     if (mapReady) {
@@ -434,48 +589,184 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     setCategory(next);
   }
 
-  return (
-    <View style={s.page}>
-      {view === "map" ? (
-        /* ─────────────────────────── GOOGLE MAP VIEW ─────────────────────────── */
-        <View style={s.mapWrap}>
-          {/* Top Floating Controls */}
-          <View style={{ paddingTop: H }}>
-            <View style={s.searchBar}>
-              <Search size={16} color={colors.muted} strokeWidth={2} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search businesses or city on map…"
-                placeholderTextColor={colors.muted}
-                keyboardAppearance={isDark ? "dark" : "light"}
-                style={s.searchInput}
-              />
-              {query ? (
+  const total = searching ? hits.length : browseIds.length;
+  const listLoading = loading && !index.length && !searching;
+
+  /* Which step is on screen: a tile grid (pick a district / a category) or a
+     paged list. A typed search always goes straight to the list. */
+  const step: "tiles" | "list" =
+    searching || (browseBy === "district" ? !!district : !!category) ? "list" : "tiles";
+
+  /* Tiles for the current mode, chunked into rows of three so the grid is
+     virtualised by the same FlatList as the cards (no nested lists, and the
+     search box above never remounts). */
+  const tiles = useMemo<Tile[]>(() => {
+    if (browseBy === "district") {
+      const mine = myDistrict.toLowerCase();
+      return districtCounts.map(({ name, count }) => ({
+        kind: "district" as const,
+        key: `d:${name}`,
+        label: name,
+        count,
+        mine: !!mine && name.toLowerCase() === mine,
+      }));
+    }
+    return categoryCounts.map(({ cat, count }) => ({
+      kind: "category" as const,
+      key: `c:${cat.key}`,
+      id: cat.key,
+      label: cat.label,
+      count,
+      icon: cat.icon,
+      color: cat.color,
+    }));
+  }, [browseBy, districtCounts, categoryCounts, myDistrict]);
+
+  const tilesLoading =
+    tiles.length === 0 &&
+    (browseBy === "district" ? districtRpcLoading || loading : categoryRpcLoading || loading);
+
+  const rows = useMemo<Row[]>(() => {
+    if (step === "list") return items.map((b) => ({ kind: "biz" as const, key: b.id, b }));
+    const src: (Tile | null)[] = tilesLoading
+      ? Array.from({ length: 9 }, () => null)
+      : tiles;
+    const out: Row[] = [];
+    for (let i = 0; i < src.length; i += 3) {
+      out.push({ kind: "tiles", key: `t${i}`, tiles: src.slice(i, i + 3) });
+    }
+    return out;
+  }, [step, items, tiles, tilesLoading]);
+
+  const openTile = useCallback((t: Tile) => {
+    haptic("selection");
+    if (t.kind === "district") {
+      setDistrict(t.label);
+      setCategory(null);
+    } else {
+      setCategory(t.id ?? null);
+    }
+  }, []);
+
+  const renderRow = useCallback(
+    ({ item }: { item: Row }) =>
+      item.kind === "biz" ? (
+        <BusinessCard business={item.b} me={me} />
+      ) : (
+        <TileRow tiles={item.tiles} icons={districtIcons} onOpen={openTile} />
+      ),
+    [me, districtIcons, openTile],
+  );
+
+  function switchBrowse(next: BrowseBy) {
+    if (next === browseBy) return;
+    haptic("selection");
+    setBrowseBy(next);
+    setDistrict(null);
+    setCategory(null);
+  }
+
+  /* Everything above the cards. A JSX element (not a component type) so the
+     search input is never remounted — it keeps focus while typing. */
+  const listHeader = (
+    <View>
+      {/* Promo Banner Strip (Filtered by user journey & mobile app) */}
+      <PromoBanner placement="directory" inset={14} />
+
+      {/* One search box for everything — not scoped by mode, district or chip. */}
+      <View style={s.searchBar}>
+        <Search size={16} color={colors.muted} strokeWidth={2} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search name, owner, mobile, category, city…"
+          placeholderTextColor={colors.muted}
+          keyboardAppearance={isDark ? "dark" : "light"}
+          autoCorrect={false}
+          returnKeyType="search"
+          style={s.searchInput}
+        />
+        {query ? (
+          <Touchable
+            onPress={() => setQuery("")}
+            hitSlop={10}
+            scaleTo={0.9}
+            accessibilityLabel="Clear search"
+          >
+            <XCircle size={16} color={colors.muted} strokeWidth={2} />
+          </Touchable>
+        ) : null}
+      </View>
+
+      {!searching ? (
+        <>
+          {/* By category | By district */}
+          <View style={s.modeSwitch}>
+            {(["category", "district"] as const).map((m) => {
+              const on = browseBy === m;
+              return (
                 <Touchable
-                  onPress={() => setQuery("")}
-                  hitSlop={10}
-                  scaleTo={0.9}
-                  accessibilityLabel="Clear search"
+                  key={m}
+                  onPress={() => switchBrowse(m)}
+                  scaleTo={0.97}
+                  style={[s.modeSwitchBtn, on && s.modeSwitchBtnOn]}
+                  accessibilityRole="button"
                 >
-                  <XCircle size={16} color={colors.muted} strokeWidth={2} />
+                  <Text style={[s.modeSwitchText, on && s.modeSwitchTextOn]}>
+                    {m === "category" ? "By category" : "By district"}
+                  </Text>
                 </Touchable>
+              );
+            })}
+          </View>
+
+          {/* Where you are, and the way back up one level. */}
+          {step === "list" ? (
+            <View style={s.crumbRow}>
+              <Touchable
+                onPress={() => {
+                  setDistrict(null);
+                  setCategory(null);
+                }}
+              >
+                <Text style={[s.crumbLink, { color: colors.blue }]}>
+                  {browseBy === "district" ? "All districts" : "All categories"}
+                </Text>
+              </Touchable>
+              {browseBy === "district" && district ? (
+                <>
+                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
+                  <Text style={[s.crumbLink, { color: colors.text }]}>{district}</Text>
+                </>
+              ) : null}
+              {browseBy === "category" && selectedCategory ? (
+                <>
+                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
+                  <Text style={[s.crumbLink, { color: colors.text }]}>{selectedCategory.label}</Text>
+                </>
               ) : null}
             </View>
+          ) : (
+            <View style={s.categoryHeader}>
+              <Text style={s.categoryHeaderTitle}>
+                {browseBy === "district" ? "Browse by district" : "Browse by category"}
+              </Text>
+              <Text style={s.categoryHeaderCount}>{tiles.length || ""}</Text>
+            </View>
+          )}
 
-            {/* Category Chips Bar */}
+          {/* Inside a district: its categories as chips, with real counts. */}
+          {step === "list" && browseBy === "district" && categoryCounts.length > 0 ? (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.categoryRail}
+              contentContainerStyle={[s.categoryRail, { paddingBottom: 8 }]}
             >
               <Touchable
-                onPress={() => handleCategorySelect(null)}
+                onPress={() => setCategory(null)}
                 style={[s.catChip, !category && s.catChipActive]}
               >
-                <Text style={[s.catChipText, !category && s.catChipTextActive]}>
-                  All ({rows.filter(hasCoords).length})
-                </Text>
+                <Text style={[s.catChipText, !category && s.catChipTextActive]}>All</Text>
               </Touchable>
               {categoryCounts.map(({ cat, count }) => {
                 const active = category === cat.key;
@@ -493,27 +784,158 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                 );
               })}
             </ScrollView>
+          ) : null}
+
+          {/* Filter & Sort Pills — list step only. */}
+          {step === "list" ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.filterRail}
+            >
+              {FILTERS.map((f) => {
+                const active = filter === f;
+                return (
+                  <Touchable haptics="selection"
+                    key={f}
+                    onPress={() => {
+                      setFilter(f);
+                    }}
+                    scaleTo={0.94}
+                    style={[s.filterPill, active && s.filterPillActive]}
+                  >
+                    <Text style={[s.filterPillText, active && s.filterPillTextActive]}>{f}</Text>
+                  </Touchable>
+                );
+              })}
+
+              {/* Quick Sort Switcher */}
+              <View style={s.sortDivider} />
+              {SORTS.map((so) => {
+                const active = sort === so.id;
+                return (
+                  <Touchable haptics="selection"
+                    key={so.id}
+                    onPress={() => {
+                      setSort(so.id);
+                    }}
+                    scaleTo={0.94}
+                    style={[s.sortPill, active && s.sortPillActive]}
+                  >
+                    <AppIcon
+                      name={so.icon}
+                      size={12}
+                      color={active ? colors.blue : colors.muted}
+                      strokeWidth={2}
+                    />
+                    <Text style={[s.sortPillText, active && s.sortPillTextActive]}>
+                      {so.label}
+                    </Text>
+                  </Touchable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Results Counter */}
+      {step === "list" ? (
+        <View style={s.statusLine}>
+          <Text style={s.statusText}>
+            {searching
+              ? `${total}${hitsMore ? "+" : ""} result${total === 1 ? "" : "s"} for “${debounced}”`
+              : `${total} business${total === 1 ? "" : "es"}${selectedCategory ? ` in ${selectedCategory.label}` : ""}${filter !== "All" ? ` · ${filter}` : ""}`}
+          </Text>
+
+          <Touchable haptics="light"
+            onPress={() => {
+              setView("map");
+            }}
+            scaleTo={0.94}
+            style={s.mapLink}
+          >
+            <MapPin size={12} color={colors.blue} strokeWidth={2} />
+            <Text style={s.mapLinkText}>Map</Text>
+          </Touchable>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const busy = step === "list" && (listLoading || (searching && hitsLoading && hits.length === 0));
+
+  return (
+    <View style={s.page}>
+      {mapOpened ? (
+        /* ─────────────────────────── MAP VIEW ─────────────────────────── */
+        <View style={[s.mapWrap, view !== "map" && s.hidden]}>
+          {/* Top Floating Controls */}
+          <View style={{ paddingTop: H }}>
+            <View style={s.searchBar}>
+              <Search size={16} color={colors.muted} strokeWidth={2} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search name, owner, mobile, city…"
+                placeholderTextColor={colors.muted}
+                keyboardAppearance={isDark ? "dark" : "light"}
+                autoCorrect={false}
+                style={s.searchInput}
+              />
+              {query ? (
+                <Touchable
+                  onPress={() => setQuery("")}
+                  hitSlop={10}
+                  scaleTo={0.9}
+                  accessibilityLabel="Clear search"
+                >
+                  <XCircle size={16} color={colors.muted} strokeWidth={2} />
+                </Touchable>
+              ) : null}
+            </View>
+
+            {/* Category Chips Bar */}
+            {!searching ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.categoryRail}
+              >
+                <Touchable
+                  onPress={() => handleCategorySelect(null)}
+                  style={[s.catChip, !category && s.catChipActive]}
+                >
+                  <Text style={[s.catChipText, !category && s.catChipTextActive]}>
+                    All ({index.length})
+                  </Text>
+                </Touchable>
+                {categoryCounts.map(({ cat, count }) => {
+                  const active = category === cat.key;
+                  return (
+                    <Touchable
+                      key={cat.key}
+                      onPress={() => handleCategorySelect(cat.key)}
+                      style={[s.catChip, active && { backgroundColor: cat.color }]}
+                    >
+                      <AppIcon name={cat.icon} size={13} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
+                      <Text style={[s.catChipText, active && s.catChipTextActive]}>
+                        {cat.label} ({count})
+                      </Text>
+                    </Touchable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
           </View>
 
-          {loading ? (
-            <ActivityIndicator color={colors.blue} style={{ marginTop: 60 }} />
-          ) : pins.length === 0 ? (
-            <ScreenEmpty
-              title="No mapped businesses"
-              body="No listings match these map filters. Clear them or pin your location from Profile."
-              cta="Clear filter"
-              onCta={() => {
-                setCategory(null);
-                setQuery("");
-                setFilter("All");
-              }}
-            />
-          ) : (
+          {(
             <View style={{ flex: 1 }}>
+              {/* Stays mounted while filters change — pins are pushed in. */}
               <WebView
                 ref={webRef}
                 originWhitelist={["*"]}
-                source={{ html: mapHtml }}
+                source={mapSource}
                 style={s.map}
                 onMessage={(e) => {
                   try {
@@ -524,12 +946,35 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                     /* ignore */
                   }
                 }}
+                onContentProcessDidTerminate={() => {
+                  /* iOS killed the web process (memory) — reload instead of a blank map. */
+                  setMapReady(false);
+                  webRef.current?.reload();
+                }}
+                onRenderProcessGone={() => {
+                  /* Android equivalent; returning keeps the app alive. */
+                  setMapReady(false);
+                  webRef.current?.reload();
+                }}
               />
+
+              {listLoading ? (
+                <ActivityIndicator color={colors.blue} style={s.mapSpinner} />
+              ) : null}
+
+              {!listLoading && pins.length === 0 && !(searching && hitsLoading) ? (
+                <View style={[s.selCard, { top: 12, bottom: undefined }]}>
+                  <Text style={s.cardName}>No mapped businesses</Text>
+                  <Text style={s.cardMeta}>
+                    {searching ? "Nothing on the map matches this search." : "No listings match these map filters."}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Floating Controls: Layers & Recenter */}
               <View style={[s.mapControls, { bottom: overlayBottom + 74 }]}>
                 <View style={s.modeToggle}>
-                  {(["standard", "satellite", "dark"] as const).map((m) => (
+                  {(["standard", "dark"] as const).map((m) => (
                     <Touchable haptics="selection"
                       key={m}
                       onPress={() => {
@@ -539,7 +984,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                       style={[s.modeBtn, mapMode === m && s.modeBtnOn]}
                     >
                       <Text style={[s.modeText, mapMode === m && s.modeTextOn]}>
-                        {m === "standard" ? "Map" : m === "satellite" ? "Sat" : "Dark"}
+                        {m === "standard" ? "Map" : "Dark"}
                       </Text>
                     </Touchable>
                   ))}
@@ -569,12 +1014,14 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                         {selected.gst || selected.verified ? <VerifiedBadge size={13} /> : null}
                       </View>
                       <Text style={s.cardMeta} numberOfLines={1}>
-                        {selected.category} · {selected.city}
+                        {[selected.category, placeOf(selected)].filter(Boolean).join(" · ")}
                       </Text>
-                      {selectedDist != null ? (
+                      {selected.approxLocation ? (
                         <Text style={s.cardDist}>
-                          {selectedDist < 10 ? selectedDist.toFixed(1) : Math.round(selectedDist)} km away
+                          Approximate location{placeOf(selected) ? ` — ${placeOf(selected)}` : ""}
                         </Text>
+                      ) : selectedDist != null && distanceLabel(selected, selectedDist) ? (
+                        <Text style={s.cardDist}>{distanceLabel(selected, selectedDist)} away</Text>
                       ) : null}
                     </View>
                     <Touchable
@@ -590,11 +1037,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   <View style={s.selActions}>
                     <Touchable
                       scaleTo={0.96}
-                      onPress={() =>
-                        void Linking.openURL(
-                          `https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`,
-                        )
-                      }
+                      onPress={() => openUrl(directionsUrl(selected))}
                       style={[s.actPrimary, { backgroundColor: colors.blue }]}
                     >
                       <Navigation size={13} color="#fff" strokeWidth={2} />
@@ -602,11 +1045,10 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                     </Touchable>
                     {selected.phone ? (
                       <Touchable
-                        onPress={() =>
-                          void Linking.openURL(`tel:${selected.phone!.replace(/\s/g, "")}`)
-                        }
+                        onPress={() => openUrl(`tel:${selected.phone!.replace(/[^\d+]/g, "")}`)}
                         scaleTo={0.96}
                         style={s.actIconBtn}
+                        accessibilityLabel={`Call ${formatPhone(selected.phone)}`}
                       >
                         <Phone size={15} color={colors.blue} strokeWidth={2} />
                       </Touchable>
@@ -627,13 +1069,52 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             </View>
           )}
         </View>
-      ) : (
-        /* ─────────────────────────── DIRECTORY LIST VIEW ─────────────────────────── */
-        <Animated.ScrollView
+      ) : null}
+      {/* ─────────────────────────── DIRECTORY LIST VIEW ───────────────────────────
+          Hidden, not unmounted, while the map shows — keeps its scroll spot. */}
+        <Animated.FlatList
+          style={view === "map" ? s.hiddenList : s.page}
+          data={busy ? [] : rows}
+          keyExtractor={(r: Row) => r.key}
+          renderItem={renderRow}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            busy ? (
+              <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
+            ) : (
+              <ScreenEmpty
+                title="No businesses found"
+                body={
+                  searching
+                    ? "Nothing matches that name, owner, number, category or city."
+                    : "No enterprises match this category and filter. Clear filters to see all listings."
+                }
+                cta="Clear Filters"
+                onCta={() => {
+                  setCategory(null);
+                  setQuery("");
+                  setFilter("All");
+                }}
+              />
+            )
+          }
+          ListFooterComponent={
+            (searching ? hitsLoading && hits.length > 0 : pageLoading) ? (
+              <ActivityIndicator color={colors.blue} style={{ marginVertical: 16 }} />
+            ) : null
+          }
+          onEndReached={onEndReached}
+          onEndReachedThreshold={0.6}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={40}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
           contentInsetAdjustmentBehavior="never"
           onScroll={onScroll}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={{
             paddingTop: H,
             paddingBottom: (inTab ? glassTabBarHeight(insets.bottom) : insets.bottom) + 16 + miniInset,
@@ -648,294 +1129,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               progressViewOffset={H}
             />
           }
-        >
-          {/* Promo Banner Strip (Filtered by user journey & mobile app) */}
-          <PromoBanner placement="directory" inset={14} />
-
-          {/* Sleek Floating Search Bar */}
-          <View style={s.searchBar}>
-            <Search size={16} color={colors.muted} strokeWidth={2} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search enterprises, products, cities..."
-              placeholderTextColor={colors.muted}
-              keyboardAppearance={isDark ? "dark" : "light"}
-              style={s.searchInput}
-            />
-            {query ? (
-              <Touchable
-                onPress={() => setQuery("")}
-                hitSlop={10}
-                scaleTo={0.9}
-                accessibilityLabel="Clear search"
-              >
-                <XCircle size={16} color={colors.muted} strokeWidth={2} />
-              </Touchable>
-            ) : null}
-          </View>
-
-          {/* ── Where you are in the drill-down, and the way back up one
-              level rather than clearing everything. ───────────────────── */}
-          {(district || category) && !query.trim() ? (
-            <View style={s.crumbRow}>
-              <Touchable
-                onPress={() => {
-                  setDistrict(null);
-                  setCategory(null);
-                }}
-              >
-                <Text style={[s.crumbLink, { color: colors.blue }]}>All districts</Text>
-              </Touchable>
-              {district ? (
-                <>
-                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
-                  <Touchable onPress={() => setCategory(null)}>
-                    <Text style={[s.crumbLink, { color: category ? colors.blue : colors.text }]}>
-                      {district === ALL_DISTRICTS ? "Every district" : district}
-                    </Text>
-                  </Touchable>
-                </>
-              ) : null}
-              {category ? (
-                <>
-                  <ChevronRight size={12} color={colors.muted} strokeWidth={2} />
-                  <Text style={[s.crumbLink, { color: colors.text }]}>
-                    {selectedCategory?.label ?? category}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-          ) : null}
-
-          {/* ── District browsing — the first step.
-
-              Members look for suppliers near them, and this platform is
-              already organised by district: every member is auto-joined to
-              their district community. Location before trade is also what the
-              local directories people here already use do.
-
-              Shown only when there is something to browse. Districts arrive
-              with the bulk import; until then every business has a city and no
-              district, and a grid of empty tiles would read as a broken
-              directory rather than an empty one. ─────────────────────── */}
-          {districtCounts.length > 0 && !district && !category && !query.trim() ? (
-            <View style={s.categorySection}>
-              <View style={s.categoryHeader}>
-                <Text style={s.categoryHeaderTitle}>Browse by district</Text>
-                <Text style={s.categoryHeaderCount}>{districtCounts.length}</Text>
-              </View>
-              <View style={s.categoryGrid}>
-                {districtCounts.map(({ name, count }, i) => (
-                  <Animated.View
-                    key={name}
-                    entering={FadeInDown.delay(Math.min(i, 8) * 28).duration(220)}
-                    style={s.categoryTileWrap}
-                  >
-                    <Touchable haptics="selection"
-                      onPress={() => {
-                        setDistrict(name);
-                        setCategory(null);
-                      }}
-                      style={s.districtTile}
-                      accessibilityLabel={`Open ${name}, ${count} business${count === 1 ? "" : "es"}`}
-                    >
-                      <View style={[s.districtPin, { backgroundColor: alpha(colors.blue, 0.12) }]}>
-                        {districtIconFor(districtIcons, name) ? (
-                          <Image
-                            source={{ uri: districtIconFor(districtIcons, name) as string }}
-                            style={{ width: "100%", height: "100%" }}
-                            contentFit="cover"
-                            cachePolicy="memory-disk"
-                            transition={120}
-                          />
-                        ) : (
-                          <MapPin size={15} color={colors.blue} strokeWidth={2.2} />
-                        )}
-                      </View>
-                      <Text style={s.districtName} numberOfLines={1}>
-                        {name}
-                      </Text>
-                      <Text style={s.districtCount}>
-                        {count} business{count === 1 ? "" : "es"}
-                      </Text>
-                    </Touchable>
-                  </Animated.View>
-                ))}
-              </View>
-              <Touchable haptics="selection"
-                onPress={() => {
-                  setDistrict(ALL_DISTRICTS);
-                }}
-              >
-                <Text style={[s.crumbLink, { color: colors.blue, paddingHorizontal: 4 }]}>
-                  Or browse every district by category →
-                </Text>
-              </Touchable>
-            </View>
-          ) : null}
-
-          {/* ── Category browsing — the Communities hub's own pattern: a tile
-              grid to browse, and "opening" one is just filtering the same
-              screen to that category, the way opening a district filters
-              Communities to it rather than navigating away.
-
-              Second step now: the counts are for the chosen district, so a
-              tile never promises rows that tapping it will not show. ──── */}
-          {!category && !query.trim() && (district || districtCounts.length === 0) ? (
-            <View style={s.categorySection}>
-              <View style={s.categoryHeader}>
-                <Text style={s.categoryHeaderTitle}>Categories</Text>
-                <Text style={s.categoryHeaderCount}>{categoryCounts.length}</Text>
-              </View>
-              <View style={s.categoryGrid}>
-                {categoryCounts.map(({ cat, count }, i) => (
-                  <Animated.View
-                    key={cat.key}
-                    entering={FadeInDown.delay(Math.min(i, 8) * 28).duration(220)}
-                    style={s.categoryTileWrap}
-                  >
-                    <Touchable
-                      onPress={() => handleCategorySelect(cat.key)}
-                      scaleTo={0.96}
-                      style={s.categoryTile}
-                      accessibilityLabel={`Open ${cat.label}, ${count} business${count === 1 ? "" : "es"}`}
-                    >
-                      <View style={[s.categoryTileIcon, { backgroundColor: cat.color }]}>
-                        <AppIcon name={cat.icon} size={20} color="#fff" strokeWidth={2.1} />
-                      </View>
-                      <Text style={s.categoryTileLabel} numberOfLines={2}>
-                        {cat.label}
-                      </Text>
-                      <Text style={s.categoryTileCount}>
-                        {count} business{count === 1 ? "" : "es"}
-                      </Text>
-                    </Touchable>
-                  </Animated.View>
-                ))}
-              </View>
-            </View>
-          ) : category ? (
-            <View style={s.openedCategoryBar}>
-              <View style={[s.openedCategoryIcon, { backgroundColor: selectedCategory?.color ?? colors.blue }]}>
-                {selectedCategory ? (
-                  <AppIcon name={selectedCategory.icon} size={15} color="#fff" strokeWidth={2.1} />
-                ) : null}
-              </View>
-              <Text style={s.openedCategoryLabel} numberOfLines={1}>
-                {selectedCategory?.label ?? "Category"}
-              </Text>
-              <Touchable onPress={() => handleCategorySelect(null)} scaleTo={0.92} hitSlop={8}>
-                <Text style={s.clearCategoryText}>All categories</Text>
-              </Touchable>
-            </View>
-          ) : null}
-
-          {/* ── Streamlined Filter & Sort Pills ───────────────────────────── */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.filterRail}
-          >
-            {FILTERS.map((f) => {
-              const active = filter === f;
-              return (
-                <Touchable haptics="selection"
-                  key={f}
-                  onPress={() => {
-                    setFilter(f);
-                  }}
-                  scaleTo={0.94}
-                  style={[s.filterPill, active && s.filterPillActive]}
-                >
-                  <Text style={[s.filterPillText, active && s.filterPillTextActive]}>{f}</Text>
-                </Touchable>
-              );
-            })}
-
-            {/* Quick Sort Switcher */}
-            <View style={s.sortDivider} />
-            {SORTS.map((so) => {
-              const active = sort === so.id;
-              return (
-                <Touchable haptics="selection"
-                  key={so.id}
-                  onPress={() => {
-                    setSort(so.id);
-                  }}
-                  scaleTo={0.94}
-                  style={[s.sortPill, active && s.sortPillActive]}
-                >
-                  <AppIcon
-                    name={so.icon}
-                    size={12}
-                    color={active ? colors.blue : colors.muted}
-                    strokeWidth={2}
-                  />
-                  <Text style={[s.sortPillText, active && s.sortPillTextActive]}>
-                    {so.label}
-                  </Text>
-                </Touchable>
-              );
-            })}
-          </ScrollView>
-
-          {/* Results Counter / Active Filter Bar */}
-          <View style={s.statusLine}>
-            <Text style={s.statusText}>
-              {shown.length} business{shown.length === 1 ? "" : "es"}
-              {selectedCategory ? ` in ${selectedCategory.label}` : ""}
-              {filter !== "All" ? ` · ${filter}` : ""}
-            </Text>
-
-            <Touchable haptics="light"
-              onPress={() => {
-                setView("map");
-              }}
-              scaleTo={0.94}
-              style={s.mapLink}
-            >
-              <MapPin size={12} color={colors.blue} strokeWidth={2} />
-              <Text style={s.mapLinkText}>Map</Text>
-            </Touchable>
-          </View>
-
-          {/* Listings List */}
-          {loading ? (
-            <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
-          ) : shown.length === 0 ? (
-            <ScreenEmpty
-              title="No businesses found"
-              body="No enterprises match this category and filter. Clear filters to see all listings."
-              cta="Clear Filters"
-              onCta={() => {
-                setCategory(null);
-                setQuery("");
-                setFilter("All");
-              }}
-            />
-          ) : (
-            <View style={s.businessList}>
-              {shown.map((b) => (
-                <BusinessCard
-                  key={b.id}
-                  business={b}
-                  me={me}
-                  onPress={() => router.push(`/business/${businessPathSlug(b)}` as never)}
-                  onCall={
-                    b.phone
-                      ? () => {
-                          haptic("light");
-                          void Linking.openURL(`tel:${b.phone!.replace(/\s/g, "")}`);
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-            </View>
-          )}
-        </Animated.ScrollView>
-      )}
+        />
 
       {/* Glass Header */}
       <GlassHeader
@@ -955,24 +1149,31 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
 
 /* ─────────────────────────── Business Card Component ─────────────────────────── */
 
-function BusinessCard({
+/**
+ * Memoised: with paging, a new page must not re-render the cards already on
+ * screen. Shows the business's OWN category text (the bucket is only for
+ * chips and tiles) and hides anything that is zero or unknown — imported
+ * listings carry no years, trust score or response time, and a row of zeros
+ * read as wrong data.
+ */
+const BusinessCard = memo(function BusinessCard({
   business: b,
   me,
-  onPress,
-  onCall,
 }: {
   business: DirectoryBusiness;
   me: { lat: number; lng: number };
-  onPress: () => void;
-  onCall?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
 
   const dist = hasCoords(b) ? distanceKm(me, { lat: b.lat, lng: b.lng }) : null;
+  const distText = distanceLabel(b, dist);
   const open = isOpenNow(b.hours);
+  const place = placeOf(b);
+  const onPress = () => router.push(`/business/${businessPathSlug(b)}` as never);
 
   return (
+    <View style={s.businessListItem}>
     <Touchable
       onPress={onPress}
       scaleTo={0.98}
@@ -987,11 +1188,11 @@ function BusinessCard({
       <View style={s.cardInner}>
         {/* Header: Logo, Name, Category, City */}
         <View style={s.cardHeader}>
-          <Avatar name={b.name} uri={b.logoUrl} size={46} />
+          <Avatar name={b.name || "Business"} uri={b.logoUrl} size={46} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={s.nameLine}>
               <Text style={s.cardName} numberOfLines={1}>
-                {b.name}
+                {b.name || "Business"}
               </Text>
               {b.gst || b.verified ? <VerifiedBadge size={13} /> : null}
               {b.isOwn ? (
@@ -1002,7 +1203,7 @@ function BusinessCard({
             </View>
 
             <Text style={s.cardMeta} numberOfLines={1}>
-              {b.category} · {b.city}
+              {[b.category, place].filter(Boolean).join(" · ")}
             </Text>
           </View>
         </View>
@@ -1045,11 +1246,9 @@ function BusinessCard({
             </View>
           ) : null}
 
-          {dist != null && dist < 1000 ? (
+          {distText && distText !== place ? (
             <View style={s.badge}>
-              <Text style={s.badgeText}>
-                {dist < 10 ? `${dist.toFixed(1)} km` : `${Math.round(dist)} km`}
-              </Text>
+              <Text style={s.badgeText}>{distText}</Text>
             </View>
           ) : null}
 
@@ -1069,13 +1268,9 @@ function BusinessCard({
 
         {/* Action Toolbar */}
         <View style={s.cardFooter}>
-          {hasCoords(b) ? (
+          {hasCoords(b) || place ? (
             <Touchable haptics="light"
-              onPress={() => {
-                void Linking.openURL(
-                  `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`,
-                );
-              }}
+              onPress={() => openUrl(directionsUrl(b))}
               scaleTo={0.95}
               accessibilityLabel="Directions"
               style={s.btnSecondary}
@@ -1085,11 +1280,14 @@ function BusinessCard({
             </Touchable>
           ) : null}
 
-          {onCall ? (
+          {b.phone ? (
             <Touchable
-              onPress={onCall}
+              onPress={() => {
+                haptic("light");
+                openUrl(`tel:${b.phone!.replace(/[^\d+]/g, "")}`);
+              }}
               scaleTo={0.95}
-              accessibilityLabel="Call"
+              accessibilityLabel={`Call ${formatPhone(b.phone)}`}
               style={s.btnIcon}
             >
               <Phone size={14} color={colors.blue} strokeWidth={2} />
@@ -1108,8 +1306,101 @@ function BusinessCard({
         </View>
       </View>
     </Touchable>
+    </View>
   );
-}
+});
+
+/* ─────────────────────────── Tile grid row ─────────────────────────── */
+
+/**
+ * Three district/category tiles. `null` is a loading skeleton. Every field is
+ * read defensively — a district name or count straight from the server is
+ * the only input, and a bad one must render as a plain tile, not throw.
+ */
+const TileRow = memo(function TileRow({
+  tiles,
+  icons,
+  onOpen,
+}: {
+  tiles: (Tile | null)[];
+  icons: Parameters<typeof districtIconFor>[0];
+  onOpen: (t: Tile) => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.tileRow}>
+      {tiles.map((t, i) => {
+        if (!t) {
+          return (
+            <View key={`sk${i}`} style={s.categoryTileWrap}>
+              <View style={[s.categoryTile, s.tileSkeleton]}>
+                <View style={[s.categoryTileIcon, { backgroundColor: colors.border }]} />
+                <View style={[s.skelLine, { width: "70%" }]} />
+                <View style={[s.skelLine, { width: "45%" }]} />
+              </View>
+            </View>
+          );
+        }
+        const count = Number.isFinite(t.count) ? t.count : 0;
+        const countText = `${count} business${count === 1 ? "" : "es"}`;
+        if (t.kind === "district") {
+          const icon = districtIconFor(icons, t.label);
+          return (
+            <View key={t.key} style={s.categoryTileWrap}>
+              <Touchable
+                onPress={() => onOpen(t)}
+                style={[s.districtTile, t.mine && { borderColor: colors.blue }]}
+                accessibilityLabel={`Open ${t.label}, ${countText}${t.mine ? ", your district" : ""}`}
+              >
+                <View style={[s.districtPin, { backgroundColor: alpha(colors.blue, 0.12) }]}>
+                  {icon ? (
+                    <Image
+                      source={{ uri: icon }}
+                      style={{ width: "100%", height: "100%" }}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                      transition={120}
+                    />
+                  ) : (
+                    <MapPin size={15} color={colors.blue} strokeWidth={2.2} />
+                  )}
+                </View>
+                <Text style={s.districtName} numberOfLines={1}>
+                  {t.label || "—"}
+                </Text>
+                <Text style={s.districtCount}>{countText}</Text>
+                {t.mine ? (
+                  <View style={[s.mineTag, { backgroundColor: alpha(colors.blue, 0.12) }]}>
+                    <Text style={[s.mineTagText, { color: colors.blue }]}>Your district</Text>
+                  </View>
+                ) : null}
+              </Touchable>
+            </View>
+          );
+        }
+        return (
+          <View key={t.key} style={s.categoryTileWrap}>
+            <Touchable
+              onPress={() => onOpen(t)}
+              scaleTo={0.96}
+              style={s.categoryTile}
+              accessibilityLabel={`Open ${t.label}, ${countText}`}
+            >
+              <View style={[s.categoryTileIcon, { backgroundColor: t.color || colors.blue }]}>
+                <AppIcon name={t.icon || "business"} size={20} color="#fff" strokeWidth={2.1} />
+              </View>
+              <Text style={s.categoryTileLabel} numberOfLines={2}>
+                {t.label}
+              </Text>
+              <Text style={s.categoryTileCount}>{countText}</Text>
+            </Touchable>
+          </View>
+        );
+      })}
+    </View>
+  );
+});
 
 /* ─────────────────────────── Styles (Obsidian-OLED & Clean Light Theme) ─────────────────────────── */
 
@@ -1398,6 +1689,66 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.blue,
   },
 
+  /* One card per FlatList row. */
+  businessListItem: {
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  /* Three tiles per FlatList row — the virtualised grid. */
+  tileRow: {
+    flexDirection: "row",
+    paddingHorizontal: 10,
+    gap: 10,
+    marginBottom: 10,
+  },
+  tileSkeleton: {
+    opacity: 0.55,
+  },
+  skelLine: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.border,
+  },
+  mineTag: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  mineTagText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  /* By category | By district */
+  modeSwitch: {
+    flexDirection: "row",
+    marginHorizontal: 14,
+    marginTop: 4,
+    marginBottom: 10,
+    padding: 3,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modeSwitchBtn: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  modeSwitchBtnOn: {
+    backgroundColor: colors.blue,
+  },
+  modeSwitchText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.muted,
+  },
+  modeSwitchTextOn: {
+    color: "#fff",
+  },
+
   /* Business Cards */
   businessList: {
     paddingHorizontal: 14,
@@ -1545,6 +1896,11 @@ const useStyles = createThemedStyles((colors) => ({
 
   /* ── Google Map View ── */
   mapWrap: { flex: 1 },
+  hidden: { display: "none" },
+  // An Animated.FlatList can keep its flex share even with display:none on
+  // some Android builds, splitting the screen with the map. Collapse it fully.
+  hiddenList: { display: "none", flex: 0, height: 0, maxHeight: 0 },
+  mapSpinner: { position: "absolute", top: 40, alignSelf: "center" },
   map: { flex: 1, backgroundColor: colors.card2 },
   mapControls: {
     position: "absolute",

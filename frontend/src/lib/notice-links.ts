@@ -157,7 +157,7 @@ const REMOVED_ENTITIES = new Set([
 
 export function noticeLeadsSomewhere(
   n: Pick<Notice, "type" | "entityType" | "entityId" | "actorId" | "actorHandle" | "actor">,
-  surfaces: { learning: boolean },
+  surfaces: { learning: boolean; communities?: boolean },
 ): boolean {
   const entity = (n.entityType || "").toLowerCase().trim();
 
@@ -168,6 +168,11 @@ export function noticeLeadsSomewhere(
     !surfaces.learning &&
     (n.type === "learning" || entity === "course" || entity === "learning")
   ) {
+    return false;
+  }
+  /* Communities is held back (opt-in). A notice whose only destination is a
+     community page would open a section that does not exist for members. */
+  if (surfaces.communities === false && noticeHref(n).startsWith("/communit")) {
     return false;
   }
   return true;

@@ -38,6 +38,12 @@ export type DirectoryBusiness = {
   createdAt?: string;
   /** Parsed weekly opening hours (jsonb column) — powers Open-now on the map. */
   hours?: BusinessHours;
+  /**
+   * Coordinates are the city (or district) centre plus a small stable offset —
+   * set by the bulk import, which carried no address (metadata.location_source
+   * = "city_centre"). Distances and directions must not pretend otherwise.
+   */
+  approxLocation?: boolean;
 };
 
 /* ----------------------------- opening hours ----------------------------- */
@@ -166,7 +172,7 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     businessType: s(r.business_type) || undefined,
     city: s(r.city, "—"),
     district: s(r.district) || undefined,
-    response: s(r.response_time, "—"),
+    response: s(r.response_time).trim(),
     years: n(r.years),
     gst: r.gst === true,
     exporter: r.exporter === true,
@@ -186,6 +192,11 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     updatedAt: s(r.updated_at) || undefined,
     createdAt: s(r.created_at) || undefined,
     hours: parseBusinessHours(r.hours),
+    approxLocation:
+      s(r.location_source) === "city_centre" ||
+      (!!r.metadata &&
+        typeof r.metadata === "object" &&
+        (r.metadata as Record<string, unknown>).location_source === "city_centre"),
     isOwn: !!(myId && ownerId && ownerId === myId),
   };
 }
@@ -223,32 +234,207 @@ function isVisibleInDirectory(b: DirectoryBusiness, myId?: string | null): boole
 }
 
 /**
- * Live directory from cloud — ordered by most recently updated first
- * so edits on web appear immediately (not buried under old high ratings).
+ * Columns a directory card needs — never `select("*")`.
+ *
+ * Since the bulk import there are ~5,000 businesses; full rows (metadata,
+ * descriptions, every jsonb) were fetched 200 at a time, persisted to disk on
+ * each refresh and re-parsed on every cold start. `location_source` is lifted
+ * out of metadata so the whole jsonb never travels.
  */
-export async function fetchDirectoryBusinesses(): Promise<DirectoryBusiness[]> {
+export const DIRECTORY_INDEX_COLUMNS =
+  "id, slug, name, category, city, district, lat, lng, logo_url, owner_id, status, published, verified, gst, exporter, hours, updated_at, location_source:metadata->>location_source";
+
+export const DIRECTORY_CARD_COLUMNS = `${DIRECTORY_INDEX_COLUMNS}, industry, business_type, blurb, cover_url, phone, years, response_time, trust_score, created_at`;
+
+/**
+ * A small, recent slice of the live directory — for the rails on Home and
+ * Explore. The directory screen itself pages through `fetchDirectoryIndex` +
+ * `fetchBusinessesByIds` instead. The viewer's own listings are always merged
+ * in, so `isOwn` lookups keep working with a bounded query.
+ */
+export async function fetchDirectoryBusinesses(limit = 60): Promise<DirectoryBusiness[]> {
   if (!supabase) return [];
-  const myId = await currentUserId();
-
-  // Prefer updated_at so tracking/edits surface as the current row
-  let res = await supabase
-    .from("businesses")
-    .select("*")
-    .order("updated_at", { ascending: false })
-    .limit(200);
-
-  if (res.error) {
-    res = await supabase
-      .from("businesses")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200);
+  try {
+    const myId = await currentUserId();
+    const [recent, own] = await Promise.all([
+      supabase
+        .from("businesses")
+        .select(DIRECTORY_CARD_COLUMNS)
+        .is("deleted_at", null)
+        .order("updated_at", { ascending: false })
+        .limit(limit),
+      myId
+        ? supabase.from("businesses").select(DIRECTORY_CARD_COLUMNS).eq("owner_id", myId).limit(10)
+        : Promise.resolve({ data: [] as unknown[] }),
+    ]);
+    const seen = new Set<string>();
+    const out: DirectoryBusiness[] = [];
+    for (const r of [...((own.data ?? []) as unknown[]), ...((recent.data ?? []) as unknown[])]) {
+      const b = mapBusinessRow(r as Record<string, unknown>, myId);
+      if (!b.id || seen.has(b.id) || !isVisibleInDirectory(b, myId)) continue;
+      seen.add(b.id);
+      out.push(b);
+    }
+    return out;
+  } catch {
+    return [];
   }
+}
 
-  if (res.error || !res.data) return [];
+/**
+ * Every visible business, lightweight columns only, newest-first.
+ *
+ * Drives the district/category tile counts, the map pins and the ordering of
+ * the paged list. PostgREST caps a response at 1,000 rows, so the pages are
+ * requested in parallel and stitched; stops at `max`.
+ */
+export async function fetchDirectoryIndex(max = 20000): Promise<DirectoryBusiness[]> {
+  if (!supabase) return [];
+  const client = supabase;
+  const myId = await currentUserId().catch(() => null);
+  const PAGE = 1000;
+  /* Ask how many there are first, so the directory never silently stops at a
+     fixed page count as it grows (it was 5,000 with 4,908 already live) and
+     never fires requests for pages that are empty. */
+  let total = max;
+  try {
+    const { count } = await client
+      .from("businesses")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null);
+    if (typeof count === "number") total = Math.min(count, max);
+  } catch {
+    /* fall back to max */
+  }
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const results = await Promise.all(
+    Array.from({ length: pages }, async (_, i) => {
+      try {
+        const r = await client
+          .from("businesses")
+          .select(DIRECTORY_INDEX_COLUMNS)
+          .is("deleted_at", null)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(i * PAGE, i * PAGE + PAGE - 1);
+        return r.error ? [] : ((r.data ?? []) as unknown[]);
+      } catch {
+        return [] as unknown[];
+      }
+    }),
+  );
+  const seen = new Set<string>();
+  const out: DirectoryBusiness[] = [];
+  for (const page of results) {
+    for (const r of page) {
+      const b = mapBusinessRow(r as Record<string, unknown>, myId);
+      if (!b.id || seen.has(b.id) || !isVisibleInDirectory(b, myId)) continue;
+      seen.add(b.id);
+      out.push(b);
+    }
+  }
+  // Own listings first; the rest keep the newest-first order (sort is stable).
+  return out.sort((a, b) => Number(!!b.isOwn) - Number(!!a.isOwn));
+}
 
-  const mapped = res.data.map((r) => mapBusinessRow(r as Record<string, unknown>, myId));
-  return mapped.filter((b) => isVisibleInDirectory(b, myId));
+/** Card rows for one page of ids — order follows `ids`. */
+export async function fetchBusinessesByIds(ids: string[]): Promise<DirectoryBusiness[]> {
+  if (!supabase || !ids.length) return [];
+  try {
+    const myId = await currentUserId().catch(() => null);
+    const byId = new Map<string, DirectoryBusiness>();
+    for (let i = 0; i < ids.length; i += 50) {
+      const { data } = await supabase
+        .from("businesses")
+        .select(DIRECTORY_CARD_COLUMNS)
+        .in("id", ids.slice(i, i + 50));
+      for (const r of (data ?? []) as unknown[]) {
+        const b = mapBusinessRow(r as Record<string, unknown>, myId);
+        if (b.id) byId.set(b.id, b);
+      }
+    }
+    return ids.map((id) => byId.get(id)).filter((b): b is DirectoryBusiness => !!b);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The one universal directory search (RPC `search_directory`, 0264): business
+ * name, category, city, district, business phone, and the OWNER's name and
+ * mobile — digits match in any format. Deliberately not scoped by any category
+ * chip or district. Queries shorter than 2 characters return nothing.
+ */
+export async function searchDirectory(
+  q: string,
+  limit = 30,
+  offset = 0,
+): Promise<DirectoryBusiness[]> {
+  const term = q.trim();
+  if (!supabase || term.length < 2) return [];
+  try {
+    const myId = await currentUserId().catch(() => null);
+    const { data, error } = await supabase.rpc("search_directory", {
+      p_q: term,
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (error || !Array.isArray(data)) return [];
+    return (data as Record<string, unknown>[])
+      .map((r) => mapBusinessRow(r, myId))
+      .filter((b) => b.id && isVisibleInDirectory(b, myId));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A maps link that never lies about where a business is.
+ *
+ * Imported listings sit on their city centre (plus a small offset) because no
+ * real address came with them — routing someone to that point would send them
+ * to the middle of town. For those, and for anything with no coordinates, ask
+ * Maps to search "<name>, <city>" instead. Never emits `0,0`.
+ */
+export function directionsUrl(
+  b: Pick<DirectoryBusiness, "name" | "city" | "district" | "lat" | "lng" | "approxLocation">,
+): string {
+  const exact =
+    !b.approxLocation &&
+    Number.isFinite(b.lat) &&
+    Number.isFinite(b.lng) &&
+    !(b.lat === 0 && b.lng === 0);
+  if (exact) return `https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`;
+  const place = [b.name, b.city && b.city !== "—" ? b.city : b.district].filter(Boolean).join(", ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+}
+
+/** "+918184839498" → "+91 81848 39498"; anything else is returned trimmed. */
+export function formatPhone(raw?: string | null): string {
+  const v = (raw || "").trim();
+  if (!v) return "";
+  const digits = v.replace(/\D/g, "");
+  const local =
+    digits.length === 12 && digits.startsWith("91")
+      ? digits.slice(2)
+      : digits.length === 10
+        ? digits
+        : "";
+  if (local) return `+91 ${local.slice(0, 5)} ${local.slice(5)}`;
+  return v;
+}
+
+/** Distance for a card/badge — approximate listings say so, or fall back to the city. */
+export function distanceLabel(
+  b: Pick<DirectoryBusiness, "approxLocation" | "city" | "district">,
+  km: number | null,
+): string {
+  const place = b.city && b.city !== "—" ? b.city : b.district || "";
+  if (km == null || !Number.isFinite(km) || km >= 1000) return b.approxLocation ? place : "";
+  const n = km < 10 ? km.toFixed(1) : String(Math.round(km));
+  if (b.approxLocation) return place ? `~${n} km · ${place}` : `~${n} km`;
+  if (km < 0.05) return "";
+  return `${n} km`;
 }
 
 /** Always hit network for a single business (no stale client cache). */
@@ -369,241 +555,188 @@ export type MapPinLite = {
   verified: boolean;
   open: boolean | null;
   logoUrl?: string;
+  city?: string;
+  /** Pin sits on the city centre, not the real address. */
+  approx?: boolean;
 };
 
 /**
- * Rich directory map (leaflet in a WebView) — kind-coloured markers, business
- * logos, a live "you are here" dot, and a dark/standard basemap. Exposes JS
- * hooks (__recenter / __setMode / __select) so the RN chrome can drive it
- * without reloading the page.
+ * Directory map page (Leaflet in a WebView) — built ONCE.
+ *
+ * The old page inlined every pin and was rebuilt (a full WebView reload) on
+ * each search keystroke and GPS fix, and drew each pin as an image-bearing
+ * divIcon with a drop-shadow. With thousands of imported businesses that was
+ * thousands of composited DOM nodes, which is what ran the WebView out of
+ * memory. Now pins arrive through `window.__setPins(rows)` (see
+ * `mapPinsScript`), are clustered by Leaflet.markercluster, and are plain
+ * dots; the logo only appears in the popup. The user dot moves through
+ * `window.__setMe`. (The old stylesheet also never closed `@keyframes pulse`,
+ * which swallowed the dark-mode tile rule after it.)
+ *
+ * Pin wire format (compact): [id, name, lat, lng, color, verified, approx, city, logo].
  */
 export function buildMapHtml(
-  pins: MapPinLite[],
   center: { lat: number; lng: number },
-  me: { lat: number; lng: number } | null,
   mode: "standard" | "satellite" | "dark",
-  selectedId: string | null,
 ): string {
-  const data = JSON.stringify(pins);
-  const meJson = me ? JSON.stringify(me) : "null";
   return `<!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
 <style>
   html,body,#map{margin:0;height:100%;width:100%;overflow:hidden;background:#E8EEF6}
   .leaflet-container{background:#E8EEF6}
-
-  /* Authentic Google Maps Teardrop Marker Pin */
-  .gpin {
-    position: relative;
-    width: 34px;
-    height: 44px;
-    filter: drop-shadow(0 4px 6px rgba(15,23,42,0.38));
-    transition: transform .2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    cursor: pointer;
-  }
-  .gpin.sel {
-    transform: scale(1.22) translateY(-4px);
-    filter: drop-shadow(0 7px 14px rgba(15,23,42,0.5));
-    z-index: 9999 !important;
-  }
-  .gpin .pin-head {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 34px;
-    height: 34px;
-    border-radius: 50% 50% 50% 0;
-    transform: rotate(-45deg);
-    background: var(--c);
-    border: 2.5px solid #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    box-sizing: border-box;
-  }
-  .gpin .pin-inner {
-    width: 21px;
-    height: 21px;
-    border-radius: 50%;
-    transform: rotate(45deg);
-    background: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .gpin .pin-inner img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .gpin .pin-initial {
-    font-size: 11px;
-    font-weight: 900;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    color: var(--c);
-    line-height: 1;
-  }
-  .gpin .v {
-    position: absolute;
-    right: -2px;
-    top: -2px;
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: #14406E;
-    border: 2px solid #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    z-index: 2;
-  }
-  .gpin .v svg {
-    width: 7px;
-    height: 7px;
-  }
-
-  /* User Location Marker */
-  .me {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #14406E;
-    border: 3px solid #ffffff;
-    box-shadow: 0 0 0 4px rgba(20, 64, 110,.28);
-  }
-  .me .ring {
-    position: absolute;
-    left: -11px;
-    top: -11px;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: rgba(20, 64, 110,.2);
-    animation: pulse 2s ease-out infinite;
-  }
+  .dot{width:16px;height:16px;border-radius:50%;background:var(--c);border:2px solid #fff;box-sizing:border-box;box-shadow:0 1px 3px rgba(15,23,42,.45)}
+  .dot.v{box-shadow:0 0 0 2px #14406E}
+  .dot.sel{width:24px;height:24px;margin:-4px 0 0 -4px;border-width:3px}
+  .me{width:18px;height:18px;border-radius:50%;background:#14406E;border:3px solid #fff;box-sizing:border-box;box-shadow:0 0 0 4px rgba(20,64,110,.28);position:relative}
+  .me .ring{position:absolute;left:-11px;top:-11px;width:40px;height:40px;border-radius:50%;background:rgba(20,64,110,.2);animation:pulse 2s ease-out infinite}
   @keyframes pulse {
     0% { transform: scale(.4); opacity: .9; }
     100% { transform: scale(1.6); opacity: 0; }
-  .dark-mode .leaflet-tile {
-    filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%);
   }
+  .dark-mode .leaflet-tile{filter:invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%)}
+  .pop{font:13px -apple-system,system-ui,sans-serif;display:flex;gap:8px;align-items:center;min-width:150px}
+  .pop img{width:32px;height:32px;border-radius:8px;object-fit:cover}
+  .pop b{display:block;font-size:13px}
+  .pop small{color:#64748B}
+  .marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background-color:rgba(20,64,110,.25)}
+  .marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background-color:rgba(20,64,110,.85);color:#fff;font-weight:700}
 </style>
 </head>
-<body class="${mode === 'dark' ? 'dark-mode' : ''}">
+<body class="${mode === "dark" ? "dark-mode" : ""}">
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
-  var pins = ${data};
-  var me = ${meJson};
-  var TILES = {
-    standard: {
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '&copy; OpenStreetMap contributors'
-    },
-    satellite: {
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '&copy; OpenStreetMap contributors'
-    },
-    dark: {
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '&copy; OpenStreetMap contributors'
-    }
-  };
-  var currentMode = '${mode}';
-  if (!TILES[currentMode]) currentMode = 'standard';
-
-  var map = L.map('map', { zoomControl: false, attributionControl: false })
-    .setView([${center.lat}, ${center.lng}], pins.length === 1 ? 12 : 5);
-  var tile = L.tileLayer(TILES[currentMode].url, { maxZoom: 19 }).addTo(map);
   var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
+  window.onerror = function(msg){ post({ type: 'error', message: String(msg) }); };
+  var map = L.map('map', { zoomControl: false, attributionControl: false })
+    .setView([${center.lat}, ${center.lng}], 5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  var cluster = L.markerClusterGroup
+    ? L.markerClusterGroup({ chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 45, removeOutsideVisibleBounds: true, spiderfyOnMaxZoom: true })
+    : L.layerGroup();
+  map.addLayer(cluster);
 
   var markers = {};
-  var selId = ${selectedId ? JSON.stringify(selectedId) : "null"};
-  var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M20 6L9 17l-5-5"/></svg>';
-
+  var selId = null;
+  var meMarker = null;
+  var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ESC[c]; }); }
   function iconFor(p, sel){
-    var inner = p.logoUrl
-      ? '<img src="' + p.logoUrl + '"/>'
-      : '<span class="pin-initial">' + ((p.name || 'B').charAt(0).toUpperCase()) + '</span>';
-    var v = p.verified ? '<div class="v">' + checkSvg + '</div>' : '';
-    return L.divIcon({
-      className: '',
-      iconSize: [34, 44],
-      iconAnchor: [17, 44],
-      html: '<div class="gpin' + (sel ? ' sel' : '') + '" style="--c:' + p.color + '">'
-          +   '<div class="pin-head"><div class="pin-inner">' + inner + '</div></div>'
-          +   v
-          + '</div>'
-    });
+    return L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8],
+      html: '<div class="dot' + (p[5] ? ' v' : '') + (sel ? ' sel' : '') + '" style="--c:' + esc(p[4]) + '"></div>' });
+  }
+  function popupFor(p){
+    var img = p[8] ? '<img src="' + esc(p[8]) + '"/>' : '';
+    var sub = p[6] ? 'Approximate location' + (p[7] ? ' \\u2014 ' + esc(p[7]) : '') : esc(p[7] || '');
+    return '<div class="pop">' + img + '<div><b>' + esc(p[1]) + '</b><small>' + sub + '</small></div></div>';
+  }
+  function bindClick(m, id){
+    m.on('click', function(){ selectPin(id, false); post({ type: 'select', id: id }); });
   }
 
-  var bounds = [];
-  pins.forEach(function(p){
-    var m = L.marker([p.lat, p.lng], { icon: iconFor(p, p.id === selId) }).addTo(map);
-    m.on('click', function(){
-      selectPin(p.id, false);
-      post({ type: 'select', id: p.id });
-    });
-    markers[p.id] = { m: m, p: p };
-    bounds.push([p.lat, p.lng]);
-  });
+  /* Fit to where the businesses actually are, not every outlier: the 5th–95th
+     percentile box of the pins. With a Delhi or Kolkata member in the list, a
+     plain fitBounds zoomed out to all of India and merged 4,900 pins into one
+     bubble; this lands on the Telangana/AP spread so clusters split by city. */
+  var lastBounds = [];
+  function fitCore(){
+    var b = lastBounds;
+    if (!b.length) return;
+    if (b.length === 1) { map.setView(b[0], 12); return; }
+    var la = b.map(function(x){ return x[0]; }).sort(function(p,q){ return p-q; });
+    var ln = b.map(function(x){ return x[1]; }).sort(function(p,q){ return p-q; });
+    var lo = Math.floor(b.length * 0.05), hi = Math.max(lo, Math.ceil(b.length * 0.95) - 1);
+    map.fitBounds([[la[lo], ln[lo]], [la[hi], ln[hi]]], { padding: [30, 30], maxZoom: 12 });
+  }
+  /* Leaflet measures its box once at start; if that happens before the
+     screen has its final size it draws into a strip. Re-measure on every
+     size change, and let the app ask for it when the map tab is shown. */
+  window.__refresh = function(refit){
+    map.invalidateSize(false);
+    if (refit) fitCore();
+  };
+  if (window.ResizeObserver) {
+    new ResizeObserver(function(){ map.invalidateSize(false); }).observe(document.getElementById('map'));
+  }
+  window.addEventListener('resize', function(){ map.invalidateSize(false); });
 
-  if (me) {
-    L.marker([me.lat, me.lng], {
-      icon: L.divIcon({
-        className: '',
-        iconSize: [18, 18],
-        iconAnchor: [9, 9],
-        html: '<div class="me"><div class="ring"></div></div>'
-      }),
-      interactive: false,
-      zIndexOffset: -100
+  window.__setPins = function(list, fit){
+    try {
+      cluster.clearLayers();
+      markers = {};
+      var layers = [];
+      var bounds = [];
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (!isFinite(p[2]) || !isFinite(p[3])) continue;
+        var m = L.marker([p[2], p[3]], { icon: iconFor(p, p[0] === selId) });
+        m.bindPopup(popupFor(p), { closeButton: false, offset: [0, -4] });
+        bindClick(m, p[0]);
+        markers[p[0]] = { m: m, p: p };
+        layers.push(m);
+        bounds.push([p[2], p[3]]);
+      }
+      if (cluster.addLayers) cluster.addLayers(layers);
+      else layers.forEach(function(l){ cluster.addLayer(l); });
+      lastBounds = bounds;
+      if (fit) fitCore();
+    } catch (e) { post({ type: 'error', message: String((e && e.message) || e) }); }
+  };
+
+  window.__setMe = function(lat, lng){
+    if (meMarker) { meMarker.setLatLng([lat, lng]); return; }
+    meMarker = L.marker([lat, lng], {
+      icon: L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: '<div class="me"><div class="ring"></div></div>' }),
+      interactive: false, zIndexOffset: -100
     }).addTo(map);
-  }
-
-  if (bounds.length > 1) {
-    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
-  } else if (bounds.length === 1) {
-    map.setView(bounds[0], 12);
-  }
+  };
 
   function selectPin(id, fly){
-    Object.keys(markers).forEach(function(k){
-      var it = markers[k];
-      it.m.setIcon(iconFor(it.p, k === id));
-    });
+    if (selId && markers[selId]) markers[selId].m.setIcon(iconFor(markers[selId].p, false));
     selId = id;
-    if (fly && markers[id]) {
-      map.flyTo([markers[id].p.lat, markers[id].p.lng], Math.max(map.getZoom(), 12), { duration: 0.45 });
+    var it = markers[id];
+    if (!it) return;
+    it.m.setIcon(iconFor(it.p, true));
+    if (fly) {
+      if (cluster.zoomToShowLayer) cluster.zoomToShowLayer(it.m, function(){ it.m.openPopup(); });
+      else map.flyTo(it.m.getLatLng(), Math.max(map.getZoom(), 13), { duration: 0.45 });
     }
   }
 
-  window.__recenter = function(lat, lng, zoom){
-    map.flyTo([lat, lng], zoom || 11, { duration: 0.5 });
-  };
+  window.__recenter = function(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 11, { duration: 0.5 }); };
   window.__setMode = function(newMode){
-    if (TILES[newMode]) {
-      tile.setUrl(TILES[newMode].url);
-    }
-    if (newMode === 'dark') {
-      document.body.classList.add('dark-mode');
-    } else {
-      document.body.classList.remove('dark-mode');
-    }
+    if (newMode === 'dark') document.body.classList.add('dark-mode');
+    else document.body.classList.remove('dark-mode');
   };
-  window.__select = function(id){
-    selectPin(id, true);
-  };
+  window.__select = function(id){ selectPin(id, true); };
   post({ type: 'ready' });
 </script>
 </body>
 </html>`;
+}
+
+/** Compact wire form for `window.__setPins` — see `buildMapHtml`. */
+export function mapPinsScript(pins: MapPinLite[], fit: boolean): string {
+  const rows = pins.map((p) => [
+    p.id,
+    p.name,
+    Math.round(p.lat * 1e5) / 1e5,
+    Math.round(p.lng * 1e5) / 1e5,
+    p.color,
+    p.verified ? 1 : 0,
+    p.approx ? 1 : 0,
+    p.city ?? "",
+    p.logoUrl ?? "",
+  ]);
+  // JSON is valid JS, except U+2028/2029 inside strings on older engines.
+  const json = JSON.stringify(rows).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return `window.__setPins&&window.__setPins(${json},${fit ? "true" : "false"});true;`;
 }
 
 /**
@@ -690,4 +823,61 @@ export function buildPinPickerHtml(
 </script>
 </body>
 </html>`;
+}
+
+/* ---------------------------- directory facets ---------------------------- */
+
+export type FacetCount = { name: string; count: number };
+
+/**
+ * Real per-district counts from the server (0266) — district, falling back to
+ * city — biggest first. Empty on error so the caller can fall back to counting
+ * its own index.
+ */
+export async function fetchDistrictCounts(): Promise<FacetCount[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase.rpc("directory_district_counts");
+    if (error || !Array.isArray(data)) return [];
+    return (data as Record<string, unknown>[])
+      .map((r) => ({ name: s(r.district).trim(), count: n(r.businesses) }))
+      .filter((r) => r.name && r.count > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** Raw free-text category counts (0266), optionally within one district. */
+export async function fetchCategoryCounts(district?: string | null): Promise<FacetCount[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase.rpc(
+      "directory_category_counts",
+      district ? { p_district: district } : {},
+    );
+    if (error || !Array.isArray(data)) return [];
+    return (data as Record<string, unknown>[])
+      .map((r) => ({ name: s(r.category).trim() || "Others", count: n(r.businesses) }))
+      .filter((r) => r.count > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** The signed-in member's own district (profile), or "" — never throws. */
+export async function fetchMyDistrict(): Promise<string> {
+  if (!supabase) return "";
+  try {
+    const uid = await currentUserId();
+    if (!uid) return "";
+    const { data } = await supabase
+      .from("profiles")
+      .select("district, city")
+      .eq("id", uid)
+      .maybeSingle();
+    const row = (data ?? {}) as Record<string, unknown>;
+    return s(row.district).trim();
+  } catch {
+    return "";
+  }
 }

@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ImagePlus, Loader2, MapPin, Search, Trash2 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
-import { supabase } from "@/lib/supabase/client";
+import { fetchDistrictCounts } from "@/lib/directory-data";
 import { SectionHead } from "./widgets";
 import { DISTRICTS, STATE_CODES, STATE_LABEL } from "@/lib/districts";
 import {
@@ -43,22 +43,12 @@ export function DistrictIconsAdmin() {
       setLoading(false);
       setDirty(false);
     });
-    if (supabase) {
-      void supabase
-        .from("businesses")
-        .select("district, city")
-        .limit(2000)
-        .then(({ data }) => {
-          setListingPlaces(
-            (data ?? [])
-              .map((b) => {
-                const r = b as { district?: string | null; city?: string | null };
-                return String(r.district || r.city || "");
-              })
-              .filter(Boolean),
-          );
-        });
-    }
+    /* Every place with a listing, from the database's own per-district
+       counts (0266). A 2,000-row sample of businesses missed places once the
+       import took the directory to ~5,000. */
+    void fetchDistrictCounts()
+      .then((rows) => setListingPlaces(rows.map((r) => r.name)))
+      .catch(() => setListingPlaces([]));
   }, []);
 
   const groups = useMemo(() => {

@@ -66,7 +66,12 @@ export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
        Flip `surface.tracker` in Admin → Plan features to release it; the
        switch governs web and the app together. */
     tracker: actionOn(access, FEATURE.surfaceTracker),
-    communities: sectionOn(access, FEATURE.surfaceCommunities),
+    /* COMMUNITIES IS OPT-IN too (2026-09-28), for the same reason as the
+       tracker: the section is held back for a later launch, so "unknown"
+       (loading, offline, failed resolve) must mean HIDDEN. With sectionOn it
+       flashed on every cold start and leaked on every offline launch. Flip
+       `surface.communities` in Admin to release it on web and app together. */
+    communities: actionOn(access, FEATURE.surfaceCommunities),
     /* Posting is a child of the section it fills — with Products hidden, a new
        listing lands where nobody can reach it. Mirrors web `frontend/src/lib/surfaces.ts`
        and `product_posting_enabled()` on the server. */

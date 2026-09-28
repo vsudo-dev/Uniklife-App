@@ -3,6 +3,7 @@ import { AuthGate } from "@/components/layout/auth-gate";
 import { AppShell } from "@/components/layout/app-shell";
 import { NavProvider } from "@/components/layout/nav-progress";
 import { DeviceLimitGate } from "@/components/layout/device-limit-gate";
+import { FirstPasswordGate } from "@/components/layout/first-password-gate";
 
 /* Full app chrome OR public share shell (post links) — decided in AppShell. */
 export default function AppLayout({
@@ -18,9 +19,11 @@ export default function AppLayout({
     >
       <AuthGate>
         <DeviceLimitGate>
-          <NavProvider>
-            <AppShell>{children}</AppShell>
-          </NavProvider>
+          <FirstPasswordGate>
+            <NavProvider>
+              <AppShell>{children}</AppShell>
+            </NavProvider>
+          </FirstPasswordGate>
         </DeviceLimitGate>
       </AuthGate>
     </Suspense>

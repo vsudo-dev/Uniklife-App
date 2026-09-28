@@ -8,12 +8,23 @@
  * render the hub. The screen body still lives in components/communities-hub
  * so there is one implementation, not two — nothing about it changed.
  */
+import { CommunityGate } from "@/components/community-gate";
 import { useEffect } from "react";
 import { router } from "expo-router";
 import { CommunitiesHub } from "@/components/communities-hub";
 import { useSurfaces } from "@/lib/surfaces";
 
-export default function CommunitiesScreen() {
+/* Nothing community-shaped mounts (or queries) until surface.communities is
+   positively on — see components/community-gate.tsx. */
+export default function CommunitiesScreenGated() {
+  return (
+    <CommunityGate>
+      <CommunitiesScreen />
+    </CommunityGate>
+  );
+}
+
+function CommunitiesScreen() {
   const surfaces = useSurfaces();
   useEffect(() => {
     if (!surfaces.ready || surfaces.communities) return;

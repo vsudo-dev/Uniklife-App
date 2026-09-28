@@ -1,3 +1,4 @@
+export { ErrorBoundary } from "expo-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import * as Contacts from "expo-contacts";
 import {
@@ -35,7 +36,9 @@ import {
 } from "@/components/glass-header";
 import {
   businessPathSlug,
+  directionsUrl,
   fetchBusinessByKey,
+  formatPhone,
   hasCoords,
   isOpenNow,
   todayHoursLabel,
@@ -219,11 +222,10 @@ export default function BusinessProfileScreen() {
 
   const isOwn = !!(business?.isOwn || (myId && business?.ownerId === myId));
 
-  const trust = useMemo(() => {
-    if (!business) return 50;
-    if (business.trustScore) return business.trustScore;
-    return business.gst ? 70 : 50;
-  }, [business]);
+  /* The real score or nothing. This used to invent 50 (or 70 with GST) for
+     every business without one — which is every imported listing — so a
+     made-up number sat in the ring. 0 hides the ring. */
+  const trust = business?.trustScore && business.trustScore > 0 ? Math.round(business.trustScore) : 0;
 
   const badges = useMemo(() => {
     if (!business) return [] as string[];
@@ -231,7 +233,7 @@ export default function BusinessProfileScreen() {
       business.gst || business.verified ? "GST Verified" : "",
       business.exporter ? "Exporter" : "",
       business.years >= 10 ? "Established" : "",
-      hasCoords(business) ? "Mapped" : "",
+      hasCoords(business) && !business.approxLocation ? "Mapped" : "",
     ].filter(Boolean);
   }, [business]);
 
@@ -273,7 +275,7 @@ export default function BusinessProfileScreen() {
     business.response && business.response !== "—"
       ? { label: "Responds", value: business.response }
       : null,
-    business.city ? { label: "City", value: business.city } : null,
+    business.city && business.city !== "—" ? { label: "City", value: business.city } : null,
   ].filter(Boolean) as { label: string; value: string }[];
 
   async function openUrl(url: string) {
@@ -346,7 +348,7 @@ export default function BusinessProfileScreen() {
                   <>
                     {business.phone ? (
                       <Touchable
-                        onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
+                        onPress={() => void openUrl(`tel:${business.phone!.replace(/[^\d+]/g, "")}`)}
                         style={[s.btn, s.btnPrimary]}
                       >
                         <Phone size={14} color={onColor(colors.blue)} strokeWidth={2} />
@@ -397,7 +399,9 @@ export default function BusinessProfileScreen() {
               )}
             </View>
             <Text style={s.subline}>
-              {business.category || business.industry || "Business"} · {business.city || "—"}
+              {[business.category || business.industry || "Business", business.city && business.city !== "—" ? business.city : business.district]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
             
             <View style={s.badgeRow}>
@@ -415,7 +419,7 @@ export default function BusinessProfileScreen() {
                 <Quick
                   icon="call-outline"
                   label="Call"
-                  onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
+                  onPress={() => void openUrl(`tel:${business.phone!.replace(/[^\d+]/g, "")}`)}
                 />
               ) : null}
               {/* `91${digits.slice(-10)}` was right for a bare Indian mobile
@@ -451,15 +455,11 @@ export default function BusinessProfileScreen() {
                   }
                 />
               ) : null}
-              {hasCoords(business) ? (
+              {hasCoords(business) || (business.city && business.city !== "—") ? (
                 <Quick
                   icon="navigate-outline"
                   label="Directions"
-                  onPress={() =>
-                    void openUrl(
-                      `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`,
-                    )
-                  }
+                  onPress={() => void openUrl(directionsUrl(business))}
                 />
               ) : null}
               <Quick
@@ -608,12 +608,14 @@ function AboutTab({
         {/* The caption used to live in the Trust Center card below, which was
             the only thing on the screen saying what this number meant. That card
             is gone, so the number carries its own label. */}
-        <View style={s.ringWrap}>
-          <View style={s.ring}>
-            <Text style={s.ringVal}>{trust}</Text>
+        {trust > 0 ? (
+          <View style={s.ringWrap}>
+            <View style={s.ring}>
+              <Text style={s.ringVal}>{trust}</Text>
+            </View>
+            <Text style={s.ringLab}>Trust</Text>
           </View>
-          <Text style={s.ringLab}>Trust</Text>
-        </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text style={s.aiTitle}>
             <Sparkles size={14} color={colors.ai} strokeWidth={2} /> AI Business Center
@@ -695,7 +697,7 @@ function ContactTab({
     : null;
 
   const rows = [
-    { label: "Phone", value: business.phone, action: business.phone ? `tel:${business.phone.replace(/\s/g, "")}` : null },
+    { label: "Phone", value: formatPhone(business.phone), action: business.phone ? `tel:${business.phone.replace(/[^\d+]/g, "")}` : null },
     { label: "Email", value: business.email, action: business.email ? `mailto:${business.email}` : null },
     { label: "Website", value: business.website, action: websiteUrl },
     { label: "Address", value: business.address || business.city, action: null },
@@ -861,13 +863,15 @@ function ContactTab({
       ) : null}
 
       <Card title={`Map · ${business.city}`} icon="map-outline">
-        {hasCoords(business) ? (
+        {business.approxLocation ? (
+          <Text style={[s.body, { marginBottom: 10 }]}>
+            Approximate location — {business.city && business.city !== "—" ? business.city : business.district || "city centre"}.
+            Directions search for the business by name.
+          </Text>
+        ) : null}
+        {hasCoords(business) || (business.city && business.city !== "—") ? (
           <Touchable
-            onPress={() =>
-              onOpen(
-                `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`,
-              )
-            }
+            onPress={() => onOpen(directionsUrl(business))}
             style={[s.btn, s.btnPrimary]}
           >
             <Navigation size={16} color={onColor(colors.blue)} strokeWidth={2} />

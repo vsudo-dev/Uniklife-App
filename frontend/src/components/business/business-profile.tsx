@@ -54,6 +54,7 @@ import {
 } from "@/lib/businesses";
 import { isOpenNow, openStatusChip } from "@/lib/business-hours";
 import { whatsappHref, whatsappIntro } from "@/lib/contact-links";
+import { formatPhone } from "@/lib/directory-data";
 import type { Business } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
 import {
@@ -196,7 +197,7 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     business.gst || business.verified ? "GST Verified" : "",
     business.exporter ? "Exporter" : "",
     business.years >= 10 ? "Established" : "",
-    business.lat && business.lng ? "Mapped" : "",
+    business.lat && business.lng && !business.approximate ? "Mapped" : "",
   ].filter(Boolean);
 
   // Coordinates when geocoded, else the text address still gets you directions —
@@ -204,18 +205,22 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
   const mapsDestination: MapsDestination = {
     label: business.name,
     address: business.address || business.city || undefined,
-    lat: business.lat,
-    lng: business.lng,
+    // An approximate (city-centre) pin is not a destination — search by name + city.
+    lat: business.approximate ? null : business.lat,
+    lng: business.approximate ? null : business.lng,
   };
 
   /* No product count: it was a tally of `products` rows, and 0151 dropped that
      table. The catalogue is its own tab and counts itself from
      `catalogue_items`, so a second number here could only ever disagree. */
+  /* A stat with nothing behind it is left out, not shown as "—" or "0 yrs":
+     imported listings have no tenure or response time yet, and a row of
+     dashes reads as a broken page. */
   const stats = [
-    { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
-    { label: "Responds", value: business.response && business.response !== "—" ? business.response : "—" },
-    { label: "City", value: business.city || "—" },
-  ];
+    { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "" },
+    { label: "Responds", value: business.response && business.response !== "—" ? business.response : "" },
+    { label: "City", value: business.city || "" },
+  ].filter((s) => s.value);
 
   /**
    * Message the person behind the business.
@@ -446,11 +451,13 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
             </button>
           </div>
 
+          {stats.length > 0 ? (
           <div className="mt-4 grid grid-cols-3 gap-y-3 border-t border-line pt-4 sm:grid-cols-6">
             {stats.map((s) => (
               <StatTile key={s.label} value={s.value} label={s.label} />
             ))}
           </div>
+          ) : null}
         </div>
       </div>
 
@@ -616,8 +623,9 @@ function Contact({ business }: { business: Business }) {
   const mapsDestination: MapsDestination = {
     label: business.name,
     address: business.address || business.city || undefined,
-    lat: business.lat,
-    lng: business.lng,
+    // An approximate (city-centre) pin is not a destination — search by name + city.
+    lat: business.approximate ? null : business.lat,
+    lng: business.approximate ? null : business.lng,
   };
 
   const pin = useMemo(() => businessToMapPin(business), [business]);
@@ -627,6 +635,8 @@ function Contact({ business }: { business: Business }) {
   const pinId = pin?.id ?? null;
   const pinLat = pin?.lat ?? null;
   const pinLng = pin?.lng ?? null;
+  // A city-centre pin is framed at town scale, not street scale.
+  const approximate = !!business.approximate;
 
   useEffect(() => {
     if (
@@ -640,8 +650,8 @@ function Contact({ business }: { business: Business }) {
       return;
     }
     setSelectedId(pinId);
-    setMapFocus({ lat: pinLat, lng: pinLng, zoom: 14 });
-  }, [pinId, pinLat, pinLng]);
+    setMapFocus({ lat: pinLat, lng: pinLng, zoom: approximate ? 11 : 14 });
+  }, [pinId, pinLat, pinLng, approximate]);
 
   useEffect(() => {
     let active = true;
@@ -664,7 +674,7 @@ function Contact({ business }: { business: Business }) {
 
   const rows: { icon: LucideIcon; label: string; href?: string }[] = [
     business.phone
-      ? { icon: Phone, label: business.phone, href: `tel:${business.phone.replace(/\s/g, "")}` }
+      ? { icon: Phone, label: formatPhone(business.phone), href: `tel:${business.phone.replace(/\s/g, "")}` }
       : null,
     business.email
       ? { icon: Mail, label: business.email, href: `mailto:${business.email}` }
@@ -708,7 +718,9 @@ function Contact({ business }: { business: Business }) {
           <div className="min-w-0">
             <h3 className="text-sm font-bold tracking-tight">Location</h3>
             <p className="mt-0.5 truncate text-[12px] text-ink-3">
-              {business.address || business.city || "Address not set"}
+              {business.approximate
+                ? `Approximate location — ${business.city || business.district || "city centre"}`
+                : business.address || business.city || "Address not set"}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -716,7 +728,7 @@ function Contact({ business }: { business: Business }) {
               <button
                 type="button"
                 onClick={() =>
-                  pin && setMapFocus({ lat: pin.lat, lng: pin.lng, zoom: 15 })
+                  pin && setMapFocus({ lat: pin.lat, lng: pin.lng, zoom: business.approximate ? 11 : 15 })
                 }
                 className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card-2 px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card hover:text-ink"
               >
@@ -735,7 +747,7 @@ function Contact({ business }: { business: Business }) {
             <MapCanvas
               pins={pins}
               mode={mapMode}
-              focus={mapFocus ?? { lat: pin.lat, lng: pin.lng, zoom: 14 }}
+              focus={mapFocus ?? { lat: pin.lat, lng: pin.lng, zoom: approximate ? 11 : 14 }}
               selectedId={selectedId}
               onSelect={setSelectedId}
             />
@@ -760,7 +772,7 @@ function Contact({ business }: { business: Business }) {
             </div>
 
             <span className="absolute bottom-2 left-2 rounded bg-card/85 px-1.5 py-0.5 text-[9px] text-ink-3 backdrop-blur-sm">
-              OpenStreetMap · live pin
+              {approximate ? "OpenStreetMap · approximate (city centre)" : "OpenStreetMap · live pin"}
             </span>
 
             {/* Pin card overlay — directory-style */}
@@ -783,7 +795,9 @@ function Contact({ business }: { business: Business }) {
                     >
                       {KIND_META[pin.kind].label}
                     </span>
-                    {pin.verified ? <TrustScore score={pin.trust} /> : null}
+                    {business.trustScore && business.trustScore > 0 ? (
+                      <TrustScore score={business.trustScore} />
+                    ) : null}
                   </div>
                   <p className="mt-1 truncate text-[13px] font-bold tracking-tight">
                     {business.name}
@@ -791,15 +805,20 @@ function Contact({ business }: { business: Business }) {
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
                     <span className="inline-flex items-center gap-0.5">
                       <MapPin className="size-3" />
-                      {business.address || business.city || "—"}
+                      {business.approximate
+                        ? `Approximate — ${business.city || "city centre"}`
+                        : business.address || business.city || "—"}
                     </span>
-                    <span
-                      className={
-                        pin.open ? "font-semibold text-success" : "text-ink-3"
-                      }
-                    >
-                      {pin.open ? "Open now" : "Closed"}
-                    </span>
+                    {/* No hours on file means unknown, not "Open now". */}
+                    {isOpenNow(business.hours) !== null ? (
+                      <span
+                        className={
+                          pin.open ? "font-semibold text-success" : "text-ink-3"
+                        }
+                      >
+                        {pin.open ? "Open now" : "Closed"}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
               </div>

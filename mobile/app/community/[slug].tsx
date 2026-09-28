@@ -1,3 +1,5 @@
+export { ErrorBoundary } from "expo-router";
+import { CommunityGate } from "@/components/community-gate";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -119,7 +121,17 @@ function resolveTab(raw?: string): TabId {
 /** Pane order — the pager's index is this array's index. */
 const TAB_ORDER: readonly TabId[] = CLUB_TABS.map((t) => t.id);
 
-export default function CommunityDetail() {
+/* Nothing community-shaped mounts (or queries) until surface.communities is
+   positively on — see components/community-gate.tsx. */
+export default function CommunityDetailGated() {
+  return (
+    <CommunityGate>
+      <CommunityDetail />
+    </CommunityGate>
+  );
+}
+
+function CommunityDetail() {
   const { colors } = useTheme();
   const s = useStyles();
   const t = useT();
@@ -236,7 +248,7 @@ export default function CommunityDetail() {
     const bump = (prefix: string) => () => {
       const prev = timers.get(prefix);
       if (prev) clearTimeout(prev);
-      timers.set(prefix, setTimeout(() => revalidateCached(prefix), 500));
+      timers.set(prefix, setTimeout(() => revalidateCached(prefix), prefix === COMMUNITY_KEY ? 5000 : 800));
     };
     const byCommunity = `community_id=eq.${liveId}`;
     const ch = client
@@ -451,7 +463,7 @@ export default function CommunityDetail() {
   }
 
   const membership = community.membership ?? "Public";
-  const memberCount = members.length || community.memberCount || 0;
+  const memberCount = Math.max(community.memberCount || 0, members.length);
 
   return (
     <View style={s.page}>
@@ -544,6 +556,7 @@ export default function CommunityDetail() {
         >
           <MembersTab
             members={members}
+            total={memberCount}
             canManage={canManage}
             myId={myId}
             communityId={community.id}
@@ -569,7 +582,7 @@ export default function CommunityDetail() {
         active={tab}
         onTabChange={goToTab}
         progress={pagerProgress}
-        counts={{ events: eventCount, people: members.length }}
+        counts={{ events: eventCount, people: memberCount }}
         joining={joining}
         translate={t}
         onJoin={() => void onJoinToggle()}
@@ -883,7 +896,7 @@ function HomeTab({
   const nextEvent = events[0] ?? null;
   const latest = threads.slice(0, 3);
   const openQs = threads.filter((d) => !d.solved).length;
-  const memberCount = members.length || community.memberCount || 0;
+  const memberCount = Math.max(community.memberCount || 0, members.length);
   const preview = members.slice(0, 8);
   const extra = Math.max(0, memberCount - preview.length);
 
@@ -1446,6 +1459,7 @@ function DiscussionsTab({
 
 function MembersTab({
   members,
+  total,
   canManage,
   myId,
   communityId,
@@ -1453,6 +1467,7 @@ function MembersTab({
   onChanged,
 }: {
   members: CommunityMember[];
+  total: number;
   canManage: boolean;
   myId: string | null;
   communityId: string;
@@ -1513,7 +1528,7 @@ function MembersTab({
   return (
     <View style={s.overview}>
       <View style={s.memberHead}>
-        <SectionHead title={t("People")} count={`${members.length}`} />
+        <SectionHead title={t("People")} count={`${Math.max(total, members.length)}`} />
         {canManage ? (
           <Touchable onPress={onAdd} style={s.addPill} accessibilityLabel={t("Add members")}>
             <UserPlus size={14} color="#fff" strokeWidth={2.2} />
@@ -1529,6 +1544,11 @@ function MembersTab({
         <>
           {list("Leadership", leadership)}
           {list("Members", rest)}
+          {total > members.length ? (
+            <Text style={s.memberMeta}>
+              {t("Showing the {n} newest members").replace("{n}", String(members.length))}
+            </Text>
+          ) : null}
         </>
       )}
     </View>

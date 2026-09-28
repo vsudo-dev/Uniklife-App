@@ -3,13 +3,22 @@
  * Users can browse and join channels, but cannot create their own.
  */
 import { View, Text } from "react-native";
+import { CommunityGate } from "@/components/community-gate";
 import { router } from "expo-router";
 import { CreateSheetScreen } from "@/components/create-sheet";
 import { ShieldCheck } from "@/components/ui/app-icon";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-export default function CommunityScreen() {
+export default function CommunityScreenGated() {
+  return (
+    <CommunityGate>
+      <CommunityScreen />
+    </CommunityGate>
+  );
+}
+
+function CommunityScreen() {
   const { colors } = useTheme();
   const s = useStyles();
   return (

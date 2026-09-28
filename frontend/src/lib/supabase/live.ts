@@ -151,6 +151,10 @@ function mapBusinesses(rows: Row[]): Business[] {
       website: s(r.website) || undefined,
       verified: r.verified === true || r.gst === true,
       trustScore: n(r.trust_score) || undefined,
+      approximate:
+        !!r.metadata &&
+        typeof r.metadata === "object" &&
+        (r.metadata as Row).location_source === "city_centre",
     };
   });
 }
@@ -479,7 +483,7 @@ function mapNotices(rows: Row[]): StoreNotice[] {
 
 /** Only the columns mapBusinesses + the directory visibility filter read. */
 const BUSINESS_LIST_COLUMNS =
-  "id, slug, owner_id, name, category, city, district, response_time, years, gst, exporter, blurb, lat, lng, logo_url, cover_url, address, hours, phone, email, website, verified, trust_score, status, published, created_at";
+  "id, slug, owner_id, name, category, city, district, response_time, years, gst, exporter, blurb, lat, lng, logo_url, cover_url, address, hours, phone, email, website, verified, trust_score, status, published, created_at, metadata";
 
 /** Coalesce concurrent refetchAll (auth + boot + visibility all fire at once). */
 let refetchInflight: Promise<boolean> | null = null;
@@ -562,7 +566,11 @@ async function doRefetchAll(): Promise<boolean> {
       promo,
       mobileCfg,
     ] = await Promise.all([
-      sb.from("businesses").select(BUSINESS_LIST_COLUMNS).order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
+      /* A small newest-first sample for widgets that read the store. The
+         directory and map no longer live off this slice (lib/directory-data.ts
+         pages the server) — oldest-first here meant 4,900 imported listings
+         never reached any screen. */
+      sb.from("businesses").select(BUSINESS_LIST_COLUMNS).order("created_at", { ascending: false }).limit(INITIAL_LIMITS.businesses),
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")

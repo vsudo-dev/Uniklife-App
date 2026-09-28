@@ -382,32 +382,47 @@ export type CommunityMemberRow = {
   company?: string;
   city?: string;
   avatarUrl?: string;
+  /** profiles.trust_score, when above zero. */
+  trust?: number;
 };
 
+/** Members per page. A district community has thousands; loading them all
+    (and then `.in()`-ing every id against profiles) is what made community
+    pages hang — the profile request URL alone ran past what servers accept. */
+export const MEMBER_PAGE_SIZE = 50;
+
 /**
- * Real community roster, joined onto profiles.
+ * One page of a community roster, joined onto profiles.
  *
- * Mirrors mobile's fetchCommunityMembers. Added because the admin community
- * detail was rendering a hardcoded roster of invented people.
+ * Mirrors mobile's fetchCommunityMembers. Staff first (the `member_role` enum
+ * is declared owner → member, so ordering by it is the rank), then by join
+ * date, and the profile lookup is only ever this page's ids.
  */
 export async function listCommunityMembers(
   communityId: string,
-): Promise<CommunityMemberRow[]> {
-  if (!supabase || !/^[0-9a-f-]{36}$/i.test(communityId)) return [];
-  const { data: rows } = await supabase
+  offset = 0,
+  limit = MEMBER_PAGE_SIZE,
+): Promise<{ rows: CommunityMemberRow[]; total: number | null; hasMore: boolean }> {
+  const empty = { rows: [], total: 0, hasMore: false };
+  if (!supabase || !/^[0-9a-f-]{36}$/i.test(communityId)) return empty;
+  const { data: rows, count } = await supabase
     .from("community_members")
-    .select("user_id, role, badge")
-    .eq("community_id", communityId);
-  if (!rows?.length) return [];
+    .select("user_id, role, badge", { count: "exact" })
+    .eq("community_id", communityId)
+    .order("role", { ascending: true })
+    .order("joined_at", { ascending: true })
+    .order("user_id", { ascending: true })
+    .range(offset, offset + limit - 1);
+  if (!rows?.length) return { ...empty, total: count ?? 0 };
   const ids = rows.map((r) => s((r as { user_id: string }).user_id)).filter(Boolean);
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, name, role, company, city, avatar_url")
+    .select("id, name, role, company, city, avatar_url, trust_score")
     .in("id", ids);
   const byId = new Map(
     (profiles ?? []).map((p) => [s((p as { id: string }).id), p as Record<string, unknown>]),
   );
-  return rows.map((r) => {
+  const mapped = rows.map((r) => {
     const row = r as { user_id: string; role: string; badge?: string };
     const p = byId.get(row.user_id) ?? {};
     return {
@@ -419,8 +434,30 @@ export async function listCommunityMembers(
       company: p.company ? s(p.company) : undefined,
       city: p.city ? s(p.city) : undefined,
       avatarUrl: p.avatar_url ? s(p.avatar_url) : undefined,
+      trust: typeof p.trust_score === "number" && p.trust_score > 0 ? p.trust_score : undefined,
     };
   });
+  return {
+    rows: mapped,
+    total: count ?? null,
+    hasMore: count != null ? offset + rows.length < count : rows.length >= limit,
+  };
+}
+
+/** The signed-in member's role in a community, or null when not a member —
+    asked directly, since with a paged roster they may not be on page one. */
+export async function fetchMyCommunityRole(
+  communityId: string,
+  userId: string | null | undefined,
+): Promise<string | null> {
+  if (!supabase || !userId || !/^[0-9a-f-]{36}$/i.test(communityId)) return null;
+  const { data } = await supabase
+    .from("community_members")
+    .select("role")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data ? s((data as { role: string }).role, "member") : null;
 }
 
 export async function addCommunityMember(

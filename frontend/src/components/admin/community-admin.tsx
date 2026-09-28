@@ -49,6 +49,7 @@ import { confirmDialog } from "@/lib/confirm";
 import {
   addCommunityMember,
   communityInviteUrl,
+  listCommunityMembers,
   removeCommunityMember,
   searchProfiles,
   setCommunityMemberRole,
@@ -569,6 +570,8 @@ function AdminCommunityDetail({
   const [status, setStatus] = useState<AdminStatus>(community.adminStatus);
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(true);
+  const [membersTotal, setMembersTotal] = useState<number | null>(null);
+  const [membersHasMore, setMembersHasMore] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -646,45 +649,26 @@ function AdminCommunityDetail({
     onChanged();
   }
 
+  /* Paged — an official district community has thousands of members, and
+     fetching them all (then `.in()`-ing every id) hung this screen. */
   const loadMembers = useCallback(async () => {
-    if (!supabase || !/^[0-9a-f-]{36}$/i.test(community.id)) {
-      setMembers([]);
-      setLoadingMembers(false);
-      return;
-    }
     setLoadingMembers(true);
-    const { data: mem } = await supabase
-      .from("community_members")
-      .select("user_id, role")
-      .eq("community_id", community.id);
-    if (!mem?.length) {
-      setMembers([]);
-      setLoadingMembers(false);
-      return;
-    }
-    const ids = mem.map((m) => String((m as { user_id: string }).user_id));
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, name, company, city, avatar_url, trust_score")
-      .in("id", ids);
-    const byId = new Map((profiles ?? []).map((p) => [String((p as { id: string }).id), p as Record<string, unknown>]));
-    setMembers(
-      mem.map((m) => {
-        const row = m as { user_id: string; role: string };
-        const p = byId.get(row.user_id) ?? {};
-        return {
-          userId: row.user_id,
-          role: row.role,
-          name: String(p.name ?? "Member"),
-          company: p.company ? String(p.company) : undefined,
-          city: p.city ? String(p.city) : undefined,
-          avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
-          trust: typeof p.trust_score === "number" ? p.trust_score : undefined,
-        };
-      }),
-    );
+    const page = await listCommunityMembers(community.id, 0);
+    setMembers(page.rows);
+    setMembersTotal(page.total);
+    setMembersHasMore(page.hasMore);
     setLoadingMembers(false);
   }, [community.id]);
+
+  const loadMoreMembers = useCallback(async () => {
+    const page = await listCommunityMembers(community.id, members.length);
+    setMembers((prev) => {
+      const seen = new Set(prev.map((m) => m.userId));
+      return [...prev, ...page.rows.filter((m) => !seen.has(m.userId))];
+    });
+    if (page.total != null) setMembersTotal(page.total);
+    setMembersHasMore(page.hasMore);
+  }, [community.id, members.length]);
 
   useEffect(() => {
     void loadMembers();
@@ -908,7 +892,7 @@ function AdminCommunityDetail({
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Members" value={String(members.length || community.memberCountNum)} icon={Users} tone="brand" />
+        <Kpi label="Members" value={String(membersTotal ?? (members.length || community.memberCountNum))} icon={Users} tone="brand" />
         <Kpi label="Trust" value={community.trust != null ? String(community.trust) : "—"} icon={CheckCircle2} tone="success" />
         <Kpi label="Type" value={community.type || "—"} icon={UsersRound} tone="info" />
         <Kpi
@@ -950,11 +934,14 @@ function AdminCommunityDetail({
           {
             id: "members",
             label: "Members",
-            badge: members.length || undefined,
+            badge: membersTotal || members.length || undefined,
             content: (
               <AdminMembers
                 communityId={community.id}
                 members={members}
+                total={membersTotal ?? members.length}
+                hasMore={membersHasMore}
+                onLoadMore={loadMoreMembers}
                 loading={loadingMembers}
                 onAdd={() => setAddOpen(true)}
                 onChanged={() => void loadMembers()}
@@ -1027,16 +1014,23 @@ function AdminCommunityDetail({
 function AdminMembers({
   communityId,
   members,
+  total,
+  hasMore,
+  onLoadMore,
   loading,
   onAdd,
   onChanged,
 }: {
   communityId: string;
   members: MemberRow[];
+  total: number;
+  hasMore: boolean;
+  onLoadMore: () => Promise<void>;
   loading: boolean;
   onAdd: () => void;
   onChanged: () => void;
 }) {
+  const [loadingMore, setLoadingMore] = useState(false);
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-12 text-ink-3">
@@ -1047,7 +1041,8 @@ function AdminMembers({
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-bold">{total.toLocaleString("en-IN")} members</p>
         <button type="button" className={btn("community", "sm")} onClick={onAdd}>
           <UserPlus className="size-3.5" /> Add member
         </button>
@@ -1123,6 +1118,21 @@ function AdminMembers({
           ))}
         </Table>
       )}
+      {hasMore ? (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            className={btn("outline", "sm")}
+            disabled={loadingMore}
+            onClick={() => {
+              setLoadingMore(true);
+              void onLoadMore().finally(() => setLoadingMore(false));
+            }}
+          >
+            {loadingMore ? "Loading…" : `Load more (${Math.max(total - members.length, 0).toLocaleString("en-IN")} more)`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

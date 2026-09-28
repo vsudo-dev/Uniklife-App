@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EventCard } from "@/components/events/event-card";
 import { PromoBanner } from "@/components/feed/promo-banner";
+import { activeBannersFor } from "@/lib/feed-promo";
 import { useUrlChoice, useUrlParam } from "@/lib/url-state";
 import { groupEventsByDay, isPastEvent } from "@/lib/event-timeline";
 import { checkPermission } from "@/lib/platform-rbac";
@@ -54,6 +55,21 @@ export function EventsScreen() {
   const live = useStore((s) => s.live);
   const authUser = useStore((s) => s.authUser);
   const memberLevel = useMemberLevel();
+  const feedPromo = useStore((s) => s.feedPromo);
+  const promoLevel = useStore((s) => s.userProfile?.uniklifeJourney || null);
+  /* The hero above the list is admin artwork from feed_promo, not an event
+     row — it can advertise a programme that has no dated event yet. When it
+     is showing and the upcoming list is empty, the empty state must not read
+     as a contradiction ("Nothing scheduled yet" under a "live" banner). */
+  const promoShowing = useMemo(
+    () =>
+      (["desktop", "mobileWeb"] as const).some(
+        (platform) =>
+          activeBannersFor(feedPromo, { placement: "events", platform, userLevel: promoLevel })
+            .length > 0,
+      ),
+    [feedPromo, promoLevel],
+  );
 
   /* RLS already hides events outside the member's level; this is the same
      rule applied to whatever the store still holds from before. Hosts and
@@ -210,14 +226,18 @@ export function EventsScreen() {
               ? "Nothing matches"
               : tab === "past"
                 ? "No past events yet"
-                : "Nothing scheduled yet"
+                : promoShowing
+                  ? "Dates coming soon"
+                  : "Nothing scheduled yet"
           }
           description={
             hasNarrowing
               ? "Try another filter or clear the search."
               : tab === "past"
                 ? "Events you can see will appear here once they have happened."
-                : "When an event is published for your level it will show up here."
+                : promoShowing
+                  ? "No other dated events are open for registration yet. When the next session is published for your level, it will show up here."
+                  : "When an event is published for your level it will show up here."
           }
           action={
             hasNarrowing ? (
@@ -230,6 +250,10 @@ export function EventsScreen() {
                 }}
               >
                 Clear
+              </button>
+            ) : tab === "upcoming" && promoShowing ? (
+              <button type="button" className={btn("outline", "sm")} onClick={() => selectTab("past")}>
+                See past events
               </button>
             ) : undefined
           }

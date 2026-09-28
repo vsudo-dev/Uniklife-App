@@ -83,7 +83,7 @@ export default function SearchScreen() {
     setLoading(true);
     let alive = true;
     const handle = setTimeout(() => {
-      void liveSearch(term, { selfId, limitPerKind: 10 }).then((r) => {
+      void liveSearch(term, { selfId, limitPerKind: 10, communities: surfaces.communities }).then((r) => {
         if (!alive) return;
         setResults(r);
         setLoading(false);
@@ -93,7 +93,7 @@ export default function SearchScreen() {
       alive = false;
       clearTimeout(handle);
     };
-  }, [q, selfId]);
+  }, [q, selfId, surfaces.communities]);
 
   const groups = SEARCH_GROUP_ORDER.filter((kind) => {
     const gate = SEARCH_KIND_GATE[kind];
@@ -127,7 +127,7 @@ export default function SearchScreen() {
             autoFocus
             value={q}
             onChangeText={setQ}
-            placeholder={t("People, businesses, products…")}
+            placeholder={t("People, businesses, mobile numbers…")}
             placeholderTextColor={colors.muted}
             style={s.input}
             returnKeyType="search"
@@ -151,7 +151,7 @@ export default function SearchScreen() {
         ) : showEmpty ? (
           <ScreenEmpty
             title={t("No matches")}
-            body="Try a name, business, product, community, event or course."
+            body="Try a name, business, product, event or course."
           />
         ) : (
           <View style={{ marginTop: 16 }}>

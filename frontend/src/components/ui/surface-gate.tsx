@@ -28,6 +28,8 @@
  * The flash it avoided was the smaller problem by a wide margin.
  */
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Lock } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useSurfaces, type Surfaces } from "@/lib/surfaces";
@@ -43,6 +45,18 @@ export function SurfaceGate({
   children: React.ReactNode;
 }) {
   const surfaces = useSurfaces();
+  const router = useRouter();
+  /* Opt-in surfaces (held-back sections: Communities) read "unknown" as OFF:
+     render nothing until the resolve positively enables them, and send a
+     direct hit home once the section is known to be off. Shipped sections
+     keep the render-while-resolving behaviour described above. */
+  const optIn = surface === "communities";
+  const knownOff = surfaces.ready && !surfaces[surface];
+  useEffect(() => {
+    if (optIn && knownOff) router.replace("/home");
+  }, [optIn, knownOff, router]);
+
+  if (optIn) return surfaces[surface] ? <>{children}</> : null;
 
   /* Not yet resolved counts as on — see the note above. */
   if (!surfaces.ready || surfaces[surface]) return <>{children}</>;

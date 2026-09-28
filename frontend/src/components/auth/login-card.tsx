@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Eye,
+  ArrowRight,
   EyeOff,
   KeyRound,
   Loader2,
@@ -78,6 +79,23 @@ export function LoginCard() {
   const signupOpen = useSignupOpen();
   const searchParams = useSearchParams();
   const nextPath = safeNext(searchParams.get("next"));
+  /* Set once sign-in has succeeded. The progress overlay then stays up and
+     turns into a "Welcome back" state until the next page takes over — it used
+     to drop the moment the password was accepted, flashing the form back on
+     screen while the app was still loading, which read as a stutter. */
+  const [signedIn, setSignedIn] = useState(false);
+
+  // Warm the destination while the member is still typing, so the hand-over
+  // after "Sign in" is a swap rather than a cold load.
+  useEffect(() => {
+    router.prefetch(nextPath);
+  }, [router, nextPath]);
+
+  function finishSignIn() {
+    setSignedIn(true);
+    // Long enough for the check to land, short enough not to feel like a wait.
+    window.setTimeout(() => router.push(nextPath), 420);
+  }
   const formId = useId();
   const emailRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
@@ -285,10 +303,8 @@ export function LoginCard() {
     void recordLoginAttempt(email, true);
     setLockLeft(0);
     setAttemptsNote(null);
-    setLoading(false);
     persistRememberedEmail(email);
-    toast("Welcome back 👋", "success");
-    router.push(nextPath);
+    finishSignIn();
   }
 
   async function sendOtp() {
@@ -346,15 +362,14 @@ export function LoginCard() {
       mode === "email-otp"
         ? await verifyEmailOtp(payload, value)
         : await verifyPhoneOtp(payload, value);
-    setLoading(false);
     if (err) {
+      setLoading(false);
       setErrors({ otp: err, form: err });
       toast(err, "danger");
       return;
     }
     if (mode === "email-otp") persistRememberedEmail(id.trim());
-    toast("Welcome back 👋", "success");
-    router.push(nextPath);
+    finishSignIn();
   }
 
   async function google() {
@@ -435,8 +450,12 @@ export function LoginCard() {
     }
     return {
       eyebrow: "Sign in",
-      title: "Welcome back",
-      sub: "Sign in to continue.",
+      title: (
+        <>
+          Welcome back to <span className="ub-auth-accent">Uniklife</span>
+        </>
+      ),
+      sub: "Sign in to continue your learning journey.",
     };
   }, [mode, otpSent, id, phoneChannelLabel]);
 
@@ -778,7 +797,9 @@ export function LoginCard() {
               ) : lockLeft > 0 ? (
                 <span className="tabular-nums">Try again in {formatWait(lockLeft)}</span>
               ) : (
-                "Sign in"
+                <>
+                  Sign in <ArrowRight className="ub-cta-arrow size-4" aria-hidden />
+                </>
               )}
             </button>
           )}
@@ -849,20 +870,30 @@ export function LoginCard() {
             </p>
           )}
         </div>
-        {loading ? <LoginProgress mode={mode} otpSent={otpSent} /> : null}
+        {loading || signedIn ? <LoginProgress mode={mode} otpSent={otpSent} done={signedIn} /> : null}
       </form>
     </AuthCard>
   );
 }
 
-function LoginProgress({ mode, otpSent }: { mode: Mode; otpSent: boolean }) {
-  const label = mode === "password" ? "Signing you in" : otpSent ? "Verifying your code" : "Sending your secure code";
+function LoginProgress({ mode, otpSent, done }: { mode: Mode; otpSent: boolean; done: boolean }) {
+  const label = done
+    ? "Welcome back"
+    : mode === "password" ? "Signing you in" : otpSent ? "Verifying your code" : "Sending your secure code";
   return (
-    <div className="ub-login-progress" role="status" aria-live="polite">
-      <div className="ub-login-progress-mark"><LogoMark /></div>
+    <div className={cn("ub-login-progress", done && "is-done")} role="status" aria-live="polite">
+      <div className="ub-login-progress-mark">
+        {done ? (
+          <svg className="ub-login-progress-check" viewBox="0 0 24 24" aria-hidden>
+            <path d="M5 12.5l4.2 4.2L19 7" />
+          </svg>
+        ) : (
+          <LogoMark />
+        )}
+      </div>
       <div className="ub-login-progress-copy">
-        <p>{label}</p>
-        <span>Securing your workspace…</span>
+        <p key={label}>{label}</p>
+        <span>{done ? "Opening your workspace…" : "Securing your workspace…"}</span>
       </div>
       <div className="ub-login-progress-track" aria-hidden><i /></div>
     </div>

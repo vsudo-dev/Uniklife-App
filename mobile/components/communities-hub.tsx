@@ -113,9 +113,17 @@ export function CommunitiesHub({ title = "Communities", inTab = false }: { title
     const client = supabase;
     if (!client) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    /* Throttled, not debounced, and at 5 s: every join anywhere rewrites
+       communities.member_count, so a bulk import or a busy district fires this
+       unfiltered subscription continuously. A 1 s debounce reloaded the whole
+       hub over and over (or, under a steady stream, starved it). Now at most
+       one reload per 5 s window, trailing the first event in it. */
     const bump = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(), 1000);
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        void load();
+      }, 5000);
     };
     let ch = client
       .channel(`communities-hub-${uid ?? "anon"}-${Date.now()}`)

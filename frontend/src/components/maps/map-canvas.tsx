@@ -89,12 +89,24 @@ const STYLES: Record<MapMode, StyleSpecification> = {
 
 const pinIconId = (pinId: string) => `gpin-${pinId}`;
 
+/**
+ * Above this many pins, no per-pin teardrop icons.
+ *
+ * Each one is a canvas drawing plus (often) a logo download and an addImage
+ * into the style's sprite atlas. That is lovely for a business page's single
+ * pin and ruinous for the ~5,000-business directory: thousands of image loads
+ * and a sprite atlas that never stops growing. Large sets draw as plain
+ * coloured circles (still clustered), which the GPU does for free.
+ */
+const FANCY_PIN_LIMIT = 200;
+
 function featureCollection(pins: MapPin[], readyIcons: Set<string>) {
+  const fancy = pins.length <= FANCY_PIN_LIMIT;
   return {
     type: "FeatureCollection" as const,
     features: pins.map((p) => {
       const id = pinIconId(p.id);
-      const icon = readyIcons.has(id) ? id : "";
+      const icon = fancy && readyIcons.has(id) ? id : "";
       const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
       return {
         type: "Feature" as const,
@@ -279,6 +291,7 @@ export function MapCanvas({
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
 
+    if (pinsRef.current.length > FANCY_PIN_LIMIT) return;
     const todo = pinsRef.current.filter((p) => {
       const id = pinIconId(p.id);
       return !readyIcons.current.has(id) && !failedIcons.current.has(id);

@@ -222,35 +222,73 @@ async function bumpMemberCount(communityId: string) {
   }
 }
 
-export async function fetchCommunityMembers(communityId: string): Promise<CommunityMember[]> {
-  if (!supabase || !/^[0-9a-f-]{36}$/i.test(communityId)) return [];
-  const { data: rows } = await supabase
-    .from("community_members")
-    .select("user_id, role, badge")
-    .eq("community_id", communityId);
-  if (!rows?.length) return [];
-  const ids = rows.map((r) => s((r as { user_id: string }).user_id));
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id, name, role, company, city, avatar_url")
-    .in("id", ids);
-  const byId = new Map(
-    (profiles ?? []).map((p) => [s((p as { id: string }).id), p as Record<string, unknown>]),
-  );
-  return rows.map((r) => {
-    const row = r as { user_id: string; role: string; badge?: string };
-    const p = byId.get(row.user_id) ?? {};
-    return {
-      userId: row.user_id,
-      role: row.role,
-      badge: row.badge,
-      name: s(p.name, "Member"),
-      roleLabel: p.role ? s(p.role) : undefined,
-      company: p.company ? s(p.company) : undefined,
-      city: p.city ? s(p.city) : undefined,
-      avatarUrl: p.avatar_url ? s(p.avatar_url) : undefined,
-    };
-  });
+/**
+ * A community's members — bounded.
+ *
+ * District communities hold hundreds of members since the bulk import. The old
+ * reader fetched every member row and then every profile in one `.in("id", ids)`
+ * (a URL the gateway rejects, a payload the screen then rendered in full), which
+ * is what froze and closed the app on opening a district. Now: all leadership,
+ * the viewer's own row (the screen derives joined/admin from it), the newest
+ * `limit` plain members, and profiles fetched in chunks. Never throws.
+ */
+export const MEMBER_PAGE = 150;
+
+type MemberRow = { user_id: string; role: string; badge?: string | null };
+
+export async function fetchCommunityMembers(
+  communityId: string,
+  limit = MEMBER_PAGE,
+): Promise<CommunityMember[]> {
+  const client = supabase;
+  if (!client || !/^[0-9a-f-]{36}$/i.test(communityId)) return [];
+  try {
+    const uid = await currentUserId().catch(() => null);
+    const base = () =>
+      client.from("community_members").select("user_id, role, badge").eq("community_id", communityId);
+    const [lead, plain, mine] = await Promise.all([
+      base().neq("role", "member").limit(200),
+      base().eq("role", "member").order("joined_at", { ascending: false }).limit(limit),
+      uid ? base().eq("user_id", uid).limit(1) : Promise.resolve({ data: [] as MemberRow[] }),
+    ]);
+    const seen = new Set<string>();
+    const rows: MemberRow[] = [];
+    for (const r of [
+      ...((mine.data ?? []) as MemberRow[]),
+      ...((lead.data ?? []) as MemberRow[]),
+      ...((plain.data ?? []) as MemberRow[]),
+    ]) {
+      const id = s(r?.user_id);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ user_id: id, role: s(r.role, "member"), badge: r.badge });
+    }
+    if (!rows.length) return [];
+    const ids = rows.map((r) => r.user_id);
+    const byId = new Map<string, Record<string, unknown>>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data: profiles } = await client
+        .from("profiles")
+        .select("id, name, role, company, city, avatar_url")
+        .in("id", ids.slice(i, i + 100));
+      for (const p of profiles ?? []) byId.set(s((p as { id: string }).id), p as Record<string, unknown>);
+    }
+    return rows.map((row) => {
+      const p = byId.get(row.user_id) ?? {};
+      return {
+        userId: row.user_id,
+        role: row.role,
+        badge: row.badge ?? undefined,
+        name: s(p.name) || "Member",
+        roleLabel: p.role ? s(p.role) : undefined,
+        company: p.company ? s(p.company) : undefined,
+        city: p.city ? s(p.city) : undefined,
+        avatarUrl: p.avatar_url ? s(p.avatar_url) : undefined,
+      };
+    });
+  } catch {
+    return [];
+  }
 }
 
 export async function createCommunity(input: {

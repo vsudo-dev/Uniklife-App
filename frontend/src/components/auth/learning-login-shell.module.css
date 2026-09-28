@@ -1,81 +1,386 @@
-.shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(400px, .9fr); background: var(--bg); }
-.story { padding: clamp(28px, 4vw, 64px); background: radial-gradient(ellipse at 65% 45%, #172b4b, #071122 75%); color: #fff; display: flex; flex-direction: column; gap: 28px; min-width: 0; }
-.brand { display: inline-flex; align-items: center; gap: 12px; width: fit-content; color: #fff; text-decoration: none; font-size: 27px; font-weight: 700; letter-spacing: 0; padding-right: 8px; }
-/* The mark is artwork on transparency — no border or plate, which would box
-   in a logo that already has its own gold ring. */
-.mark { width: 44px; height: 44px; object-fit: contain; display: block; }
-.storyBody { margin: auto 0; max-width: 680px; }
-.eyebrow { color: #e3c492; font-size: 10px; letter-spacing: .18em; font-weight: 600; margin-bottom: 16px; }
-.story h2 { font-size: clamp(30px, 3.1vw, 48px); font-weight: 600; line-height: 1.14; letter-spacing: -.035em; }
-.story h2 span { color: #c2d2eb; }
-.description { font-size: 14px; line-height: 1.7; color: #b7c5d9; margin-top: 18px; }
-.collage { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 32px; padding: 4px; }
-.scene { position: relative; aspect-ratio: 1.2; border-radius: 18px; overflow: hidden; border: 1px solid #ffffff30; background: #17253b; box-shadow: 0 16px 32px #0004; }
-.scene:nth-child(1) { transform: rotate(-3deg); }
-.scene:nth-child(2) { transform: translateY(8px) rotate(3deg); }
-.scene:nth-child(3) { transform: rotate(-2deg); }
-.scene:nth-child(4) { transform: translateY(8px) rotate(2deg); }
-.photo { position: absolute; left: 0; right: 0; top: 50%; aspect-ratio: 1; transform: translateY(-50%); background-image: url('/images/auth/venu-learning-sheet.png'); background-size: 200% 200%; }
-.scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 45%, #040b19e8); }
-.scene figcaption { position: absolute; bottom: 14px; left: 14px; right: 12px; display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 500; z-index: 1; }
-.scene figcaption svg { color: #e3c492; flex-shrink: 0; }
-.signature { color: #95a8c3; font-size: 11px; margin-top: 20px; }
-.main { min-width: 0; padding: 56px clamp(24px, 4vw, 72px); display: flex; align-items: center; justify-content: center; background: var(--bg); }
-.form { width: 100%; max-width: 430px; }
+/* Login shell — navy story panel (left), sign-in card (right).
+   Layout modelled on the owner's reference (2026-09-28): gold second line,
+   four feature tiles, a large portrait blended into the panel with a glow
+   ring and a handwritten "Learn · Connect · Grow · Belong", a glass card with
+   the scene strip and the BOSS → VKM staircase, and the form in a raised
+   card with a trust row. Platform colours only: navy + gold. */
+
+.shell {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --gold: #e3c492;
+  --gold-deep: #c9a45c;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(420px, 1fr);
+  background: var(--bg);
+}
+
+/* ================================================================ story */
+.story {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: clamp(22px, 2.6vw, 40px) clamp(24px, 3vw, 52px);
+  background:
+    radial-gradient(60% 55% at 78% 42%, #1e3a66 0%, transparent 70%),
+    radial-gradient(90% 80% at 10% 100%, #0b1d3a 0%, transparent 70%),
+    linear-gradient(160deg, #0c1c38 0%, #081630 50%, #050e20 100%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Warm gold light low on the right, like the reference's stage glow. */
+.story::before {
+  content: "";
+  position: absolute;
+  inset: auto -10% -25% 35%;
+  height: 70%;
+  background: radial-gradient(closest-side, #c9a45c38, transparent 75%);
+  animation: drift 16s var(--ease-soft) infinite alternate;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; position: relative; z-index: 3; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font-size: 26px; font-weight: 700; }
+.mark { width: 42px; height: 42px; object-fit: contain; display: block; }
+.brand:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 10px; }
+.pillars { display: flex; gap: clamp(16px, 2vw, 32px); font-size: 15px; color: #c2d2eb; margin-right: 34%; }
+.pillars span { position: relative; }
+.pillars span::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; border-radius: 2px; background: var(--gold); transform: scaleX(0); transition: transform .35s var(--ease-out); }
+.pillars span:hover::after { transform: scaleX(1); }
+
+/* A column that fills the panel: headline + tiles at the top, the photo card
+   and level line anchored to the bottom, so no empty band is left below. */
+.storyBody { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; width: min(100%, 680px); margin-top: clamp(20px, 4dvh, 48px); }
+.eyebrow { color: var(--gold); font-size: 11px; letter-spacing: .2em; font-weight: 600; margin-bottom: 14px; animation: rise .7s var(--ease-out) both; }
+.story h2 { font-size: clamp(30px, 3.1vw, 50px); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; animation: rise .7s .06s var(--ease-out) both; }
+.story h2 span {
+  background: linear-gradient(95deg, #f3dfb6 0%, var(--gold) 45%, var(--gold-deep) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.description { max-width: 46ch; font-size: 15px; line-height: 1.6; color: #b7c5d9; margin-top: 16px; animation: rise .7s .12s var(--ease-out) both; }
+
+/* ----------------------------------------------------- feature tiles */
+.features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 480px; margin-top: auto; padding-top: 22px; list-style: none; }
+.features li { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-size: 13px; font-weight: 600; line-height: 1.25; color: #e8eef7; animation: rise .6s calc(.2s + var(--i) * .07s) var(--ease-out) both; }
+.featureIcon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--t) 80%, #fff) 0%, var(--t) 55%, color-mix(in srgb, var(--t) 60%, #020617) 100%);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 10px 22px -10px color-mix(in srgb, var(--t) 80%, #000);
+  transition: transform .35s var(--ease-out);
+}
+.features li:hover .featureIcon { transform: translateY(-3px) scale(1.04); }
+
+/* ----------------------------------------------------- portrait */
+.portrait {
+  position: absolute;
+  right: -4%;
+  top: 16%;
+  bottom: 4%;
+  width: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.ring, .ring2 {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+.ring { width: 78%; border: 1px solid #e3c49240; box-shadow: 0 0 80px -10px #c9a45c40 inset, 0 0 60px -20px #c9a45c55; animation: pulse 7s var(--ease-soft) infinite alternate; }
+.ring2 { width: 104%; border: 1px solid #ffffff12; animation: spin 60s linear infinite; }
+.portraitImg {
+  position: absolute;
+  inset: 4% 0 0 6%;
+  width: 94%;
+  height: 96%;
+  object-fit: cover;
+  object-position: 50% 0%;
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 1s var(--ease-soft), transform 6s linear;
+  /* Blend into the navy: no hard photo edge anywhere. */
+  /* Two masks multiplied: a soft oval AND a fade on every side, so no photo
+     edge ever shows, whatever the background of the shot. */
+  /* Oval fade INTERSECTED with a short top fade: the oval keeps the whole
+     head (object-position crops from the top), the top fade removes the
+     straight photo edge above the hair. */
+  -webkit-mask-image: radial-gradient(ellipse 54% 62% at 50% 40%, #000 48%, transparent 76%), linear-gradient(to bottom, transparent 0%, #000 9%);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(ellipse 54% 62% at 50% 40%, #000 48%, transparent 76%), linear-gradient(to bottom, transparent 0%, #000 9%);
+  mask-composite: intersect;
+  will-change: opacity, transform;
+}
+.portraitOn { opacity: 1; transform: scale(1); }
+.script {
+  position: absolute;
+  right: 10%;
+  top: -13%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-family: "Segoe Script", "Bradley Hand", "Brush Script MT", "Snell Roundhand", cursive;
+  font-size: clamp(15px, 1.35vw, 21px);
+  line-height: 1.15;
+  color: var(--gold);
+  transform: rotate(-14deg);
+  text-shadow: 0 2px 12px #0008;
+}
+.script span { opacity: 0; animation: write .6s var(--ease-out) forwards; }
+.script span:nth-child(1) { animation-delay: .5s; }
+.script span:nth-child(2) { animation-delay: .75s; margin-left: 10px; }
+.script span:nth-child(3) { animation-delay: 1s; margin-left: 22px; }
+.script span:nth-child(4) { animation-delay: 1.25s; margin-left: 34px; }
+
+/* ----------------------------------------------------- glass card */
+.glass {
+  position: relative;
+  margin-top: 16px;
+  margin-bottom: 0;
+  width: min(100%, 720px);
+  display: grid;
+  display: block;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #ffffff14, #ffffff06);
+  border: 1px solid #ffffff22;
+  box-shadow: 0 24px 48px -24px #000c, inset 0 1px 0 #ffffff18;
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  animation: rise .8s .35s var(--ease-out) both;
+}
+.glassMain { min-width: 0; }
+.strip { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: 8px; height: clamp(84px, 11dvh, 112px); }
+.tile {
+  position: relative;
+  height: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  border: 1.5px solid #ffffff1f;
+  background: #17253b;
+  cursor: pointer;
+  opacity: .72;
+  transition: opacity .35s var(--ease-soft), transform .35s var(--ease-out), border-color .35s;
+}
+.tile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 8%; display: block; transition: transform .6s var(--ease-out); transform-origin: 50% 20%; }
+.tile:hover { opacity: 1; transform: translateY(-2px); }
+.tile:hover img { transform: scale(1.06); }
+.tileOn { opacity: 1; border-color: var(--gold); }
+.tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tilePlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffffe6;
+  color: #0c1c38;
+  box-shadow: 0 6px 16px #0007;
+  animation: pop .45s var(--ease-out) both;
+}
+.tilePlay svg { margin-left: 2px; fill: currentColor; }
+.tileTimer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold); transform-origin: left; animation: timer linear both; }
+.glassFoot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.quote { font-size: 15px; font-style: italic; color: var(--gold); letter-spacing: -.005em; }
+.nowShowing { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c2d2eb; white-space: nowrap; animation: rise .5s var(--ease-out) both; }
+.nowShowing svg { color: var(--gold); }
+
+.signature { position: relative; z-index: 2; padding-top: 14px; color: #95a8c3; font-size: 12px; }
+
+/* ----------------------------------------------------- trust banner */
+.trustBanner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+  padding: 12px 16px;
+  width: min(100%, 720px);
+  border-radius: 18px;
+  background: linear-gradient(100deg, #e3c49214, #ffffff08 60%);
+  border: 1px solid #e3c49230;
+  animation: rise .7s .3s var(--ease-out) both;
+}
+.trustIcon { flex-shrink: 0; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: #0c1c38; background: linear-gradient(135deg, #f3dfb6, var(--gold-deep)); box-shadow: 0 6px 16px -8px #c9a45c; }
+.trustCopy { min-width: 0; flex: 1; }
+.trustCopy p { font-size: 14px; color: #e8eef7; line-height: 1.3; white-space: nowrap; }
+.trustCopy b { color: var(--gold); font-weight: 800; }
+.trustCopy span { display: block; margin-top: 2px; font-size: 11.5px; color: #95a8c3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.faces i:nth-child(n+9) { display: none; }
+.faces { display: flex; align-items: center; margin-left: auto; padding-left: 8px; }
+.faces i, .faces em {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -8px;
+  border-radius: 50%;
+  border: 2px solid #0c1c38;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: normal;
+  color: #fff;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--t) 75%, #fff), var(--t));
+  animation: pop .45s calc(.45s + var(--i, 0) * .05s) var(--ease-out) both;
+}
+.faces em { width: auto; padding: 0 9px; border-radius: 999px; color: #0c1c38; background: linear-gradient(135deg, #f3dfb6, var(--gold)); position: relative; }
+.faces em::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 2px solid #0c1c38; }
+
+/* ----------------------------------------------------- level path (one line) */
+.path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; list-style: none; padding: 0; animation: rise .7s .45s var(--ease-out) both; }
+.pathStep {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, #ffffff30);
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  color: #e8eef7;
+  font-size: 12px;
+  transition: background .5s var(--ease-soft), box-shadow .5s var(--ease-soft), transform .5s var(--ease-out);
+}
+.pathStep strong { font-weight: 800; letter-spacing: .02em; }
+.pathStep em { font-style: normal; color: var(--gold); font-size: 12px; }
+/* The arrow between steps. */
+.pathStep + .pathStep::before { content: "→"; position: absolute; left: -11px; top: 50%; translate: 0 -52%; font-size: 11px; color: #95a8c3; }
+.pathStep + .pathStep { margin-left: 10px; }
+.pathOn { background: var(--c); box-shadow: 0 0 0 1px #ffffff40, 0 6px 18px -6px var(--c); transform: translateY(-1px); }
+
+/* ================================================================ form */
+.main {
+  position: relative;
+  min-width: 0;
+  padding: 28px clamp(24px, 3.2vw, 56px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background:
+    radial-gradient(60% 40% at 80% 0%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 70%),
+    var(--bg);
+}
+.inviteNote { align-self: flex-end; font-size: 13px; color: var(--ink-3); animation: rise .6s var(--ease-out) both; }
+.inviteNote::before { content: "●"; color: var(--gold-deep); margin-right: 6px; font-size: 9px; vertical-align: 2px; }
+.formCard {
+  width: 100%;
+  max-width: 470px;
+  padding: clamp(24px, 3vw, 36px);
+  border-radius: 24px;
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  box-shadow: 0 1px 0 #fff inset, 0 30px 60px -30px color-mix(in srgb, var(--brand) 35%, transparent), 0 8px 24px -16px #0f172a33;
+  animation: cardIn .7s .08s var(--ease-out) both;
+}
+.form { width: 100%; }
 .form :global(.ub-auth-card) { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; backdrop-filter: none; --tw-ring-shadow: 0 0 #0000; }
 .form :global(.ub-auth-logo), .form :global(.ub-auth-eyebrow) { display: none; }
-.form :global(.ub-auth-title) { font-size: 32px; line-height: 1.2; letter-spacing: -.025em; }
-.form :global(.ub-auth-sub) { font-size: 14px; max-width: 38ch; margin-top: 10px; }
+.form :global(.ub-auth-title) { font-size: 30px; line-height: 1.15; letter-spacing: -.03em; }
+.form :global(.ub-auth-title .ub-auth-accent) { color: var(--brand); position: relative; z-index: 0; }
+.form :global(.ub-auth-title .ub-auth-accent)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--gold) 45%, transparent); z-index: -1; }
+.form :global(.ub-auth-sub) { font-size: 14px; max-width: 40ch; margin-top: 8px; }
+.form :global(.ub-login-cta) { gap: 8px; transition: transform .2s var(--ease-out), box-shadow .2s var(--ease-out); }
+.form :global(.ub-login-cta:hover:not(:disabled)) { transform: translateY(-1px); box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--brand) 70%, transparent); }
+.form :global(.ub-login-cta:hover:not(:disabled) .ub-cta-arrow) { transform: translateX(3px); }
+.form :global(.ub-cta-arrow) { transition: transform .25s var(--ease-out); }
 .form input { scroll-margin-block: 100px; }
-.brand:focus-visible { outline: 2px solid #e3c492; outline-offset: 6px; border-radius: 10px; }
-@media (min-width: 1500px) { .storyBody { align-self: center; width: 100%; } .scene { aspect-ratio: 1.35; } }
-@media (max-width: 1023px) {
-  .shell { grid-template-columns: 1fr; }
-  .story { padding: 24px max(24px, env(safe-area-inset-left)); gap: 22px; }
-  .storyBody { max-width: 680px; width: 100%; margin: 0 auto; }
-  .story h2 { font-size: 30px; }
+
+.trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.trust li { display: flex; gap: 8px; align-items: flex-start; font-size: 11px; line-height: 1.35; color: var(--ink-3); }
+.trust li svg { flex-shrink: 0; margin-top: 1px; color: var(--brand); }
+.trust li:nth-child(3) svg { color: var(--gold-deep); }
+.trust b { display: block; font-size: 12px; font-weight: 700; color: var(--ink); }
+.footer { width: 100%; max-width: 470px; }
+
+/* ================================================================ keyframes */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes drift { from { transform: translate3d(-4%, 0, 0); } to { transform: translate3d(4%, -3%, 0); } }
+@keyframes pulse { from { opacity: .7; scale: 1; } to { opacity: 1; scale: 1.03; } }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes write { from { opacity: 0; transform: translateX(-8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes pop { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
+@keyframes timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ================================================================ responsive */
+/* Desktop is exactly one screen — nothing scrolls. The panels clip rather
+   than scroll; the height steps below shrink the content to fit instead. */
+@media (min-width: 1024px) {
+  .shell { height: 100dvh; min-height: 0; overflow: hidden; }
+  .story, .main { min-height: 0; overflow: hidden; }
+}
+/* Narrower desktops: fade the portrait behind the text, keep everything else. */
+@media (max-width: 1360px) and (min-width: 1024px) {
+  .portrait { width: 48%; right: -10%; opacity: .55; }
+  .pillars { margin-right: 0; }
+  .script { display: none; }
+}
+@media (max-height: 820px) and (min-width: 1024px) {
   .description, .signature { display: none; }
-  .collage { grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; }
-  .scene { aspect-ratio: 1; border-radius: 14px; }
-  .scene figcaption { font-size: 10px; left: 8px; bottom: 10px; gap: 5px; flex-wrap: wrap; }
-  .main { padding: 32px 24px max(32px, env(safe-area-inset-bottom)); }
+  .storyBody { margin-top: 16px; }
+  .featureIcon { width: 46px; height: 46px; border-radius: 14px; }
+  .trust, .inviteNote { display: none; }
+  .main { padding-top: 16px; padding-bottom: 12px; gap: 10px; }
+  .formCard { padding: 22px 26px; }
+  .form :global(.ub-auth-title) { font-size: 26px; }
 }
-@media (max-width: 420px) { .scene figcaption span { display: none; } .story h2 { font-size: 26px; } .eyebrow { font-size: 9px; } .form :global(.ub-auth-title) { font-size: 28px; } }
-@media (max-height: 600px) and (max-width: 1023px) { .storyBody { display: none; } }
-/* Compact login: bounded artwork, no oversized promotional column. */
-.shell { min-height: 100dvh; grid-template-columns: minmax(0, 1fr) minmax(380px, 1fr); }
-.story { padding: clamp(24px, 3vw, 44px); gap: 18px; }
-.storyBody { max-width: 440px; width: 100%; align-self: center; }
-.story h2 { font-size: clamp(26px, 2.5vw, 36px); }
-.description { font-size: 13px; margin-top: 12px; }
-.collage { max-width: 340px; margin: 22px auto 0; gap: 10px; }
-.scene { aspect-ratio: 1.4; box-shadow: none; border-radius: 12px; }
-.scene:nth-child(n) { transform: none; }
-.signature { margin-top: 0; }
-.main { padding: 24px clamp(24px, 4vw, 56px); }
-.form :global(.ub-auth-title) { font-size: 28px; }
-@media (min-width: 1024px) and (min-height: 680px) {
-  .shell { height: 100dvh; }
-  .story { min-height: 0; }
-  .collage { max-width: min(340px, 43dvh); }
+@media (max-height: 620px) and (min-width: 1024px) {
+  .features { display: none; }
 }
+@media (max-width: 1360px) and (min-width: 1024px) {
+  .faces i:nth-child(n+7) { display: none; }
+  .trustCopy span { display: none; }
+}
+@media (max-height: 700px) and (min-width: 1024px) {
+  .story h2 { font-size: clamp(26px, 2.6vw, 38px); }
+  .featureIcon { width: 42px; height: 42px; border-radius: 12px; }
+  .features li { font-size: 12px; gap: 7px; }
+  .strip { height: 76px; }
+  .form :global(.ub-auth-card-body) { margin-top: 12px; }
+  .form :global(.ub-login-fields) { gap: 10px; }
+}
+/* Phones and tablets: the form is the page; the story collapses to the brand. */
 @media (max-width: 1023px) {
   .shell { display: flex; flex-direction: column; }
-  .story { padding: 18px 24px 8px; background: var(--bg); }
+  .story { padding: 18px 24px 8px; background: var(--bg); color: var(--ink); }
+  .story::before, .portrait, .pillars, .storyBody, .signature { display: none; }
   .brand { color: var(--ink); font-size: 23px; }
-  .mark { color: var(--brand); border-color: var(--line); width: 36px; height: 36px; }
-  .storyBody, .signature { display: none; }
-  .main { flex: 1; padding: 16px 24px max(18px, env(safe-area-inset-bottom)); }
+  .mark { width: 36px; height: 36px; }
+  .main { flex: 1; justify-content: flex-start; padding: 12px 16px max(18px, env(safe-area-inset-bottom)); }
+  .inviteNote { display: none; }
+  .formCard { padding: 22px 18px; border-radius: 20px; }
+  .form :global(.ub-auth-title) { font-size: 26px; }
+  .trust { grid-template-columns: 1fr; gap: 8px; }
 }
-@media (max-height: 760px) {
-  .description, .signature { display: none; }
-  .form :global(.ub-auth-card-body) { margin-top: 16px; }
-  .form :global(.ub-login-fields) { gap: 12px; }
-  .main { padding-top: 16px; padding-bottom: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .story::before, .eyebrow, .story h2, .description, .features li, .glass, .formCard, .inviteNote, .ring, .ring2, .tileTimer, .tilePlay, .nowShowing, .path, .trustBanner, .faces i, .faces em { animation: none !important; }
+  .script span { animation: none !important; opacity: 1; }
+  .portraitImg, .tile, .tile img, .featureIcon, .pathStep { transition: none !important; }
 }
-/* One readable hero portrait instead of four miniature cards. */
-.collage { display: block; width: min(100%, 380px); max-width: 380px; margin-top: 20px; }
-.scene { aspect-ratio: 1.25; border-radius: 18px; }
-.scene:not(:first-child) { display: none; }
-.scene figcaption { font-size: 13px; left: 16px; bottom: 16px; }
-@media (min-width: 1024px) and (min-height: 680px) { .collage { max-width: min(380px, 48dvh); } }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSurfaces } from "@/lib/surfaces";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
@@ -473,13 +474,21 @@ function HubCardBubble({
 /* Desktop left panel */
 export function ExperiencePanel() {
   const showcase = useAuthShowcase();
-  const stats = showcase?.stats ?? [
-    { key: "businesses" as const, label: "Businesses", value: 0 },
-    { key: "members" as const, label: "Members", value: 0 },
-    { key: "cities" as const, label: "Cities", value: 0 },
-    { key: "communities" as const, label: "Communities", value: 0 },
-  ];
-  const hubs = showcase?.hubs ?? [];
+  const { communities: communitiesOn } = useSurfaces();
+  const stats = useMemo(() => {
+    const all = showcase?.stats ?? [
+      { key: "businesses" as const, label: "Businesses", value: 0 },
+      { key: "members" as const, label: "Members", value: 0 },
+      { key: "cities" as const, label: "Cities", value: 0 },
+      { key: "communities" as const, label: "Communities", value: 0 },
+    ];
+    /* Communities is held back (surface.communities, opt-in) — no stat for it. */
+    return communitiesOn ? all : all.filter((st) => st.key !== "communities");
+  }, [showcase?.stats, communitiesOn]);
+  const hubs = useMemo(
+    () => (showcase?.hubs ?? []).filter((h) => communitiesOn || h.kind !== "community"),
+    [showcase?.hubs, communitiesOn],
+  );
   const loaded = !!showcase?.loaded;
   const hero = useMemo(() => buildAuthHeroLines(stats), [stats]);
 
@@ -588,12 +597,17 @@ export function ExperiencePanel() {
  */
 export function MobileAuthHero() {
   const showcase = useAuthShowcase();
-  const stats = showcase?.stats ?? [
-    { key: "businesses" as const, label: "Businesses", value: 0 },
-    { key: "members" as const, label: "Members", value: 0 },
-    { key: "cities" as const, label: "Cities", value: 0 },
-    { key: "communities" as const, label: "Communities", value: 0 },
-  ];
+  const { communities: communitiesOn } = useSurfaces();
+  const stats = useMemo(() => {
+    const all = showcase?.stats ?? [
+      { key: "businesses" as const, label: "Businesses", value: 0 },
+      { key: "members" as const, label: "Members", value: 0 },
+      { key: "cities" as const, label: "Cities", value: 0 },
+      { key: "communities" as const, label: "Communities", value: 0 },
+    ];
+    /* Communities is held back (surface.communities, opt-in) — no stat for it. */
+    return communitiesOn ? all : all.filter((st) => st.key !== "communities");
+  }, [showcase?.stats, communitiesOn]);
   const loaded = !!showcase?.loaded;
   const hero = useMemo(() => buildAuthHeroLines(stats), [stats]);
   const [i, setI] = useState(0);

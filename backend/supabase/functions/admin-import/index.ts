@@ -56,7 +56,34 @@ type Row = {
   uniklife_journey?: string;
   /** One or more group/channel names, comma, semicolon or pipe separated. */
   groups?: string;
-};
+  /** Communities to join by name or slug, comma separated (migration 0262). */
+  communities?: string;
+} & Partial<Record<(typeof DETAIL_KEYS)[number], string>>;
+
+/**
+ * The optional columns of the richer template, written by
+ * import_set_member_details (migration 0261) — profile first, then the member's
+ * business page. Keep in step with IMPORT_FIELDS in frontend/src/lib/csv.ts.
+ */
+const DETAIL_KEYS = [
+  "state",
+  "country",
+  "headline",
+  "about",
+  "website",
+  "languages",
+  "skills",
+  "interests",
+  "business_description",
+  "business_address",
+  "business_phone",
+  "business_email",
+  "business_website",
+  "gstin",
+  "msme",
+  "exporter",
+  "years_in_business",
+] as const;
 
 type Outcome = {
   row: number;
@@ -67,6 +94,8 @@ type Outcome = {
   districtUnmatched?: boolean;
   /** Group/channel names on this row that matched nothing. */
   unmatchedGroups?: string[];
+  /** Community names on this row that matched nothing. */
+  unmatchedCommunities?: string[];
 };
 
 const clean = (v: unknown) => String(v ?? "").trim();
@@ -121,6 +150,9 @@ const normName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
  * imports; there is no hurry that is worth the domain's reputation.
  */
 const WELCOME_SEND_GAP_MS = 1200;
+
+/** import_join_communities' comparison (0262): normName, with an en dash read as a hyphen. */
+const commKey = (s: string) => normName(s.replace(/\u2013/g, "-"));
 
 /** A password nobody needs to know: sign-in is by email OTP. */
 function randomPassword(): string {
@@ -250,7 +282,58 @@ Deno.serve(async (req) => {
   const action = body.action ?? "";
 
   /* ============================== start ================================== */
+  /* ============================== names ==================================
+     Every value the name-matched columns accept, straight from the live
+     tables, so whoever fills the sheet copies real names instead of guessing.
+     Staff-only like the rest of this function; read-only. */
+  if (action === "names") {
+    const [{ data: convs }, { data: comms }] = await Promise.all([
+      sb.from("conversations")
+        .select("kind, title, slug, programme, community_id")
+        .is("archived_at", null)
+        .neq("kind", "direct")
+        .order("title"),
+      sb.from("communities")
+        .select("name, slug, district, verified")
+        .is("deleted_at", null)
+        .order("name"),
+    ]);
+    return json({
+      levels: JOURNEY_KEYS.map((k) => k.toUpperCase()),
+      conversations: (convs ?? []).map((c) => {
+        const r = c as { kind: string; title: string | null; slug: string | null; programme: string | null; community_id: string | null };
+        return {
+          kind: r.kind,
+          name: r.title ?? "",
+          slug: r.slug ?? "",
+          note: r.programme
+            ? `automatic for ${r.programme.toUpperCase()} members`
+            : r.community_id
+              ? "community chat — joined automatically with the community"
+              : "",
+        };
+      }),
+      communities: (comms ?? []).map((c) => {
+        const r = c as { name: string; slug: string | null; district: string | null; verified: boolean | null };
+        return { name: r.name, slug: r.slug ?? "", district: r.district ?? "", official: r.verified === true };
+      }),
+    });
+  }
+
   if (action === "start") {
+    /* Refuse up front rather than let every welcome email fail one by one:
+       without the shared secret comm-gateway rejects the call, and a whole
+       import would finish "successfully" with nobody emailed. */
+    const wantsWelcome = body.dry_run !== true && body.options?.send_welcome === true;
+    const mailSecret = Deno.env.get("INTERNAL_FUNCTION_SECRET") ??
+      Deno.env.get("SEND_NOTIFICATION_SECRET") ?? "";
+    if (wantsWelcome && !mailSecret) {
+      return json({
+        error:
+          "Welcome emails are not set up on the server (INTERNAL_FUNCTION_SECRET is missing). " +
+          "Untick “Send a welcome email”, or ask an admin to set the secret, then try again.",
+      }, 400);
+    }
     const { data, error } = await sb
       .from("user_import_jobs")
       .insert({
@@ -294,6 +377,7 @@ Deno.serve(async (req) => {
     /* ---- validate + de-duplicate within the chunk ----------------------- */
     const outcomes: Outcome[] = [];
     const journeyWrites: { id: string; level: string }[] = [];
+    const detailWrites: Record<string, string>[] = [];
     const usable: { row: Row; index: number; email: string }[] = [];
     const seen = new Set<string>();
 
@@ -399,6 +483,18 @@ Deno.serve(async (req) => {
         }
       }
 
+      const anyComms = usable.some((u) => groupNamesOf(u.row.communities).length > 0);
+      const knownComms = new Set<string>();
+      if (anyComms) {
+        const { data: cs } = await sb.from("communities").select("name, slug").is("deleted_at", null);
+        for (const c of cs ?? []) {
+          const n = (c as { name?: string }).name;
+          const sl = (c as { slug?: string }).slug;
+          if (n) knownComms.add(commKey(n));
+          if (sl) knownComms.add(commKey(sl));
+        }
+      }
+
       for (const u of usable) {
         /* The member-level check that used to live here now runs for every
            row, dry run or not, before any account is created — see the guard
@@ -412,6 +508,10 @@ Deno.serve(async (req) => {
           status: existing.has(u.email) ? "updated" : "created",
           districtUnmatched: joinDistrict && !!d && !matched.has(d),
           unmatchedGroups: missedGroups.length ? missedGroups : undefined,
+          unmatchedCommunities: (() => {
+            const m = groupNamesOf(u.row.communities).filter((n) => !knownComms.has(commKey(n)));
+            return m.length ? m : undefined;
+          })(),
         });
       }
       return json({ results: outcomes, counts: tally(outcomes), dryRun: true });
@@ -567,10 +667,30 @@ Deno.serve(async (req) => {
         }
       }
 
+      /* ---- named communities (migration 0262) ----------------------------
+         Same shape as groups: unknown names come back instead of failing the
+         row. Joining a community also joins its chat group, by trigger. */
+      let unmatchedCommunities: string[] | undefined;
+      const wantedComms = groupNamesOf(c.u.row.communities);
+      if (wantedComms.length) {
+        const { data: cRes, error: cErr } = await sb.rpc("import_join_communities", {
+          p_user: c.userId,
+          p_names: wantedComms,
+        });
+        if (cErr) {
+          console.error("community join failed:", cErr.message);
+          unmatchedCommunities = wantedComms;
+        } else {
+          const miss = (cRes as { unmatched?: unknown } | null)?.unmatched;
+          if (Array.isArray(miss) && miss.length) unmatchedCommunities = miss.map((m) => String(m));
+        }
+      }
+
       outcomes.push({
         row: c.u.index,
         email: c.u.email,
         status: c.isNew ? "created" : "updated",
+        unmatchedCommunities,
         districtUnmatched: r.district_unmatched === true,
         unmatchedGroups,
       });
@@ -579,6 +699,12 @@ Deno.serve(async (req) => {
          See the guard above the dry-run block. */
       const stage = journeyOf(c.u.row.uniklife_journey) ?? "boss";
       journeyWrites.push({ id: c.userId, level: stage });
+      const d: Record<string, string> = { id: c.userId };
+      for (const k of DETAIL_KEYS) {
+        const v = clean(c.u.row[k]);
+        if (v) d[k] = v.slice(0, 2000);
+      }
+      if (Object.keys(d).length > 1) detailWrites.push(d);
     }
 
     /* ---- Uniklife stage --------------------------------------------------
@@ -622,6 +748,47 @@ Deno.serve(async (req) => {
       if (pErr) console.error("must_set_password write failed:", pErr.message);
     }
 
+    let levelWriteError: string | null = null;
+    if (journeyWrites.length) {
+      const { error: jErr } = await sb.rpc("import_set_member_levels", {
+        p_rows: journeyWrites,
+      });
+      if (jErr) {
+        // The accounts themselves are real, so the import still stands — but a
+        // silent failure here is exactly what produced a whole sheet of wrong
+        // levels, so it goes on the job's error list and back to the browser.
+        // Re-running the same sheet repairs the levels.
+        levelWriteError = jErr.message;
+        console.error("uniklife stage write failed:", jErr.message);
+        await sb.from("user_import_errors").insert({
+          job_id: jobId,
+          row_number: null,
+          email: null,
+          reason: `member levels not applied to ${journeyWrites.length} row(s): ${jErr.message}`,
+          raw: null,
+        });
+      }
+    }
+
+    /* ---- profile + business-page details (migration 0261) ---------------
+       The optional columns of the richer template. One set-based call per
+       chunk; a blank cell never overwrites anything, so re-running a sheet
+       cannot wipe what a member has since written themselves. A failure here
+       leaves the accounts standing and is reported like a level failure. */
+    if (detailWrites.length) {
+      const { error: dErr } = await sb.rpc("import_set_member_details", { p_rows: detailWrites });
+      if (dErr) {
+        console.error("member details write failed:", dErr.message);
+        await sb.from("user_import_errors").insert({
+          job_id: jobId,
+          row_number: null,
+          email: null,
+          reason: `profile/business details not applied to ${detailWrites.length} row(s): ${dErr.message}`,
+          raw: null,
+        });
+      }
+    }
+
     /* ---- the welcome email ----------------------------------------------
        AFTER the must_set_password write, never before. The email says the
        password is temporary and will have to be replaced at first sign-in;
@@ -655,28 +822,6 @@ Deno.serve(async (req) => {
         if (ok) welcomeSent++;
         else welcomeFailed++;
         await new Promise((r) => setTimeout(r, WELCOME_SEND_GAP_MS));
-      }
-    }
-
-    let levelWriteError: string | null = null;
-    if (journeyWrites.length) {
-      const { error: jErr } = await sb.rpc("import_set_member_levels", {
-        p_rows: journeyWrites,
-      });
-      if (jErr) {
-        // The accounts themselves are real, so the import still stands — but a
-        // silent failure here is exactly what produced a whole sheet of wrong
-        // levels, so it goes on the job's error list and back to the browser.
-        // Re-running the same sheet repairs the levels.
-        levelWriteError = jErr.message;
-        console.error("uniklife stage write failed:", jErr.message);
-        await sb.from("user_import_errors").insert({
-          job_id: jobId,
-          row_number: null,
-          email: null,
-          reason: `member levels not applied to ${journeyWrites.length} row(s): ${jErr.message}`,
-          raw: null,
-        });
       }
     }
 
@@ -758,6 +903,8 @@ function tally(outcomes: Outcome[]) {
   // is one typo to fix. Capped so a wrecked column cannot bloat the response.
   const names = new Set<string>();
   for (const o of outcomes) for (const n of o.unmatchedGroups ?? []) names.add(n);
+  const commNames = new Set<string>();
+  for (const o of outcomes) for (const n of o.unmatchedCommunities ?? []) commNames.add(n);
   return {
     created: outcomes.filter((o) => o.status === "created").length,
     updated: outcomes.filter((o) => o.status === "updated").length,
@@ -766,5 +913,7 @@ function tally(outcomes: Outcome[]) {
     districtUnmatched: outcomes.filter((o) => o.districtUnmatched).length,
     groupsUnmatched: outcomes.filter((o) => (o.unmatchedGroups ?? []).length > 0).length,
     unmatchedGroupNames: [...names].slice(0, 25),
+    communitiesUnmatched: outcomes.filter((o) => (o.unmatchedCommunities ?? []).length > 0).length,
+    unmatchedCommunityNames: [...commNames].slice(0, 25),
   };
 }

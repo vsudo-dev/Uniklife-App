@@ -13,6 +13,7 @@
  * model: a link a model writes is a link that can 404.
  */
 
+import { useSurfaces } from "@/lib/surfaces";
 import {
   Building2,
   CalendarDays,
@@ -67,7 +68,10 @@ const META: Record<
  * with the reply. A row of pills does that in a fraction of the height: icon
  * for the kind, the name, and the detail only where it fits.
  */
-export function AiRefs({ refs }: { refs: AiRef[] }) {
+export function AiRefs({ refs: allRefs }: { refs: AiRef[] }) {
+  /* No chips into the held-back Communities section while it is off. */
+  const { communities: communitiesOn } = useSurfaces();
+  const refs = communitiesOn ? allRefs : (allRefs ?? []).filter((r) => r.type !== "community");
   if (!refs?.length) return null;
   return (
     <div className="mt-3">

@@ -10,6 +10,15 @@ type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
+/** Imported businesses carry a city-centre pin, not a real address (0264). */
+export function isApproximateLocation(metadata: unknown): boolean {
+  return (
+    !!metadata &&
+    typeof metadata === "object" &&
+    (metadata as Row).location_source === "city_centre"
+  );
+}
+
 /** Map a Supabase `businesses` row → UI Business (real fields only). */
 export function mapBusinessRow(r: Row): Business {
   const latRaw = r.lat;
@@ -36,6 +45,7 @@ export function mapBusinessRow(r: Row): Business {
     name: s(r.name),
     category: s(r.category),
     city: s(r.city),
+    district: s(r.district) || undefined,
     response: s(r.response_time, "—"),
     years: n(r.years),
     gst: r.gst === true,
@@ -52,6 +62,7 @@ export function mapBusinessRow(r: Row): Business {
     website: s(r.website) || undefined,
     verified: r.verified === true || r.gst === true,
     trustScore: n(r.trust_score) || undefined,
+    approximate: isApproximateLocation(r.metadata),
   };
 }
 

@@ -77,8 +77,13 @@ export default function LeaderboardScreen() {
   const [guideOpen, setGuideOpen] = useState(false);
 
   const visibleFilters = useMemo(
-    () => FILTERS.filter((item) => item.id !== "learning" || surfaces.learning),
-    [surfaces.learning],
+    () =>
+      FILTERS.filter(
+        (item) =>
+          (item.id !== "learning" || surfaces.learning) &&
+          (item.id !== "community" || surfaces.communities),
+      ),
+    [surfaces.learning, surfaces.communities],
   );
   const activeFilter = visibleFilters.some((item) => item.id === filter)
     ? filter
@@ -127,7 +132,13 @@ export default function LeaderboardScreen() {
   );
   const showPodium =
     query.trim().length === 0 && activeFilter === "all" && ranked.length >= 3;
-  const list = showPodium ? ranked.slice(3) : ranked;
+  const fullList = showPodium ? ranked.slice(3) : ranked;
+  /* Rendered in steps of 30 inside the ScrollView: the board holds up to 150
+     members since the import, and mounting every row (avatar, badges) at once
+     was a visible stall on open. Resets when the filter or query changes. */
+  const [shownCount, setShownCount] = useState(30);
+  useEffect(() => setShownCount(30), [activeFilter, query]);
+  const list = fullList.slice(0, shownCount);
   const you =
     myId == null
       ? null
@@ -293,7 +304,7 @@ export default function LeaderboardScreen() {
               <View style={s.listBlock}>
                 {showPodium ? (
                   <Text style={s.listLabel}>
-                    {list.length} more
+                    {fullList.length} more
                   </Text>
                 ) : null}
                 <View style={s.rankList}>
@@ -307,6 +318,18 @@ export default function LeaderboardScreen() {
                     />
                   ))}
                 </View>
+                {fullList.length > list.length ? (
+                  <Touchable
+                    onPress={() => setShownCount((c) => c + 30)}
+                    style={[s.chip, { alignSelf: "center", marginTop: 12 }]}
+                    haptics="selection"
+                    accessibilityLabel="Show more members"
+                  >
+                    <Text style={s.chipText}>
+                      Show more ({fullList.length - list.length})
+                    </Text>
+                  </Touchable>
+                ) : null}
               </View>
             ) : null}
           </>

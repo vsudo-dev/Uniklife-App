@@ -1,5 +1,6 @@
 "use client";
 
+import { useSurfaces } from "@/lib/surfaces";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -66,10 +67,15 @@ export function FeedFlipRail() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  const { communities: communitiesOn } = useSurfaces();
+  /* A promo card pointing into the held-back Communities section is dropped
+     while surface.communities is off, whatever the promo config says. */
   const cards = enabledFlipCards(promo, {
     platform: vpMobile ? "mobileWeb" : "desktop",
     userLevel,
-  });
+  }).filter(
+    (c) => communitiesOn || (c.linkKind !== "community" && !(c.href || "").startsWith("/communit")),
+  );
 
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [autoFlipId, setAutoFlipId] = useState<string | null>(null);

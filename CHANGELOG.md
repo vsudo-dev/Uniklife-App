@@ -7,9 +7,689 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-09-27 — EAS ready for one-line Android + iOS builds; Expo SDK patch upgrade
+## 2026-09-28 — Explore industries fixed; Communities hide deployed
+
+### Fixed — Explore "Browse by industry" and stats (web)
+- It said "61 businesses across industries" and used its own 8-industry list,
+  so every other category got the same generic building icon and a grey tile.
+- Now it uses the Directory's 18-industry taxonomy (`business-categories.ts`)
+  with each industry's own icon and colour, and real counts from
+  `directory_category_counts` (0266): **"4,908 businesses across 19
+  industries"**, biggest first, "Other" last. Each tile opens that industry
+  in the Directory (`/directory?category=<key>`), paged from the server.
+- The stats strip read "60 Businesses · 12 People". It now shows real totals:
+  4.9k businesses, and 4.9k members from `public_community_stats`.
+
+### Deployed — Communities hidden (see the two sections below)
+- A restored app draft with "communities" visibility is reset to public
+  (`mobile/app/create/post.tsx`), closing the gap the app agent reported.
+- `/communities` was removed from the static sitemap
+  (`frontend/src/lib/sitemap-sections.ts`). Restore it, and turn on
+  "sitemapCommunities" in Admin → SEO, at launch.
+- **Verified** signed in as a throwaway member (deleted afterwards): Explore
+  shows no Communities, there's no sidebar link, and `/communities` and
+  `/community/hyderabad-7780` both land on `/`.
+- **Live:**
+  - Web `cf:deploy` `1e8c2caf-df9f-41fc-876e-e0178f0337a3`, which includes
+    the earlier `32c494e6`.
+  - EAS Update `production`, runtime 1.6.0, Android + iOS, group
+    `b2ebda1b-d586-41a3-aad6-20b15ed6059c`.
+- `tsc` clean (web + mobile), `vitest` 96/96.
+
+### Note — the local dev error the owner saw
+- "Switched to client rendering… module factory is not available" came from
+  the owner's local Turbopack dev server (port 3000) after about 20 files
+  changed under it. That's a stale dev module graph, not a code error. Fix:
+  `npm run dev:clean`, then hard-reload.
+
+---
+
+## 2026-09-28 — Communities hidden by default on web (desktop + mobile web)
+
+### Changed
+- **Web: Communities is now opt-in.** `surfaces.ts` reads `surface.communities` with the tracker's "off unless the server says yes" rule. Before, an unknown flag counted as on, so Communities flashed into the nav on every first paint and stayed visible whenever the entitlement resolve failed or the browser was offline.
+- `/communities` and `/community/[slug]` render nothing until the section is positively on, and send a direct hit to `/home` once it is known to be off (`SurfaceGate` now has this opt-in mode; Products/Learning/Requirements keep their render-while-loading behaviour).
+- Hidden while off: the community right-rail modules and the community chat rail; the palette's "New community" / "Communities" commands, Communities filter chip and local community hits (remote hits were already filtered); the + menu "Community" tile and its create sheet; the composer's community type, community picker for events and the "Communities" audience (also in Edit post, unless the post already uses it); Explore's Community tile, stat, "Communities for you" section; the Community leaderboard filter and reputation card; feed showcase cards linking to communities; community chips in Unik AI answers; notifications that lead to a community page; the Communities stat, hub cards and hero line on the login panels.
+- Admin → Feature flags now states under the Communities switch that it controls web, mobile web, Android and iOS, and is hidden by default. Admin community management is unaffected.
+
+### Key files
+- `frontend/src/lib/surfaces.ts`, `frontend/src/components/ui/surface-gate.tsx`, `frontend/src/components/layout/{right-rail,command-palette,create-menu}.tsx`, `frontend/src/components/create/create-sheets.tsx`, `frontend/src/components/feed/{composer-modal,edit-post-modal,feed-flip-rail}.tsx`, `frontend/src/components/explore/explore-screen.tsx`, `frontend/src/components/leaderboard/{leaderboard-screen,reputation-panel}.tsx`, `frontend/src/components/ai/ai-refs.tsx`, `frontend/src/components/auth/experience-panel.tsx`, `frontend/src/lib/{auth-showcase,notice-links}.ts`, `frontend/src/components/admin/plan-features-admin.tsx`
+- No migration. Not deployed.
+
+## 2026-09-28 — Communities hidden by default in the mobile app
+
+### Changed
+- **Mobile: Communities is now opt-in.** `surface.communities` uses the same "off unless the server says yes" rule as the tracker, so a cold start, an offline launch or a failed entitlement resolve no longer flashes or leaks the held-back section. The admin switch still releases it on web and app together.
+- Every community screen (`/communities`, `/community/[slug]`, `/community/thread/[id]`, `/create/community`) is wrapped in a new `CommunityGate`: nothing mounts or queries until the section is positively on; when off the user is sent back (or home). Deep links and notification taps to a community land on the gate.
+- Hidden while off: the "Club" chip on posts, community search results (the query is no longer sent), the Community leaderboard filter, community AI reference chips, feed showcase cards pointing at communities, `?kind=community` in the composer and the "Communities" post audience.
+
+### Key files
+- `mobile/lib/surfaces.ts`, `mobile/components/community-gate.tsx` (new), `mobile/app/communities/index.tsx`, `mobile/app/community/[slug].tsx`, `mobile/app/community/thread/[id].tsx`, `mobile/app/create/community.tsx`, `mobile/app/create/post.tsx`, `mobile/lib/search.ts`, `mobile/app/search.tsx`, `mobile/providers/search-provider.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/post-card.tsx`, `mobile/app/leaderboard/index.tsx`, `mobile/components/ai-ref-cards.tsx`, `mobile/components/feed-flip-rail.tsx`
+- No build, OTA or migration.
+
+## 2026-09-28 — Channels redesign (web) + UX audit fixes deployed
+
+### Changed — Channels page (web, desktop and mobile web)
+- **Why:** it read as confusing.
+  - Most of the rail was a large coloured gradient header per level.
+  - Every row had the same subtitle ("Announcements · read only"), with no
+    last message, time or sense of what was new.
+  - Four filter chips and a "Find your people" header crowded the top.
+  - The room header was one dense grey line, with an unformatted count
+    ("4910").
+- **Now:** the pattern members know from Slack, Discord and Telegram.
+  - **Rail:**
+    - "Channels" title with total unread, search, and a **Joined | Discover**
+      switch with counts.
+    - Collapsible sections per member level, your own level first and marked
+      "Your level". A collapsed section shows its unread total.
+    - One compact row per room: tinted # / announcement icon, name, a "Read"
+      tag on announcement channels, the last message (else what the room is
+      for), time, unread badge, and a Join button in Discover.
+    - The active row has a brand bar.
+  - **Room:**
+    - A header with name, level chip, type, member count (`4,911`) and who it
+      is open to.
+    - A pinned-posts button: the newest pin always shows as a slim bar and
+      the button expands the rest.
+    - An About panel on xl screens (type, who can post, open to, level,
+      members, pinned), toggled by the info button.
+  - **Phone:** the list and the room one at a time, with Back.
+  - **Nothing picked:** a quiet "Pick a channel" state with "Discover N more".
+- Behaviour unchanged: `browse_rooms()`, `join_room()`, `ChatThread`,
+  `fetchPinned()`, and the `?room=` URL. Checked by signing in on the local
+  dev server as a throwaway BOSS member (deleted afterwards), at desktop and
+  phone sizes.
+
+### Deployed
+- The three audit-fix agents' changes (see the sections below) plus the
+  Channels redesign. Web `cf:deploy` version
+  `72fee86a-562e-402b-9f42-44743f51f01c`; `/channels` returns 200. `tsc`
+  clean, `vitest` 96/96.
+- `conversation_member_count(uuid)` checked: signed-in members can call it,
+  anon can't, and it returns 4,910 for BOSS announcements.
+
+### Key files
+- `frontend/src/components/channels/channels-screen.tsx` (rewritten)
+
+---
+
+## 2026-09-28 — Login page redesign (web only)
+
+### Fixed (web: leaderboard, channel members, events empty state)
+
+- **Leaderboard summary cards no longer flash "0 / 0 / 0".** Ranked / Verified / Top rep now show pulsing skeletons until the first fetch settles, so loading is never shown as a real zero.
+- **Channel member counts agree everywhere.** "BOSS announcements" showed 4,910 in Channels but "No members yet" in Messages. Cause: the Messages inbox counted members for only the first 40 rooms a person is in (every room after that read as 0), and counted through RLS row by row. It now counts every room through the existing `conversation_member_count()` helper (0179). RLS was not the blocker: a participant can already read a channel's participants. The room panel now loads members 50 at a time with **Load more** (it used to load up to 300 at once) and keeps the header count in step. Read receipts no longer pull every participant of a room either.
+- **Events page no longer contradicts its banner.** The hero is admin artwork from `system_settings.feed_promo` (an image banner linking to /events), not an event row. The only event in the live DB (B.O.S.S., 12 Sep) is in the past, so the Upcoming list was correctly empty. When a promo banner is showing, the empty state now reads "Dates coming soon" and links to past events, instead of "Nothing scheduled yet".
+
+### Key files (leaderboard / channels / events)
+
+- `frontend/src/components/leaderboard/leaderboard-screen.tsx`
+- `frontend/src/lib/chat.ts`, `frontend/src/components/messages/room-panel.tsx`, `frontend/src/components/messages/chat-header.tsx`
+- `frontend/src/components/events/events-screen.tsx`
+- No migration.
+
+### Fixed (web: navigation feedback, chip rows, header icons)
+
+- **Top-nav clicks no longer look frozen.** Clicking Channels, Learning, Events, Directory or Unik AI moved the tab underline at once but left the old page on screen for a second or two with nothing happening. Now, once a navigation has been pending for 120 ms, a slim progress bar runs across the top and the outgoing page dims; each of those five routes also has a light `loading.tsx` skeleton that swaps in immediately. Instant (prefetched) navigations show nothing, so there is no flash. Same-page query changes no longer start a progress bar that could never finish.
+- **Chip and tab rows no longer cut labels off** ("…cover", "Chann…", "Photography & Videograph…"). The Learning sub-nav, the Channels filter pills and the Explore chips now share one `ScrollChips` row: it scrolls by touch, trackpad or mouse wheel, chips never shrink or ellipsize, edge fades show only on the side with more to scroll, and the selected chip scrolls into view. The Learning row's "…cover" came from `justify-center` on an overflowing row, which pushes the first tab off the left edge; it is now centred with auto margins. Explore's industry cards size to their label on phones instead of truncating at a fixed width.
+- **Header and sidebar icons are one family.** Top-nav icons were 22 px and heavier than the 20 px search / messages / bell icons beside them; all are now 20 px at the same stroke. The sidebar's "Connect" header used a dense handshake glyph that read as a filled waving hand next to the thin trophy and compass; it now uses the outline people icon.
+
+### Key files (navigation / chips / icons)
+
+- `frontend/src/components/layout/nav-progress.tsx`, `app-content.tsx`, `route-skeleton.tsx` (new), `topbar.tsx`
+- `frontend/src/app/(app)/{channels,learning,events,directory,ai}/loading.tsx` (new)
+- `frontend/src/components/ui/scroll-chips.tsx` (new); chip rows in `learning-screen.tsx`, `channels-screen.tsx`, `explore-screen.tsx`
+- `frontend/src/lib/nav.ts`
+
+### Fixed (web UI polish: Learning, Profile, Unik AI)
+- **Learning category rows with one or two courses** no longer end in a wide
+  empty band. Short rails hide the scroll arrows and end in a "More courses
+  coming · Browse categories" tile of the same card width.
+- **Course cards no longer cover the thumbnail's own artwork.** The category and
+  "Enrolled" chips were overlaid on the top-left of the cover, on top of the
+  titles uploaded covers carry. They now sit above the course title, below
+  the image. (The "BONUS" text on the Marketing Bonuses cover is probably part
+  of the uploaded image. If it still overlaps the title, the image needs
+  re-exporting.)
+- **Profile cover:** a navy-to-gold default cover always sits underneath. A
+  missing cover, or one whose URL fails (`onError`), shows it instead of a
+  broken-image icon.
+- **Profile "No data yet" pill removed.** It was the average-reply-time chip
+  (`metrics.responseLabel`), shown even with no reply samples. It now appears
+  only when a real value exists, labelled "Replies ~N min".
+- **Unik AI agent tiles** (Sales / Marketing / Research / Growth): the small
+  pastel 24px circles are now 36px solid navy / amber-gold / teal / violet
+  tiles with white icons. Every pair passes WCAG-AA contrast (4.5:1 or better).
+
+### Key files
+- `frontend/src/components/learning/learning-screen.tsx`
+- `frontend/src/components/profile/profile-screen.tsx`
+- `frontend/src/components/ai/ai-screen.tsx`
+
+### Changed
+- **Layout follows the owner's reference, in platform colours only** (navy +
+  gold, no maroon):
+  - **Left panel:**
+    - a gold "Grow with community." headline;
+    - four feature tiles;
+    - a large portrait of the active photo blended into the navy, with a glow
+      ring and a handwritten "Learn · Connect · Grow · Belong";
+    - a "Trusted by" banner;
+    - a glass card with the photo strip and the quote;
+    - one line of programme levels.
+  - **Right panel:** the form in a raised card titled "Welcome back to
+    Uniklife" (gold-underlined), a Sign in arrow, a trust row (Secure &
+    private · Members only · Learn anywhere), and an "Invite-only community"
+    note.
+- **Four photos instead of one:** a leftover rule
+  (`.scene:not(:first-child) { display: none }`) hid three of them. The 2 MB
+  2×2 sheet is now four webp files of 20–40 KB each
+  (`public/images/auth/venu-{stage,online,workshop,mentoring}.webp`). The
+  portrait crossfades between them every 5.2 s, pausing on hover and when the
+  tab is hidden. The thumbnails switch it.
+  - Photos are cropped from the top, so hair is never cut.
+  - The portrait's fade combines an oval with a top-edge fade, so no photo
+    edge shows.
+- **Programme levels:** tried a 3D card stack, then a staircase. Settled on
+  one line, `BOSS → UBM → MSGB → VKM ♛`, in the app's level colours, with a
+  highlight that steps along it. SIP is not shown, per the owner.
+- **"Trusted by 4,900+ business owners":** the owner's reference image said
+  "20,000+" and used AI-generated faces. It shows the real count instead,
+  rounded **down** to the hundred, from the new `public_community_stats()`.
+  The circles are two-letter initials of random real members, not stock
+  faces. The owner chose this option.
+- **No page scroll on desktop:** the page is exactly one screen. Checked with
+  no scroll and no clipped controls at 1920×1080, 1600×900, 1440×900,
+  1366×768, 1280×720, 1280×650 and 1288×694. Content steps down on short
+  screens. Phones show the form card only.
+
+### Fixed — Sign in felt janky
+- On success the progress overlay dropped before navigation, so the form
+  flashed back while the app loaded. Now it stays up, turns into a green
+  check with "Welcome back / Opening your workspace…", and hands over after
+  420 ms. The destination is prefetched on mount. Same for the email/phone
+  code path.
+- `prefers-reduced-motion` is honoured throughout. The check mark is drawn by
+  animation, so with reduced motion it is shown directly.
+
+### Database
+- `0267_public_community_stats.sql` — anon-callable aggregate: member count
+  rounded down, plus 12 random initials. No names, photos or ids. **Applied
+  live and recorded.**
+
+### Deployed
+- Web `cf:deploy` version `934fb404-bcf3-4517-a56c-dd5a4a534929`; `/login`
+  returns 200. `vitest` passes 96/96.
+
+### Key files
+- `frontend/src/components/auth/learning-login-shell.tsx` + `.module.css`
+  (rewritten)
+- `frontend/src/components/auth/login-card.tsx` (success hand-over, title,
+  arrow), `auth-card.tsx` (title accepts JSX), `src/app/globals.css`
+  (success state)
+
+---
+
+## 2026-09-28 — Directory at 4,900 businesses: maps, search, names
+
+### Fixed — web directory only ever showed the 60 oldest businesses
+- The web directory and map read the app's boot-time business slice: 60 rows,
+  **oldest first**. None of the ~4,900 imported businesses could be browsed,
+  searched or pinned. The directory now pages the database, 30 at a time,
+  newest first, loading more as you scroll (a **Load more** button is there
+  too). Category, district and the Verified / Exporters / On map chips are
+  applied in the query, so a page is never short.
+- **One search box searches everything.** It calls `search_directory`
+  (debounced, paged) for name, owner, mobile number in any format, category,
+  city and district. It ignores the selected district, category and chips,
+  and says so. There are proper "no results for …", loading and error states.
+  The result count is now the server's real total.
+- **Browse switch: By category | By district** (kept in the URL as
+  `?browse=`). Tile counts come from the new `directory_district_counts` /
+  `directory_category_counts` RPCs (0266) rather than from the loaded slice.
+  Counting the slice is how Hyderabad showed "20 businesses" when it has
+  1,261. The member's own district (profile, else their business) is pinned
+  first with a "Your district" marker. In category mode a picked category can
+  be narrowed to one district. Tiles show skeletons while counts load.
+- The boot slice in `live.ts` is now newest-first as well.
+
+### Fixed — web map with thousands of pins
+- The map loads every visible business once, using small columns only (paged
+  1,000 rows at a time and cached for the session). It has plain clustered
+  circles above 200 pins. Before, every pin got its own canvas drawing and a
+  logo download.
+- The side list no longer runs a quadratic `find` per pin. It renders 60 rows
+  at a time with "Show more". Search in the map also matches owner names and
+  mobile numbers. The full details for the business you open are fetched
+  when you open it.
+- **Approximate locations are labelled as approximate.** A city-centre pin
+  shows "Approximate location — <City>". Its distance reads "~12 km" (or "In
+  <City>" when close). Directions search the business name + city instead of
+  sending people to the fake point. Coordinates are hidden for these pins.
+
+### Fixed — categories in the wrong bucket
+- The taxonomy (`business-categories.ts`, web and mobile kept identical) grew
+  from 13 buckets to 18: Real Estate; Health, Beauty & Wellness; Education &
+  Training; Finance & Insurance; Hospitality & Travel; Media, Marketing &
+  Events. Several patterns were widened too (automobile, solar/energy,
+  telecom, FMCG, e-commerce, repair/cleaning/security…). All 60 imported
+  category values were checked and each lands in a sensible bucket.
+  "Others" and a bare "Service" go to Other. The cards already show the
+  business's own category text; the bucket drives only chips, colour and
+  icon.
+
+### Fixed — misleading numbers on imported businesses
+- Business page: stat tiles with no value ("In business —", "Responds —")
+  are hidden, and the row disappears if none are left. "Mapped" is not shown
+  for an approximate pin. The location reads "Approximate location — City".
+  Directions use name + city. The phone is shown as `+91 81848 39498`.
+- Map and business-page pin cards no longer show a made-up trust score. They
+  used to show 75 or 70 for any GST business and 50 for the rest; now a
+  score appears only when a real `trust_score` exists. "Open now" is no
+  longer claimed for businesses with no hours on file.
+- Directory cards say "Approx. · City" instead of "Mapped" for city-centre
+  pins.
+
+### Fixed — community pages hanging on large memberships
+- The community page and the admin community detail fetched **every**
+  member, then `.in()`-ed every id against profiles. With thousands of
+  members that request URL was too long and the page hung. The roster now
+  loads 50 at a time, staff first, with a true total and **Load more**, and
+  the profile lookup covers only that page. Your own role is read directly,
+  so manage rights no longer depend on being on page one.
+- Admin → Businesses: pages of 100 with status and text search in the query.
+  Owner, catalogue and member lookups are batched to ≤100 ids. The KPI tiles
+  are counted by the database instead of from the loaded rows. Before, it
+  loaded 500 rows and hid the rest.
+- Admin → District icons reads its place list from
+  `directory_district_counts` instead of a 2,000-row sample, which missed
+  places.
+
+### Key files (web)
+- `frontend/src/lib/directory-data.ts` (new): paged directory, search, map
+  index, count RPCs, phone/distance/directions helpers
+- `frontend/src/components/directory/directory-screen.tsx`,
+  `frontend/src/components/maps/map-view.tsx`, `map-canvas.tsx`,
+  `frontend/src/lib/geo.ts`
+- `frontend/src/lib/business-categories.ts`,
+  `mobile/lib/business-categories.ts`
+- `frontend/src/components/business/business-card.tsx`,
+  `business-profile.tsx`, `frontend/src/lib/businesses.ts`,
+  `frontend/src/lib/mock.ts` (`Business.approximate`),
+  `frontend/src/lib/supabase/live.ts`
+- `frontend/src/lib/community-ops.ts`,
+  `frontend/src/components/communities/community-profile.tsx`,
+  `frontend/src/components/admin/community-admin.tsx`,
+  `businesses-admin.tsx`, `district-icons-admin.tsx`
+- Needs `search_directory` (0264) and the 0266 count RPCs live. Not
+  deployed.
+
+### Fixed — imported businesses invisible on every map
+- 4,500+ imported businesses had no coordinates, and both maps drop rows
+  without them. Each business is now placed at its **city (else district)
+  centre**, e.g. central Hyderabad or central Vijayawada. A stable offset of
+  up to ~1.5 km spreads the pins so they cluster over the city instead of
+  stacking on one point. These rows are marked
+  `metadata.location_source = 'city_centre'` so the apps can say
+  "approximate". 4,899 rows were placed; 8 have no city or district at all.
+- A trigger does the same for every future import or edit. An approximate
+  pin follows the business if its city changes. The flag is dropped as soon
+  as real coordinates are set.
+- `place_centroids`: centres for all 58 Telangana and Andhra Pradesh
+  districts, common alternative names (Secunderabad, NTR, Rajahmundry,
+  Ongole, Nellore, Kadapa, Vizag…) and major metros. Readable by anyone
+  (reference data).
+
+### Added — universal directory search
+- `search_directory(q, limit, offset)` searches business name, category,
+  city, district, business phone, and the **owner's name and mobile**.
+  Mobiles match on digits, so `8184839498` and `+91 81848 39498` find the
+  same member. Security invoker, so it returns only what the caller can
+  already read. Trigram index on business name.
+- Verified live: "murali" → 30, a mobile number in two formats → the right
+  member, "jewellery" → 92.
+
+### Fixed — business names in ALL CAPS / lower case
+- 1,349 names were re-cased ("SIMHA LEGAL LLP" / "simha legal llp" →
+  "Simha Legal LLP"). Common acronyms are kept (LLP, OPC, NGO, IT, CCTV,
+  GST, MSME…) and a repeated word is removed. 0265 then capitalised
+  remaining all-lower-case words inside mixed names ("sree Gowthami
+  townships pvt" → "Sree Gowthami Townships Pvt"). Words the owner already
+  capitalised are untouched.
+
+### Fixed — Expo app crashed opening a district, lagged in the directory
+- **Crash root cause (from the code; not reproduced on a device):** opening a
+  district community fetched every member (hundreds each after the import).
+  It then asked for all their profiles in one `.in("id", …)` request, a URL of
+  10–40 KB that the gateway rejects, and drew every member in a ScrollView.
+  A realtime reload re-ran all of it after any join. Now:
+  - leaders, your own row, and the 150 newest members;
+  - profiles fetched in chunks of 100, and nothing throws;
+  - realtime reload of the community record debounced to 5 s;
+  - the hub's `communities` realtime reload throttled to at most once per 5 s.
+- **Directory:**
+  - It used to save 200 full rows to disk on every refresh and draw every card
+    at once. It is now one FlatList (memoized rows, 30 cards per page,
+    infinite scroll, tiles in rows of 3).
+  - Same browse as web: **By category | By district**, real counts from the
+    0266 functions, high → low, your own district pinned first. Counts are
+    cached so they appear instantly, with skeletons while they load.
+- **Search:** universal, via `search_directory`. Debounced 300 ms, stale
+  responses ignored, ignores chips. Global search now finds businesses by
+  owner name and mobile too.
+- **Map (Leaflet in a WebView):**
+  - The page used to be rebuilt with every pin inline on each keystroke and
+    GPS fix, with an image and shadow per pin, which exhausted memory. It now
+    loads once and receives pins and your location by message.
+  - Clustering (markercluster 1.5.3), plain dots, logos only in popups.
+  - An unclosed `@keyframes` block broke the map's styles; fixed.
+  - Approximate pins say "Approximate location — City"; directions open a
+    "name, city" search and never `0,0`.
+- **Business page and cards:**
+  - Removed the made-up trust score (50, or 70 with GST).
+  - Zero stats hidden; phones shown as `+91 81848 39498`; the business's own
+    category shown; distance approximate for city-centre pins.
+- Route error boundaries on the directory, business and community screens, so
+  a bad row shows an error screen instead of closing the app.
+- Key files: `mobile/lib/{businesses,communities,search}.ts`,
+  `mobile/app/{directory/index,business/[slug],community/[slug],search,leaderboard/index}.tsx`,
+  `mobile/components/communities-hub.tsx`.
+
+### Release 1.6.1 (215) — Android sideload APK, Play release prepared
+- Local `assembleSideloadRelease`; `output-metadata.json` confirms 215 /
+  1.6.1. Runtime is still `1.6.0`, so OTA updates reach it.
+- The Hermes bundle was checked to contain the map fix. The map page is
+  stored as UTF-16 because it contains an en dash, so the check had to search
+  UTF-16: `maxClusterRadius: 45`, `invalidateSize` and `fitCore` present;
+  the old `maxClusterRadius: 60` absent.
+- Published with `publish-apk.mjs`: `unikbiz-1.6.1-215.apk` on R2 (158 MB,
+  downloads 200), 1.6.0-214 removed, manifest advertises 215.
+- **Play Store:**
+  - `eas.json` → `submit.production.android.releaseStatus` changed from
+    `draft` to `completed`, so the auto-submitted build rolls out to everyone
+    on Production once Google approves it.
+  - The EAS Android build counter is at **211**. It must be set to **215**
+    (`npx eas-cli build:version:set -p android`) so the Play build is 216,
+    above the sideload APK. That command needs a person at a terminal; it
+    could not be answered from here.
+- **Play build 1.6.1 (216) started** on EAS with `--auto-submit`: build
+  `4d472405-7e7c-4b56-b644-c3c11fedc663`, submission
+  `6ffbec3c-c889-4c0a-8cd7-80e5a3c63f92`, Production track, releaseStatus
+  `completed`.
+  - **Workaround, at the owner's request:** `build:version:set` needs a
+    person at a terminal. For this one build, `eas.json` was switched to
+    `appVersionSource: "local"` / `autoIncrement: false` with `app.json`
+    `android.versionCode` 216. It was restored to `remote` / `true`
+    straight after the upload.
+  - **Build FINISHED:** signed AAB at
+    `https://expo.dev/artifacts/eas/LeAQP6sWbDektQY-Xj0oPw97K-s2-P5UALdSIhMASIQ.aab`.
+    The Play submission status wasn't readable from here (the page needs a
+    login; no CLI command) — confirm in the Expo dashboard / Play Console.
+  - **Follow-up:** the EAS remote counter is still **211**. Before the next
+    Play build, run `npx eas-cli build:version:set -p android` and enter
+    **216**. Otherwise the next build is 212, which Play rejects.
+- Release notes: `docs/release-notes/1.6.1.md` — Play "What's new" (475/500
+  characters), reviewer note, and the reviewer-account check (its
+  `must_set_password` must be false).
+
+### Fixed — app map used a third of the screen, stuck on all of India (OTA)
+- Reported on 1.6.0 (214): the map drew in a strip with blank space below,
+  the Map/Dark buttons overlapped the chips, and every business was one
+  "4900" bubble over India. Three causes, all fixed:
+  - **Leaflet measured its box once, before the screen had its final size.**
+    It now re-measures on every size change, and the app asks it to
+    re-measure and re-fit whenever the Map tab is shown.
+  - **The hidden list could keep its share of the height** on some Android
+    builds; it is now fully collapsed in map mode.
+  - **The first view fitted every pin**, including Delhi and Kolkata members.
+    It now fits the 5th–95th percentile of pins, which lands on Telangana/AP,
+    and clusters are tighter (radius 45, spiderfy at max zoom), so the pins
+    split by city.
+- The map index now asks for the total first and fetches exactly that many
+  1,000-row pages (up to 20,000). It had stopped at 5,000 with 4,908 live.
+- Shipped as **EAS Update** on `production`, runtime 1.6.0, Android + iOS:
+  group `32f11d87-bd8e-4629-aadc-4d6583112687`. Phones on 1.6.0 (214) pick it
+  up on the next app start (close and reopen once or twice). Not yet checked
+  on a device.
+- `npm run ota` failed here because `eas` isn't installed globally. What
+  worked: `npx eas-cli update --channel production --environment production`.
+
+### Release 1.6.0 (214) — Android sideload APK
+- Built with `assembleRelease` (13 m 30 s); `output-metadata.json` confirms
+  versionCode 214 / versionName 1.6.0. Version bumped in both
+  `android/app/build.gradle` and `app.json`. Native runtime `1.6.0` (the
+  2026-09-27 Expo 57.0.25 / RN 0.86.3 upgrade).
+- Published with `publish-apk.mjs`: uploaded
+  `r2://unikbiz-media/app/android/unikbiz-1.6.0-214.apk` (158 MB, downloads
+  200), removed 1.5.4 (213), and `system_settings.app_update` now advertises
+  214. Devices on 213 or lower are offered the update.
+- Carries the Expo changes above, plus the first-password screen from
+  2026-09-27.
+- Not tested on a physical device before publishing. iOS is not built.
+
+### Deployed (web)
+- `cf:deploy` version `9cfed641-ce1e-4ba8-a55e-59234900eff6`. `/directory`,
+  `/directory?browse=district`, `/communities`, `/admin` and
+  `unikbiz.com/login` return 200.
+- Checked live: the district + Verified combined filter works, and the
+  Hyderabad list total (1,261) matches its tile.
+- Known limit: the app and web map index read businesses 1,000 per page, up
+  to 5,000 on mobile and 10,000 on web. 4,908 exist today, so the mobile cap
+  needs raising as the directory grows.
+
+### Fixed — "Browse by district" counts
+- The tiles counted only the 60 businesses the web had loaded ("Hyderabad ·
+  20 businesses"). `directory_district_counts()` and
+  `directory_category_counts(district?)` now count on the server across every
+  published business. Live: Hyderabad 1,261, Vijayawada 411, Guntur 395,
+  Visakhapatnam 342. Indexes were added on district and created_at for the
+  paged lists.
+
+### Database
+- `0264_directory_scale_and_places.sql`, `0265_business_name_word_case.sql`,
+  `0266_directory_facets.sql` — **applied live and recorded.**
+
+---
+
+## 2026-09-28 — New accounts can be created again (import, Add member, signup)
+
+### Fixed
+- **Every new account failed with "Database error creating new user"** from
+  2026-09-26 until this fix. A 300-row bulk import failed on every row. **Cause:**
+  0254 made one trigger function, `trg_reject_reserved_handle`, serve both
+  `profiles` (`handle`) and `businesses` (`slug`) with
+  `case tg_table_name when 'profiles' then new.handle else new.slug end`.
+  PL/pgSQL resolves every field an expression names, even in the branch that
+  doesn't run. `profiles` has no `slug`, so every profile insert raised 42703.
+  The profile is inserted inside the `auth.users` insert (`handle_new_user`),
+  so the whole account creation failed. Profile handle edits failed the same
+  way. Now it reads the field through `to_jsonb(new)`; the reserved-name rule
+  is unchanged.
+- Found with a rolled-back diagnostic insert, which gave the exact error and
+  saved nothing.
+
+### Added — import clean-up (on by default)
+- The import dialog now tidies data **before** anything is sent. The dry run
+  and the real run see the same cleaned values:
+  - **Email typos:** `gmail.con`, `gmail.co`, `gamil.com`, `gmial.com` →
+    `gmail.com`, with the same kind of fix for Yahoo, Hotmail, Outlook, Rediff
+    and iCloud. Any `.con` / `.cmo` / `.comm` ending → `.com`. Stray spaces,
+    trailing dots and `mailto:` are removed. Real endings such as
+    `yahoo.co.in` and `company.co` are never touched.
+  - **Mobiles → `+91XXXXXXXXXX`**, the format phone sign-in uses. Handles
+    spaces, dashes, `+91` / `91` / `0` prefixes, several numbers in one cell,
+    and Excel's `9.87654321E+09`. Foreign numbers keep their country code.
+    Landlines and garbled numbers are kept as typed and counted.
+  - **Names:** a word typed twice in a row is removed (`Sai Sai Saikanth` →
+    `Sai Saikanth`). ALL-CAPS or all-lower-case names become Title Case
+    (`SAIKANTH VANGA` → `Saikanth Vanga`). Initials stay intact
+    (`K.ABHISHEK` → `K. Abhishek`, `P.V.S.` unchanged). Names already in mixed
+    case are left as the person wrote them.
+- The dialog shows how many values will change, with a **"see every change"**
+  CSV (row, column, before, after). The option can be switched off.
+- 42 new unit tests (`src/lib/import-clean.test.ts`); the full suite passes,
+  96/96.
+- Web deployed: `cf:deploy` version `29fea509-8f1f-4708-8c6a-4d2f7207bcd2`.
+  No database or function change was needed for this.
+
+### Deployed
+- `db push --dry-run`: "Remote database is up to date" (0261–0263 applied and
+  recorded).
+- All 16 edge functions redeployed from the repo so live matches code:
+  admin-import, admin-ops, ai-gateway, analytics-connect, api-gateway,
+  auth-otp, comm-gateway, events-payment-webhook, integrations,
+  integrations-dispatch, mock-partner, send-notification, storage, user-sync,
+  verify-gst, video-meta. auth-otp, admin-import and comm-gateway answer.
+
+### Key files (clean-up)
+- `frontend/src/lib/import-clean.ts` (new) + test,
+  `frontend/src/components/admin/user-import.tsx`, `frontend/vitest.config.mts`
+
+### Verified
+- The same rolled-back insert now succeeds.
+- End to end on the live stack with a throwaway account, deleted afterwards,
+  8/8: signs in; sees `must_set_password`; reusing the temporary password is
+  refused; new password saved; `mark_password_set` clears the flag; new
+  password works; old one rejected; anon cannot call the RPC.
+- The earlier note "Found, not yet fixed — creating any new account fails" is
+  resolved by this.
+
+### Database
+- `supabase/migrations/0263_fix_reserved_handle_trigger.sql` — **applied live
+  and recorded.** No function or web deploy was needed for this fix; the
+  2026-09-27 `admin-import` and web deploys are current.
+
+---
+
+## 2026-09-27 — EAS ready for one-line Android + iOS builds; Expo SDK patch upgrade; first-password screen
 
 ### Added
+- **Imported and staff-added members now have to set a password at first
+  sign-in, on web and in the app.** Bulk Excel/CSV import and "Add member" have
+  set `profiles.must_set_password` since 0229, and the changelog and the 0246
+  comment both said a set-password screen reads it — **but no screen ever did.**
+  Nothing in web or mobile read the flag, so members signed in by email OTP and
+  never chose a password. A new gate replaces the app with a "Set your password"
+  screen while the flag is true (same pattern as the device-limit gate). It
+  saves the password with `auth.updateUser` **first**, then clears the flag
+  through the existing self-only RPC `mark_password_set()`. If the flag write
+  fails after the password saved, "Continue" retries only the flag. Reusing an
+  emailed temporary password gets a clear message. A failed read of the flag
+  fails open, so nobody is locked out over a network blip. Members can still
+  sign in with an email code afterwards.
+- Note: 0246's column comment names `clear_must_set_password()`. That function
+  does not exist; the live one is `mark_password_set()` (0229).
+
+### Found, not yet fixed — creating any new account fails on the live database
+- While verifying the above, creating a throwaway account through the auth admin
+  API returned **500 "Database error creating new user"**. `auth.users` holds
+  only 3 accounts, the newest from **2026-09-21**, so every path that creates
+  an account is probably failing right now: bulk import, Add member and OTP
+  signup. A trigger in the `handle_new_user` → `profiles` chain is raising. Read-only
+  inspection has not found which trigger. Needs a rollback-only insert probe
+  (or the Postgres log in the dashboard) to name the failing statement. **Fix
+  this before running the 4,000-row import.**
+
+### Added — a detailed import template and an optional welcome email
+- **The import template now carries 26 columns, not 9.** Besides name, email,
+  phone, business, city, district, level and groups it takes profile details
+  (state, country, headline, about, personal website, languages, skills,
+  interests) and business-page details (description, address, phone, email,
+  website, GSTIN, MSME yes/no, exporter yes/no, years in business). Only name
+  and email are required. Headers are matched automatically, with generous
+  aliases such as "Designation", "GST No", "Udyam" and "Office address". The
+  dialog shows the extra columns in a collapsible "Profile & business details"
+  block with a found-count. The downloadable template carries every column
+  and three sample rows that show the accepted forms.
+- **Imported details reach the whole product.** They are written to the same
+  `profiles` and `businesses` columns the web and app already display. `about`
+  and `bio` are both filled, because the app reads either. A GSTIN also sets
+  the GST badge. **A blank cell never overwrites existing data**, so
+  re-running a corrected sheet cannot wipe what a member has since written.
+- **"Send a welcome email to each new member" tick box**, off by default. When
+  ticked, each newly created member gets their sign-in email, a one-time
+  temporary password and the sign-in link. The first-password screen then makes
+  them replace that password. Existing members are never emailed, and the dry
+  run never sends anything. The box shows the time estimate (~50 emails a
+  minute), and the progress panel counts emails sent and failed. The server
+  has supported this since 0244; the dialog never offered it.
+
+### Fixed — welcome emails could leave member levels unset
+- The import function sent welcome emails **before** writing member levels. Its
+  1.2s gap per email made a 100-row chunk take about 2 minutes of sending,
+  inside one edge-function call. A timeout part-way through would have left
+  that chunk's levels never written. Emails now go out **after** every database
+  write, and the dialog sends 20-row chunks (about 25s) while emailing.
+
+### Database
+- `supabase/migrations/0261_import_member_details.sql` —
+  `import_set_member_details(jsonb)`, a set-based update of profile and
+  business details that never overwrites with blanks. Service role only; anon
+  and authenticated are revoked by name, and this was verified. **Applied live
+  and recorded** (`migration repair`).
+
+### Deployed
+- Edge function `admin-import`.
+- Web: `npm run cf:deploy`, Worker version `c3ad43c8-5123-47aa-929d-5bd4b4ff4219`.
+  `app.uniklife.com` (`/`, `/login`, `/admin`, `/home`) and `unikbiz.com/login`
+  return 200. The web first-password screen is live with this deploy.
+- **Not yet shipped:** the app's first-password screen needs an OTA update or
+  the next release.
+
+### Added — communities column, valid-names list
+- **New `communities` import column.** Joins a member to any community by name
+  or slug, e.g. "Hyderabad Hub", beyond the one official district community
+  the `district` column handles. The existing community triggers also add the
+  member to the community's chat group and recount members. Unknown names don't
+  fail the row; they are reported in the dry run and after the import. Matching
+  ignores case and spacing, and treats a typed hyphen as the en dash in
+  "Medchal–Malkajgiri".
+- **"Valid names" button in the import dialog** downloads the live list of
+  every accepted level, district, community, group and channel name as a CSV.
+  It comes from a new read-only, staff-only `names` action on `admin-import`.
+- The guide now lists every live name: 5 levels with their automatic cohort
+  group and announcements channel, the 58 official district communities,
+  Hyderabad Hub, and how groups relate to communities.
+
+### Fixed — "send welcome email" sent nothing
+- **Cause:** `admin-import` authenticates its call to `comm-gateway` with the
+  shared `INTERNAL_FUNCTION_SECRET`, and **that secret was never set** on the
+  project. Every welcome email returned "failed" before any request was made.
+  The template (`email.welcome_credentials`) and event (`welcome_credentials`)
+  both exist and are active.
+- **Now:** the import refuses to start with the tick box on while the secret
+  is missing, and says why, instead of finishing "successfully" with nobody
+  emailed. **Still to do (owner):** set the secret (below). Setting it was
+  blocked for the assistant by the secret-store permission rule.
+
+### Database (communities)
+- `supabase/migrations/0262_import_join_communities.sql` —
+  `import_join_communities(uuid, text[])` → `{joined, unmatched}`. Service
+  role only; anon and authenticated revoke verified. **Applied live and
+  recorded.**
+- Deployed `admin-import` again. Web `cf:deploy` version
+  `af3c8f4f-a2d6-46b6-8cf1-3720d684ad92`; `/login`, `/admin` and
+  `unikbiz.com/login` return 200.
+
+### Added — import guide
+- `docs/USER_IMPORT_GUIDE.md`: every import column with an example, the
+  rules that fail or skip a row, the welcome-email choice, and a copy-paste
+  prompt for preparing the sheet with Claude or ChatGPT (code-based cleaning,
+  no invented data, a separate needs-fixing file).
+
+### Key files (import)
+- `frontend/src/lib/csv.ts` (17 new fields), `frontend/src/components/admin/user-import.tsx`
+- `backend/supabase/functions/admin-import/index.ts`
+
+### Key files (first-password screen)
+- `mobile/components/first-password-gate.tsx` (new), `mobile/app/_layout.tsx`
+- `frontend/src/components/layout/first-password-gate.tsx` (new),
+  `frontend/src/app/(app)/layout.tsx`
+- No migration. Web needs a deploy; the app change ships as an OTA update or the
+  next release.
+
+### Added (EAS builds)
 
 - **One-line cloud builds** (run from `mobile/`, guide in
   `docs/EAS_BUILD.md`):

@@ -49,6 +49,15 @@ import {
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import {
+  directionsHref,
+  distanceLabel,
+  fetchDirectoryCard,
+  fetchDirectoryIndex,
+  searchDirectory,
+  type DirectoryIndexRow,
+} from "@/lib/directory-data";
+import { telHref } from "@/lib/contact-links";
 import Link from "next/link";
 import type { Focus, MapMode } from "@/components/maps/map-canvas";
 
@@ -74,6 +83,33 @@ function hasCoords(b: Business): boolean {
   );
 }
 
+/** The list rail renders this many rows at a time; "Show more" adds another page. */
+const LIST_PAGE = 60;
+
+/** A map index row in the Business shape the pins and rail read. */
+function indexRowToBusiness(r: DirectoryIndexRow): Business {
+  return {
+    id: r.id,
+    slug: r.slug,
+    ownerId: r.ownerId,
+    name: r.name,
+    category: r.category,
+    city: r.city,
+    district: r.district,
+    response: "—",
+    years: 0,
+    gst: false,
+    exporter: r.exporter,
+    blurb: "",
+    lat: r.lat ?? 0,
+    lng: r.lng ?? 0,
+    logoUrl: r.logoUrl,
+    verified: r.verified,
+    approximate: r.approximate,
+    hours: r.hours,
+  };
+}
+
 function businessToPin(b: Business): Pin | null {
   if (!hasCoords(b)) return null;
   const open = isOpenNow(b.hours);
@@ -86,12 +122,14 @@ function businessToPin(b: Business): Pin | null {
     kind: kindOfCategory(cat),
     category: cat,
     city: b.city || "—",
-    trust: b.gst ? 75 : 50,
+    // Only a real score; the old 75/50 stand-ins read as a rating nobody gave.
+    trust: b.trustScore && b.trustScore > 0 ? b.trustScore : 0,
     verified: !!b.gst || !!b.verified,
     open: open === null ? true : open,
     slug: b.slug || b.id,
     real: true,
     logoUrl: b.logoUrl || undefined,
+    approximate: !!b.approximate,
   };
 }
 
@@ -103,7 +141,6 @@ export function MapView({
   onCategoryChange?: (cat: string | null) => void;
 }) {
   const router = useRouter();
-  const businesses = useStore((s) => s.businesses);
   const userBusiness = useStore((s) => s.userBusiness);
   const authUser = useStore((s) => s.authUser);
 
@@ -118,6 +155,20 @@ export function MapView({
   const [hasGps, setHasGps] = useState(false);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [listLimit, setListLimit] = useState(LIST_PAGE);
+
+  /* Every business, small columns only (lib/directory-data.ts) — the map used
+     to pin the store's 60-row slice, so imported members were never on it. */
+  const [index, setIndex] = useState<DirectoryIndexRow[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchDirectoryIndex()
+      .then((rows) => alive && setIndex(rows))
+      .catch(() => alive && setIndex([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Sync category prop if provided
   useEffect(() => {
@@ -131,9 +182,9 @@ export function MapView({
     onCategoryChange?.(cat);
     // If selecting a category, automatically frame map to its pins
     if (cat) {
-      const match = directoryList.filter((b) => hasCoords(b) && bucketOf(b.category).key === cat);
-      if (match.length > 0) {
-        setFocus({ lat: match[0].lat, lng: match[0].lng, zoom: match.length === 1 ? 12 : 7 });
+      const match = directoryList.find((b) => hasCoords(b) && bucketOf(b.category).key === cat);
+      if (match) {
+        setFocus({ lat: match.lat, lng: match.lng, zoom: 7 });
       }
     }
   }
@@ -172,33 +223,61 @@ export function MapView({
 
   const directoryList = useMemo(() => {
     const own = userBusinessAsDirectoryCard(userBusiness, authUser?.id);
-    const rest = businesses.filter((b) => {
-      if (b.isOwn) return false;
+    const all = (index ?? []).map(indexRowToBusiness);
+    const rest = all.filter((b) => {
       if (authUser?.id && b.ownerId === authUser.id) return false;
-      if (own && (b.id === own.id || b.name === own.name)) return false;
+      if (own && b.id === own.id) return false;
       return true;
     });
-    const head = businesses
-      .filter((b) => b.isOwn || (authUser?.id && b.ownerId === authUser.id))
+    const head = all
+      .filter((b) => authUser?.id && b.ownerId === authUser.id)
       .map((b) => ({ ...b, isOwn: true as const }));
     const uniqueHead = head.length ? head : own ? [own] : [];
     return [...uniqueHead, ...rest];
-  }, [businesses, userBusiness, authUser?.id]);
+  }, [index, userBusiness, authUser?.id]);
 
-  // Every mapped business bucketed into one of the 13 industry categories —
-  // same taxonomy the Directory list's tile grid uses, so a category means
-  // the same thing switching between the two views.
+  /* One lookup table instead of a `find` per pin — with thousands of pins the
+     rail's per-row scan was quadratic. */
+  const byId = useMemo(() => new Map(directoryList.map((b) => [b.id, b])), [directoryList]);
+
+  // Every mapped business bucketed into one industry category — same
+  // taxonomy the Directory list's tile grid uses, so a category means the
+  // same thing switching between the two views.
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of directoryList) {
       if (!hasCoords(b)) continue;
-      counts.set(bucketOf(b.category).key, (counts.get(bucketOf(b.category).key) || 0) + 1);
+      const key = bucketOf(b.category).key;
+      counts.set(key, (counts.get(key) || 0) + 1);
     }
     return [...BUSINESS_CATEGORIES, OTHER_CATEGORY]
       .map((cat) => ({ cat, count: counts.get(cat.key) || 0 }))
       .filter((x) => x.count > 0)
       .sort((a, b) => b.count - a.count);
   }, [directoryList]);
+  const mappedCount = useMemo(() => directoryList.filter(hasCoords).length, [directoryList]);
+
+  /* Server search for what the index can't see — owner name and mobile
+     number (any format). Its hits are unioned with the local name / category
+     / city match, debounced so typing doesn't fire a query per key. */
+  const [serverHits, setServerHits] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    const t = query.trim();
+    if (t.length < 2) {
+      setServerHits(null);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void searchDirectory(t, 0, 200).then((res) => {
+        if (alive) setServerHits(new Set(res.rows.map((b) => b.id)));
+      });
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
 
   // Filter pins based on category, search query, verified, open now
   const pins = useMemo(() => {
@@ -211,9 +290,10 @@ export function MapView({
         continue;
       }
       if (verifiedOnly && !p.verified) continue;
-      if (openNowOnly && !p.open) continue;
+      if (openNowOnly && (isOpenNow(b.hours) !== true)) continue;
       if (
         q &&
+        !serverHits?.has(p.id) &&
         !p.name.toLowerCase().includes(q) &&
         !p.category.toLowerCase().includes(q) &&
         !p.city.toLowerCase().includes(q)
@@ -223,35 +303,45 @@ export function MapView({
       out.push(p);
     }
     return out;
-  }, [directoryList, selectedCategory, verifiedOnly, openNowOnly, query]);
+  }, [directoryList, selectedCategory, verifiedOnly, openNowOnly, query, serverHits]);
+
+  // A new filter starts the rail from its first page again.
+  useEffect(() => setListLimit(LIST_PAGE), [pins]);
 
   // List of nearby businesses sorted by distance from user
   const nearbyList = useMemo(() => {
-    return [...pins]
-      .map((p) => {
-        const fullBiz = directoryList.find((b) => b.id === p.id);
-        return {
-          pin: p,
-          biz: fullBiz,
-          dist: distanceKm(me, p),
-        };
-      })
+    return pins
+      .map((p) => ({ pin: p, biz: byId.get(p.id), dist: distanceKm(me, p) }))
       .sort((a, b) => a.dist - b.dist);
-  }, [pins, me, directoryList]);
+  }, [pins, me, byId]);
 
   const selectedPin = useMemo(() => {
     if (!selectedId) return null;
     return pins.find((p) => p.id === selectedId) ?? null;
   }, [pins, selectedId]);
 
+  /* The index has no blurb, phone or cover — the panel reads the full row
+     for the one business that is open. */
+  const [selectedFull, setSelectedFull] = useState<Business | null>(null);
+  useEffect(() => {
+    setSelectedFull(null);
+    if (!selectedId) return;
+    let alive = true;
+    void fetchDirectoryCard(selectedId).then((b) => alive && setSelectedFull(b));
+    return () => {
+      alive = false;
+    };
+  }, [selectedId]);
+
   const selectedBiz = useMemo(() => {
     if (!selectedId) return null;
-    return directoryList.find((b) => b.id === selectedId) ?? null;
-  }, [directoryList, selectedId]);
+    const base = byId.get(selectedId) ?? null;
+    return selectedFull && selectedFull.id === selectedId ? { ...base, ...selectedFull } : base;
+  }, [byId, selectedId, selectedFull]);
 
   function pickPin(p: Pin) {
     setSelectedId(p.id);
-    setFocus({ lat: p.lat, lng: p.lng, zoom: 14 });
+    setFocus({ lat: p.lat, lng: p.lng, zoom: p.approximate ? 12 : 14 });
   }
 
   function runSearch() {
@@ -328,7 +418,7 @@ export function MapView({
           >
             <span>All Categories</span>
             <span className={cn("rounded-full px-1.5 py-0.2 text-[10px]", !selectedCategory ? "bg-white/20 text-white" : "bg-card-2 text-ink-3")}>
-              {directoryList.filter(hasCoords).length}
+              {mappedCount.toLocaleString("en-IN")}
             </span>
           </button>
           {categoryCounts.map(({ cat, count }) => {
@@ -441,21 +531,33 @@ export function MapView({
                     {selectedPin.verified && <BadgeCheck className="size-4 shrink-0 text-success" />}
                   </div>
                   <p className="mt-0.5 text-[12px] font-medium text-ink-3">
-                    {selectedBiz.city || "India"} · {distanceKm(me, selectedPin)} km away
+                    {selectedBiz.city || "India"} ·{" "}
+                    {distanceLabel(distanceKm(me, selectedPin), selectedPin.approximate, selectedBiz.city)}
+                    {selectedPin.approximate ? "" : " away"}
                   </p>
+                  {selectedPin.approximate ? (
+                    <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-ink-3">
+                      <MapPin className="size-3" /> Approximate location — {selectedBiz.city || selectedBiz.district || "city centre"}
+                    </p>
+                  ) : null}
                   <div className="mt-2 flex items-center gap-2">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold",
-                        selectedPin.open
-                          ? "bg-success/10 text-success"
-                          : "bg-danger/10 text-danger",
-                      )}
-                    >
-                      <span className={cn("size-1.5 rounded-full", selectedPin.open ? "bg-success" : "bg-danger")} />
-                      {selectedPin.open ? "Open now" : "Closed"}
-                    </span>
-                    <TrustScore score={selectedPin.trust} />
+                    {/* No hours on file is unknown, not "Open now". */}
+                    {isOpenNow(selectedBiz.hours) !== null ? (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold",
+                          selectedPin.open
+                            ? "bg-success/10 text-success"
+                            : "bg-danger/10 text-danger",
+                        )}
+                      >
+                        <span className={cn("size-1.5 rounded-full", selectedPin.open ? "bg-success" : "bg-danger")} />
+                        {selectedPin.open ? "Open now" : "Closed"}
+                      </span>
+                    ) : null}
+                    {selectedBiz.trustScore && selectedBiz.trustScore > 0 ? (
+                      <TrustScore score={selectedBiz.trustScore} />
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -463,7 +565,7 @@ export function MapView({
               {/* Action Buttons Bar (Google Maps style) */}
               <div className="mt-4 grid grid-cols-4 gap-2">
                 <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPin.lat},${selectedPin.lng}`}
+                  href={directionsHref({ ...selectedBiz, lat: selectedPin.lat, lng: selectedPin.lng })}
                   target="_blank"
                   rel="noreferrer"
                   className="flex flex-col items-center justify-center gap-1 rounded-xl bg-brand py-2.5 text-center text-white shadow-sm transition hover:bg-brand/90"
@@ -474,7 +576,7 @@ export function MapView({
 
                 {selectedBiz.phone ? (
                   <a
-                    href={`tel:${selectedBiz.phone.replace(/\s/g, "")}`}
+                    href={telHref(selectedBiz.phone) ?? undefined}
                     className="flex flex-col items-center justify-center gap-1 rounded-xl border border-line bg-card py-2.5 text-center text-ink transition hover:bg-card-2"
                   >
                     <Phone className="size-4 text-brand" />
@@ -533,19 +635,33 @@ export function MapView({
                     <span className="font-bold text-brand">Exporter Verified</span>
                   </div>
                 ) : null}
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-ink-3">Coordinates</span>
-                  <span className="font-mono text-[11px] text-ink-3">
-                    {selectedPin.lat.toFixed(4)}, {selectedPin.lng.toFixed(4)}
-                  </span>
-                </div>
+                {/* Coordinates only when they are real; a city-centre pin
+                    would print a precise-looking point that is nowhere. */}
+                {selectedPin.approximate ? (
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-medium text-ink-3">Location</span>
+                    <span className="font-bold text-ink-2">Approximate — {selectedBiz.city || "city centre"}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-medium text-ink-3">Coordinates</span>
+                    <span className="font-mono text-[11px] text-ink-3">
+                      {selectedPin.lat.toFixed(4)}, {selectedPin.lng.toFixed(4)}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         ) : (
           /* ── Places List ── */
           <div className="flex-1 overflow-y-auto divide-y divide-line/60">
-            {nearbyList.length === 0 ? (
+            {!index ? (
+              <div className="p-8 text-center">
+                <div className="mx-auto size-7 animate-spin rounded-full border-3 border-brand border-t-transparent" />
+                <p className="mt-2 text-[12px] font-semibold text-ink-3">Loading businesses…</p>
+              </div>
+            ) : nearbyList.length === 0 ? (
               <div className="p-8 text-center">
                 <Building2 className="mx-auto size-9 text-ink-3" />
                 <p className="mt-2 text-[14px] font-bold text-ink">No businesses found</p>
@@ -564,7 +680,8 @@ export function MapView({
                 </button>
               </div>
             ) : (
-              nearbyList.map(({ pin: p, biz, dist }) => {
+              <>
+              {nearbyList.slice(0, listLimit).map(({ pin: p, biz, dist }) => {
                 const isSelected = selectedId === p.id;
                 const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
                 return (
@@ -607,10 +724,14 @@ export function MapView({
                       </p>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="font-bold text-ink-2">{dist} km</span>
-                        <span className={cn("font-bold", p.open ? "text-success" : "text-danger")}>
-                          {p.open ? "Open now" : "Closed"}
+                        <span className="font-bold text-ink-2">
+                          {distanceLabel(dist, p.approximate, p.city)}
                         </span>
+                        {isOpenNow(biz?.hours) !== null ? (
+                          <span className={cn("font-bold", p.open ? "text-success" : "text-danger")}>
+                            {p.open ? "Open now" : "Closed"}
+                          </span>
+                        ) : null}
                         {biz?.gst && (
                           <span className="rounded bg-success/10 px-1.5 py-0.2 font-extrabold text-success">
                             GST
@@ -625,7 +746,21 @@ export function MapView({
                     </div>
                   </div>
                 );
-              })
+              })}
+              {/* The rail renders a page at a time — thousands of rows in the
+                  DOM made the panel itself the slow part of the map. */}
+              {nearbyList.length > listLimit ? (
+                <div className="p-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setListLimit((n) => n + LIST_PAGE)}
+                    className="inline-flex rounded-xl bg-card-2 px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-card-3"
+                  >
+                    Show more ({(nearbyList.length - listLimit).toLocaleString("en-IN")} left)
+                  </button>
+                </div>
+              ) : null}
+              </>
             )}
           </div>
         )}

@@ -161,6 +161,11 @@ export type Business = {
   website?: string;
   verified?: boolean;
   trustScore?: number;
+  /** True when lat/lng are a city (or district) centre plus a stable jitter
+      rather than a real address — `metadata.location_source = 'city_centre'`,
+      set for bulk-imported businesses (0264). Show distance as approximate
+      and route directions by name + city, never by these coordinates. */
+  approximate?: boolean;
 };
 
 /** Empty — directory / detail pages load live Supabase businesses only. */

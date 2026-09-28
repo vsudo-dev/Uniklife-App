@@ -177,7 +177,7 @@ export function ChatHeader({
               <KindPill kind={meta.kind} />
               <span className="truncate">
                 {meta.memberCount > 0
-                  ? `${meta.memberCount} member${meta.memberCount === 1 ? "" : "s"}`
+                  ? `${meta.memberCount.toLocaleString("en-IN")} member${meta.memberCount === 1 ? "" : "s"}`
                   : "No members yet"}
                 {meta.kind === "channel" && !meta.canPost ? " · only admins can post" : ""}
               </span>

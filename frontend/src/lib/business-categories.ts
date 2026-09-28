@@ -1,12 +1,22 @@
 /**
  * The business directory's industry taxonomy — the web twin of
- * `mobile/lib/business-categories.ts`. Same 13 buckets, same colours, same
+ * `mobile/lib/business-categories.ts`. Same buckets, same colours, same
  * match order, so a category tile means the same thing on both platforms;
  * only the icon *component* differs, because this file draws from the
  * generated `@/components/ui/icons` re-export instead of a raw Ionicons
- * name string. See the mobile file for why the taxonomy is 13 fixed
- * buckets over free-text `category` rather than reading categories
- * straight from the data.
+ * name string. See the mobile file for why the taxonomy is fixed buckets
+ * over free-text `category` rather than reading categories straight from
+ * the data.
+ *
+ * ORDER MATTERS: bucketOf checks top to bottom and returns the first match,
+ * so a more specific pattern has to come before a broader one — Real Estate
+ * before Construction ("Real Estate & Construction"), Health before
+ * Hospitality ("hospital" is inside "hospitality", hence `hospital\b`),
+ * Electrical before Retail ("Electronics & Electrical Trading"), Retail
+ * before Media ("Network Marketing" is direct selling), and the broad
+ * "service" catch-all last. The bucket set was widened on 2026-09-28 so every
+ * category the bulk import produced lands somewhere sensible. Cards show the
+ * business's own category text; the bucket only drives chips, colour, icon.
  */
 import {
   Briefcase,
@@ -14,8 +24,13 @@ import {
   Droplet,
   Factory,
   Gem,
+  Globe,
+  GraduationCap,
   HeartPulse,
+  Home,
+  Landmark,
   Laptop,
+  Megaphone,
   Package,
   Shirt,
   ShoppingBasket,
@@ -35,95 +50,130 @@ export type BusinessCategory = {
 
 export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
-    key: "manufacturing",
-    label: "Manufacturing",
-    icon: Factory,
-    color: "#14406E",
-    match: /manufactur|factory|industrial|metal|steel|forge|machin|packag|engineer/,
+    key: "realestate",
+    label: "Real Estate",
+    icon: Home,
+    color: "#0F766E",
+    match: /real estate|realty|\bpropert(?:y|ies)\b|\bplots?\b/,
   },
   {
-    key: "textiles",
-    label: "Textiles & Apparel",
-    icon: Shirt,
-    color: "#E11D48",
-    match: /textile|garment|apparel|fabric|yarn|cloth|cotton|silk|weav/,
+    key: "healthcare",
+    label: "Health, Beauty & Wellness",
+    icon: HeartPulse,
+    color: "#DC2626",
+    match: /hospital\b|hospitals|pharmacy|clinic|health|wellness|beauty|salon|\bspa\b|cosmetic|dental|diagnostic|\bcare\b|ayurved|fitness|\bgym\b/,
   },
   {
-    key: "agriculture",
-    label: "Agriculture & Food",
-    icon: ShoppingBasket,
-    color: "#16A34A",
-    match: /agro|agri|farm|food|grain|fruit|spice|tea\b|coffee|dairy|poultry|fisher/,
+    key: "education",
+    label: "Education & Training",
+    icon: GraduationCap,
+    color: "#2563EB",
+    match: /educat|school|college|coaching|training|tuition|academy|institut/,
   },
   {
-    key: "technology",
-    label: "Technology & IT",
-    icon: Laptop,
-    color: "#4F46E5",
-    match: /software|\btech\b|information technology|\bit\b|computer|digital|cyber|\bsaas\b|app development/,
-  },
-  {
-    key: "construction",
-    label: "Construction & Hardware",
-    icon: Wrench,
-    color: "#D97706",
-    match: /hardware|construct|cement|pipe|paint|tile|sanitary|plumb|civil/,
-  },
-  {
-    key: "chemicals",
-    label: "Chemicals & Pharma",
-    icon: Droplet,
-    color: "#7C3AED",
-    match: /chem|pharma|plastic|polymer|\bdrug|fertiliz/,
-  },
-  {
-    key: "jewellery",
-    label: "Jewellery & Gems",
-    icon: Gem,
-    color: "#C79A2E",
-    match: /jewel|gem\b|\bgold\b|\bsilver\b|diamond/,
+    key: "finance",
+    label: "Finance & Insurance",
+    icon: Landmark,
+    color: "#059669",
+    match: /insurance|financ|invest|\bbank|\bloans?\b|\bcapital\b|\btax\b|audit|accountin|chartered/,
   },
   {
     key: "automotive",
     label: "Automotive",
     icon: Car,
     color: "#0891B2",
-    match: /\bauto\b|automotive|\bcar\b|\bbike\b|\bmotor\b|vehicle|garage/,
+    match: /\bauto\b|automobile|automotive|\bcars?\b|\bbikes?\b|\bmotors?\b|vehicle|garage|tyre/,
+  },
+  {
+    key: "electronics",
+    label: "Electrical, Electronics & Energy",
+    icon: Zap,
+    color: "#CA8A04",
+    match: /electr|appliance|gadget|mobile phone|semiconductor|solar|energy|\bpower\b|renewable|utilit/,
+  },
+  {
+    key: "technology",
+    label: "Technology & IT",
+    icon: Laptop,
+    color: "#4F46E5",
+    match: /software|\btech\b|information technology|\bit\b|computer|digital|cyber|\bsaas\b|app development|telecom|networking/,
+  },
+  {
+    key: "jewellery",
+    label: "Jewellery & Gems",
+    icon: Gem,
+    color: "#C79A2E",
+    match: /jewel|\bgems?\b|\bgold\b|\bsilver\b|diamond/,
+  },
+  {
+    key: "textiles",
+    label: "Textiles & Apparel",
+    icon: Shirt,
+    color: "#E11D48",
+    match: /textile|garment|apparel|fabric|yarn|cloth|cotton|silk|weav|saree|boutique/,
+  },
+  {
+    key: "manufacturing",
+    label: "Manufacturing & Industrial",
+    icon: Factory,
+    color: "#14406E",
+    match: /manufactur|factory|industrial|metal|steel|mining|forge|machin|packag|engineer|handicraft|\bmsme\b/,
+  },
+  {
+    key: "chemicals",
+    label: "Chemicals & Pharma",
+    icon: Droplet,
+    color: "#7C3AED",
+    match: /chem|pharmaceut|\bpharma\b|plastic|polymer|\bdrugs?\b|fertiliz/,
+  },
+  {
+    key: "agriculture",
+    label: "Agriculture & Food",
+    icon: ShoppingBasket,
+    color: "#16A34A",
+    match: /agro|agri|farm|food|beverage|grain|fruit|spice|\btea\b|coffee|dairy|poultry|fisher|cold storage|bakery|sweets/,
+  },
+  {
+    key: "construction",
+    label: "Construction & Interiors",
+    icon: Wrench,
+    color: "#D97706",
+    match: /construct|infrastructure|hardware|building material|cement|pipe|paint|tile|sanitary|plumb|civil|interior|furniture|architect/,
   },
   {
     key: "logistics",
     label: "Logistics & Warehousing",
     icon: Package,
     color: "#78716C",
-    match: /logistic|transport|freight|courier|cargo|warehouse|shipping/,
+    match: /logistic|transport|freight|courier|cargo|warehouse|shipping|supply chain/,
   },
   {
-    key: "electronics",
-    label: "Electronics & Electrical",
-    icon: Zap,
-    color: "#CA8A04",
-    match: /electron|appliance|gadget|mobile phone|semiconductor|electrical/,
+    key: "hospitality",
+    label: "Hospitality & Travel",
+    icon: Globe,
+    color: "#DB2777",
+    match: /hotel|hospitality|touris|travel|\bvisa\b|restaurant|resort|catering/,
   },
   {
     key: "retail",
     label: "Retail & Trading",
     icon: Store,
     color: "#EA580C",
-    match: /retail|\bstore\b|shop\b|bazaar|market|trading|wholesale|supermarket/,
+    match: /retail|\bstores?\b|\bshops?\b|bazaar|\bmarket\b|marketplace|trading|trader|wholesale|distribut|supermarket|fmcg|consumer goods|e-?commerce|online business|direct selling|network marketing|export|import/,
   },
   {
-    key: "healthcare",
-    label: "Healthcare & Wellness",
-    icon: HeartPulse,
-    color: "#DC2626",
-    match: /health|clinic|hospital|\bcare\b|wellness|diagnostic|dental/,
+    key: "media",
+    label: "Media, Marketing & Events",
+    icon: Megaphone,
+    color: "#9333EA",
+    match: /media|advertis|content|photo|video|event|printing|branding|influencer|marketing|\bsales\b/,
   },
   {
     key: "services",
     label: "Professional Services",
     icon: Briefcase,
     color: "#475569",
-    match: /service|consult|agency|legal|finance|audit|\btax\b|marketing|\bdesign\b|studio|education|training|\bhr\b/,
+    match: /service|consult|agency|legal|professional|freelanc|repair|maintenance|cleaning|security|facility|pest|co-?working|business cent|\bngo\b|social enterprise|tender|government|astro|numerolog|occult|\bhr\b|\bdesign\b|studio/,
   },
 ] as const;
 
@@ -135,12 +185,17 @@ export const OTHER_CATEGORY: BusinessCategory = {
   match: /(?:)/,
 };
 
+/* A category that says nothing — the importer's "Others", a bare "Service" —
+   is "Other", not whichever bucket its one generic word happens to hit. */
+const GENERIC = /^(?:others?|misc(?:ellaneous)?|general|services?|business|na|n\/a|-)?$/;
+
 const BY_KEY = new Map(BUSINESS_CATEGORIES.map((c) => [c.key, c]));
 
-/** Classifies a business's free-text category into one of the 13 buckets,
+/** Classifies a business's free-text category into one of the buckets,
     falling back to "Other" for anything none of them recognise. */
 export function bucketOf(category: string | null | undefined): BusinessCategory {
-  const c = (category || "").toLowerCase();
+  const c = (category || "").trim().toLowerCase();
+  if (GENERIC.test(c)) return OTHER_CATEGORY;
   for (const bucket of BUSINESS_CATEGORIES) {
     if (bucket.match.test(c)) return bucket;
   }

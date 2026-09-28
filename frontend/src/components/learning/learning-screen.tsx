@@ -56,6 +56,7 @@ import {
 } from "@/lib/lms-watch-progress";
 import { toast, toggleEnroll, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { ScrollChips } from "@/components/ui/scroll-chips";
 
 type CourseShell = Omit<LmsCourse, "modules" | "resources">;
 type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
@@ -383,8 +384,12 @@ export function LearningScreen() {
             </div>
           </div>
 
-          <nav
-            className="-mx-1 flex w-full justify-start gap-1 overflow-x-auto px-1 sm:mx-0 sm:w-auto sm:flex-1 sm:justify-center sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          {/* Centred with auto margins, not justify-center: a centred row that
+              overflows clips its first tab off the left edge ("…cover"). */}
+          <ScrollChips
+            as="nav"
+            activeKey={tab}
+            className="-mx-1 w-full gap-1 px-1 sm:mx-0 sm:w-auto sm:flex-1 sm:px-0 sm:[&>:first-child]:ml-auto sm:[&>:last-child]:mr-auto"
             aria-label="Learning sections"
           >
             {(
@@ -427,7 +432,7 @@ export function LearningScreen() {
                 </button>
               );
             })}
-          </nav>
+          </ScrollChips>
         </div>
       </div>
 
@@ -577,6 +582,8 @@ export function LearningScreen() {
                   key={group.name}
                   title={`✨ ${group.name}`}
                   sub={`Deep dives and practical frameworks in ${group.name.toLowerCase()}`}
+                  count={group.courses.length}
+                  onSeeAll={() => window.scrollTo({ top: 0, behavior: "smooth" })}
                 >
                   {group.courses.map((c) => (
                     <div key={c.id} className="w-[18.5rem] shrink-0">
@@ -1075,12 +1082,20 @@ function HeroBillboard({
 function RailSection({
   title,
   sub,
+  count,
+  onSeeAll,
   children,
 }: {
   title: string;
   sub?: string;
+  /** Cards in the rail. A short rail (fewer than 3) hides the scroll arrows
+      and ends in a "browse" tile, so one card is never followed by a dead
+      band of whitespace. */
+  count?: number;
+  onSeeAll?: () => void;
   children: React.ReactNode;
 }) {
+  const short = count !== undefined && count < 3;
   const railRef = useRef<HTMLDivElement>(null);
 
   const scrollRail = (offset: number) => {
@@ -1097,7 +1112,7 @@ function RailSection({
           {sub ? <p className="mt-0.5 text-[12px] font-medium text-ink-3">{sub}</p> : null}
         </div>
 
-        <div className="hidden items-center gap-1.5 sm:flex">
+        <div className={cn("hidden items-center gap-1.5", !short && "sm:flex")}>
           <button
             type="button"
             onClick={() => scrollRail(-340)}
@@ -1122,6 +1137,24 @@ function RailSection({
         className="flex gap-4 overflow-x-auto pb-3 pt-1 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
+        {short && onSeeAll ? (
+          <button
+            type="button"
+            onClick={onSeeAll}
+            className="flex w-[18.5rem] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-card-2/60 p-6 text-center transition hover:border-learn/40 hover:bg-card-2"
+          >
+            <span className="grid size-11 place-items-center rounded-full bg-learn/10 text-learn">
+              <BookOpen className="size-5" />
+            </span>
+            <span className="text-[13.5px] font-black text-ink">More courses coming</span>
+            <span className="text-[11.5px] font-medium text-ink-3">
+              Explore the full library while this collection grows
+            </span>
+            <span className="mt-1 flex items-center gap-0.5 text-[12px] font-bold text-learn">
+              Browse categories <ChevronRight className="size-3.5" />
+            </span>
+          </button>
+        ) : null}
       </div>
     </section>
   );
@@ -1273,18 +1306,6 @@ function CourseCard({
           </div>
         </Link>
 
-        {/* Top Badges */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-          <span className="rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur-md">
-            {course.category || "Course"}
-          </span>
-          {enrolled && (
-            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
-              Enrolled
-            </span>
-          )}
-        </div>
-
         {/* Wishlist Heart */}
         <button
           type="button"
@@ -1314,6 +1335,18 @@ function CourseCard({
 
       {/* Course Details (Udemy & TagMango) */}
       <div className="flex flex-1 flex-col p-4 space-y-2.5">
+        {/* Category / enrolled chips sit below the thumbnail: uploaded covers
+            carry their own title artwork, and an overlaid chip covered it. */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full bg-learn/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-learn">
+            {course.category || "Course"}
+          </span>
+          {enrolled && (
+            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+              Enrolled
+            </span>
+          )}
+        </div>
         <Link href={`/course/${course.slug}`}>
           <h3 className="line-clamp-2 text-[14.5px] font-extrabold leading-snug tracking-tight text-ink transition group-hover:text-learn">
             {course.title}

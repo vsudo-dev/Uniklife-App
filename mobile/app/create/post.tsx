@@ -12,6 +12,7 @@
  * focused — those extra fields live under the text, they do not become
  * the requirement-form's choice cards.
  */
+import { useSurfaces } from "@/lib/surfaces";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
@@ -200,6 +201,14 @@ export default function Create() {
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
+  /* Communities is opt-in (lib/surfaces.ts): while it is off, ?kind=community
+     falls back to a plain post and the "Communities" audience is not offered. */
+  const communitiesOn = useSurfaces().communities;
+  const parseKindGated = (raw: string | string[] | undefined): CreateKind | null => {
+    const k = parseKind(raw);
+    return k === "community" && !communitiesOn ? null : k;
+  };
+  const visOptions = VIS_OPTIONS.filter((o) => o.id !== "communities" || communitiesOn);
   /**
    * Arrived here FOR a requirement, product, community or event.
    *
@@ -207,7 +216,7 @@ export default function Create() {
    * changes: the chips are hidden, so nothing can move you off the thing you came for.
    */
   const focusedKind = (() => {
-    const k = parseKind(params.kind);
+    const k = parseKindGated(params.kind);
     return k && FOCUSED_KINDS.has(k) ? k : null;
   })();
   const displayName = useMe().name;
@@ -215,6 +224,12 @@ export default function Create() {
   const [kind, setKind] = useState<CreateKind>("update");
   const [text, setText] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("public");
+  /* A restored draft can carry "communities" visibility from before the
+     section was hidden. The picker no longer offers it, so without this the
+     post would go out to an audience the member cannot see or choose. */
+  useEffect(() => {
+    if (!communitiesOn && visibility === "communities") setVisibility("public");
+  }, [communitiesOn, visibility]);
   const [media, setMedia] = useState<ComposerMedia[]>([]);
   const [saving, setSaving] = useState(false);
   // Publish progress (0..1) — drives the reference-style "Post Uploading" bar.
@@ -386,7 +401,7 @@ export default function Create() {
   /** Apply kind + media intent from home shortcuts (poll / video / RFQ / photo). */
   useFocusEffect(
     useCallback(() => {
-      const nextKind = parseKind(params.kind);
+      const nextKind = parseKindGated(params.kind);
       const mediaIntent = parseMediaIntent(params.media);
       const intentKey = `${nextKind ?? ""}|${mediaIntent ?? ""}|${String(params.kind ?? "")}|${String(params.media ?? "")}`;
 
@@ -415,7 +430,8 @@ export default function Create() {
         }, 350);
         return () => clearTimeout(t);
       }
-    }, [params.kind, params.media, pickMedia]),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params.kind, params.media, pickMedia, communitiesOn]),
   );
 
   function addGif(g: (typeof GIF_PACK)[number]) {
@@ -801,7 +817,7 @@ export default function Create() {
     }, []),
   );
 
-  const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
+  const vis = visOptions.find((v) => v.id === visibility) ?? visOptions[0];
   const singleMedia = media.length === 1;
   const showMedia = supportsMedia && media.length > 0;
   const hasBelowContent = showMedia || showGif || kind !== "update";
@@ -995,7 +1011,7 @@ export default function Create() {
 
             {showVis ? (
               <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
-                {VIS_OPTIONS.map((o) => {
+                {visOptions.map((o) => {
                   const on = visibility === o.id;
                   return (
                     <Touchable

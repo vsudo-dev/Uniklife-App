@@ -88,11 +88,13 @@ const MODULES: { title: string; desc: string; icon: LucideIcon; cls: string; pro
   { title: "Idea Validator", desc: "Stress-test a move", icon: Lightbulb, cls: "bg-gold/10 text-gold", prompt: "Validate the idea of recycled PET packaging for exports" },
 ];
 
+/* Solid platform tones (navy, gold, teal, violet) with white icons: each pair
+   clears WCAG-AA 4.5:1, and the four read as clearly distinct at a glance. */
 const AGENTS: { name: string; desc: string; icon: LucideIcon; cls: string; prompt: string }[] = [
-  { name: "Sales Agent", desc: "Qualify leads & draft follow-ups", icon: Handshake, cls: "bg-gold/10 text-gold", prompt: "Act as my Sales Agent — qualify my open leads and draft follow-ups" },
-  { name: "Marketing Agent", desc: "Plan campaigns & content", icon: Megaphone, cls: "bg-events/10 text-events", prompt: "Act as my Marketing Agent — plan this week's content calendar" },
-  { name: "Research Agent", desc: "Market & competitor scans", icon: Search, cls: "bg-analytics/10 text-analytics", prompt: "Act as my Research Agent — scan competitors in Surat textiles" },
-  { name: "Growth Agent", desc: "90-day growth roadmap", icon: Rocket, cls: "bg-community/10 text-community", prompt: "Act as my Growth Agent — build a 90-day export growth plan" },
+  { name: "Sales Agent", desc: "Qualify leads & draft follow-ups", icon: Handshake, cls: "bg-[#1E3A8A] text-white", prompt: "Act as my Sales Agent — qualify my open leads and draft follow-ups" },
+  { name: "Marketing Agent", desc: "Plan campaigns & content", icon: Megaphone, cls: "bg-[#B45309] text-white", prompt: "Act as my Marketing Agent — plan this week's content calendar" },
+  { name: "Research Agent", desc: "Market & competitor scans", icon: Search, cls: "bg-[#0F766E] text-white", prompt: "Act as my Research Agent — scan competitors in Surat textiles" },
+  { name: "Growth Agent", desc: "90-day growth roadmap", icon: Rocket, cls: "bg-[#6D28D9] text-white", prompt: "Act as my Growth Agent — build a 90-day export growth plan" },
 ];
 
 /** Accent tokens a persona row may claim, mapped to the platform's palette. */
@@ -591,11 +593,11 @@ export function AiScreen() {
                 >
                   <span
                     className={cn(
-                      "flex size-6 items-center justify-center rounded-lg",
+                      "flex size-9 items-center justify-center rounded-xl shadow-xs",
                       a.cls,
                     )}
                   >
-                    <Icon className="size-3" />
+                    <Icon className="size-[18px]" strokeWidth={2.25} aria-hidden />
                   </span>
                   <span className="w-full truncate text-[11px] font-bold text-ink">
                     {a.name.replace(" Agent", "")}

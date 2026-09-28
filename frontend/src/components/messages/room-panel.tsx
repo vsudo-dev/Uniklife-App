@@ -41,6 +41,7 @@ import {
   joinSourceLabel,
   leaveConversation,
   loadConversationMembers,
+  patchConvMeta,
   removeConversationMember,
   searchPeople,
   setConversationMuted,
@@ -63,21 +64,43 @@ type Props = {
 /** Mute for a week. Long enough to be worth doing, short enough to forgive. */
 const MUTE_DAYS = 7;
 
+/** Members fetched per page in the room panel. */
+const MEMBER_PAGE = 50;
+
 export function RoomPanel({ meta, onClose, mode = "rail" }: Props) {
   const [members, setMembers] = useState<ConvMember[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await loadConversationMembers(meta.id);
+    const res = await loadConversationMembers(meta.id, MEMBER_PAGE);
     setMembers(res.members);
     setTotal(res.total);
     setLoading(false);
     if (res.error) toast(res.error, "danger");
+    /* Keep the header's "N members" on the same number as this list. */
+    else patchConvMeta(meta.id, { memberCount: res.total });
   }, [meta.id]);
+
+  /* A broadcast channel can hold thousands — page through them, never load all. */
+  async function loadMore() {
+    setLoadingMore(true);
+    const res = await loadConversationMembers(meta.id, MEMBER_PAGE, members.length);
+    setLoadingMore(false);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
+    }
+    setTotal(res.total);
+    setMembers((prev) => {
+      const seen = new Set(prev.map((m) => m.userId));
+      return [...prev, ...res.members.filter((m) => !seen.has(m.userId))];
+    });
+  }
 
   useEffect(() => {
     void load();
@@ -231,7 +254,7 @@ export function RoomPanel({ meta, onClose, mode = "rail" }: Props) {
         <section className="border-t border-line/80 px-4 py-3.5">
           <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.08em] text-ink-3 uppercase">
             <Users className="size-3" strokeWidth={2.2} aria-hidden />
-            {total} member{total === 1 ? "" : "s"}
+            {total.toLocaleString("en-IN")} member{total === 1 ? "" : "s"}
             {meta.memberLimit ? ` · limit ${meta.memberLimit}` : ""}
           </h3>
 
@@ -271,8 +294,21 @@ export function RoomPanel({ meta, onClose, mode = "rail" }: Props) {
                 <li className="py-6 text-center text-[12px] text-ink-3">No one matches that.</li>
               ) : null}
               {total > members.length ? (
-                <li className="pt-2 text-center text-[11px] text-ink-3">
-                  Showing the first {members.length} of {total}.
+                <li className="pt-2 text-center">
+                  <p className="text-[11px] text-ink-3">
+                    Showing {members.length.toLocaleString("en-IN")} of{" "}
+                    {total.toLocaleString("en-IN")}
+                    {query.trim() ? " (search covers loaded members)" : ""}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadMore()}
+                    disabled={loadingMore}
+                    className={btn("outline", "sm", "mt-2")}
+                  >
+                    {loadingMore ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    Load more
+                  </button>
                 </li>
               ) : null}
             </ul>

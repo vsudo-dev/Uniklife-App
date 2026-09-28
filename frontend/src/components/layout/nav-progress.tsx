@@ -26,6 +26,9 @@ import { cn } from "@/lib/utils";
 type NavCtx = {
   pendingPath: string | null;
   isNavigating: boolean;
+  /** True only once a navigation has been in flight for PENDING_DELAY_MS —
+      drives the content dim so instant navigations never flash. */
+  isPending: boolean;
   go: (href: string) => void;
   prefetch: (href: string) => void;
   isActive: (href: string, exact?: boolean) => boolean;
@@ -39,6 +42,7 @@ export function useNav(): NavCtx {
     return {
       pendingPath: null,
       isNavigating: false,
+      isPending: false,
       go: () => {},
       prefetch: () => {},
       isActive: () => false,
@@ -53,6 +57,11 @@ export function useNav(): NavCtx {
    still makes intentional navigation instant. */
 const WARM_ROUTES = ["/explore", "/messages"];
 
+/* Nothing (bar or dim) shows for a navigation that settles faster than this,
+   so prefetched routes still feel instant; anything slower gets clear
+   "loading" feedback instead of a page that looks frozen. */
+const PENDING_DELAY_MS = 120;
+
 function normalize(href: string) {
   return href.split("?")[0].split("#")[0] || "/";
 }
@@ -66,20 +75,28 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const [, startTransition] = useTransition();
   const tickRef = useRef<number | null>(null);
   const hideRef = useRef<number | null>(null);
+  const showRef = useRef<number | null>(null);
   const navigatingRef = useRef(false);
 
   const clearTimers = useCallback(() => {
     if (tickRef.current != null) window.clearInterval(tickRef.current);
     if (hideRef.current != null) window.clearTimeout(hideRef.current);
+    if (showRef.current != null) window.clearTimeout(showRef.current);
     tickRef.current = null;
     hideRef.current = null;
+    showRef.current = null;
   }, []);
 
   const startBar = useCallback(() => {
     clearTimers();
     navigatingRef.current = true;
-    setVisible(true);
     setProgress(18);
+    /* The bar (and the content dim keyed off it) only appears once the
+       navigation has been pending for PENDING_DELAY_MS. */
+    showRef.current = window.setTimeout(() => {
+      showRef.current = null;
+      setVisible(true);
+    }, PENDING_DELAY_MS);
     tickRef.current = window.setInterval(() => {
       setProgress((p) => {
         if (p >= 90) return p;
@@ -105,7 +122,12 @@ export function NavProvider({ children }: { children: ReactNode }) {
   /* Path settled → clear optimistic state, finish bar, snap scroll to top. */
   useEffect(() => {
     setPendingPath(null);
-    if (navigatingRef.current || visible) {
+    if (navigatingRef.current && !visible) {
+      /* Settled inside the delay — never showed anything, show nothing now. */
+      clearTimers();
+      navigatingRef.current = false;
+      setProgress(0);
+    } else if (navigatingRef.current || visible) {
       clearTimers();
       navigatingRef.current = false;
       setProgress(100);
@@ -152,7 +174,12 @@ export function NavProvider({ children }: { children: ReactNode }) {
     (href: string) => {
       if (!href || href.startsWith("http") || href.startsWith("mailto:")) return;
       const path = normalize(href);
-      if (path === pathname && !href.includes("?")) return;
+      if (path === pathname) {
+        /* Query-only change on the same page: the pathname effect below never
+           fires for it, so a bar started here would stick at 90% forever. */
+        if (href.includes("?")) startTransition(() => router.push(href));
+        return;
+      }
       setPendingPath(path);
       startBar();
       startTransition(() => {
@@ -186,6 +213,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
     () => ({
       pendingPath,
       isNavigating: pendingPath != null || visible,
+      isPending: pendingPath != null && visible,
       go,
       prefetch,
       isActive,

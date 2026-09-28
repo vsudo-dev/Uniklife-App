@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useUrlChoice } from "@/lib/url-state";
 import Link from "next/link";
 import {
@@ -32,6 +32,26 @@ import { useAdminPoll } from "./use-admin-poll";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 export type BizStatus = "draft" | "active" | "suspended" | "deleted";
+
+/** Rows per admin page. */
+const ADMIN_PAGE = 100;
+
+/**
+ * Runs an `.in()` lookup in chunks of at most 100 ids and concatenates the
+ * rows. PostgREST puts the list in the URL, and a few hundred UUIDs is
+ * already past what proxies accept.
+ */
+async function inBatches<T>(
+  ids: string[],
+  run: (chunk: string[]) => PromiseLike<{ data: T[] | null }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await run(ids.slice(i, i + 100));
+    if (data) out.push(...data);
+  }
+  return out;
+}
 
 /** The status strip, and therefore also what ?status= accepts. One list. */
 const STATUS_FILTERS = ["all", "active", "draft", "suspended", "deleted"] as const;
@@ -167,18 +187,46 @@ export function BusinessesAdmin() {
     writeStatusUrl(id);
   }
 
+  /* Server-paged. This read 500 rows of `*` and then `.in()`-ed all 500 ids
+     three times, which with ~5,000 imported businesses both hid most of them
+     and built request URLs long enough to fail. Now: pages of ADMIN_PAGE,
+     status and text filters applied in SQL, lookups batched to ≤100 ids, and
+     the KPI tiles counted by the database rather than from the loaded page. */
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState<number | null>(null);
+  const [kpis, setKpis] = useState({ verified: 0, draft: 0, suspended: 0, active: 0, total: 0 });
+  const [dq, setDq] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDq(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  // A new filter starts from the first page again.
+  useEffect(() => setPages(1), [dq, statusFilter]);
+
   const load = useCallback(async () => {
     if (!supabase) {
       setRows([]);
       setLoading(false);
       return;
     }
+    const sb = supabase;
     setLoading(true);
-    const { data, error } = await supabase
-      .from("businesses")
-      .select("*")
+    let query = sb.from("businesses").select("*", { count: "exact" });
+    if (statusFilter !== "all") query = query.eq("status", statusFilter);
+    if (dq) {
+      // Characters that mean something to LIKE or to PostgREST's or() list are
+      // dropped rather than escaped — nobody searches a business for them.
+      const like = `"%${dq.replace(/[%_",()\\]/g, " ").trim()}%"`;
+      query = query.or(
+        ["name", "category", "city", "district", "slug", "gstin", "phone"]
+          .map((col) => `${col}.ilike.${like}`)
+          .join(","),
+      );
+    }
+    const { data, error, count } = await query
       .order("created_at", { ascending: false })
-      .limit(500);
+      .order("id", { ascending: true })
+      .range(0, pages * ADMIN_PAGE - 1);
 
     if (error || !data) {
       setRows([]);
@@ -186,30 +234,42 @@ export function BusinessesAdmin() {
       if (error) toast(error.message, "danger");
       return;
     }
+    setTotal(count ?? null);
 
     const mapped = data.map((r) => mapBiz(r as Record<string, unknown>));
 
     const ownerIds = [...new Set(mapped.map((b) => b.ownerId).filter(Boolean))] as string[];
     const ids = mapped.map((b) => b.id).filter(Boolean);
 
-    const [profilesRes, catalogueRes, membersRes] = await Promise.all([
-      ownerIds.length
-        ? supabase.from("profiles").select("id, name, email").in("id", ownerIds)
-        : Promise.resolve({ data: [] as { id: string; name?: string; email?: string }[] }),
-      ids.length
-        ? supabase.from("catalogue_items").select("business_id").in("business_id", ids)
-        : Promise.resolve({ data: [] as { business_id: string }[] }),
-      ids.length
-        ? supabase
+    const head = (build: (q: ReturnType<typeof countQuery>) => ReturnType<typeof countQuery>) =>
+      build(countQuery()).then((r) => r.count ?? 0);
+    function countQuery() {
+      return sb.from("businesses").select("id", { count: "exact", head: true });
+    }
+
+    const [profiles, catalogue, members, kTotal, kActive, kVerified, kDraft, kSuspended] =
+      await Promise.all([
+        inBatches(ownerIds, (chunk) => sb.from("profiles").select("id, name, email").in("id", chunk)),
+        inBatches(ids, (chunk) =>
+          sb.from("catalogue_items").select("business_id").in("business_id", chunk),
+        ),
+        inBatches(ids, (chunk) =>
+          sb
             .from("business_members")
             .select("business_id")
-            .in("business_id", ids)
-            .eq("status", "active")
-        : Promise.resolve({ data: [] as { business_id: string }[] }),
-    ]);
+            .in("business_id", chunk)
+            .eq("status", "active"),
+        ),
+        head((q) => q),
+        head((q) => q.eq("status", "active")),
+        head((q) => q.eq("verified", true)),
+        head((q) => q.eq("status", "draft")),
+        head((q) => q.eq("status", "suspended")),
+      ]);
+    setKpis({ total: kTotal, active: kActive, verified: kVerified, draft: kDraft, suspended: kSuspended });
 
     const byOwner = new Map(
-      (profilesRes.data ?? []).map((p) => [
+      profiles.map((p) => [
         String((p as { id: string }).id),
         {
           name: String((p as { name?: string }).name ?? "—"),
@@ -221,12 +281,12 @@ export function BusinessesAdmin() {
     // replaced it with catalogue_items, so this count is now "how much has this
     // business put in its shopfront".
     const catalogueCount = new Map<string, number>();
-    for (const c of catalogueRes.data ?? []) {
+    for (const c of catalogue) {
       const bid = String((c as { business_id: string }).business_id);
       catalogueCount.set(bid, (catalogueCount.get(bid) ?? 0) + 1);
     }
     const memberCount = new Map<string, number>();
-    for (const m of membersRes.data ?? []) {
+    for (const m of members) {
       const bid = String((m as { business_id: string }).business_id);
       memberCount.set(bid, (memberCount.get(bid) ?? 0) + 1);
     }
@@ -244,7 +304,7 @@ export function BusinessesAdmin() {
     setRows(mapped);
     setSelected((sel) => (sel ? mapped.find((b) => b.id === sel.id) ?? null : null));
     setLoading(false);
-  }, []);
+  }, [pages, dq, statusFilter]);
 
   useEffect(() => {
     void load();
@@ -254,31 +314,9 @@ export function BusinessesAdmin() {
   // every businesses/business_members change on the platform.
   useAdminPoll(load);
 
-  const filtered = useMemo(() => {
-    let list = rows;
-    if (statusFilter !== "all") list = list.filter((b) => b.status === statusFilter);
-    const t = q.trim().toLowerCase();
-    if (!t) return list;
-    return list.filter(
-      (b) =>
-        b.name.toLowerCase().includes(t) ||
-        b.category.toLowerCase().includes(t) ||
-        b.city.toLowerCase().includes(t) ||
-        (b.ownerName || "").toLowerCase().includes(t) ||
-        (b.ownerEmail || "").toLowerCase().includes(t) ||
-        (b.gstin || "").toLowerCase().includes(t) ||
-        b.slug.toLowerCase().includes(t),
-    );
-  }, [rows, q, statusFilter]);
-
-  const kpis = useMemo(() => {
-    const verified = rows.filter((b) => b.verified).length;
-    const draft = rows.filter((b) => b.status === "draft").length;
-    const suspended = rows.filter((b) => b.status === "suspended").length;
-    const gst = rows.filter((b) => b.gst || b.gstin).length;
-    const active = rows.filter((b) => b.status === "active").length;
-    return { verified, draft, suspended, gst, active, total: rows.length };
-  }, [rows]);
+  // Filtering happens in the query; the table shows what was loaded.
+  const filtered = rows;
+  const hasMore = total != null && rows.length < total;
 
   if (selected) {
     return (
@@ -297,7 +335,7 @@ export function BusinessesAdmin() {
         sub={
           loading
             ? "Loading businesses…"
-            : `${rows.length} business${rows.length === 1 ? "" : "es"} · refreshes every minute`
+            : `${rows.length.toLocaleString("en-IN")} of ${(total ?? rows.length).toLocaleString("en-IN")} shown · refreshes every minute`
         }
         actions={
           <div className="flex items-center gap-2">
@@ -321,7 +359,7 @@ export function BusinessesAdmin() {
         <input
           className="input input-search-sm max-w-md flex-1"
           style={{ paddingLeft: "0.875rem" }}
-          placeholder="Search name, owner, city, GSTIN, slug…"
+          placeholder="Search name, category, city, phone, GSTIN, slug…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -396,6 +434,13 @@ export function BusinessesAdmin() {
           ))}
         </Table>
       )}
+      {hasMore && !loading ? (
+        <div className="flex justify-center">
+          <button type="button" className={btn("outline", "sm")} onClick={() => setPages((n) => n + 1)}>
+            Load more ({((total ?? 0) - rows.length).toLocaleString("en-IN")} more)
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

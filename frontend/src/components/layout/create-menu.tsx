@@ -32,7 +32,7 @@ type Option = {
   hint: string;
   icon: LucideIcon;
   cls: string;
-  gate?: "requirements" | "productCreate";
+  gate?: "requirements" | "productCreate" | "communities";
 };
 
 const OPTIONS: Option[] = [
@@ -43,7 +43,7 @@ const OPTIONS: Option[] = [
   { type: "product", label: "Product", hint: "Add to your catalogue", icon: Package, cls: "bg-market/10 text-market", gate: "productCreate" },
   { type: "event", label: "Event", hint: "Host a meetup or webinar", icon: CalendarPlus, cls: "bg-events/10 text-events" },
   { type: "poll", label: "Poll", hint: "Take the market's pulse", icon: Vote, cls: "bg-analytics/10 text-analytics" },
-  { type: "community", label: "Community", hint: "Start a trusted group", icon: Users, cls: "bg-community/10 text-community" },
+  { type: "community", label: "Community", hint: "Start a trusted group", icon: Users, cls: "bg-community/10 text-community", gate: "communities" },
 ];
 
 export function CreateMenu() {

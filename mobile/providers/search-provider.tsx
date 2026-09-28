@@ -50,6 +50,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
 import { haptic } from "@/lib/haptics";
 import { liveSearch, type SearchHit, type SearchKind, type SearchResults } from "@/lib/search";
+import { useSurfaces } from "@/lib/surfaces";
 
 type Ctx = { openSearch: (seed?: string) => void };
 const SearchCtx = createContext<Ctx | null>(null);
@@ -113,6 +114,7 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
    * The generation ref discards a slow early response that lands after a later one —
    * otherwise typing "steel" could end up showing results for "ste".
    */
+  const surfaces = useSurfaces();
   const gen = useRef(0);
   useEffect(() => {
     if (!open) return;
@@ -125,14 +127,14 @@ export function SearchProvider({ children }: { children: React.ReactNode }) {
     const mine = ++gen.current;
     setLoading(true);
     const timer = setTimeout(() => {
-      void liveSearch(query, { selfId, limitPerKind: 4 }).then((r) => {
+      void liveSearch(query, { selfId, limitPerKind: 4, communities: surfaces.communities }).then((r) => {
         if (mine !== gen.current) return;
         setResults(r);
         setLoading(false);
       });
     }, 220);
     return () => clearTimeout(timer);
-  }, [q, open, selfId]);
+  }, [q, open, selfId, surfaces.communities]);
 
   const rows = useMemo<Row[]>(() => {
     if (!results) return [];

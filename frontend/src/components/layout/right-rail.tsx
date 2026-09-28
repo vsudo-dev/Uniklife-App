@@ -62,6 +62,13 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
  * sitting beside every page in the app.
  */
 const MODULE_GATE: Partial<Record<RailModuleId, NavGate>> = {
+  "community-chat": "communities",
+  "communities-for-you": "communities",
+  "communities-yours": "communities",
+  "communities-discover": "communities",
+  "community-peers": "communities",
+  "community-events": "communities",
+  "community-create": "communities",
 };
 
 /**
@@ -74,7 +81,7 @@ const MODULE_GATE: Partial<Record<RailModuleId, NavGate>> = {
 export function RightRail() {
   const pathname = usePathname() || "/";
   const surfaces = useSurfaces();
-  const chatRail = isCommunityChatRoute(pathname);
+  const chatRail = surfaces.communities && isCommunityChatRoute(pathname);
   const plan = railPlanFor(pathname).filter((id) => {
     const gate = MODULE_GATE[id];
     return !gate || surfaces[gate];

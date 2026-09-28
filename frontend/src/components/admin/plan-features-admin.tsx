@@ -448,6 +448,14 @@ function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved:
   /* Surfaces are whole sections of the product, not plan perks, so they lead —
      they are the switches someone opens this tab to find. */
   const surfaces = features.filter((f) => f.category === "surfaces");
+  /* Held-back sections are opt-in on every client: hidden until this switch is
+     on, including while a member's access is still loading or offline. */
+  const OPT_IN_NOTE: Record<string, string> = {
+    "surface.communities":
+      "Controls Communities on web, mobile web, Android and iOS. Off (default): hidden everywhere — nav, Explore, search, create menus, rails and /community pages. Admin keeps full access.",
+    "surface.tracker":
+      "Opt-in: hidden on web and the apps until switched on.",
+  };
   const rest = features.filter((f) => f.category !== "surfaces");
 
   const row = (f: PlatformFeature) => (
@@ -474,6 +482,9 @@ function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved:
         <p className="text-[11px] text-ink-3">
           {f.description || <code className="font-mono text-[10px]">{f.feature_key}</code>}
         </p>
+        {OPT_IN_NOTE[f.feature_key] ? (
+          <p className="mt-0.5 text-[11px] font-semibold text-ink-2">{OPT_IN_NOTE[f.feature_key]}</p>
+        ) : null}
       </div>
       {/* Rollout is meaningless for a section — it is on the platform or it is
           not — so the slider stays with the metered plan features. */}

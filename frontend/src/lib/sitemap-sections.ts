@@ -148,7 +148,10 @@ export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["chan
      important URL on the host: the same contradiction avoided for /login and
      /signup below. */
   { path: "/directory", changeFrequency: "daily", priority: 0.95 },
-  { path: "/communities", changeFrequency: "daily", priority: 0.85 },
+  /* "/communities" is held back with the section (surface.communities is off
+     by default since 2026-09-28): the page renders nothing and sends visitors
+     home, so listing it would point crawlers at an empty redirect. Restore
+     this line, and switch on "sitemapCommunities" in Admin → SEO, at launch. */
   { path: "/events", changeFrequency: "daily", priority: 0.85 },
   { path: "/learning", changeFrequency: "weekly", priority: 0.8 },
   { path: "/explore", changeFrequency: "daily", priority: 0.75 },

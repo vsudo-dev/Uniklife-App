@@ -521,7 +521,8 @@ export function buildAuthHeroLines(stats: AuthStat[]): { title: string; sub: str
   const biz = stats.find((s) => s.key === "businesses")?.value ?? 0;
   const mem = stats.find((s) => s.key === "members")?.value ?? 0;
   const cities = stats.find((s) => s.key === "cities")?.value ?? 0;
-  const comm = stats.find((s) => s.key === "communities")?.value ?? 0;
+  const commStat = stats.find((s) => s.key === "communities");
+  const comm = commStat?.value ?? 0;
 
   const lines: { title: string; sub: string }[] = [
     {
@@ -549,13 +550,19 @@ export function buildAuthHeroLines(stats: AuthStat[]): { title: string; sub: str
           ? `Active businesses across ${formatCount(cities)} cities — compare trust before you deal.`
           : "City by city, verified companies join the map.",
     },
-    {
-      title: "Join communities",
-      sub:
-        comm > 0
-          ? `${formatCount(comm)} communities for industry conversations that convert.`
-          : "Industry groups that work like associations — not random chat rooms.",
-    },
+    /* Only while the Communities section is on — callers drop the stat when
+       surface.communities is off, and this line goes with it. */
+    ...(commStat
+      ? [
+          {
+            title: "Join communities",
+            sub:
+              comm > 0
+                ? `${formatCount(comm)} communities for industry conversations that convert.`
+                : "Industry groups that work like associations — not random chat rooms.",
+          },
+        ]
+      : []),
     {
       title: "AI business advisor",
       sub: "Leads, pricing and growth guidance grounded in your catalogue and market.",
