@@ -19,6 +19,7 @@ import { json, preflight } from "../_shared/cors.ts";
 import { hasStaffPermission } from "../_shared/staff.ts";
 import { renderHtml, renderText, sendEmail } from "../_shared/email.ts";
 import { consentDecision } from "../_shared/recipient.ts";
+import { maskCodes, sendSms } from "../_shared/sms.ts";
 import {
   baseVars,
   loadDefaultProvider,
@@ -56,6 +57,8 @@ type Cfg = {
   account_id?: string;
   from_identity?: string;
   base_url?: string;
+  /** Vendor extras (comm_providers.config) — Airtel keeps its DLT entity id here. */
+  config?: Record<string, unknown>;
 };
 
 async function loadProvider(id: string) {
@@ -260,6 +263,24 @@ async function testSms(cfg: Cfg): Promise<{ ok: boolean; step: string; error?: s
   if (vendor === "msg91_sms" || vendor === "msg91") return testWhatsApp(cfg);
   if (vendor === "twilio_sms" || vendor === "twilio_wa") return testWhatsApp(cfg);
 
+  if (vendor === "airtel" || vendor === "airtel_iq") {
+    /* Airtel IQ publishes no balance/ping endpoint, and a real send costs a
+       DLT-scrubbed SMS — so this checks the fields a send needs and names the
+       missing ones. "Send test SMS" is the end-to-end check. */
+    const missing: string[] = [];
+    if (!cfg.api_key) missing.push("API username");
+    if (!cfg.api_secret) missing.push("API password");
+    if (!cfg.account_id) missing.push("Customer ID");
+    if (!cfg.from_identity) missing.push("Sender ID");
+    if (!String(cfg.config?.dlt_entity_id ?? "").trim()) missing.push("DLT Entity ID");
+    if (missing.length) return { ok: false, step: "credentials", error: `Missing: ${missing.join(", ")}` };
+    return {
+      ok: true,
+      step: "config",
+      detail: "Airtel IQ fields complete (no network check — use Send test SMS to verify delivery)",
+    };
+  }
+
   if (vendor === "textlocal") {
     const key = cfg.api_key || "";
     if (!key) return { ok: false, step: "credentials", error: "API key missing" };
@@ -289,6 +310,8 @@ async function testSms(cfg: Cfg): Promise<{ ok: boolean; step: string; error?: s
 /* ----------------------------- send handlers ------------------------------ */
 
 type SendBody = {
+  /** send-test only: "email" (default) or "sms". */
+  channel?: string;
   to?: string;
   subject?: string;
   html?: string;
@@ -305,6 +328,66 @@ type SendBody = {
   /** HMAC from an unsubscribe link. */
   token?: string;
 };
+
+/* Test SMS: renders a real template with sample values and sends it through
+   the default (or chosen) SMS provider, so the admin sees the exact text that
+   has to match the DLT registration. Never retried — see _shared/sms.ts. */
+async function handleSendTestSms(
+  body: SendBody & { provider_id?: string },
+  userId: string,
+): Promise<Response> {
+  const to = String(body.to ?? "").trim();
+  if (to.replace(/D/g, "").length < 10) return json({ ok: false, error: "Enter a valid phone number" }, 400);
+
+  const provider = body.provider_id ? await loadProvider(body.provider_id) : await loadDefaultProvider("sms");
+  if (!provider || String(provider.channel ?? "sms") !== "sms") {
+    return json({ ok: false, error: "No SMS provider — connect one under Communications → Providers" }, 400);
+  }
+
+  const q = svc().from("comm_templates").select("*").eq("channel", "sms");
+  const { data: tpl } = await (body.template_id ? q.eq("id", body.template_id) : q.eq("key", "auth.otp.sms"))
+    .maybeSingle();
+  if (!tpl) {
+    return json(
+      { ok: false, error: body.template_id ? "SMS template not found" : "No auth.otp.sms template — create it first" },
+      400,
+    );
+  }
+  const t = tpl as Record<string, unknown>;
+  const vars: Record<string, string> = String(t.key ?? "") === "auth.otp.sms"
+    ? { otp: "123456", minutes: "10", app_name: "Uniklife" }
+    : { ...(await baseVars(null)), ...(body.vars ?? {}) };
+  const rendered = renderText(String(t.body_text ?? ""), vars);
+  const meta = t.meta && typeof t.meta === "object" ? (t.meta as Record<string, unknown>) : {};
+
+  const t0 = Date.now();
+  const result = await sendSms(provider, {
+    to,
+    text: rendered,
+    templateId: t.provider_tpl_id ? String(t.provider_tpl_id) : undefined,
+    messageType: typeof meta.message_type === "string" && meta.message_type ? meta.message_type : undefined,
+  });
+  const latency_ms = Date.now() - t0;
+
+  await writeLog({
+    channel: "sms",
+    provider_id: provider.id,
+    template_id: t.id ?? null,
+    vendor: result.vendor,
+    direction: "test",
+    status: result.ok ? "sent" : "failed",
+    to_identity: result.to ?? to,
+    from_identity: String(provider.from_identity ?? ""),
+    body_preview: maskCodes(rendered).slice(0, 160),
+    error: result.error ?? null,
+    latency_ms,
+    external_id: result.external_id ?? null,
+    meta: { source: "comm-gateway", test: true, template_key: t.key ?? null },
+    created_by: userId || null,
+  });
+
+  return json({ ok: result.ok, error: result.error, external_id: result.external_id, rendered, latency_ms });
+}
 
 async function handleSendTest(body: SendBody, userId: string): Promise<Response> {
   const to = String(body.to ?? "").trim();
@@ -523,7 +606,11 @@ Deno.serve(async (req) => {
     userId = user.id;
   }
 
-  if (action === "send-test") return handleSendTest(body, userId ?? "");
+  if (action === "send-test") {
+    return body.channel === "sms"
+      ? handleSendTestSms(body, userId ?? "")
+      : handleSendTest(body, userId ?? "");
+  }
   if (action === "send-event") return handleSendEvent(body, userId);
 
   if (action !== "test-connection") {
@@ -544,6 +631,10 @@ Deno.serve(async (req) => {
       account_id: cfg.account_id || String(row.account_id || ""),
       from_identity: cfg.from_identity || String(row.from_identity || ""),
       base_url: cfg.base_url || String(row.base_url || ""),
+      config: {
+        ...(row.config && typeof row.config === "object" ? (row.config as Record<string, unknown>) : {}),
+        ...(cfg.config || {}),
+      },
     };
   }
 

@@ -29,7 +29,19 @@ export type SmsMessage = {
   text: string;
   /** DLT / provider template id, when the route requires one. */
   templateId?: string;
+  /** Airtel IQ message category; falls back to provider config, then SERVICE_IMPLICIT. */
+  messageType?: string;
 };
+
+/** Airtel IQ's `messageType` enum, as its Swagger defines it. */
+export const AIRTEL_MESSAGE_TYPES = [
+  "PROMOTIONAL",
+  "TRANSACTIONAL",
+  "SERVICE_IMPLICIT",
+  "SERVICE_EXPLICIT",
+] as const;
+
+const AIRTEL_TIMEOUT_MS = 15_000;
 
 export type SmsSendResult = {
   ok: boolean;
@@ -64,6 +76,10 @@ export async function sendSms(
 
   const text = (msg.text || "").trim();
   if (!text) return { ok: false, vendor, error: "Empty message" };
+
+  if (vendor === "airtel" || vendor === "airtel_iq") {
+    return sendAirtel(provider, msg, phone, text);
+  }
 
   const templateId = msg.templateId || str(cfg(provider).template_id) || account;
 
@@ -182,9 +198,119 @@ export async function sendSms(
     return {
       ok: false,
       vendor,
-      error: `SMS vendor "${vendor}" has no send adapter — use MSG91, Twilio, Textlocal, Fast2SMS or Kaleyra`,
+      error: `SMS vendor "${vendor}" has no send adapter — use Airtel IQ, MSG91, Twilio, Textlocal, Fast2SMS or Kaleyra`,
     };
   } catch (e) {
     return { ok: false, vendor, to: phone.e164, error: e instanceof Error ? e.message : "Send failed" };
   }
+}
+
+/* Airtel IQ — POST {base}/api/v1/send-sms with Basic auth.
+ *
+ * Two things make this vendor different from the others above:
+ *  - it answers HTTP 200 for rejections too, so success is only
+ *    "messageRequestId present, no errorMessage, no incorrectNum";
+ *  - it has no idempotency key, so a send is NEVER retried here — a timeout
+ *    may still have delivered, and a second attempt would double-send an OTP.
+ *
+ * DLT: `message` must be the approved template text with its variables filled
+ * in, and `dltTemplateId` is that template's DLT id (comm_templates.provider_tpl_id).
+ * Every required field is checked up front so the admin sees which one is
+ * missing instead of Airtel's generic rejection. */
+async function sendAirtel(
+  provider: SmsProviderRow,
+  msg: SmsMessage,
+  phone: ReturnType<typeof normalisePhone>,
+  text: string,
+): Promise<SmsSendResult> {
+  const vendor = str(provider.vendor).toLowerCase();
+  const c = cfg(provider);
+  const username = str(provider.api_key).trim();
+  const password = str(provider.api_secret).trim();
+  const customerId = str(provider.account_id).trim();
+  const sourceAddress = str(provider.from_identity).trim();
+  const entityId = str(c.dlt_entity_id).trim();
+  const dltTemplateId = (msg.templateId || "").trim();
+
+  if (!password) return { ok: false, vendor, error: "Airtel IQ needs the API password" };
+  if (!customerId) return { ok: false, vendor, error: "Airtel IQ needs the Customer ID" };
+  if (!sourceAddress) return { ok: false, vendor, error: "Airtel IQ needs the Sender ID (DLT header)" };
+  if (!entityId) {
+    return { ok: false, vendor, error: "Airtel IQ needs the DLT Entity ID (PE ID) — add it on the provider" };
+  }
+  if (!dltTemplateId) {
+    return { ok: false, vendor, to: phone.e164, error: "Add the DLT template ID to this SMS template" };
+  }
+
+  const wanted = (msg.messageType || str(c.message_type) || "SERVICE_IMPLICIT").trim().toUpperCase();
+  const messageType = (AIRTEL_MESSAGE_TYPES as readonly string[]).includes(wanted)
+    ? wanted
+    : "SERVICE_IMPLICIT";
+  // National 10-digit by default; some Airtel accounts want 91XXXXXXXXXX.
+  const destinationAddress = str(c.number_format) === "with_cc" ? phone.digits : phone.national;
+  const base = (str(provider.base_url).trim() || "https://iqsms.airtel.in").replace(/\/+$/, "");
+
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), AIRTEL_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${base}/api/v1/send-sms`, {
+      method: "POST",
+      signal: ctl.signal,
+      headers: {
+        Authorization: `Basic ${btoa(`${username}:${password}`)}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        customerId,
+        destinationAddress,
+        dltTemplateId,
+        entityId,
+        message: text,
+        messageType,
+        sourceAddress,
+      }),
+    });
+    const raw = await res.text().catch(() => "");
+    if (!res.ok) {
+      return { ok: false, vendor, to: phone.e164, error: `Airtel IQ ${res.status}: ${raw.slice(0, 220)}` };
+    }
+    let j: { messageRequestId?: unknown; errorMessage?: unknown; incorrectNum?: unknown };
+    try {
+      j = JSON.parse(raw);
+    } catch {
+      return { ok: false, vendor, to: phone.e164, error: `Airtel IQ: unreadable response ${raw.slice(0, 160)}` };
+    }
+    if (j.errorMessage) {
+      return { ok: false, vendor, to: phone.e164, error: `Airtel IQ: ${String(j.errorMessage).slice(0, 220)}` };
+    }
+    if (Array.isArray(j.incorrectNum) && j.incorrectNum.length) {
+      return {
+        ok: false,
+        vendor,
+        to: phone.e164,
+        error: `Airtel IQ rejected the number ${j.incorrectNum.join(", ")}`,
+      };
+    }
+    const id = j.messageRequestId == null ? "" : String(j.messageRequestId);
+    if (!id) return { ok: false, vendor, to: phone.e164, error: "Airtel IQ returned no messageRequestId" };
+    return { ok: true, vendor, to: phone.e164, external_id: id };
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === "AbortError";
+    return {
+      ok: false,
+      vendor,
+      to: phone.e164,
+      error: aborted
+        ? "Airtel IQ timed out after 15 s — not retried; check the logs before resending"
+        : e instanceof Error ? e.message : "Send failed",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Mask OTP-like digit runs before a message body is written to comm_logs. */
+export function maskCodes(text: string): string {
+  return String(text || "").replace(/\d{4,8}/g, "••••••");
 }

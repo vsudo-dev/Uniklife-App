@@ -666,6 +666,11 @@ async function deliverEmail(
 
 /* ---------------------------------- sms ----------------------------------- */
 
+function tplMessageType(tpl: Record<string, unknown> | null): string | undefined {
+  const meta = tpl?.meta && typeof tpl.meta === "object" ? (tpl.meta as Record<string, unknown>) : {};
+  return typeof meta.message_type === "string" && meta.message_type ? meta.message_type : undefined;
+}
+
 async function deliverSms(
   event: string,
   locale: string,
@@ -687,6 +692,8 @@ async function deliverSms(
     to: phone,
     text,
     templateId: tpl?.provider_tpl_id ? String(tpl.provider_tpl_id) : undefined,
+    // Per-template DLT category (Airtel IQ); blank falls back to the provider's.
+    messageType: tplMessageType(tpl),
   });
 
   await writeCommLog({

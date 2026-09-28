@@ -7,7 +7,63 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-09-28 — Explore industries fixed; Communities hide deployed
+## 2026-09-28 — Airtel IQ SMS; Explore industries fixed; Communities hide deployed
+
+### Added — Airtel IQ SMS provider (not deployed, not committed)
+
+Airtel IQ is now a full SMS provider. The owner enters the Airtel credentials,
+sender ID, DLT Entity ID and DLT template IDs in Admin → Communications, and
+every SMS goes through Airtel: OTP sign-in codes, notifications and admin test
+sends. Owner setup guide: [`docs/SMS_AIRTEL_SETUP.md`](docs/SMS_AIRTEL_SETUP.md).
+
+- **Send adapter** (vendor `airtel_iq`, alias `airtel`): sends to Airtel's
+  `/api/v1/send-sms` using Basic auth. Before sending, it checks the API
+  password, Customer ID, Sender ID, DLT Entity ID and DLT template ID, and names
+  whichever one is missing. Airtel answers HTTP 200 even when it rejects a
+  message, so a send only counts as successful when Airtel returns a
+  `messageRequestId` and no `errorMessage` or `incorrectNum`. Airtel has no
+  way to detect duplicate requests, so sends time out after 15 s and are
+  **never retried**.
+- **Message type**: taken from the template's own setting first, then the
+  provider default, then `SERVICE_IMPLICIT`. **Number format**: sends the
+  10-digit national number by default, or `91XXXXXXXXXX` when the provider is
+  set to *With country code*.
+- **Sign-in OTP** (`auth-otp`): Airtel sends use the shared adapter, with the
+  `auth.otp.sms` template's DLT ID and message type. Other SMS vendors behave
+  exactly as before.
+- **Notifications** (`send-notification`): now pass each template's message
+  type to the provider.
+- **Admin**: an Airtel IQ provider form with Airtel's own field names (other
+  vendors' labels are unchanged) and Entity ID, message type and number format
+  settings stored in the provider's `config`. *Test connection* lists missing
+  fields without contacting Airtel. A new **Send test SMS** box sends one real
+  SMS using the OTP template (sample code) or any other SMS template, and shows
+  the exact text sent plus Airtel's request ID or the error. In the SMS template
+  editor, "Provider template ID" is now **DLT template ID**, with guidance on
+  `{#var#}` and `{{var}}`, a **Message type** setting (`meta.message_type`) and
+  a live counter for characters and SMS parts (160 GSM-7 / 70 Unicode per SMS).
+
+### Security — OTP codes no longer written to comm_logs
+
+`auth-otp` logged the first 120 characters of the OTP message as
+`body_preview`, so any staff member who could read Communications → Logs could
+see live sign-in codes. Any run of 4–8 digits is now masked (`••••••`) before
+logging, for every vendor. SMS test sends are masked the same way.
+
+### Key files
+- `backend/supabase/functions/_shared/sms.ts` — Airtel IQ adapter, `maskCodes`
+- `backend/supabase/functions/auth-otp/index.ts` — Airtel routing, OTP log masking
+- `backend/supabase/functions/send-notification/index.ts` — per-template message type
+- `backend/supabase/functions/comm-gateway/index.ts` — provider `config` in test-connection, Airtel field check, `send-test` for `channel: "sms"`
+- `frontend/src/lib/communications.ts` — `airtel_iq` vendor, per-vendor labels, config fields, `sendTestSms`
+- `frontend/src/lib/sms-segments.ts` (+ `.test.ts`, registered in `vitest.config.mts`)
+- `frontend/src/components/admin/communications-admin.tsx`
+- `docs/SMS_AIRTEL_SETUP.md`
+
+No migration: `comm_providers.vendor` is free text, and `config` and
+`comm_templates.meta` already exist. **Needs deploy**: the edge functions
+`auth-otp`, `send-notification` and `comm-gateway`, and the web app.
+
 
 ### Shipped — commit and deploy
 - All of 2026-09-27/28 committed as `c0d9b67` on

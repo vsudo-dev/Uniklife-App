@@ -33,13 +33,18 @@ import {
   listCommTemplates,
   saveCommProvider,
   saveCommTemplate,
+  sendTestSms,
   testCommConnection,
+  AIRTEL_MESSAGE_TYPES,
   vendorLabel,
   type CommChannel,
   type CommLog,
   type CommProvider,
   type CommTemplate,
+  type CommVendorField,
+  type SmsTestResult,
 } from "@/lib/communications";
+import { smsSegments } from "@/lib/sms-segments";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
@@ -377,6 +382,13 @@ function ProviderModal({
     setForm((f) => ({ ...f, [k]: v }));
   }
 
+  /** Vendor-specific wording wins; the generic label stays for everyone else. */
+  const lbl = (k: CommVendorField, fb: string) => vdef?.labels?.[k] ?? fb;
+
+  function setConfig(key: string, value: string) {
+    setForm((f) => ({ ...f, config: { ...(f.config || {}), [key]: value } }));
+  }
+
   async function save() {
     if (!form.name.trim()) {
       toast("Name required", "danger");
@@ -492,7 +504,7 @@ function ProviderModal({
           <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} />
         </Field>
         {(vdef?.fields.includes("api_key") ?? true) && (
-          <Field label="API key / Auth key" hint="Leave bullets to keep existing">
+          <Field label={lbl("api_key", "API key / Auth key")} hint="Leave bullets to keep existing">
             <input
               className="input font-mono text-[13px]"
               type="password"
@@ -504,7 +516,7 @@ function ProviderModal({
           </Field>
         )}
         {vdef?.fields.includes("api_secret") && (
-          <Field label="API secret / Auth token">
+          <Field label={lbl("api_secret", "API secret / Auth token")}>
             <input
               className="input font-mono text-[13px]"
               type="password"
@@ -515,23 +527,26 @@ function ProviderModal({
           </Field>
         )}
         {vdef?.fields.includes("account_id") && (
-          <Field label="Account / Region / App ID">
+          <Field label={lbl("account_id", "Account / Region / App ID")}>
             <input
               className="input font-mono text-[13px]"
               value={form.account_id}
               onChange={(e) => set("account_id", e.target.value)}
-              placeholder={form.vendor === "amazon_ses" ? "ap-south-1" : "project or SID"}
+              placeholder={
+                vdef?.placeholders?.account_id ?? (form.vendor === "amazon_ses" ? "ap-south-1" : "project or SID")
+              }
             />
           </Field>
         )}
         {vdef?.fields.includes("from_identity") && (
           <Field
             label={
-              form.channel === "email"
+              vdef?.labels?.from_identity ??
+              (form.channel === "email"
                 ? "From email"
                 : form.channel === "whatsapp"
                   ? "WhatsApp number"
-                  : "SMS sender ID"
+                  : "SMS sender ID")
             }
           >
             <input
@@ -539,24 +554,53 @@ function ProviderModal({
               value={form.from_identity}
               onChange={(e) => set("from_identity", e.target.value)}
               placeholder={
-                form.channel === "email"
+                vdef?.placeholders?.from_identity ??
+                (form.channel === "email"
                   ? "noreply@yourdomain.com"
                   : form.channel === "sms"
                     ? "UNIKBZ"
-                    : "+9198XXXXXXXX"
+                    : "+9198XXXXXXXX")
               }
             />
           </Field>
         )}
         {vdef?.fields.includes("base_url") && (
-          <Field label="Base URL (optional)">
+          <Field label={lbl("base_url", "Base URL (optional)")}>
             <input
               className="input font-mono text-[13px]"
               value={form.base_url}
               onChange={(e) => set("base_url", e.target.value)}
+              placeholder={vdef?.placeholders?.base_url}
             />
           </Field>
         )}
+        {vdef?.configFields?.map((cf) => {
+          const cur = String((form.config || {})[cf.key] ?? "");
+          return (
+            <Field key={cf.key} label={cf.label} hint={cf.help}>
+              {cf.options ? (
+                <select
+                  className="input"
+                  value={cur || cf.options[0]?.value}
+                  onChange={(e) => setConfig(cf.key, e.target.value)}
+                >
+                  {cf.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className="input font-mono text-[13px]"
+                  value={cur}
+                  onChange={(e) => setConfig(cf.key, e.target.value.trim())}
+                  placeholder={cf.placeholder}
+                />
+              )}
+            </Field>
+          );
+        })}
         {vdef?.fields.includes("webhook") && (
           <Field label="Webhook URL">
             <input
@@ -588,8 +632,77 @@ function ProviderModal({
             onToggle={() => set("is_default", !form.is_default)}
           />
         </div>
+        {form.channel === "sms" && <SmsTestBox providerId={form.id || null} />}
       </div>
     </Modal>
+  );
+}
+
+/* A real send through this provider with a real template, so the owner sees
+   the exact rendered text that must match the DLT registration. One click is
+   one SMS — nothing is retried. */
+function SmsTestBox({ providerId }: { providerId: string | null }) {
+  const [to, setTo] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const [templates, setTemplates] = useState<CommTemplate[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SmsTestResult | null>(null);
+
+  useEffect(() => {
+    void listCommTemplates("sms").then(({ data }) => setTemplates(data));
+  }, []);
+
+  async function send() {
+    setBusy(true);
+    setResult(null);
+    const r = await sendTestSms({ to, provider_id: providerId, template_id: templateId || null });
+    setBusy(false);
+    setResult(r);
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-3">
+      <p className="text-[13px] font-bold">Send test SMS</p>
+      {!providerId && <p className="text-[12px] text-ink-3">Save the provider first.</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input
+          className="input"
+          inputMode="tel"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          placeholder="+91 98765 43210"
+        />
+        <select className="input" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+          <option value="">auth.otp.sms (sample code 123456)</option>
+          {templates
+            .filter((t) => t.key !== "auth.otp.sms")
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name || t.key}
+              </option>
+            ))}
+        </select>
+      </div>
+      <button
+        type="button"
+        className={btn("soft", "sm")}
+        disabled={busy || !providerId || to.replace(/\D/g, "").length < 10}
+        onClick={() => void send()}
+      >
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
+        Send test SMS
+      </button>
+      {result && (
+        <div className="space-y-1 text-[12px]">
+          <p className={result.ok ? "font-bold text-success" : "font-bold text-danger"}>
+            {result.ok ? `Accepted by provider${result.external_id ? ` · ID ${result.external_id}` : ""}` : result.error}
+          </p>
+          {result.rendered && (
+            <pre className="whitespace-pre-wrap rounded-lg bg-bg p-2 font-mono text-[12px]">{result.rendered}</pre>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -927,20 +1040,49 @@ function TemplateModal({
           </div>
         )}
 
-        <Field label="Plain text fallback">
+        <Field label={form.channel === "sms" ? "SMS text" : "Plain text fallback"}>
           <textarea
             className="input min-h-16 resize-y text-[13px]"
             value={form.body_text}
             onChange={(e) => set("body_text", e.target.value)}
           />
         </Field>
-        <Field label="Provider template ID" hint="AiSensy / MSG91 approved template name">
+        {form.channel === "sms" && <SmsCounter text={form.body_text} />}
+        <Field
+          label={form.channel === "sms" ? "DLT template ID" : "Provider template ID"}
+          hint={
+            form.channel === "sms"
+              ? "The ID DLT gave this exact text. Use {#var#} placeholders in DLT and {{variables}} here in the same positions."
+              : "AiSensy / MSG91 approved template name"
+          }
+        >
           <input
             className="input font-mono text-[13px]"
             value={form.provider_tpl_id}
-            onChange={(e) => set("provider_tpl_id", e.target.value)}
+            onChange={(e) => set("provider_tpl_id", e.target.value.trim())}
           />
         </Field>
+        {form.channel === "sms" && (
+          <Field label="Message type" hint="Blank uses the provider's default (Airtel IQ)">
+            <select
+              className="input"
+              value={String((form.meta || {}).message_type ?? "")}
+              onChange={(e) => {
+                const meta = { ...(form.meta || {}) };
+                if (e.target.value) meta.message_type = e.target.value;
+                else delete meta.message_type;
+                set("meta", meta);
+              }}
+            >
+              <option value="">Provider default</option>
+              {AIRTEL_MESSAGE_TYPES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <p className="text-[11px] text-ink-3">
           Variables detected:{" "}
           {extractVariables(form.subject, form.body_html, form.body_text).join(", ") || "—"}
@@ -1013,5 +1155,17 @@ function Toggle({
       </div>
       <Switch label={label} on={on} onToggle={onToggle} />
     </div>
+  );
+}
+
+/** Live length + segment count. Counted on the template as written, so a
+    {{variable}} counts as its placeholder, not its filled-in value. */
+function SmsCounter({ text }: { text: string }) {
+  const s = smsSegments(text);
+  return (
+    <p className={cn("text-[11px]", s.segments > 1 ? "font-bold text-warning" : "text-ink-3")}>
+      {s.length} chars · {s.segments} SMS · {s.encoding} ({s.perSegment}/segment
+      {s.encoding === "UCS-2" ? ", Unicode — 70 per SMS" : ", 160 per SMS"}) · variables count as written
+    </p>
   );
 }

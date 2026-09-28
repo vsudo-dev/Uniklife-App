@@ -22,6 +22,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { json, preflight } from "../_shared/cors.ts";
+import { maskCodes, sendSms } from "../_shared/sms.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -576,7 +577,22 @@ Deno.serve(async (req) => {
     let sendResult: { ok: boolean; error?: string; vendor?: string };
 
     if (provider) {
-      sendResult = await sendViaProvider(provider, channel, identity, subject, bodyText, bodyHtml);
+      const pvendor = String(provider.vendor || "").toLowerCase();
+      if (channel === "sms" && (pvendor === "airtel" || pvendor === "airtel_iq")) {
+        /* Airtel IQ goes through the shared adapter: it needs the template's
+           DLT id and message type, which the legacy per-vendor code below
+           never had. Other vendors keep their existing path untouched. */
+        const meta = (tpl?.meta && typeof tpl.meta === "object" ? tpl.meta : {}) as Record<string, unknown>;
+        const r = await sendSms(provider, {
+          to: identity,
+          text: bodyText,
+          templateId: tpl?.provider_tpl_id ? String(tpl.provider_tpl_id) : undefined,
+          messageType: typeof meta.message_type === "string" && meta.message_type ? meta.message_type : undefined,
+        });
+        sendResult = { ok: r.ok, error: r.error, vendor: r.vendor };
+      } else {
+        sendResult = await sendViaProvider(provider, channel, identity, subject, bodyText, bodyHtml);
+      }
       await writeLog({
         channel: channel === "sms" ? "sms" : channel,
         provider_id: provider.id,
@@ -587,7 +603,8 @@ Deno.serve(async (req) => {
         to_identity: identity,
         from_identity: provider.from_identity,
         subject: channel === "email" ? subject : null,
-        body_preview: bodyText.slice(0, 120),
+        // Never the raw code: a comm_logs reader must not be able to sign in as the member.
+        body_preview: maskCodes(bodyText).slice(0, 120),
         error: sendResult.error || null,
         meta: { purpose, source: "auth-otp" },
       });

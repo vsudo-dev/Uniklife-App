@@ -101,9 +101,34 @@ export type CommVendorDef = {
   channel: CommChannel | "multi";
   region?: string;
   docs: string;
-  fields: ("api_key" | "api_secret" | "account_id" | "from_identity" | "base_url" | "webhook")[];
+  fields: CommVendorField[];
   hint: string;
+  /** Per-vendor overrides for the shared column labels, so one vendor's
+      wording (Airtel's "API username") never leaks into another's form. */
+  labels?: Partial<Record<CommVendorField, string>>;
+  placeholders?: Partial<Record<CommVendorField, string>>;
+  /** Extra settings stored under comm_providers.config (other keys kept). */
+  configFields?: CommConfigField[];
 };
+
+export type CommVendorField = "api_key" | "api_secret" | "account_id" | "from_identity" | "base_url" | "webhook";
+
+export type CommConfigField = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  /** Present = render a select; the first option is the default. */
+  options?: { value: string; label: string }[];
+  help?: string;
+};
+
+/** Airtel IQ messageType enum (from Airtel's Swagger); first is the default. */
+export const AIRTEL_MESSAGE_TYPES = [
+  "SERVICE_IMPLICIT",
+  "SERVICE_EXPLICIT",
+  "TRANSACTIONAL",
+  "PROMOTIONAL",
+] as const;
 
 export const COMM_VENDORS: CommVendorDef[] = [
   // Email
@@ -202,6 +227,40 @@ export const COMM_VENDORS: CommVendorDef[] = [
     hint: "Account SID + Auth Token. From = whatsapp:+91…",
   },
   // SMS
+  {
+    id: "airtel_iq",
+    label: "Airtel IQ",
+    channel: "sms",
+    region: "India",
+    docs: "https://www.airtel.in/business/b2b/airtel-iq/sms",
+    fields: ["api_key", "api_secret", "account_id", "from_identity", "base_url"],
+    hint: "India DLT route. Every SMS template needs its DLT template ID, and its text must match the DLT registration exactly.",
+    labels: {
+      api_key: "API username",
+      api_secret: "API password",
+      account_id: "Customer ID",
+      from_identity: "Sender ID (DLT header, 6 letters)",
+      base_url: "Base URL",
+    },
+    placeholders: { base_url: "https://iqsms.airtel.in", from_identity: "UNKLFE" },
+    configFields: [
+      { key: "dlt_entity_id", label: "DLT Entity ID (PE ID)", placeholder: "1201…" },
+      {
+        key: "message_type",
+        label: "Default message type",
+        options: AIRTEL_MESSAGE_TYPES.map((v) => ({ value: v, label: v })),
+        help: "Templates can override this. OTPs are usually SERVICE_IMPLICIT.",
+      },
+      {
+        key: "number_format",
+        label: "Number format",
+        options: [
+          { value: "national", label: "10-digit national (9876543210)" },
+          { value: "with_cc", label: "With country code (919876543210)" },
+        ],
+      },
+    ],
+  },
   {
     id: "msg91_sms",
     label: "MSG91 SMS",
@@ -677,6 +736,7 @@ export async function testCommConnection(
               account_id: provider.account_id,
               from_identity: provider.from_identity,
               base_url: provider.base_url,
+              config: provider.config,
             },
           }),
         });
@@ -830,4 +890,52 @@ export function extractVariables(...parts: string[]): string[] {
 
 export function vendorLabel(id: string) {
   return COMM_VENDORS.find((v) => v.id === id)?.label ?? id;
+}
+
+export type SmsTestResult = {
+  ok: boolean;
+  error?: string;
+  external_id?: string;
+  /** The exact text that was sent — compare it with the DLT registration. */
+  rendered?: string;
+};
+
+/** Send a real test SMS through comm-gateway (staff with communications.write).
+    Never retried: Airtel IQ has no idempotency, so a retry can double-send. */
+export async function sendTestSms(input: {
+  to: string;
+  provider_id?: string | null;
+  template_id?: string | null;
+}): Promise<SmsTestResult> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { data: session } = await supabase.auth.getSession();
+  const token = session.session?.access_token;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!base || !token) return { ok: false, error: "Sign in again to send a test" };
+  try {
+    const res = await fetch(`${base}/functions/v1/comm-gateway`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "",
+      },
+      body: JSON.stringify({
+        action: "send-test",
+        channel: "sms",
+        to: input.to,
+        provider_id: input.provider_id || undefined,
+        template_id: input.template_id || undefined,
+      }),
+    });
+    const j = (await res.json().catch(() => ({}))) as SmsTestResult;
+    return {
+      ok: !!j.ok,
+      error: j.error ?? (j.ok ? undefined : `HTTP ${res.status}`),
+      external_id: j.external_id,
+      rendered: j.rendered,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Send failed" };
+  }
 }
