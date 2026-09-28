@@ -9,7 +9,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-28 — Airtel IQ SMS; Explore industries fixed; Communities hide deployed
 
-### Added — Airtel IQ SMS provider (web deployed ce7e92a3, commit 48bdc59; edge functions auth-otp, send-notification, comm-gateway NOT yet deployed)
+### Added — Airtel IQ SMS provider (deployed: web ce7e92a3, edge functions auth-otp, send-notification, comm-gateway; no migration needed)
 
 Airtel IQ is now a full SMS provider. The owner enters the Airtel credentials,
 sender ID, DLT Entity ID and DLT template IDs in Admin → Communications, and
