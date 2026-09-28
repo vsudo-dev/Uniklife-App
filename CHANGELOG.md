@@ -9,6 +9,23 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-09-28 — Airtel IQ SMS; Explore industries fixed; Communities hide deployed
 
+### Changed — Login page simplified (web, not yet deployed)
+
+The left panel of the login page had too much going on at once: header pillars,
+a handwritten script over the photo, four feature tiles, a trust card, a photo
+strip with a quote, a level ladder and a signature line. It now shows only the
+brand, one headline ("Learn with guidance. Grow with community."), one sentence,
+and one quiet trust line with real member initials and the live count. Below
+that sits a thin footer with scene-progress bars that switch the portrait, and
+the BOSS · UBM · MSGB · VKM line as plain spaced text with a level-coloured
+underline that steps along. The colours are still navy and gold. The portrait
+keeps one faint gold ring; the spinning ring and pulsing glow are gone. The
+sign-in card is unchanged. On short desktop screens, the footer links under
+the card now hide so the card is never cut off. Phones still show only the form.
+
+**Key files:** `frontend/src/components/auth/learning-login-shell.tsx`,
+`frontend/src/components/auth/learning-login-shell.module.css`
+
 ### Added — Airtel IQ SMS provider (deployed: web ce7e92a3, edge functions auth-otp, send-notification, comm-gateway; no migration needed)
 
 Airtel IQ is now a full SMS provider. The owner enters the Airtel credentials,

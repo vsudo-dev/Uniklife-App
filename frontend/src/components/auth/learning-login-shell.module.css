@@ -1,4 +1,5 @@
-/* Login shell — navy story panel (left), sign-in card (right).
+/* Login shell — navy story panel (left), sign-in card (right). Simplified
+   2026-09-28 (see .story). Earlier notes:
    Layout modelled on the owner's reference (2026-09-28): gold second line,
    four feature tiles, a large portrait blended into the panel with a glow
    ring and a handwritten "Learn · Connect · Grow · Belong", a glass card with
@@ -17,90 +18,69 @@
 }
 
 /* ================================================================ story */
+/* Simplified 2026-09-28: brand, one headline, one proof line, the portrait,
+   and a quiet footer (scene progress + level line). Navy + gold only. */
 .story {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  padding: clamp(22px, 2.6vw, 40px) clamp(24px, 3vw, 52px);
+  padding: clamp(28px, 3vw, 48px) clamp(28px, 3.4vw, 60px);
   background:
-    radial-gradient(60% 55% at 78% 42%, #1e3a66 0%, transparent 70%),
-    radial-gradient(90% 80% at 10% 100%, #0b1d3a 0%, transparent 70%),
-    linear-gradient(160deg, #0c1c38 0%, #081630 50%, #050e20 100%);
+    radial-gradient(55% 60% at 80% 45%, #1a335c 0%, transparent 70%),
+    linear-gradient(165deg, #0c1c38 0%, #081630 55%, #050e20 100%);
   color: #fff;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-/* Warm gold light low on the right, like the reference's stage glow. */
+/* One warm light, very low contrast. */
 .story::before {
   content: "";
   position: absolute;
-  inset: auto -10% -25% 35%;
+  inset: auto -10% -30% 40%;
   height: 70%;
-  background: radial-gradient(closest-side, #c9a45c38, transparent 75%);
-  animation: drift 16s var(--ease-soft) infinite alternate;
+  background: radial-gradient(closest-side, #c9a45c26, transparent 75%);
   pointer-events: none;
   z-index: -1;
 }
+/* A gold hairline along the top edge. */
+.story::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e3c49255, transparent);
+}
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; position: relative; z-index: 3; }
-.brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font-size: 26px; font-weight: 700; }
-.mark { width: 42px; height: 42px; object-fit: contain; display: block; }
+.top { position: relative; z-index: 3; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.mark { width: 36px; height: 36px; object-fit: contain; display: block; }
 .brand:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 10px; }
-.pillars { display: flex; gap: clamp(16px, 2vw, 32px); font-size: 15px; color: #c2d2eb; margin-right: 34%; }
-.pillars span { position: relative; }
-.pillars span::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; border-radius: 2px; background: var(--gold); transform: scaleX(0); transition: transform .35s var(--ease-out); }
-.pillars span:hover::after { transform: scaleX(1); }
 
-/* A column that fills the panel: headline + tiles at the top, the photo card
-   and level line anchored to the bottom, so no empty band is left below. */
-.storyBody { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; width: min(100%, 680px); margin-top: clamp(20px, 4dvh, 48px); }
-.eyebrow { color: var(--gold); font-size: 11px; letter-spacing: .2em; font-weight: 600; margin-bottom: 14px; animation: rise .7s var(--ease-out) both; }
-.story h2 { font-size: clamp(30px, 3.1vw, 50px); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; animation: rise .7s .06s var(--ease-out) both; }
+.storyBody { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; width: min(100%, 600px); }
+.eyebrow { color: var(--gold); font-size: 12px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; margin-bottom: 20px; animation: rise .8s var(--ease-out) both; }
+.story h2 { font-size: clamp(32px, 3vw, 52px); font-weight: 700; line-height: 1.06; letter-spacing: -.04em; animation: rise .8s .08s var(--ease-out) both; }
 .story h2 span {
-  background: linear-gradient(95deg, #f3dfb6 0%, var(--gold) 45%, var(--gold-deep) 100%);
+  background: linear-gradient(95deg, #f3dfb6 0%, var(--gold) 50%, var(--gold-deep) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
-.description { max-width: 46ch; font-size: 15px; line-height: 1.6; color: #b7c5d9; margin-top: 16px; animation: rise .7s .12s var(--ease-out) both; }
-
-/* ----------------------------------------------------- feature tiles */
-.features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 480px; margin-top: auto; padding-top: 22px; list-style: none; }
-.features li { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-size: 13px; font-weight: 600; line-height: 1.25; color: #e8eef7; animation: rise .6s calc(.2s + var(--i) * .07s) var(--ease-out) both; }
-.featureIcon {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  color: #fff;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--t) 80%, #fff) 0%, var(--t) 55%, color-mix(in srgb, var(--t) 60%, #020617) 100%);
-  box-shadow: inset 0 1px 0 #ffffff40, 0 10px 22px -10px color-mix(in srgb, var(--t) 80%, #000);
-  transition: transform .35s var(--ease-out);
-}
-.features li:hover .featureIcon { transform: translateY(-3px) scale(1.04); }
+.description { max-width: 40ch; font-size: 16px; line-height: 1.65; color: #aebdd3; margin-top: 20px; animation: rise .8s .16s var(--ease-out) both; }
 
 /* ----------------------------------------------------- portrait */
-.portrait {
-  position: absolute;
-  right: -4%;
-  top: 16%;
-  bottom: 4%;
-  width: 50%;
-  z-index: 1;
-  pointer-events: none;
-}
-.ring, .ring2 {
+.portrait { position: absolute; right: -2%; top: 10%; bottom: 0; width: 48%; z-index: 1; pointer-events: none; }
+.ring {
   position: absolute;
   left: 50%;
-  top: 44%;
+  top: 42%;
+  width: 80%;
   aspect-ratio: 1;
   border-radius: 50%;
   translate: -50% -50%;
+  border: 1px solid #e3c49230;
+  box-shadow: 0 0 120px -20px #c9a45c33;
 }
-.ring { width: 78%; border: 1px solid #e3c49240; box-shadow: 0 0 80px -10px #c9a45c40 inset, 0 0 60px -20px #c9a45c55; animation: pulse 7s var(--ease-soft) infinite alternate; }
-.ring2 { width: 104%; border: 1px solid #ffffff12; animation: spin 60s linear infinite; }
 .portraitImg {
   position: absolute;
   inset: 4% 0 0 6%;
@@ -109,14 +89,9 @@
   object-fit: cover;
   object-position: 50% 0%;
   opacity: 0;
-  transform: scale(1.06);
-  transition: opacity 1s var(--ease-soft), transform 6s linear;
-  /* Blend into the navy: no hard photo edge anywhere. */
-  /* Two masks multiplied: a soft oval AND a fade on every side, so no photo
-     edge ever shows, whatever the background of the shot. */
-  /* Oval fade INTERSECTED with a short top fade: the oval keeps the whole
-     head (object-position crops from the top), the top fade removes the
-     straight photo edge above the hair. */
+  transform: scale(1.04);
+  transition: opacity 1.2s var(--ease-soft), transform 7s linear;
+  /* Oval fade intersected with a short top fade: no photo edge, head kept. */
   -webkit-mask-image: radial-gradient(ellipse 54% 62% at 50% 40%, #000 48%, transparent 76%), linear-gradient(to bottom, transparent 0%, #000 9%);
   -webkit-mask-composite: source-in;
   mask-image: radial-gradient(ellipse 54% 62% at 50% 40%, #000 48%, transparent 76%), linear-gradient(to bottom, transparent 0%, #000 9%);
@@ -124,145 +99,50 @@
   will-change: opacity, transform;
 }
 .portraitOn { opacity: 1; transform: scale(1); }
-.script {
-  position: absolute;
-  right: 10%;
-  top: -13%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  font-family: "Segoe Script", "Bradley Hand", "Brush Script MT", "Snell Roundhand", cursive;
-  font-size: clamp(15px, 1.35vw, 21px);
-  line-height: 1.15;
-  color: var(--gold);
-  transform: rotate(-14deg);
-  text-shadow: 0 2px 12px #0008;
-}
-.script span { opacity: 0; animation: write .6s var(--ease-out) forwards; }
-.script span:nth-child(1) { animation-delay: .5s; }
-.script span:nth-child(2) { animation-delay: .75s; margin-left: 10px; }
-.script span:nth-child(3) { animation-delay: 1s; margin-left: 22px; }
-.script span:nth-child(4) { animation-delay: 1.25s; margin-left: 34px; }
 
-/* ----------------------------------------------------- glass card */
-.glass {
-  position: relative;
-  margin-top: 16px;
-  margin-bottom: 0;
-  width: min(100%, 720px);
-  display: grid;
-  display: block;
-  padding: 16px 18px;
-  border-radius: 22px;
-  background: linear-gradient(160deg, #ffffff14, #ffffff06);
-  border: 1px solid #ffffff22;
-  box-shadow: 0 24px 48px -24px #000c, inset 0 1px 0 #ffffff18;
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  animation: rise .8s .35s var(--ease-out) both;
-}
-.glassMain { min-width: 0; }
-.strip { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: 8px; height: clamp(84px, 11dvh, 112px); }
-.tile {
-  position: relative;
-  height: 100%;
-  border-radius: 12px;
-  overflow: hidden;
-  padding: 0;
-  border: 1.5px solid #ffffff1f;
-  background: #17253b;
-  cursor: pointer;
-  opacity: .72;
-  transition: opacity .35s var(--ease-soft), transform .35s var(--ease-out), border-color .35s;
-}
-.tile img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 8%; display: block; transition: transform .6s var(--ease-out); transform-origin: 50% 20%; }
-.tile:hover { opacity: 1; transform: translateY(-2px); }
-.tile:hover img { transform: scale(1.06); }
-.tileOn { opacity: 1; border-color: var(--gold); }
-.tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.tilePlay {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  width: 34px;
-  height: 34px;
+/* ----------------------------------------------------- trust line */
+.trustBanner { display: flex; align-items: center; gap: 14px; margin-top: 32px; animation: rise .8s .26s var(--ease-out) both; }
+.trustCopy { order: 2; min-width: 0; }
+.trustCopy p { font-size: 14px; color: #aebdd3; line-height: 1.3; white-space: nowrap; }
+.trustCopy b { color: #fff; font-weight: 700; }
+.faces { order: 1; display: flex; align-items: center; padding-left: 8px; }
+.faces i:nth-child(n+6) { display: none; }
+.faces i {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: #ffffffe6;
-  color: #0c1c38;
-  box-shadow: 0 6px 16px #0007;
-  animation: pop .45s var(--ease-out) both;
-}
-.tilePlay svg { margin-left: 2px; fill: currentColor; }
-.tileTimer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold); transform-origin: left; animation: timer linear both; }
-.glassFoot { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
-.quote { font-size: 15px; font-style: italic; color: var(--gold); letter-spacing: -.005em; }
-.nowShowing { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c2d2eb; white-space: nowrap; animation: rise .5s var(--ease-out) both; }
-.nowShowing svg { color: var(--gold); }
-
-.signature { position: relative; z-index: 2; padding-top: 14px; color: #95a8c3; font-size: 12px; }
-
-/* ----------------------------------------------------- trust banner */
-.trustBanner {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: auto;
-  padding: 12px 16px;
-  width: min(100%, 720px);
-  border-radius: 18px;
-  background: linear-gradient(100deg, #e3c49214, #ffffff08 60%);
-  border: 1px solid #e3c49230;
-  animation: rise .7s .3s var(--ease-out) both;
-}
-.trustIcon { flex-shrink: 0; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: #0c1c38; background: linear-gradient(135deg, #f3dfb6, var(--gold-deep)); box-shadow: 0 6px 16px -8px #c9a45c; }
-.trustCopy { min-width: 0; flex: 1; }
-.trustCopy p { font-size: 14px; color: #e8eef7; line-height: 1.3; white-space: nowrap; }
-.trustCopy b { color: var(--gold); font-weight: 800; }
-.trustCopy span { display: block; margin-top: 2px; font-size: 11.5px; color: #95a8c3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.faces i:nth-child(n+9) { display: none; }
-.faces { display: flex; align-items: center; margin-left: auto; padding-left: 8px; }
-.faces i, .faces em {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   margin-left: -8px;
   border-radius: 50%;
-  border: 2px solid #0c1c38;
+  border: 2px solid #0a1932;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   font-style: normal;
   color: #fff;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--t) 75%, #fff), var(--t));
-  animation: pop .45s calc(.45s + var(--i, 0) * .05s) var(--ease-out) both;
+  background: var(--t);
+  animation: pop .45s calc(.5s + var(--i, 0) * .05s) var(--ease-out) both;
 }
-.faces em { width: auto; padding: 0 9px; border-radius: 999px; color: #0c1c38; background: linear-gradient(135deg, #f3dfb6, var(--gold)); position: relative; }
-.faces em::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 2px solid #0c1c38; }
+.faces em { display: none; }
 
-/* ----------------------------------------------------- level path (one line) */
-.path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; list-style: none; padding: 0; animation: rise .7s .45s var(--ease-out) both; }
-.pathStep {
-  position: relative;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--c) 55%, #ffffff30);
-  background: color-mix(in srgb, var(--c) 22%, transparent);
-  color: #e8eef7;
-  font-size: 12px;
-  transition: background .5s var(--ease-soft), box-shadow .5s var(--ease-soft), transform .5s var(--ease-out);
-}
-.pathStep strong { font-weight: 800; letter-spacing: .02em; }
-.pathStep em { font-style: normal; color: var(--gold); font-size: 12px; }
-/* The arrow between steps. */
-.pathStep + .pathStep::before { content: "→"; position: absolute; left: -11px; top: 50%; translate: 0 -52%; font-size: 11px; color: #95a8c3; }
-.pathStep + .pathStep { margin-left: 10px; }
-.pathOn { background: var(--c); box-shadow: 0 0 0 1px #ffffff40, 0 6px 18px -6px var(--c); transform: translateY(-1px); }
+/* ----------------------------------------------------- footer */
+.storyFoot { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-top: 20px; border-top: 1px solid #ffffff14; animation: rise .8s .36s var(--ease-out) both; }
+.scenes { display: flex; align-items: center; gap: 6px; }
+.sceneBar { position: relative; width: 28px; height: 3px; padding: 0; border: 0; border-radius: 3px; background: #ffffff26; cursor: pointer; transition: width .5s var(--ease-out), background .3s; }
+.sceneBar::before { content: ""; position: absolute; inset: -10px 0; }
+.sceneBar:hover { background: #ffffff4d; }
+.sceneOn { width: 48px; }
+.sceneBar i { position: absolute; inset: 0; border-radius: 3px; background: var(--gold); transform-origin: left; animation: timer linear both; }
+.sceneBar:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.nowShowing { margin-left: 10px; font-size: 12px; color: #95a8c3; white-space: nowrap; animation: rise .5s var(--ease-out) both; }
+
+/* ----------------------------------------------------- level line */
+.path { display: flex; align-items: center; gap: 18px; list-style: none; padding: 0; margin: 0; }
+.pathStep { position: relative; font-size: 11px; letter-spacing: .14em; color: #6f83a3; transition: color .5s var(--ease-soft); }
+.pathStep strong { font-weight: 700; }
+.pathStep::after { content: ""; display: block; height: 2px; margin-top: 5px; border-radius: 2px; background: var(--c); transform: scaleX(0); transition: transform .5s var(--ease-out); }
+.pathStep + .pathStep::before { content: ""; position: absolute; left: -12px; top: 6px; width: 6px; height: 1px; background: #ffffff30; }
+.pathOn { color: #fff; }
+.pathOn::after { transform: scaleX(1); }
 
 /* ================================================================ form */
 .main {
@@ -321,57 +201,37 @@
 /* ================================================================ keyframes */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes drift { from { transform: translate3d(-4%, 0, 0); } to { transform: translate3d(4%, -3%, 0); } }
-@keyframes pulse { from { opacity: .7; scale: 1; } to { opacity: 1; scale: 1.03; } }
-@keyframes spin { to { rotate: 360deg; } }
-@keyframes write { from { opacity: 0; transform: translateX(-8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes pop { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
 @keyframes timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* ================================================================ responsive */
-/* Desktop is exactly one screen — nothing scrolls. The panels clip rather
-   than scroll; the height steps below shrink the content to fit instead. */
+/* Desktop is exactly one screen — nothing scrolls. */
 @media (min-width: 1024px) {
   .shell { height: 100dvh; min-height: 0; overflow: hidden; }
   .story, .main { min-height: 0; overflow: hidden; }
 }
-/* Narrower desktops: fade the portrait behind the text, keep everything else. */
 @media (max-width: 1360px) and (min-width: 1024px) {
-  .portrait { width: 48%; right: -10%; opacity: .55; }
-  .pillars { margin-right: 0; }
-  .script { display: none; }
+  .portrait { width: 46%; right: -10%; opacity: .5; }
 }
 @media (max-height: 820px) and (min-width: 1024px) {
-  .description, .signature { display: none; }
-  .storyBody { margin-top: 16px; }
-  .featureIcon { width: 46px; height: 46px; border-radius: 14px; }
   .trust, .inviteNote { display: none; }
   .main { padding-top: 16px; padding-bottom: 12px; gap: 10px; }
   .formCard { padding: 22px 26px; }
   .form :global(.ub-auth-title) { font-size: 26px; }
 }
-@media (max-height: 620px) and (min-width: 1024px) {
-  .features { display: none; }
-}
-@media (max-width: 1360px) and (min-width: 1024px) {
-  .faces i:nth-child(n+7) { display: none; }
-  .trustCopy span { display: none; }
-}
 @media (max-height: 700px) and (min-width: 1024px) {
-  .story h2 { font-size: clamp(26px, 2.6vw, 38px); }
-  .featureIcon { width: 42px; height: 42px; border-radius: 12px; }
-  .features li { font-size: 12px; gap: 7px; }
-  .strip { height: 76px; }
+  .story h2 { font-size: clamp(28px, 2.8vw, 42px); }
+  .description { display: none; }
   .form :global(.ub-auth-card-body) { margin-top: 12px; }
   .form :global(.ub-login-fields) { gap: 10px; }
+  .footer { display: none; }
 }
 /* Phones and tablets: the form is the page; the story collapses to the brand. */
 @media (max-width: 1023px) {
   .shell { display: flex; flex-direction: column; }
   .story { padding: 18px 24px 8px; background: var(--bg); color: var(--ink); }
-  .story::before, .portrait, .pillars, .storyBody, .signature { display: none; }
-  .brand { color: var(--ink); font-size: 23px; }
-  .mark { width: 36px; height: 36px; }
+  .story::before, .story::after, .portrait, .storyBody, .storyFoot { display: none; }
+  .brand { color: var(--ink); font-size: 22px; }
   .main { flex: 1; justify-content: flex-start; padding: 12px 16px max(18px, env(safe-area-inset-bottom)); }
   .inviteNote { display: none; }
   .formCard { padding: 22px 18px; border-radius: 20px; }
@@ -380,7 +240,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story::before, .eyebrow, .story h2, .description, .features li, .glass, .formCard, .inviteNote, .ring, .ring2, .tileTimer, .tilePlay, .nowShowing, .path, .trustBanner, .faces i, .faces em { animation: none !important; }
-  .script span { animation: none !important; opacity: 1; }
-  .portraitImg, .tile, .tile img, .featureIcon, .pathStep { transition: none !important; }
+  .eyebrow, .story h2, .description, .formCard, .inviteNote, .sceneBar i, .nowShowing, .storyFoot, .trustBanner, .faces i { animation: none !important; }
+  .portraitImg, .sceneBar, .pathStep, .pathStep::after { transition: none !important; }
 }

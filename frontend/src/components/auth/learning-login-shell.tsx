@@ -4,15 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen,
-  MessageCircle,
-  Play,
   ShieldCheck,
   Smartphone,
-  TrendingUp,
   UserCheck,
-  Users,
-  Video,
 } from "lucide-react";
 import { StoreHydrator } from "@/components/layout/store-hydrator";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
@@ -25,19 +19,10 @@ import styles from "./learning-login-shell.module.css";
    2 MB) into separate ~20–40 KB webp files. The large portrait shows the
    active one; the strip in the glass card below switches between them. */
 const scenes = [
-  { label: "Live masterclasses", description: "Venu Kalyan guiding business owners at a live event", src: "/images/auth/venu-stage.webp", Icon: BookOpen },
-  { label: "Online learning", description: "Venu Kalyan teaching an online business class", src: "/images/auth/venu-online.webp", Icon: Video },
-  { label: "Business workshops", description: "Venu Kalyan guiding a small-group workshop", src: "/images/auth/venu-workshop.webp", Icon: Users },
-  { label: "Personal guidance", description: "Venu Kalyan mentoring a business owner", src: "/images/auth/venu-mentoring.webp", Icon: MessageCircle },
-];
-
-/* What the platform is, in four tiles. Platform colours only: navy, gold,
-   and the programme-level hues from src/lib/uniklife.ts. */
-const features = [
-  { label: "Live Masterclasses", Icon: Play, tone: "#14406E" },
-  { label: "Structured Courses", Icon: BookOpen, tone: "#8A6A1F" },
-  { label: "Supportive Community", Icon: Users, tone: "#0D9488" },
-  { label: "Growth Path", Icon: TrendingUp, tone: "#7C3AED" },
+  { label: "Live masterclasses", description: "Venu Kalyan guiding business owners at a live event", src: "/images/auth/venu-stage.webp" },
+  { label: "Online learning", description: "Venu Kalyan teaching an online business class", src: "/images/auth/venu-online.webp" },
+  { label: "Business workshops", description: "Venu Kalyan guiding a small-group workshop", src: "/images/auth/venu-workshop.webp" },
+  { label: "Personal guidance", description: "Venu Kalyan mentoring a business owner", src: "/images/auth/venu-mentoring.webp" },
 ];
 
 /* The four programme levels shown here, in journey order, with the same
@@ -82,8 +67,7 @@ function Portrait({ active }: { active: number }) {
   return (
     <div className={styles.portrait} aria-hidden>
       <div className={styles.ring} />
-      <div className={styles.ring2} />
-      {scenes.map((s, i) => (
+            {scenes.map((s, i) => (
         <img
           key={s.src}
           src={s.src}
@@ -95,12 +79,6 @@ function Portrait({ active }: { active: number }) {
           decoding="async"
         />
       ))}
-      <p className={styles.script}>
-        <span>Learn</span>
-        <span>Connect</span>
-        <span>Grow</span>
-        <span>Belong</span>
-      </p>
     </div>
   );
 }
@@ -123,7 +101,6 @@ function LevelPath({ reduce }: { reduce: boolean }) {
           style={{ "--c": l.color } as React.CSSProperties}
         >
           <strong>{l.code}</strong>
-          {i === levels.length - 1 ? <em aria-hidden>♛</em> : null}
         </li>
       ))}
     </ol>
@@ -157,10 +134,9 @@ function TrustBanner() {
   const short = stats.members >= 1000 ? `${Math.floor(stats.members / 100) / 10}K+` : `${n}+`;
   return (
     <div className={styles.trustBanner}>
-      <span className={styles.trustIcon} aria-hidden><Users size={20} /></span>
       <div className={styles.trustCopy}>
         <p>Trusted by <b>{n}+ business owners</b></p>
-        <span>Telugu entrepreneurs, creators &amp; professionals</span>
+        
       </div>
       <div className={styles.faces} aria-hidden>
         {stats.initials.map((ini, i) => (
@@ -173,8 +149,7 @@ function TrustBanner() {
 }
 
 function StoryPanel({ reduce }: { reduce: boolean }) {
-  const [hover, setHover] = useState(false);
-  const [active, setActive] = useCycle(scenes.length, SCENE_MS, hover || reduce);
+  const [active, setActive] = useCycle(scenes.length, SCENE_MS, reduce);
   const current = scenes[active];
   return (
     <section className={styles.story} aria-label="Learning with Venu Kalyan">
@@ -185,70 +160,43 @@ function StoryPanel({ reduce }: { reduce: boolean }) {
           <img src="/brand/uniklife-mark-transparent.png" alt="" width={44} height={44} className={styles.mark} />
           <span>Uniklife</span>
         </Link>
-        <p className={styles.pillars} aria-hidden>
-          <span>Learn</span><span>Connect</span><span>Grow</span><span>Belong</span>
-        </p>
       </header>
 
       <Portrait active={active} />
 
+      {/* Deliberately spare: one headline, one sentence, one proof line.
+          The earlier panel stacked feature tiles, a photo strip, a quote, a
+          script overlay and a signature on top of this, and read as busy. */}
       <div className={styles.storyBody}>
-        <p className={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</p>
+        <p className={styles.eyebrow}>Learn · Connect · Grow</p>
         <h2>Learn with guidance.<br /><span>Grow with community.</span></h2>
         <p className={styles.description}>
-          Courses, live sessions, events, discussions and real conversations. A place to move your business forward, together.
+          Courses, live sessions, events and real conversations — one place to move your business forward.
         </p>
-
-        <ul className={styles.features}>
-          {features.map(({ label, Icon, tone }, i) => (
-            <li key={label} style={{ "--t": tone, "--i": i } as React.CSSProperties}>
-              <span className={styles.featureIcon}><Icon size={20} aria-hidden /></span>
-              <span>{label}</span>
-            </li>
-          ))}
-        </ul>
-
         <TrustBanner />
-
-        <div
-          className={styles.glass}
-          onMouseEnter={() => setHover(true)}
-          onMouseLeave={() => setHover(false)}
-        >
-          <div className={styles.glassMain}>
-            <div className={styles.strip} role="tablist" aria-label="Learning formats">
-              {scenes.map((s, i) => (
-                <button
-                  key={s.src}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === active}
-                  aria-label={s.label}
-                  className={`${styles.tile} ${i === active ? styles.tileOn : ""}`}
-                  onClick={() => setActive(i)}
-                >
-                  <img src={s.src} alt="" width={160} height={160} loading="lazy" decoding="async" />
-                  {i === active ? (
-                    <span className={styles.tilePlay} aria-hidden><Play size={14} /></span>
-                  ) : null}
-                  {i === active && !reduce && !hover ? (
-                    <i className={styles.tileTimer} style={{ animationDuration: `${SCENE_MS}ms` }} key={active} />
-                  ) : null}
-                </button>
-              ))}
-            </div>
-            <div className={styles.glassFoot}>
-              <p className={styles.quote}>“Real people. Real conversations. Real growth.”</p>
-              <p className={styles.nowShowing} key={current.label} aria-live="polite">
-                <current.Icon size={14} aria-hidden /> {current.label}
-              </p>
-            </div>
-          </div>
-        </div>
-        <LevelPath reduce={reduce} />
       </div>
 
-      <p className={styles.signature}>Built for learning. Made for belonging.</p>
+      <footer className={styles.storyFoot}>
+        <div className={styles.scenes} role="tablist" aria-label="Learning formats">
+          {scenes.map((s, i) => (
+            <button
+              key={s.src}
+              type="button"
+              role="tab"
+              aria-selected={i === active}
+              aria-label={s.label}
+              className={`${styles.sceneBar} ${i === active ? styles.sceneOn : ""}`}
+              onClick={() => setActive(i)}
+            >
+              {i === active && !reduce ? (
+                <i style={{ animationDuration: `${SCENE_MS}ms` }} key={active} />
+              ) : null}
+            </button>
+          ))}
+          <span className={styles.nowShowing} key={current.label} aria-live="polite">{current.label}</span>
+        </div>
+        <LevelPath reduce={reduce} />
+      </footer>
     </section>
   );
 }
