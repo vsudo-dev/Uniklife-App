@@ -20,7 +20,7 @@ function loginPage(opts: { authRequestB64: string; clientName: string; error?: s
   return `<!doctype html>
 <html><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Unikbiz Admin MCP — Sign in</title>
+<title>Uniklife Admin — Sign in</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0b1220; color: #e8ecf4; display: flex;
          align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
@@ -38,7 +38,7 @@ function loginPage(opts: { authRequestB64: string; clientName: string; error?: s
 </style></head>
 <body>
   <form method="POST">
-    <h1>Unikbiz Admin MCP</h1>
+    <h1>Uniklife Admin</h1>
     <p class="sub">${escapeHtml(opts.clientName)} is requesting read access to platform data. Sign in with your staff account.</p>
     <input type="hidden" name="auth_request" value="${escapeHtml(opts.authRequestB64)}" />
     <label>Email</label>
@@ -103,11 +103,27 @@ export async function handleLoginSubmit(request: Request, env: Env): Promise<Res
       body: JSON.stringify({ email, password }),
     });
     if (!tokenRes.ok) {
-      return reRender("Incorrect email or password.");
+      /* Only a real credentials refusal is "incorrect password". Anything else
+         (a rotated or disabled API key, a disabled email/password provider,
+         rate limiting) used to show the same message, which sent a staff
+         member with the right password round in circles. Say what it is. */
+      const body = (await tokenRes.json().catch(() => ({}))) as { error_code?: string; msg?: string; message?: string };
+      const code = body.error_code ?? "";
+      if (code === "invalid_credentials" || code === "invalid_grant") {
+        return reRender("Incorrect email or password.");
+      }
+      if (code === "email_not_confirmed") {
+        return reRender("This email is not confirmed yet — confirm it in Uniklife first.");
+      }
+      if (tokenRes.status === 429 || code === "over_request_rate_limit") {
+        return reRender("Too many attempts — wait a minute and try again.");
+      }
+      console.error("mcp-admin password grant failed", tokenRes.status, code, body.msg ?? body.message);
+      return reRender(`Sign-in service error (${tokenRes.status}${code ? " " + code : ""}). Your password may be fine — tell the platform admin.`);
     }
     session = (await tokenRes.json()) as { access_token: string };
   } catch {
-    return reRender("Could not reach Unikbiz auth right now — try again in a moment.");
+    return reRender("Could not reach Uniklife sign-in right now — try again in a moment.");
   }
 
   let staff: Awaited<ReturnType<typeof isActiveStaff>>;
@@ -117,7 +133,7 @@ export async function handleLoginSubmit(request: Request, env: Env): Promise<Res
     return reRender("Could not verify staff access right now — try again in a moment.");
   }
   if (!staff.ok) {
-    return reRender("That account does not have Unikbiz staff admin access.");
+    return reRender("That account does not have Uniklife admin access.");
   }
 
   const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({

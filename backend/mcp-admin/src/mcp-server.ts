@@ -58,7 +58,7 @@ export function createServer(env: Env) {
     "list_rows",
     {
       description:
-        "Read rows from one allowlisted Unikbiz table, with optional filters, paging and ordering. Read-only — this can never write.",
+        "Read rows from one allowlisted Uniklife table, with optional filters, paging and ordering. Read-only — this can never write.",
       inputSchema: {
         table: z.enum(tableNames).describe("One of the tables from list_tables."),
         filters: z.array(filterSchema).optional(),

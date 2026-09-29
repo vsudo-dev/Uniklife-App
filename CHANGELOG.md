@@ -11,6 +11,22 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Admin MCP sign-in said "Incorrect email or password" for every failure
+
+Connecting the admin MCP server to ChatGPT, the owner got "Incorrect email or
+password" with the right password. The sign-in page mapped *every* non-OK reply
+from Supabase's password grant to that message, so a key problem, a disabled
+provider or rate limiting all looked like a wrong password. The website's
+publishable key was checked and still works against Supabase Auth. Now:
+- "Incorrect email or password" appears only for `invalid_credentials`.
+- Unconfirmed email and rate limiting get their own message.
+- Anything else shows "Sign-in service error (status code)" and is logged, so
+  the real cause is visible.
+
+The page and tool text now say **Uniklife Admin** instead of "Unikbiz Admin
+MCP". `backend/mcp-admin/src/login.ts`, `backend/mcp-admin/src/mcp-server.ts`.
+Deployed the `unikbiz-admin-mcp` Worker, version `64a84b8a`.
+
 ### Changed — Create is four choices: Update, Photo, Video, Poll (web)
 
 By the owner's call, creating a post offers only **Update · Photo · Video ·
