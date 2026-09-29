@@ -529,7 +529,7 @@ function Composer({ onSent }: { onSent: () => void }) {
             className="input font-mono text-[12px]"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://unikbiz.com/notifications"
+            placeholder="https://app.uniklife.com/notifications"
           />
         </Field>
 

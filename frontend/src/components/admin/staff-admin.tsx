@@ -398,7 +398,7 @@ function StaffDirectory({
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No staff yet"
-            description="Invite operators by email. Platform Owner is seeded for unikbizpro@gmail.com."
+            description="Invite operators by email. The Platform Owner account is seeded automatically."
             action={
               <button type="button" className={btn("primary", "sm")} onClick={() => setInviteOpen(true)}>
                 <Plus className="size-3.5" /> Invite

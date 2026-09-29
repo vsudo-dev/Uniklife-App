@@ -11,11 +11,11 @@ import {
   Type,
 } from "@/components/ui/icons";
 import {
-  LANGUAGES,
-  NATIVE_LANGUAGES,
-  TIMEZONES,
-  langName,
-  langTag,
+  APP_LANGUAGE_OPTIONS,
+  NATIVE_LANGUAGE_OPTIONS,
+  COUNTRIES,
+  timezoneForCountry,
+  toCountry,
   nativeLangNative,
   type LocaleId,
   type NativeLangId,
@@ -29,10 +29,9 @@ import {
 import { setLocale, setNativeLang, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-/** Only the two languages the app is actually translated into today. */
-const APP_LANGUAGES = LANGUAGES.filter((l) => l.id === "en" || l.id === "te");
+/* English and Telugu only — for the app language AND the Translate target.
+   The wider tables in lib/i18n stay for code that imports them. */
 
-const INSTANT = new Date();
 
 export function LanguageScreen() {
   const authUser = useStore((s) => s.authUser);
@@ -109,23 +108,11 @@ export function LanguageScreen() {
 
   const locale = settings.locale || storeLocale;
   const nativeLang = settings.nativeLang || storeNative;
-  const tag = langTag(locale);
-  const longDate = new Intl.DateTimeFormat(tag, {
-    dateStyle: "long",
-    timeZone: settings.timezone,
-  }).format(INSTANT);
-  const shortTime = new Intl.DateTimeFormat(tag, {
-    timeStyle: "short",
-    timeZone: settings.timezone,
-  }).format(INSTANT);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="page-title text-xl">Language & region</h2>
-          <p className="page-sub">Saved to your account · syncs across devices.</p>
-        </div>
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <p className="text-[12px] font-semibold text-ink-2">Language & region</p>
         {saving && <Loader2 className="size-4 animate-spin text-ink-3" />}
       </div>
 
@@ -133,8 +120,8 @@ export function LanguageScreen() {
         <p className="flex items-center gap-1.5 text-sm font-bold tracking-tight">
           <Languages className="size-4 text-analytics" /> App language
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {APP_LANGUAGES.map((l) => {
+        <div className="grid grid-cols-2 gap-2">
+          {APP_LANGUAGE_OPTIONS.map((l) => {
             const on = locale === l.id;
             return (
               <button
@@ -161,8 +148,8 @@ export function LanguageScreen() {
         <p className="flex items-center gap-1.5 text-sm font-bold tracking-tight">
           <Type className="size-4 text-brand" /> Primary language (translate)
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {NATIVE_LANGUAGES.map((l) => {
+        <div className="grid grid-cols-2 gap-2">
+          {NATIVE_LANGUAGE_OPTIONS.map((l) => {
             const on = nativeLang === l.id;
             return (
               <button
@@ -190,31 +177,26 @@ export function LanguageScreen() {
       </div>
 
       <div className="card grid gap-3 p-4 sm:grid-cols-2">
-        <Field label="Timezone" icon={Globe}>
+        <Field label="Country" icon={MapPin}>
           <select
             className="input"
-            value={settings.timezone}
-            onChange={(e) => void save({ timezone: e.target.value }, "Timezone updated")}
+            value={toCountry(settings.region)}
+            onChange={(e) =>
+              void save(
+                { region: e.target.value, timezone: timezoneForCountry(e.target.value) },
+                "Country updated",
+              )
+            }
           >
-            {TIMEZONES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
+            {COUNTRIES.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Region" icon={MapPin}>
-          <input
-            className="input"
-            value={settings.region}
-            onChange={(e) => setSettings({ ...settings, region: e.target.value })}
-            onBlur={(e) => {
-              const v = e.target.value.trim() || "India";
-              if (v !== (settings.region || "").trim()) {
-                void save({ region: v }, "Region updated");
-              }
-            }}
-          />
+          <span className="mt-1 block text-[11px] text-ink-3">
+            Times are shown in {timezoneForCountry(settings.region).replace("_", " ")}.
+          </span>
         </Field>
         <Field label="Date format" icon={CalendarDays}>
           <select
@@ -256,15 +238,6 @@ export function LanguageScreen() {
         </Field>
       </div>
 
-      <div className="card space-y-2 p-4 text-[12px] text-ink-2">
-        <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Live preview</p>
-        <p>
-          <strong className="text-ink">{langName(locale)}</strong>
-        </p>
-        <p>
-          {longDate} · {shortTime} ({settings.timezone})
-        </p>
-      </div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { CloudOff, RefreshCw } from "@/components/ui/icons";
 import { setOnline, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -45,8 +44,8 @@ export function SyncStatus() {
   if (online && !syncing) return null;
 
   return (
-    <Link
-      href="/settings/sync"
+    <div
+      role="status"
       className={cn(
         /* top reads --topbar-h, rather than the 3.5rem / 72px pair it used
            to name. Both were copies of the header's height, and both were
@@ -64,6 +63,6 @@ export function SyncStatus() {
           <CloudOff className="size-3.5" /> You&apos;re offline — changes are saved and will sync automatically.
         </>
       )}
-    </Link>
+    </div>
   );
 }

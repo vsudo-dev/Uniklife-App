@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Check,
+  Building2,
   Fingerprint,
   Loader2,
   LogOut,
@@ -14,11 +14,11 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  UserRound,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
-import { Tabs } from "@/components/ui/tabs";
 import { Pill, type Tone } from "@/components/admin/widgets";
 import {
   deletePasskey,
@@ -28,7 +28,6 @@ import {
   loadPlatformAuthConfig,
   mandatoryGaps,
   registerPasskey,
-  requestAccountDeletion,
   sendEmailOtp,
   subscribePlatformAuthConfig,
   subscribeUserPasskeys,
@@ -38,7 +37,6 @@ import {
   type UserPasskey,
 } from "@/lib/auth-security";
 import {
-  changePassword,
   listAuthSessions,
   loadAuthSessionInfo,
   loadUserSettings,
@@ -56,6 +54,9 @@ import { signOutUser } from "@/lib/supabase/auth";
 import { deviceSignOut, listMyDevices, type AccessDevice } from "@/lib/access-limits";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import { NavRow } from "@/components/settings/settings-screen";
+import { PasswordChangeCard } from "@/components/settings/password-change";
+import { SettingsSection } from "@/components/settings/section";
 
 function scoreOf(s: UserSettings, passkeyCount: number, hasTotp: boolean) {
   let n = 35;
@@ -131,9 +132,15 @@ function timeAgo(iso: string | null): string {
   return `${days}d ago`;
 }
 
+/**
+ * Account + Security groups of the single Settings page. One component owns
+ * both because they read the same auth/session/config data.
+ */
 export function SecurityScreen() {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
+  const profile = useStore((s) => s.userProfile);
+  const business = useStore((s) => s.userBusiness);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
   const [config, setConfig] = useState<PlatformAuthConfig | null>(null);
@@ -148,11 +155,6 @@ export function SecurityScreen() {
      with no registered device yet — never two lists side by side. */
   const [devices, setDevices] = useState<AccessDevice[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
-  const [pwBusy, setPwBusy] = useState(false);
-  const [del, setDel] = useState(false);
-  const [delBusy, setDelBusy] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
 
   // Phone link
@@ -330,23 +332,6 @@ export function SecurityScreen() {
     toast(`${label} ${next ? "on" : "off"}`, next ? "success" : "info");
   }
 
-  async function savePassword() {
-    if (pw !== pw2) {
-      toast("Passwords do not match", "danger");
-      return;
-    }
-    setPwBusy(true);
-    const res = await changePassword(pw);
-    setPwBusy(false);
-    if (!res.ok) {
-      toast(res.error || "Could not update password", "danger");
-      return;
-    }
-    setPw("");
-    setPw2("");
-    toast("Password updated", "success");
-  }
-
   async function addPasskey() {
     if (!config?.passkeysEnabled) {
       toast("Passkeys are disabled by admin", "info");
@@ -464,458 +449,358 @@ export function SecurityScreen() {
   const b = band(score);
 
   return (
-    <div className="space-y-4 text-left">
-      <div>
-        <h2 className="page-title text-xl">Security & privacy</h2>
-        <p className="page-sub">
-          Methods enabled by admin · required factors must stay enrolled
-        </p>
-      </div>
+    <>
+      <SettingsSection id="account" title="Account">
+        <div className="card divide-y divide-line overflow-hidden">
+          <NavRow
+            icon={UserRound}
+            label="Profile details"
+            value={profile.name || authUser.name || "—"}
+            onClick={() => router.push("/profile")}
+          />
+          <NavRow
+            icon={Building2}
+            label="Business profiles"
+            value={business.name?.trim() || "Manage"}
+            onClick={() => router.push("/businesses")}
+          />
+          {/* Member ID: the one value that identifies the account to support
+              without exposing an email, and unlike @handle it never changes. */}
+          <InfoRow
+            icon={Fingerprint}
+            label="Member ID"
+            value={memberCode || "—"}
+            hint="Quote this when you contact support"
+          />
+          <InfoRow
+            icon={Mail}
+            label="Email"
+            value={authInfo?.email || authUser.email || "—"}
+            hint={
+              authInfo?.emailConfirmed
+                ? "Verified"
+                : config.emailOtp
+                  ? "Confirm with email OTP below"
+                  : "Confirm via email link"
+            }
+          />
+          <InfoRow
+            icon={Smartphone}
+            label="Phone"
+            value={authInfo?.phone || (hasPhone ? "Linked" : "Not linked")}
+            hint={
+              config.phoneRequired
+                ? "Required by admin"
+                : config.phoneOtp || config.whatsappOtp
+                  ? "Optional — link below"
+                  : "Phone login disabled by admin"
+            }
+          />
+        </div>
 
-      {gaps.length > 0 && (
-        <div className="flex items-start gap-2.5 rounded-[14px] border border-warning/30 bg-warning/10 px-3.5 py-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-          <div className="min-w-0">
-            <p className="text-[13px] font-bold text-ink">Required by admin</p>
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
-              Complete: {gaps.join(" · ")}
+        {/* Email OTP verify */}
+        {config.emailOtp && authInfo?.email && !authInfo.emailConfirmed && (
+          <div className="card space-y-2.5 p-4">
+            <p className="text-[13px] font-bold">Verify email with OTP</p>
+            {!emailOtpSent ? (
+              <button
+                type="button"
+                disabled={emailBusy}
+                className={btn("soft", "sm")}
+                onClick={() => void sendEmailCode()}
+              >
+                {emailBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
+                Send email code
+              </button>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="input min-w-[8rem] flex-1"
+                  placeholder="6-digit code"
+                  value={emailOtpCode}
+                  onChange={(e) => setEmailOtpCode(e.target.value)}
+                />
+                <button
+                  type="button"
+                  disabled={emailBusy}
+                  className={btn("primary", "sm")}
+                  onClick={() => void confirmEmailCode()}
+                >
+                  Verify
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Phone link */}
+        {(config.phoneOtp || config.whatsappOtp) && (
+          <div className="card space-y-2.5 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] font-bold">
+                Mobile OTP
+                {config.phoneRequired && (
+                  <Pill tone="warning" className="ml-2">
+                    Required
+                  </Pill>
+                )}
+              </p>
+              <div className="flex gap-1">
+                {config.phoneOtp && (
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                      phoneChannel === "sms" ? "bg-brand text-white" : "bg-card-2 text-ink-2",
+                    )}
+                    onClick={() => setPhoneChannel("sms")}
+                  >
+                    SMS
+                  </button>
+                )}
+                {config.whatsappOtp && (
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                      phoneChannel === "whatsapp" ? "bg-community text-white" : "bg-card-2 text-ink-2",
+                    )}
+                    onClick={() => setPhoneChannel("whatsapp")}
+                  >
+                    <MessageCircle className="mr-0.5 inline size-3" />
+                    WhatsApp
+                  </button>
+                )}
+              </div>
+            </div>
+            {phoneStep === "idle" ? (
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="input min-w-0 flex-1"
+                  placeholder="+91 98xxxxxxx"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+                <button
+                  type="button"
+                  disabled={phoneBusy}
+                  className={btn("soft", "sm")}
+                  onClick={() => void sendPhone()}
+                >
+                  {phoneBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Smartphone className="size-3.5" />}
+                  Send OTP
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <input
+                  className="input min-w-0 flex-1"
+                  placeholder="OTP code"
+                  value={phoneCode}
+                  onChange={(e) => setPhoneCode(e.target.value)}
+                />
+                <button
+                  type="button"
+                  disabled={phoneBusy}
+                  className={btn("primary", "sm")}
+                  onClick={() => void confirmPhone()}
+                >
+                  Verify phone
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </SettingsSection>
+
+      <SettingsSection id="security" title="Security">
+        {gaps.length > 0 && (
+          <div className="flex items-start gap-2.5 rounded-[14px] border border-warning/30 bg-warning/10 px-3.5 py-3">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+            <div className="min-w-0">
+              <p className="text-[13px] font-bold text-ink">Required by admin</p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                Complete: {gaps.join(" · ")}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="card flex items-center gap-4 bg-gradient-to-br from-brand/8 via-transparent to-success/5 p-4">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-card text-lg font-extrabold tabular-nums shadow-soft">
+            {score}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[14px] font-extrabold tracking-tight">Security score</p>
+              <Pill tone={b.tone}>{b.label}</Pill>
+            </div>
+            <p className="mt-0.5 text-[11px] text-ink-3">
+              Based on 2FA, passkeys, login alerts and recovery — live from your account.
             </p>
           </div>
         </div>
-      )}
 
-      <div className="card flex flex-wrap items-center gap-4 bg-gradient-to-br from-brand/8 via-transparent to-success/5 p-5">
-        <div className="flex size-16 items-center justify-center rounded-full bg-card text-xl font-extrabold tabular-nums shadow-soft">
-          {score}
+        <div className="card divide-y divide-line overflow-hidden">
+          {config.emailPassword && (
+            <PasswordChangeCard email={authInfo?.email || authUser.email || ""} />
+          )}
+          <Toggle
+            icon={ShieldCheck}
+            label="Login alerts"
+            description="Notify on new sign-ins"
+            on={settings.loginAlerts}
+            busy={saving === "loginAlerts"}
+            onToggle={() => void toggle("loginAlerts", !settings.loginAlerts, "Login alerts")}
+          />
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-extrabold tracking-tight">Security score</h2>
-            <Pill tone={b.tone}>{b.label}</Pill>
-          </div>
-          <p className="mt-0.5 text-xs text-ink-3">
-            Based on 2FA, passkeys, login alerts and recovery — live from your account.
-          </p>
-        </div>
-      </div>
 
-      <Tabs
-        urlKey="tab"
-        items={[
-          {
-            id: "login",
-            label: "Login & MFA",
-            content: (
-              <div className="space-y-3">
-                <div className="card divide-y divide-line overflow-hidden">
-                  {/* First row on purpose: when somebody writes in, this is
-                      the one value that identifies the account without
-                      exposing an email, and unlike @handle it never changes. */}
-                  <InfoRow
-                    icon={Fingerprint}
-                    label="Member ID"
-                    value={memberCode || "—"}
-                    hint="Quote this when you contact support"
-                  />
-                  <InfoRow
-                    icon={Mail}
-                    label="Email"
-                    value={authInfo?.email || authUser.email || "—"}
-                    hint={
-                      authInfo?.emailConfirmed
-                        ? "Verified"
-                        : config.emailOtp
-                          ? "Confirm with email OTP below"
-                          : "Confirm via email link"
-                    }
-                  />
-                  <InfoRow
-                    icon={Smartphone}
-                    label="Phone"
-                    value={authInfo?.phone || (hasPhone ? "Linked" : "Not linked")}
-                    hint={
-                      config.phoneRequired
-                        ? "Required by admin"
-                        : config.phoneOtp || config.whatsappOtp
-                          ? "Optional — link below"
-                          : "Phone login disabled by admin"
-                    }
-                  />
+        {/* Passkeys */}
+        {config.passkeysEnabled && (
+          <div className="card space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 items-center justify-center rounded-[12px] bg-brand/10 text-brand">
+                  <Fingerprint className="size-4" />
+                </span>
+                <div>
+                  <p className="text-[13px] font-bold">
+                    Passkeys
+                    {config.passkeysRequired && (
+                      <Pill tone="warning" className="ml-2">
+                        Required
+                      </Pill>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink-3">
+                    Face ID, Touch ID, Windows Hello — synced live
+                  </p>
                 </div>
+              </div>
+              <button
+                type="button"
+                disabled={saving === "passkey"}
+                className={btn("primary", "sm")}
+                onClick={() => void addPasskey()}
+              >
+                {saving === "passkey" ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Plus className="size-3.5" />
+                )}
+                Add passkey
+              </button>
+            </div>
+            {passkeys.length === 0 ? (
+              <p className="text-[12px] text-ink-3">No passkeys yet.</p>
+            ) : (
+              <ul className="divide-y divide-line rounded-[12px] border border-line">
+                {passkeys.map((pk) => (
+                  <li key={pk.id} className="flex items-center gap-3 px-3 py-2.5">
+                    <Fingerprint className="size-4 text-ink-3" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-semibold">{pk.label}</p>
+                      <p className="text-[11px] text-ink-3">
+                        Added {new Date(pk.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={cn(btn("soft", "sm"), "text-danger")}
+                      onClick={() => void removePasskey(pk.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
-                {/* Email OTP verify */}
-                {config.emailOtp && authInfo?.email && !authInfo.emailConfirmed && (
-                  <div className="card space-y-2.5 p-4">
-                    <p className="text-[13px] font-bold">Verify email with OTP</p>
-                    {!emailOtpSent ? (
+        {/* Devices — its own anchor so old ?tab=devices links still land here. */}
+        <div id="devices" className="scroll-mt-[calc(var(--topbar-h,3.5rem)+1rem)] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <p className="text-[12px] text-ink-3">
+              {rows.length === 0
+                ? "No active devices."
+                : `${rows.length} device${rows.length === 1 ? "" : "s"} signed in to your account.`}
+            </p>
+            {rows.some((s) => !s.current) && (
+              <button
+                type="button"
+                disabled={sessionBusy === "others"}
+                className={cn(btn("soft", "sm"), "text-danger")}
+                onClick={() => void endOtherDevices()}
+              >
+                {sessionBusy === "others" ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="size-3.5" />
+                )}
+                Log out all other devices
+              </button>
+            )}
+          </div>
+
+          <div className="card divide-y divide-line overflow-hidden">
+            {rows.length === 0 ? (
+              <p className="px-4 py-8 text-center text-[13px] text-ink-3">No active session.</p>
+            ) : (
+              rows.map((s) => {
+                const Icon = s.mobile ? Smartphone : Monitor;
+                return (
+                  <div key={s.key} className="flex items-start gap-3 px-4 py-3.5">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
+                      <Icon className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-bold break-words">
+                        {s.title} {s.current && <Pill tone="success">This device</Pill>}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-3">{s.meta}</p>
+                    </div>
+                    {s.current ? (
                       <button
                         type="button"
-                        disabled={emailBusy}
-                        className={btn("soft", "sm")}
-                        onClick={() => void sendEmailCode()}
+                        className={cn(btn("soft", "sm"), "shrink-0 text-danger")}
+                        onClick={() => {
+                          void (async () => {
+                            await signOutUser("local");
+                            toast("Signed out", "info");
+                            router.replace("/login");
+                          })();
+                        }}
                       >
-                        {emailBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Mail className="size-3.5" />}
-                        Send email code
+                        <LogOut className="size-3.5" /> Sign out
                       </button>
                     ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          className="input min-w-[8rem] flex-1"
-                          placeholder="6-digit code"
-                          value={emailOtpCode}
-                          onChange={(e) => setEmailOtpCode(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          disabled={emailBusy}
-                          className={btn("primary", "sm")}
-                          onClick={() => void confirmEmailCode()}
-                        >
-                          Verify
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Phone link */}
-                {(config.phoneOtp || config.whatsappOtp) && (
-                  <div className="card space-y-2.5 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[13px] font-bold">
-                        Mobile OTP
-                        {config.phoneRequired && (
-                          <Pill tone="warning" className="ml-2">
-                            Required
-                          </Pill>
-                        )}
-                      </p>
-                      <div className="flex gap-1">
-                        {config.phoneOtp && (
-                          <button
-                            type="button"
-                            className={cn(
-                              "rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                              phoneChannel === "sms" ? "bg-brand text-white" : "bg-card-2 text-ink-2",
-                            )}
-                            onClick={() => setPhoneChannel("sms")}
-                          >
-                            SMS
-                          </button>
-                        )}
-                        {config.whatsappOtp && (
-                          <button
-                            type="button"
-                            className={cn(
-                              "rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                              phoneChannel === "whatsapp" ? "bg-community text-white" : "bg-card-2 text-ink-2",
-                            )}
-                            onClick={() => setPhoneChannel("whatsapp")}
-                          >
-                            <MessageCircle className="mr-0.5 inline size-3" />
-                            WhatsApp
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {phoneStep === "idle" ? (
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          className="input min-w-[10rem] flex-1"
-                          placeholder="+91 98xxxxxxx"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          disabled={phoneBusy}
-                          className={btn("soft", "sm")}
-                          onClick={() => void sendPhone()}
-                        >
-                          {phoneBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Smartphone className="size-3.5" />}
-                          Send OTP
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          className="input min-w-[8rem] flex-1"
-                          placeholder="OTP code"
-                          value={phoneCode}
-                          onChange={(e) => setPhoneCode(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          disabled={phoneBusy}
-                          className={btn("primary", "sm")}
-                          onClick={() => void confirmPhone()}
-                        >
-                          Verify phone
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Passkeys */}
-                {config.passkeysEnabled && (
-                  <div className="card space-y-3 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-start gap-3">
-                        <span className="flex size-10 items-center justify-center rounded-[12px] bg-brand/10 text-brand">
-                          <Fingerprint className="size-4" />
-                        </span>
-                        <div>
-                          <p className="text-[13px] font-bold">
-                            Passkeys
-                            {config.passkeysRequired && (
-                              <Pill tone="warning" className="ml-2">
-                                Required
-                              </Pill>
-                            )}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-ink-3">
-                            Face ID, Touch ID, Windows Hello — synced live
-                          </p>
-                        </div>
-                      </div>
                       <button
                         type="button"
-                        disabled={saving === "passkey"}
-                        className={btn("primary", "sm")}
-                        onClick={() => void addPasskey()}
+                        disabled={sessionBusy === s.key}
+                        className={cn(btn("soft", "sm"), "shrink-0 text-danger")}
+                        onClick={() => void s.end()}
                       >
-                        {saving === "passkey" ? (
+                        {sessionBusy === s.key ? (
                           <Loader2 className="size-3.5 animate-spin" />
                         ) : (
-                          <Plus className="size-3.5" />
+                          <Trash2 className="size-3.5" />
                         )}
-                        Add passkey
+                        Sign out
                       </button>
-                    </div>
-                    {passkeys.length === 0 ? (
-                      <p className="text-[12px] text-ink-3">No passkeys yet.</p>
-                    ) : (
-                      <ul className="divide-y divide-line rounded-[12px] border border-line">
-                        {passkeys.map((pk) => (
-                          <li key={pk.id} className="flex items-center gap-3 px-3 py-2.5">
-                            <Fingerprint className="size-4 text-ink-3" />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13px] font-semibold">{pk.label}</p>
-                              <p className="text-[11px] text-ink-3">
-                                Added {new Date(pk.createdAt).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              className={cn(btn("soft", "sm"), "text-danger")}
-                              onClick={() => void removePasskey(pk.id)}
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
                     )}
                   </div>
-                )}
-
-                <div className="card divide-y divide-line overflow-hidden">
-                  <Toggle
-                    icon={ShieldCheck}
-                    label="Login alerts"
-                    description="Notify on new sign-ins"
-                    on={settings.loginAlerts}
-                    busy={saving === "loginAlerts"}
-                    onToggle={() => void toggle("loginAlerts", !settings.loginAlerts, "Login alerts")}
-                  />
-                </div>
-
-                {config.emailPassword && (
-                  <div className="card space-y-3 p-4">
-                    <p className="text-[13px] font-bold">Change password</p>
-                    <input
-                      className="input"
-                      type="password"
-                      placeholder="New password (8+ characters)"
-                      value={pw}
-                      onChange={(e) => setPw(e.target.value)}
-                      autoComplete="new-password"
-                    />
-                    <input
-                      className="input"
-                      type="password"
-                      placeholder="Confirm new password"
-                      value={pw2}
-                      onChange={(e) => setPw2(e.target.value)}
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      disabled={pwBusy || pw.length < 8}
-                      className={cn(btn("primary", "sm"), "disabled:opacity-40")}
-                      onClick={() => void savePassword()}
-                    >
-                      {pwBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                      Update password
-                    </button>
-                  </div>
-                )}
-              </div>
-            ),
-          },
-          {
-            id: "devices",
-            label: `Devices${rows.length ? ` (${rows.length})` : ""}`,
-            content: (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <p className="text-[12px] text-ink-3">
-                    {rows.length === 0
-                      ? "No active devices."
-                      : `${rows.length} device${rows.length === 1 ? "" : "s"} signed in to your account.`}
-                  </p>
-                  {rows.some((s) => !s.current) && (
-                    <button
-                      type="button"
-                      disabled={sessionBusy === "others"}
-                      className={cn(btn("soft", "sm"), "text-danger")}
-                      onClick={() => void endOtherDevices()}
-                    >
-                      {sessionBusy === "others" ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <LogOut className="size-3.5" />
-                      )}
-                      Log out all other devices
-                    </button>
-                  )}
-                </div>
-
-                <div className="card divide-y divide-line overflow-hidden">
-                  {rows.length === 0 ? (
-                    <p className="px-4 py-8 text-center text-[13px] text-ink-3">No active session.</p>
-                  ) : (
-                    rows.map((s) => {
-                      const d = s;
-                      const Icon = d.mobile ? Smartphone : Monitor;
-                      const meta = s.meta;
-                      return (
-                        <div key={s.key} className="flex items-start gap-3 px-4 py-3.5">
-                          <span className="flex size-10 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
-                            <Icon className="size-4" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[13px] font-bold">
-                              {d.title} {s.current && <Pill tone="success">This device</Pill>}
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-ink-3">{meta}</p>
-                          </div>
-                          {s.current ? (
-                            <button
-                              type="button"
-                              className={cn(btn("soft", "sm"), "text-danger")}
-                              onClick={() => {
-                                void (async () => {
-                                  await signOutUser("local");
-                                  toast("Signed out", "info");
-                                  router.replace("/login");
-                                })();
-                              }}
-                            >
-                              <LogOut className="size-3.5" /> Sign out
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={sessionBusy === s.key}
-                              className={cn(btn("soft", "sm"), "text-danger")}
-                              onClick={() => void s.end()}
-                            >
-                              {sessionBusy === s.key ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="size-3.5" />
-                              )}
-                              Sign out
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-                <p className="px-1 text-[11px] text-ink-3">
-                  Signing out a device takes effect within about an hour, when that device next
-                  refreshes. You stay signed in until 30 days of inactivity.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => setDel(true)}
-                  className="card flex w-full items-center gap-3 p-3.5 text-left hover:border-danger/30 hover:bg-danger/5"
-                >
-                  <span className="flex size-10 items-center justify-center rounded-[12px] bg-danger/10 text-danger">
-                    <Trash2 className="size-4" />
-                  </span>
-                  <span>
-                    <span className="block text-[13px] font-semibold text-danger">Delete account</span>
-                    <span className="block text-[11px] text-ink-3">
-                      Permanently delete your account and data (completes within 30 days)
-                    </span>
-                  </span>
-                </button>
-              </div>
-            ),
-          },
-        ]}
-      />
-
-      <Modal
-        open={del}
-        onClose={() => setDel(false)}
-        title="Delete your account?"
-        sub="This starts permanent deletion of your account and data."
-      >
-        <p className="text-[13px] text-ink-2">
-          Your account and personal data are deleted within 30 days, as described in our Privacy
-          Policy. Records we must keep by law (for example tax invoices) are retained only as long
-          as required. This cannot be undone.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <button type="button" className={btn("soft", "md", "flex-1")} onClick={() => setDel(false)}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={delBusy}
-            className={btn("danger", "md", "flex-1")}
-            onClick={() => {
-              void (async () => {
-                setDelBusy(true);
-                const res = await requestAccountDeletion();
-                setDelBusy(false);
-                if (!res.ok) {
-                  toast(res.error || "Could not request deletion", "danger");
-                  return;
-                }
-                setDel(false);
-                toast("Deletion requested — completes within 30 days", "info");
-                await signOutUser("global");
-                router.replace("/login");
-              })();
-            }}
-          >
-            {delBusy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            Delete my account
-          </button>
+                );
+              })
+            )}
+          </div>
+          <p className="px-1 text-[11px] text-ink-3">
+            Signing out a device takes effect within about an hour, when that device next
+            refreshes. You stay signed in until 30 days of inactivity.
+          </p>
         </div>
-        <p className="mt-3 text-[11px] text-ink-3">
-          Prefer email? Write to info@uniklife.com from your registered address with the subject
-          &quot;Delete my account&quot;.
-        </p>
-      </Modal>
-    </div>
+      </SettingsSection>
+    </>
   );
 }
 

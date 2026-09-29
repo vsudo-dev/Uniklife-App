@@ -127,7 +127,7 @@ function SetFirstPassword({ email, onDone }: { email: string; onDone: () => void
       >
         <Text style={[s.title, { color: colors.text }]}>Set your password</Text>
         <Text style={[s.message, { color: colors.muted }]}>
-          {`Welcome to Unikbiz! Your account${email ? ` (${email})` : ""} was created for you. Choose a password to finish — you can still sign in with an email code any time.`}
+          {`Welcome to Uniklife! Your account${email ? ` (${email})` : ""} was created for you. Choose a password to finish — you can still sign in with an email code any time.`}
         </Text>
 
         {saved ? null : (

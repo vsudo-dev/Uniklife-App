@@ -351,6 +351,35 @@ export async function updateAccountPassword(newPassword: string): Promise<string
   return error ? error.message : null;
 }
 
+/**
+ * Settings → Change password. The emailed code (sent with purpose "reset") and
+ * the new password go to auth-otp together; the server checks the code belongs
+ * to the signed-in user's own email and sets the password itself. The session
+ * stays as it is — nothing is minted or swapped.
+ */
+export async function changePasswordWithOtp(
+  email: string,
+  code: string,
+  newPassword: string,
+): Promise<string | null> {
+  if (!supabase) return "Service unavailable";
+  const { data: sess } = await supabase.auth.getSession();
+  if (!sess.session) return "Sign in again to change your password.";
+  try {
+    const r = await callAuthOtp({
+      action: "change_password",
+      channel: "email",
+      identity: email.trim(),
+      code: code.trim(),
+      password: newPassword,
+      purpose: "reset",
+    });
+    return r.ok ? null : r.error || "Could not update password";
+  } catch (e) {
+    return e instanceof Error ? e.message : "Could not update password";
+  }
+}
+
 export async function sendPhoneOtp(
   phone: string,
   channel: "sms" | "whatsapp" = "sms",

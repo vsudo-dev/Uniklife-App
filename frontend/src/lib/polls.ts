@@ -177,3 +177,44 @@ export async function savePostPoll(input: {
   );
   return { optionIds: sorted.map((r) => s((r as Row).id)) };
 }
+
+/**
+ * Edit a poll that nobody has voted on yet (question + options).
+ *
+ * Refuses once any option has a vote: changing the options under existing votes
+ * would silently change what people voted for (X does not allow it either). The
+ * composer already shows a voted poll as read-only; this is the second check.
+ */
+export async function updatePostPoll(input: {
+  postId: string;
+  question: string;
+  options: string[];
+}): Promise<{ error?: string }> {
+  const sb = supabase;
+  if (!sb) return { error: "Service unavailable" };
+  const labels = input.options.map((o) => o.trim()).filter(Boolean).slice(0, 6);
+  if (labels.length < 2) return { error: "A poll needs at least two options" };
+
+  const { data: current, error: ce } = await sb
+    .from("poll_options")
+    .select("vote_count")
+    .eq("post_id", input.postId);
+  if (ce) return { error: ce.message };
+  if ((current ?? []).some((r) => n((r as Row).vote_count) > 0)) {
+    return { error: "People have already voted, so the poll can't change" };
+  }
+
+  const { error: qe } = await sb
+    .from("post_polls")
+    .update({ question: input.question.trim() })
+    .eq("post_id", input.postId);
+  if (qe) return { error: qe.message };
+
+  const { error: de } = await sb.from("poll_options").delete().eq("post_id", input.postId);
+  if (de) return { error: de.message };
+  const { error: ie } = await sb.from("poll_options").insert(
+    labels.map((label, i) => ({ post_id: input.postId, label, vote_count: 0, position: i })),
+  );
+  if (ie) return { error: ie.message };
+  return {};
+}

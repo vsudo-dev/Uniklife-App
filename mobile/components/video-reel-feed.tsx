@@ -23,6 +23,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { LinkifiedText } from "@/components/linkified-text";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { key, update } from "@/lib/query-cache";
 import { useMe } from "@/lib/me";
@@ -431,7 +432,9 @@ function ReelCard({
           </Touchable>
 
           {reel.post.text?.trim() ? (
-            <Text style={styles.caption} numberOfLines={3}>{reel.post.text.trim()}</Text>
+            <Text style={styles.caption} numberOfLines={3}>
+              <LinkifiedText text={reel.post.text.trim()} linkStyle={{ color: "#fff", textDecorationLine: "underline" }} />
+            </Text>
           ) : null}
           <Text style={styles.engagementSummary}>
             {compactCount(likes)} likes · {compactCount(commentCount)} comments

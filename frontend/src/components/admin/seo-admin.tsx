@@ -169,7 +169,7 @@ export function SeoAdmin() {
                 className="input font-mono text-[13px]"
                 value={form.siteUrl}
                 onChange={(e) => patch("siteUrl", e.target.value)}
-                placeholder="https://unikbiz.com"
+                placeholder="https://app.uniklife.com"
               />
             </Field>
             <Field label="Site name">
@@ -224,7 +224,7 @@ export function SeoAdmin() {
                 className="input"
                 value={form.twitterHandle}
                 onChange={(e) => patch("twitterHandle", e.target.value)}
-                placeholder="@unikbiz"
+                placeholder="@uniklife"
               />
             </Field>
             <Field label="Facebook App ID" hint="Optional">

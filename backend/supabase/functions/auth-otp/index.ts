@@ -1,9 +1,10 @@
 /* auth-otp — real OTP via Communications providers + templates.
    POST {
-     action: "send" | "verify",
+     action: "send" | "verify" | "change_password",
      channel: "email" | "sms" | "whatsapp",
      identity: string,   // email or phone
-     code?: string,      // verify only
+     code?: string,      // verify / change_password
+     password?: string,  // change_password only (signed-in caller, purpose "reset")
      purpose?: "login" | "signup" | "link" | "verify" | "reset"
    }
 
@@ -467,6 +468,7 @@ Deno.serve(async (req) => {
     channel?: Channel;
     identity?: string;
     code?: string;
+    password?: string;
     purpose?: string;
   };
 
@@ -847,6 +849,80 @@ Deno.serve(async (req) => {
       session: data.session,
       user_id: data.user?.id,
     });
+  }
+
+  /* change_password — Settings → Change password for a member who is ALREADY
+     signed in. Different from forgot-password (verify → session → client
+     updateUser) on purpose: here the code and the new password arrive in one
+     request and the server sets the password itself, so a stolen session on
+     its own cannot change the password — it also needs the mailbox.
+
+     Guards: caller's JWT must be a real user; the code must have been issued
+     to THAT user's email under purpose "reset"; the same expiry / 5-attempt
+     cap as verify; the challenge is consumed on success (one-time). The code
+     is never logged. */
+  if (action === "change_password") {
+    if (channel !== "email") return json({ error: "Email only" }, 400);
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    const { data: who } = jwt ? await db.auth.getUser(jwt) : { data: { user: null } };
+    const me = who?.user;
+    if (!me?.id || !me.email) return json({ error: "Sign in again to change your password." }, 401);
+    if (normalizeIdentity("email", me.email) !== identity) {
+      return json({ error: "The code must be sent to your own account email." }, 403);
+    }
+    if (purpose !== "reset") return json({ error: "Invalid purpose" }, 400);
+
+    const code = String(body.code || "").trim();
+    const password = String(body.password || "");
+    if (!/^\d{6}$/.test(code)) return json({ error: "Enter the 6-digit code." }, 400);
+    if (password.length < 8) return json({ error: "Password must be at least 8 characters" }, 400);
+
+    const { data: rows } = await db
+      .from("auth_otp_challenges")
+      .select("*")
+      .eq("identity", identity)
+      .eq("channel", channel)
+      .is("consumed_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const challenge = rows?.[0] as Record<string, unknown> | undefined;
+
+    let verified = false;
+    if (challenge) {
+      if (String(challenge.purpose || "login") !== purpose) {
+        return json({ error: "That code was issued for a different request — start again." }, 400);
+      }
+      if (new Date(String(challenge.expires_at)).getTime() < Date.now()) {
+        return json({ error: "OTP expired — request a new one" }, 400);
+      }
+      if (Number(challenge.attempts) >= Number(challenge.max_attempts || 5)) {
+        return json({ error: "Too many attempts — request a new OTP" }, 429);
+      }
+      const [salt, expected] = String(challenge.code_hash).split(".");
+      const actual = await sha256(`${salt}:${code}`);
+      if (actual !== expected) {
+        await db
+          .from("auth_otp_challenges")
+          .update({ attempts: Number(challenge.attempts) + 1 })
+          .eq("id", challenge.id);
+        return json({ error: "That code didn't work — check it or request a new one." }, 400);
+      }
+      verified = true;
+      await db
+        .from("auth_otp_challenges")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", challenge.id);
+    } else {
+      // No Communications provider: the code came from Supabase Auth's own OTP.
+      const { error } = await db.auth.verifyOtp({ email: identity, token: code, type: "email" });
+      if (error) return json({ error: "That code didn't work — check it or request a new one." }, 400);
+      verified = true;
+    }
+
+    if (!verified) return json({ error: "Verification failed" }, 400);
+    const { error: uErr } = await db.auth.admin.updateUserById(me.id, { password });
+    if (uErr) return json({ error: uErr.message || "Could not update password" }, 400);
+    return json({ ok: true, changed: true });
   }
 
   return json({ error: "Unknown action" }, 400);

@@ -157,7 +157,7 @@ export function PostTranslate({
       <View>
         {!clamped && formatted ? (
           <View style={{ paddingHorizontal: insetX }}>
-            <RichText text={display} />
+            <RichText text={display} hashtags />
           </View>
         ) : (
           <Touchable onLongPress={onLongPress} onPress={clamped ? () => setExpanded(true) : undefined}>

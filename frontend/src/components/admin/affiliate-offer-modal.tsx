@@ -241,7 +241,7 @@ export function OfferModal({
                 </select>
               </Field>
             )}
-            <Field label="Landing path" hint="On unikbiz.com">
+            <Field label="Landing path" hint="On app.uniklife.com">
               <input
                 className="input font-mono text-xs"
                 placeholder="/learning/course-slug"

@@ -28,6 +28,7 @@ import { FirstPasswordGate } from "@/components/first-password-gate";
 import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
 import { PlayerProvider } from "@/providers/player-provider";
+import { RootOverlayHost } from "@/components/ui/root-overlay";
 import { LmsMiniPlayer } from "@/components/lms-mini-player";
 
 function ThemedShell() {
@@ -201,7 +202,9 @@ export default function RootLayout() {
                             floating headers read on the UI thread. */}
                         <SystemUIProvider>
                           <PlayerProvider>
-                            <ThemedShell />
+                            <RootOverlayHost>
+                              <ThemedShell />
+                            </RootOverlayHost>
                           </PlayerProvider>
                         </SystemUIProvider>
                       </SearchProvider>

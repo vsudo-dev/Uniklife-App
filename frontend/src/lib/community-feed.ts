@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase/client";
 
 type Row = Record<string, unknown>;
 
-const POST_SELECT =
+export const POST_SELECT =
   "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified), media:post_media(id, kind, url, label, position)";
 
 /**

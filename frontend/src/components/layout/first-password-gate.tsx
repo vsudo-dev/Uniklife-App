@@ -135,7 +135,7 @@ function SetFirstPassword({ email, onDone }: { email: string; onDone: () => void
         <div className="space-y-2 text-center">
           <h1 className="text-2xl font-black">Set your password</h1>
           <p className="text-sm text-ink-3">
-            Welcome to Unikbiz! Your account{email ? ` (${email})` : ""} was created for you. Choose a
+            Welcome to Uniklife! Your account{email ? ` (${email})` : ""} was created for you. Choose a
             password to finish — you can still sign in with an email code any time.
           </p>
         </div>

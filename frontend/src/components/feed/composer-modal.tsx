@@ -49,6 +49,8 @@ import {
 import { uploadProfileMedia } from "@/lib/profile-media";
 import {
   closeComposer,
+  editPost,
+  getState,
   openCreateSheet,
   submitCreate,
   toast,
@@ -56,9 +58,13 @@ import {
   type CreateType,
   type Visibility,
 } from "@/lib/store";
+import type { PostMediaItem } from "@/lib/mock";
+import { confirmDialog } from "@/lib/confirm";
+import { diffEdit, type EditSnapshot } from "@/lib/post-edit-diff";
 import { useRouter } from "next/navigation";
 import { useSurfaces } from "@/lib/surfaces";
 import { handleRichPaste } from "@/lib/rich-paste";
+import { FormatTextarea } from "@/components/feed/format-toolbar";
 import { cn } from "@/lib/utils";
 
 const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
@@ -214,6 +220,26 @@ export function ComposerModal() {
   const [productCropOpen, setProductCropOpen] = useState(false);
   const [productCropBusy, setProductCropBusy] = useState(false);
 
+  /*
+   * Edit mode — the same composer, pre-filled (LinkedIn / Facebook).
+   *
+   * `kept` is the media the post already has (shown as removable tiles ahead of
+   * anything new); `editBase` is the snapshot the draft is compared against, so
+   * Save stays off until something really changed and closing only asks
+   * "Discard changes?" when there is something to lose.
+   */
+  const editId = useStore((s) => (s.composer.open ? s.composer.editId : undefined));
+  const editingPost = useStore((s) => (editId ? s.posts.find((p) => p.id === editId) : undefined));
+  const isEdit = !!editId;
+  const [kept, setKept] = useState<PostMediaItem[]>([]);
+  const [editBase, setEditBase] = useState<EditSnapshot | null>(null);
+  const [pollQuestion, setPollQuestion] = useState("");
+  /* A poll someone has voted on is read-only: changing it would change what
+     they voted for. X does not allow it either. */
+  const pollLocked =
+    isEdit && !!editingPost?.poll && editingPost.poll.options.some((o) => o.votes > 0);
+
+  const askingDiscardRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const gifInputRef = useRef<HTMLInputElement>(null);
@@ -235,6 +261,35 @@ export function ComposerModal() {
       }
     }
   }, [open, type, profile.city, prefillCommunityId, communitiesOn]);
+
+  // Pre-fill once per open — not on every store update, or typing would be overwritten.
+  useEffect(() => {
+    if (!open || !editId) return;
+    const p = getState().posts.find((x) => x.id === editId);
+    if (!p) return;
+    const items = p.attachment?.type === "media" ? (p.attachment.items ?? []) : [];
+    const locked = !!p.poll && p.poll.options.some((o) => o.votes > 0);
+    setMedia([]);
+    setRemoteGifs([]);
+    setShowGifTray(false);
+    setText(p.text || "");
+    setVisibility(p.visibility ?? "public");
+    setKept(items);
+    if (p.poll) {
+      setPollQuestion(p.poll.question);
+      setPollOptions(p.poll.options.map((o) => o.label));
+      setPollAllowMultiple(!!p.poll.allowMultiple);
+    }
+    setEditBase({
+      text: p.text || "",
+      visibility: p.visibility ?? "public",
+      media: items.map((m) => m.url),
+      poll:
+        p.poll && !locked
+          ? { question: p.poll.question, options: p.poll.options.map((o) => o.label) }
+          : null,
+    });
+  }, [open, editId]);
 
   const clearMedia = useCallback(() => {
     revokeDrafts(media);
@@ -272,13 +327,16 @@ export function ComposerModal() {
     setCommCategory("");
     setCommBlurb("");
     setShowGifTray(false);
+    setKept([]);
+    setEditBase(null);
+    setPollQuestion("");
     clearMedia();
   }
 
   function addFiles(files: FileList | File[] | null, opts?: { imagesOnly?: boolean; max?: number }) {
     if (!files || files.length === 0) return;
     const max = opts?.max ?? (current === "product" ? PRODUCT_IMAGE_MAX : 10);
-    const remaining = max - media.length;
+    const remaining = max - media.length - (isEdit ? kept.length + remoteGifs.length : 0);
     if (remaining <= 0) {
       toast(current === "product" ? "Up to 4 product photos" : "Attachment limit reached", "info");
       return;
@@ -366,7 +424,32 @@ export function ComposerModal() {
     current === "requirement" ||
     (current === "community" && communityMode === "post");
 
+  const editDraft: EditSnapshot | null = editBase
+    ? {
+        text,
+        visibility,
+        media: [
+          ...kept.map((m) => m.url),
+          ...media.map((d) => `local:${d.id}`),
+          ...remoteGifs.map((g) => g.url),
+        ],
+        poll: editBase.poll ? { question: pollQuestion, options: pollOptions } : null,
+      }
+    : null;
+  const editChanges = editBase && editDraft ? diffEdit(editBase, editDraft) : null;
+
   function canSubmit(): boolean {
+    if (isEdit) {
+      if (!editChanges?.any) return false;
+      if (current === "poll") {
+        if (editBase?.poll) {
+          const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+          return pollQuestion.trim().length > 0 && opts.length >= 2;
+        }
+        return true;
+      }
+      return text.trim().length > 0 || kept.length + totalMedia > 0;
+    }
     if (current === "event") {
       if (eventStep < 2) return false;
       return title.trim().length > 0 && date.trim().length > 0;
@@ -385,7 +468,43 @@ export function ComposerModal() {
     return text.trim().length > 0 || totalMedia > 0;
   }
 
+  async function saveEdit() {
+    if (!editId || submitting || !canSubmit()) return;
+    setSubmitting(true);
+    try {
+      let nextMedia: PostMediaItem[] | undefined;
+      if (editChanges?.media) {
+        // New files go through the same R2 storage gateway as a new post.
+        const uploaded = await uploadPostMediaDrafts(media, authUser?.id ?? null);
+        if (uploaded.some((u) => u.url.startsWith("blob:"))) {
+          toast("A photo or video didn't upload — try again", "danger");
+          return;
+        }
+        const gifItems = remoteGifs.map((g) => ({
+          id: g.id,
+          kind: "gif" as const,
+          url: g.url,
+          label: g.label,
+        }));
+        nextMedia = [...kept, ...uploaded, ...gifItems].slice(0, 10);
+      }
+      const ok = await editPost(editId, {
+        text,
+        visibility,
+        media: nextMedia,
+        poll: editChanges?.poll ? { question: pollQuestion, options: pollOptions } : undefined,
+      });
+      if (ok) {
+        resetAll();
+        closeComposer();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function submit() {
+    if (isEdit) return saveEdit();
     if (submitting || !canSubmit()) return;
     setSubmitting(true);
     try {
@@ -484,13 +603,127 @@ export function ComposerModal() {
   const typeMeta = TYPE_MARKS[current] ?? TYPE_MARKS.update;
   const TypeIcon = typeMeta.icon;
 
-  function onClose() {
+  async function onClose() {
     if (submitting) return;
+    if (isEdit && editChanges?.any) {
+      // Esc reaches this dialog and the confirm at once; ask only once.
+      if (askingDiscardRef.current) return;
+      askingDiscardRef.current = true;
+      const discard = await confirmDialog({
+        title: "Discard changes?",
+        description: "Your edits to this post won't be saved.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        tone: "danger",
+      });
+      askingDiscardRef.current = false;
+      if (!discard) return;
+    }
     resetAll();
     closeComposer();
   }
 
+  function renderEditBody() {
+    const feedFields = (
+      <FeedStyleFields
+        text={text}
+        setText={setText}
+        placeholder={current === "poll" ? "Add some context (optional)" : "What do you want to say?"}
+        dragging={dragging}
+        setDragging={setDragging}
+        onDropFiles={(f) => addFiles(f)}
+        media={media}
+        kept={kept}
+        onRemoveKept={(url) => setKept((k) => k.filter((m) => m.url !== url))}
+        remoteGifs={remoteGifs}
+        onRemoveDraft={removeDraft}
+        onRemoveGif={(id) => setRemoteGifs((g) => g.filter((x) => x.id !== id))}
+        showGifTray={showGifTray}
+        onPickGif={(g) => {
+          setRemoteGifs((prev) => [...prev, { ...g, id: `${g.id}-${Date.now()}` }].slice(0, 10));
+          setShowGifTray(false);
+        }}
+      />
+    );
+    if (current !== "poll") return feedFields;
+    return (
+      <div className="space-y-3.5">
+        {feedFields}
+        <div className="rounded-2xl border border-line bg-card-2/60 p-3.5">
+          <p className="mb-2 text-xs font-semibold text-ink-2">Poll</p>
+          {pollLocked || !editBase?.poll ? (
+            <>
+              <p className="text-[13px] font-semibold text-ink">{editingPost?.poll?.question}</p>
+              <ul className="mt-2 space-y-1.5">
+                {(editingPost?.poll?.options ?? []).map((o, i) => (
+                  <li
+                    key={o.id ?? i}
+                    className="flex items-center justify-between rounded-xl border border-line bg-card px-3 py-2 text-[13px] text-ink-2"
+                  >
+                    <span className="truncate">{o.label}</span>
+                    <span className="shrink-0 text-[11px] tabular-nums text-ink-3">
+                      {o.votes} vote{o.votes === 1 ? "" : "s"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[11px] leading-snug text-ink-3">
+                People have already voted, so the question and options can't change. You can still edit the text above.
+              </p>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <input
+                className="input text-[15px]"
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+                placeholder="Ask a question…"
+                aria-label="Poll question"
+              />
+              {pollOptions.map((opt, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-bold text-ink-3">
+                    {i + 1}
+                  </span>
+                  <input
+                    className="input flex-1"
+                    value={opt}
+                    onChange={(e) => {
+                      const next = [...pollOptions];
+                      next[i] = e.target.value;
+                      setPollOptions(next);
+                    }}
+                    placeholder={`Option ${i + 1}`}
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
+                      className="icon-btn-sm size-9 text-ink-3"
+                      aria-label="Remove option"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {pollOptions.length < 6 && (
+                <button type="button" onClick={() => setPollOptions((o) => [...o, ""])} className={btn("soft", "sm", "w-full")}>
+                  <Plus className="size-3.5" /> Add option
+                </button>
+              )}
+              <p className="text-[11px] leading-snug text-ink-3">
+                No votes yet, so the poll can still change. Once someone votes it locks.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   function renderBody() {
+    if (isEdit) return renderEditBody();
     switch (current) {
       case "update":
         return (
@@ -522,7 +755,8 @@ export function ComposerModal() {
               title="Ask your network"
               hint="Clear questions get faster answers from verified operators."
             />
-            <textarea
+            <FormatTextarea
+              setValue={setText}
               className="input min-h-32 resize-none border-learn/25 bg-learn/[0.03] text-[15px] focus:border-learn/40"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -543,7 +777,8 @@ export function ComposerModal() {
               hint="Describe what you need. It posts to your feed, and people reply there."
             />
             <Field label="What do you need?">
-              <textarea
+              <FormatTextarea
+                setValue={setText}
                 className="input min-h-28 resize-none border-market/25 bg-market/[0.03] text-[15px]"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -614,7 +849,8 @@ export function ComposerModal() {
               </div>
               <div className="mt-3">
                 <Field label="Story (optional)">
-                  <textarea
+                  <FormatTextarea
+                    setValue={setText}
                     className="input min-h-24 resize-none border-gold/15 bg-card/80"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
@@ -828,7 +1064,8 @@ export function ComposerModal() {
               </Field>
             </div>
             <Field label="Description">
-              <textarea
+              <FormatTextarea
+                setValue={setText}
                 className="input min-h-24 resize-none"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -849,7 +1086,8 @@ export function ComposerModal() {
               selectedIds={selectedCommunityIds}
               onToggle={toggleCommunity}
             />
-            <textarea
+            <FormatTextarea
+              setValue={setText}
               className="input min-h-28 resize-none text-[15px]"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -873,8 +1111,9 @@ export function ComposerModal() {
     current === "requirement" ||
     current === "community";
 
-  const ctaLabel =
-    current === "event"
+  const ctaLabel = isEdit
+    ? "Save"
+    : current === "event"
       ? eventStep < 2
         ? "Continue"
         : "Create event"
@@ -905,9 +1144,13 @@ export function ComposerModal() {
   return (
     <Modal
       open={open}
-      onClose={onClose}
-      title={meta.title}
-      sub={meta.sub}
+      onClose={() => void onClose()}
+      title={isEdit ? "Edit post" : meta.title}
+      sub={
+        isEdit
+          ? "Your post keeps its likes, comments and place in the feed"
+          : meta.sub
+      }
       /* The thing being made, shown beside the title — and a left edge the
          subtitle can align to. Colour follows the selected type, so switching
          to Question or Poll re-tints the mark. */
@@ -947,7 +1190,7 @@ export function ComposerModal() {
             >
               {submitting ? (
                 <span className="inline-flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" /> Posting…
+                  <Loader2 className="size-4 animate-spin" /> {isEdit ? "Saving…" : "Posting…"}
                 </span>
               ) : (
                 <>
@@ -996,6 +1239,8 @@ export function ComposerModal() {
         brand wash instead of maximum contrast: it reads as selected without
         outranking the primary action.
       */}
+      {/* The post type is fixed once published — no type switcher in edit mode. */}
+      {!isEdit && (
       <div className="-mx-1 mb-3.5 flex items-center gap-0 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TYPES.map((t) => {
           const Icon = t.icon;
@@ -1043,6 +1288,7 @@ export function ComposerModal() {
           );
         })}
       </div>
+      )}
 
       <div className="mb-3 flex items-center gap-2.5">
         {/* Identity follows the Post-as choice, so the composer shows what the feed
@@ -1080,7 +1326,7 @@ export function ComposerModal() {
       </div>
 
       {/* Post as — only rendered when there is a real choice to make. */}
-      {postableBusinesses.length > 0 && (
+      {!isEdit && postableBusinesses.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5">
           <span className="text-[10px] font-extrabold tracking-wide text-ink-3 uppercase">
             Post as
@@ -1359,6 +1605,8 @@ function FeedStyleFields({
   setDragging,
   onDropFiles,
   media,
+  kept = [],
+  onRemoveKept,
   remoteGifs,
   onRemoveDraft,
   onRemoveGif,
@@ -1372,13 +1620,16 @@ function FeedStyleFields({
   setDragging: (v: boolean) => void;
   onDropFiles: (f: FileList | null) => void;
   media: LocalMediaDraft[];
+  /** Edit mode: media the post already has, shown first and removable. */
+  kept?: PostMediaItem[];
+  onRemoveKept?: (url: string) => void;
   remoteGifs: { id: string; url: string; label: string }[];
   onRemoveDraft: (id: string) => void;
   onRemoveGif: (id: string) => void;
   showGifTray: boolean;
   onPickGif: (g: (typeof GIF_PACK)[number]) => void;
 }) {
-  const total = media.length + remoteGifs.length;
+  const total = kept.length + media.length + remoteGifs.length;
   return (
     <div className="space-y-3">
       <div
@@ -1394,7 +1645,8 @@ function FeedStyleFields({
         }}
         className={cn("rounded-2xl transition", dragging && "ring-2 ring-brand/40")}
       >
-        <textarea
+        <FormatTextarea
+          setValue={setText}
           className="input min-h-32 resize-none border-0 bg-transparent text-[16px] shadow-none focus:ring-0 sm:text-[15px]"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -1421,6 +1673,42 @@ function FeedStyleFields({
               total === 1 ? "" : "gap-0",
             )}
           >
+            {kept.map((m, i) => (
+              <div
+                key={`kept-${m.url}`}
+                className={cn(
+                  "relative shrink-0 snap-center overflow-hidden bg-card-2",
+                  total === 1
+                    ? "aspect-[16/10] w-full max-h-64"
+                    : "aspect-[4/5] w-[min(100%,18rem)] sm:aspect-[16/10] sm:w-full sm:min-w-full sm:max-h-72",
+                )}
+              >
+                {m.kind === "video" ? (
+                  <video src={m.url} poster={m.thumb} className="size-full object-cover" muted playsInline preload="metadata" />
+                ) : m.kind === "doc" ? (
+                  <div className="flex size-full flex-col items-center justify-center gap-2 px-4">
+                    <FileText className="size-9 text-ink-3" />
+                    <p className="max-w-full truncate text-[12px] font-semibold text-ink">{m.label || "Document"}</p>
+                  </div>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.url} alt={m.label || ""} className="size-full object-cover" />
+                )}
+                {total > 1 && (
+                  <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+                    {i + 1}/{total}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveKept?.(m.url)}
+                  aria-label="Remove from post"
+                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
             {media.map((m, i) => (
               <div
                 key={m.id}
@@ -1454,7 +1742,7 @@ function FeedStyleFields({
                 )}
                 {total > 1 && (
                   <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
-                    {i + 1}/{total}
+                    {kept.length + i + 1}/{total}
                   </span>
                 )}
                 <button
@@ -1479,7 +1767,7 @@ function FeedStyleFields({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={g.url} alt={g.label} className="size-full object-cover" />
                 <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  GIF · {media.length + gi + 1}/{total}
+                  GIF · {kept.length + media.length + gi + 1}/{total}
                 </span>
                 <button
                   type="button"
@@ -1680,7 +1968,8 @@ function EventWizard(props: {
             </Field>
           </div>
           <Field label="About the event">
-            <textarea
+            <FormatTextarea
+              setValue={setAbout}
               className="input min-h-28 resize-none"
               value={about}
               onChange={(e) => setAbout(e.target.value)}

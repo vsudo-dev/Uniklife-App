@@ -2,6 +2,6 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["packages/**/test/**/*.test.ts", "src/lib/video-duration-parse.test.ts", "src/lib/affiliate-setup.test.ts", "src/lib/import-clean.test.ts", "src/lib/sms-segments.test.ts"],
+    include: ["packages/**/test/**/*.test.ts", "src/lib/video-duration-parse.test.ts", "src/lib/affiliate-setup.test.ts", "src/lib/import-clean.test.ts", "src/lib/sms-segments.test.ts", "src/lib/hashtags.test.ts", "src/lib/markdown.test.ts", "src/lib/text-format.test.ts", "src/lib/post-edit-diff.test.ts"],
   },
 });

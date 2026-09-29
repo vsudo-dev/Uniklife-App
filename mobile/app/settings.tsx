@@ -1,6 +1,12 @@
 /**
  * Settings — one section.
  *
+ * Groups, top to bottom (same order as the web page): Account · Security
+ * (login alerts, password, devices) · Preferences (theme, language, updates) ·
+ * Privacy & data (legal, delete account) · Sign out. Languages are English
+ * and Telugu only; a password change needs an emailed code first, enforced by
+ * auth-otp `change_password` on the server.
+ *
  * This used to be split into a "General" tab and a "Security" tab, which
  * meant a password change and an app-language pick lived on different
  * screens for no reason a member could see. It is now one continuous list,
@@ -40,9 +46,14 @@ import {
   SettingsToggleRow,
   StatusChip,
 } from "@/components/settings/primitives";
-import { LANGUAGES, type LocaleId } from "@/lib/i18n";
 import {
-  changePassword,
+  APP_LANGUAGE_OPTIONS,
+  NATIVE_LANGUAGE_OPTIONS,
+  type LocaleId,
+  type NativeLangId,
+} from "@/lib/i18n";
+import { changePasswordWithOtp, sendEmailOtp } from "@/lib/auth-otp";
+import {
   listAuthSessions,
   loadAuthSessionInfo,
   loadUserSettings,
@@ -74,8 +85,8 @@ import { supabase } from "@/lib/supabase";
 import { deviceSignOut, listMyDevices, type AccessDevice } from "@/lib/access-limits";
 import { agoLabel, isMobilePlatform, platformLabel } from "@/components/device-limit-gate";
 
-/** Only the two languages the app is actually translated into today. */
-const APP_LANGUAGES = LANGUAGES.filter((l) => l.id === "en" || l.id === "te");
+/* English and Telugu only — the app language and the Translate target alike. */
+const APP_LANGUAGES = APP_LANGUAGE_OPTIONS;
 
 /** Fallback friendly label from a raw user-agent string. */
 function describeMobileDevice(ua: string | null): { label: string; mobile: boolean } {
@@ -129,7 +140,13 @@ function mobileDeviceLabel(sess: DeviceSession): {
 export default function SettingsScreen() {
   const { colors, isDark, mode, setMode } = useTheme();
   const t = useT();
-  const { locale: appLocale, setLocale: applyLocale, applyFromSettings } = useLocale();
+  const {
+    locale: appLocale,
+    nativeLang: appNative,
+    setLocale: applyLocale,
+    setNativeLang: applyNative,
+    applyFromSettings,
+  } = useLocale();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
@@ -247,16 +264,19 @@ export default function SettingsScreen() {
     setSettings({ ...settings, ...patch });
     setSaving("patch");
     if (patch.locale) await applyLocale(patch.locale, { persistCloud: false });
+    if (patch.nativeLang) await applyNative(patch.nativeLang, { persistCloud: false });
     const res = await patchUserSettings(patch, myId);
     setSaving(null);
     if (!res.ok) {
       setSettings(prev);
       if (patch.locale) await applyLocale(prev.locale, { persistCloud: false });
+      if (patch.nativeLang) await applyNative(prev.nativeLang, { persistCloud: false });
       toastError("Could not save", res.error || "Try again.");
       return;
     }
     if (res.settings) setSettings(res.settings);
     if (patch.locale) toastSuccess(t("App language updated"), langLabel(patch.locale));
+    if (patch.nativeLang) toastSuccess("Translate language updated", langLabel(patch.nativeLang));
   }
 
   async function savePhone(next: string) {
@@ -299,7 +319,7 @@ export default function SettingsScreen() {
           </View>
           <Text style={s.gateTitle}>Sign in to manage settings</Text>
           <Text style={s.gateCopy}>
-            Preferences sync live to your Uniklife account across devices.
+            Your preferences are saved to your Uniklife account.
           </Text>
           <Touchable style={s.cta} onPress={() => router.push("/(auth)/login" as never)}>
             <Text style={s.ctaText}>Sign in</Text>
@@ -354,6 +374,7 @@ export default function SettingsScreen() {
               onSave={savePatch}
               onSavePhone={savePhone}
               activeLocale={appLocale}
+              activeNative={appNative}
               userId={myId}
             />
           )}
@@ -367,7 +388,7 @@ export default function SettingsScreen() {
           saving ? (
             <StatusChip label={t("Saving…")} tone="brand" />
           ) : settings?.updatedAt ? (
-            <StatusChip label={t("Synced")} tone="green" />
+            <StatusChip label="Saved" tone="green" />
           ) : null
         }
       />
@@ -375,7 +396,7 @@ export default function SettingsScreen() {
   );
 }
 
-function langLabel(id: LocaleId): string {
+function langLabel(id: LocaleId | NativeLangId): string {
   return APP_LANGUAGES.find((l) => l.id === id)?.en ?? "English";
 }
 
@@ -524,6 +545,7 @@ function SettingsPanel({
   onSave,
   onSavePhone,
   activeLocale,
+  activeNative,
   userId,
 }: {
   settings: UserSettings;
@@ -540,12 +562,14 @@ function SettingsPanel({
   onSave: (patch: Partial<UserSettings>) => void | Promise<void>;
   onSavePhone: (next: string) => void | Promise<void>;
   activeLocale: LocaleId;
+  activeNative: NativeLangId;
   userId: string;
 }) {
   const { colors } = useTheme();
   const t = useT();
   const s = useStyles();
   const locale = activeLocale || settings.locale;
+  const nativeLang = activeNative || settings.nativeLang;
 
   const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
   const [sessions, setSessions] = useState<DeviceSession[]>([]);
@@ -554,9 +578,6 @@ function SettingsPanel({
      the list; the raw auth-session list is only the fallback for accounts with
      no registered device yet. */
   const [devices, setDevices] = useState<AccessDevice[]>([]);
-  const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
-  const [pwBusy, setPwBusy] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -688,26 +709,9 @@ function SettingsPanel({
     );
   }
 
-  async function savePassword() {
-    if (pw !== pw2) {
-      toastWarn("Passwords do not match");
-      return;
-    }
-    setPwBusy(true);
-    const res = await changePassword(pw);
-    setPwBusy(false);
-    if (!res.ok) {
-      toastError("Could not update password", res.error);
-      return;
-    }
-    setPw("");
-    setPw2("");
-    toastSuccess("Password updated");
-  }
-
   return (
     <View style={s.stack}>
-      {/* Account & Contact */}
+      {/* ── ACCOUNT ── */}
       <SettingsGroup title={t("Account")} accent="brand">
         <SettingsNavRow
           icon="person-outline"
@@ -743,40 +747,8 @@ function SettingsPanel({
         />
       </SettingsGroup>
 
-      {/* Appearance */}
-      <SettingsGroup title={t("Appearance & Theme")} hint="Instant switch" accent="brand">
-        <View style={s.themePick}>
-          <ThemeCard mode="light" active={mode === "light"} label={t("Light")} onPress={() => setMode("light")} />
-          <ThemeCard mode="dark" active={mode === "dark"} label={t("Dark")} onPress={() => setMode("dark")} />
-        </View>
-        <Text style={s.themeHint}>
-          {isDark
-            ? "OLED Deep Space · Midnight navy surfaces with high contrast"
-            : "Porcelain Slate · Clean light wash with royal blue accents"}
-        </Text>
-      </SettingsGroup>
-
-      {/* Language */}
-      <SettingsGroup title={t("App Language")} accent="learn">
-        <View style={s.chipGrid}>
-          {APP_LANGUAGES.map((l) => (
-            <ChoiceChip
-              key={l.id}
-              label={l.native}
-              sub={l.en}
-              selected={locale === l.id}
-              accent="learn"
-              onPress={() => void onSave({ locale: l.id as LocaleId })}
-            />
-          ))}
-        </View>
-      </SettingsGroup>
-
-      {/* App & Updates */}
-      <AppUpdateGroup />
-
-      {/* Login & password */}
-      <SettingsGroup title="Login" accent="green">
+      {/* ── SECURITY ── */}
+      <SettingsGroup title="Security" hint="Login & password" accent="green">
         <SettingsToggleRow
           icon="notifications-outline"
           label="Login alerts"
@@ -785,40 +757,8 @@ function SettingsPanel({
           busy={saving === "loginAlerts"}
           accent="green"
           onToggle={() => onToggle("loginAlerts", !settings.loginAlerts)}
-          last
         />
-      </SettingsGroup>
-
-      <SettingsGroup title="Password" accent="green">
-        <View style={s.pwBlock}>
-          <TextInput
-            value={pw}
-            onChangeText={setPw}
-            placeholder="New password (min 8)"
-            placeholderTextColor={colors.muted3}
-            secureTextEntry
-            style={s.input}
-          />
-          <TextInput
-            value={pw2}
-            onChangeText={setPw2}
-            placeholder="Confirm password"
-            placeholderTextColor={colors.muted3}
-            secureTextEntry
-            style={s.input}
-          />
-          <Touchable
-            style={[s.btnPrimary, (!pw || pwBusy) && { opacity: 0.45 }]}
-            disabled={!pw || pwBusy}
-            onPress={() => void savePassword()}
-          >
-            {pwBusy ? (
-              <ActivityIndicator color={onColor(colors.blue)} />
-            ) : (
-              <Text style={s.btnPrimaryText}>Update password</Text>
-            )}
-          </Touchable>
-        </View>
+        <PasswordChange email={email} />
       </SettingsGroup>
 
       {/* Devices */}
@@ -949,16 +889,60 @@ function SettingsPanel({
         </SettingsGroup>
       )}
 
-      {/* Legal & Policies */}
-      <SettingsGroup title={t("Legal & Policies")} accent="muted">
+      {/* ── PREFERENCES ── */}
+      <SettingsGroup title={t("Appearance & Theme")} hint="Instant switch" accent="brand">
+        <View style={s.themePick}>
+          <ThemeCard mode="light" active={mode === "light"} label={t("Light")} onPress={() => setMode("light")} />
+          <ThemeCard mode="dark" active={mode === "dark"} label={t("Dark")} onPress={() => setMode("dark")} />
+        </View>
+        <Text style={s.themeHint}>
+          {isDark
+            ? "OLED Deep Space · Midnight navy surfaces with high contrast"
+            : "Porcelain Slate · Clean light wash with royal blue accents"}
+        </Text>
+      </SettingsGroup>
+
+      {/* Language */}
+      <SettingsGroup title={t("App Language")} hint="English · తెలుగు" accent="learn">
+        <View style={s.chipGrid}>
+          {APP_LANGUAGES.map((l) => (
+            <ChoiceChip
+              key={l.id}
+              label={l.native}
+              sub={l.en}
+              selected={locale === l.id}
+              accent="learn"
+              onPress={() => void onSave({ locale: l.id as LocaleId })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      {/* Translate target — the language the Translate button on posts turns text into. */}
+      <SettingsGroup title="Translate posts into" accent="learn">
+        <View style={s.chipGrid}>
+          {NATIVE_LANGUAGE_OPTIONS.map((l) => (
+            <ChoiceChip
+              key={l.id}
+              label={l.native}
+              sub={l.en}
+              selected={nativeLang === l.id}
+              accent="learn"
+              onPress={() => void onSave({ nativeLang: l.id as NativeLangId })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      {/* App & Updates */}
+      <AppUpdateGroup />
+
+      {/* ── PRIVACY & DATA ── */}
+      <SettingsGroup title="Privacy & data" hint={t("Legal & Policies")} accent="muted">
         <SettingsNavRow icon="help-circle-outline" label="FAQ & Help" onPress={() => router.push("/legal/faq" as never)} />
         <SettingsNavRow icon="document-text-outline" label={t("Terms of Service")} onPress={() => router.push("/legal/terms" as never)} />
         <SettingsNavRow icon="shield-checkmark-outline" label={t("Privacy Policy")} onPress={() => router.push("/legal/privacy" as never)} />
-        <SettingsNavRow icon="cash-outline" label={t("Refund Policy")} onPress={() => router.push("/legal/refund" as never)} last />
-      </SettingsGroup>
-
-      {/* Danger zone */}
-      <SettingsGroup title="Danger zone" accent="danger">
+        <SettingsNavRow icon="cash-outline" label={t("Refund Policy")} onPress={() => router.push("/legal/refund" as never)} />
         <View style={s.pwBlock}>
           <Text style={s.dangerCopy}>
             Deleting your account removes your profile, content, and data within 30 days, as described in our
@@ -995,10 +979,186 @@ function SettingsPanel({
 
       {settings.updatedAt ? (
         <Text style={s.footerMeta}>
-          Cloud synced ·{" "}
+          Last saved ·{" "}
           {new Date(settings.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   PASSWORD — emailed code first, then the new password.
+   The code and password are sent together to auth-otp `change_password`,
+   which checks the code was issued to this signed-in account's own email, so
+   the gate is enforced by the server, not by hiding fields here.
+─────────────────────────────────────────────────────────────────────────── */
+const RESEND_SECONDS = 45; // auth-otp's per-address send throttle
+
+function PasswordChange({ email }: { email: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [step, setStep] = useState<"idle" | "code" | "password">("idle");
+  const [code, setCode] = useState("");
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
+
+  function reset() {
+    setStep("idle");
+    setCode("");
+    setPw("");
+    setPw2("");
+    setError(null);
+  }
+
+  async function send() {
+    if (!email) {
+      setError("No email on this account");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const res = await sendEmailOtp(email, "reset");
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || "Could not send the code");
+      return;
+    }
+    setCooldown(RESEND_SECONDS);
+    setStep((cur) => (cur === "idle" ? "code" : cur));
+    toastSuccess("Code sent", email);
+  }
+
+  async function save() {
+    if (pw.length < 8) {
+      setError("Password must be at least 8 characters");
+      return;
+    }
+    if (pw !== pw2) {
+      setError("Passwords do not match");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const res = await changePasswordWithOtp(email, code, pw);
+    setBusy(false);
+    if (!res.ok) {
+      const msg = res.error || "Could not update password";
+      setError(msg);
+      // A wrong or expired code has to be re-entered, not the password.
+      if (/code|otp|attempt|expired/i.test(msg)) setStep("code");
+      return;
+    }
+    reset();
+    toastSuccess("Password updated");
+  }
+
+  return (
+    <View style={s.pwBlock}>
+      <Text style={s.payTitle}>Change password</Text>
+      <Text style={s.dangerCopy}>
+        {step === "idle"
+          ? "We'll email you a 6-digit code to confirm it's you."
+          : step === "code"
+            ? `Enter the code sent to ${email}`
+            : "Code verified — choose a new password."}
+      </Text>
+
+      {step === "idle" ? (
+        <Touchable
+          style={[s.btnPrimary, busy && { opacity: 0.45 }]}
+          disabled={busy}
+          onPress={() => void send()}
+        >
+          {busy ? (
+            <ActivityIndicator color={onColor(colors.blue)} />
+          ) : (
+            <Text style={s.btnPrimaryText}>Send code</Text>
+          )}
+        </Touchable>
+      ) : null}
+
+      {step === "code" ? (
+        <>
+          <TextInput
+            value={code}
+            onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+            placeholder="6-digit code"
+            placeholderTextColor={colors.muted3}
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={6}
+            style={[s.input, { letterSpacing: 4 }]}
+          />
+          <Touchable
+            style={[s.btnPrimary, code.length !== 6 && { opacity: 0.45 }]}
+            disabled={code.length !== 6}
+            onPress={() => {
+              setError(null);
+              setStep("password");
+            }}
+          >
+            <Text style={s.btnPrimaryText}>Continue</Text>
+          </Touchable>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Touchable disabled={busy || cooldown > 0} onPress={() => void send()} hitSlop={8}>
+              <Text style={[s.pwLink, (busy || cooldown > 0) && { color: colors.muted3 }]}>
+                {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+              </Text>
+            </Touchable>
+            <Touchable onPress={reset} hitSlop={8}>
+              <Text style={[s.pwLink, { color: colors.muted }]}>Cancel</Text>
+            </Touchable>
+          </View>
+        </>
+      ) : null}
+
+      {step === "password" ? (
+        <>
+          <TextInput
+            value={pw}
+            onChangeText={setPw}
+            placeholder="New password (min 8)"
+            placeholderTextColor={colors.muted3}
+            secureTextEntry
+            style={s.input}
+          />
+          <TextInput
+            value={pw2}
+            onChangeText={setPw2}
+            placeholder="Confirm password"
+            placeholderTextColor={colors.muted3}
+            secureTextEntry
+            style={s.input}
+          />
+          <Touchable
+            style={[s.btnPrimary, (pw.length < 8 || busy) && { opacity: 0.45 }]}
+            disabled={pw.length < 8 || busy}
+            onPress={() => void save()}
+          >
+            {busy ? (
+              <ActivityIndicator color={onColor(colors.blue)} />
+            ) : (
+              <Text style={s.btnPrimaryText}>Update password</Text>
+            )}
+          </Touchable>
+          <Touchable onPress={reset} hitSlop={8} style={{ alignSelf: "center" }}>
+            <Text style={[s.pwLink, { color: colors.muted }]}>Cancel</Text>
+          </Touchable>
+        </>
+      ) : null}
+
+      {error ? <Text style={s.pwError}>{error}</Text> : null}
     </View>
   );
 }
@@ -1156,6 +1316,8 @@ const useStyles = createThemedStyles((c) => ({
   payMeta: { marginTop: 2, fontSize: 12, fontWeight: "500" as const, color: c.muted },
 
   pwBlock: { padding: 14, gap: 10 },
+  pwLink: { fontSize: 12, fontWeight: "700" as const, color: c.blue },
+  pwError: { fontSize: 12, fontWeight: "700" as const, color: c.danger },
   dangerCopy: { fontSize: 12, fontWeight: "500" as const, color: c.muted, lineHeight: 17 },
   deleteBtn: {
     flexDirection: "row" as const,

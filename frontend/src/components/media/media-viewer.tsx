@@ -25,7 +25,8 @@ import { PostTranslate } from "@/components/feed/post-translate";
 import { ReactionButton } from "@/components/feed/reaction-picker";
 import { ReactionSummary } from "@/components/feed/reaction-summary";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
-import { formatEditedAt, formatPostTime, postShareText, postShareUrl } from "@/lib/posts";
+import { formatPostTime, postShareText, postShareUrl } from "@/lib/posts";
+import { EditedLabel } from "@/components/feed/edited-label";
 import { profilePath } from "@/lib/profiles";
 import {
   addComment,
@@ -959,7 +960,10 @@ function MobilePostSheet({
               {(post.author.role || post.author.company) && " · "}
               {timeLabel}
               {post.editedAt ? (
-                <span title={formatEditedAt(post.editedAt)}> · Edited</span>
+                <>
+                  {" "}
+                  <EditedLabel post={post} className="text-[11px]" />
+                </>
               ) : null}
             </p>
           </div>
@@ -1140,7 +1144,10 @@ function PostSidebar({
               {timeLabel}
             </Link>
             {post.editedAt ? (
-              <span title={formatEditedAt(post.editedAt)}> · Edited</span>
+              <>
+                {" "}
+                <EditedLabel post={post} className="text-[11px]" />
+              </>
             ) : null}
           </p>
         </div>

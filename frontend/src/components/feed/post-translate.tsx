@@ -142,7 +142,7 @@ export function PostTranslate({
             taken off, and expanding swaps in the real thing. Text with no
             formatting takes the same path it always did. */}
         {!clamped && formatted ? (
-          <MarkdownView text={display} className="text-[15px] leading-[1.45] text-ink" />
+          <MarkdownView text={display} hashtags className="text-[15px] leading-[1.45] text-ink" />
         ) : (
           <p
             ref={bodyRef}
@@ -175,21 +175,6 @@ export function PostTranslate({
         )}
       </div>
 
-      {collapsible && expanded && overflows && (
-        /* Expanding was a one-way door here too: "…more" set expanded and
-           nothing ever set it back, so a long post ate the feed until you
-           scrolled past it. On its own line rather than tucked against the
-           last word — the end of an expanded post lands anywhere, and a
-           control that moves around is one you have to hunt for. */
-        <button
-          type="button"
-          onClick={() => setExpanded(false)}
-          className="mt-1 text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink"
-        >
-          Show less
-        </button>
-      )}
-
       {showTranslated && translated && (
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-ai">
           <Sparkles className="size-3 shrink-0" />
@@ -204,37 +189,61 @@ export function PostTranslate({
 
       {error && <p className="mt-1 text-[11px] font-medium text-danger">{error}</p>}
 
-      {canTranslate && (
-        <button
-          type="button"
-          onClick={() => {
-            if (showTranslated) {
-              setShowTranslated(false);
-              return;
-            }
-            void runTranslate();
-          }}
-          disabled={loading}
-          className="mt-1.5 inline-flex items-center gap-1.5 rounded-md text-[12.5px] font-semibold text-brand transition hover:underline disabled:opacity-60"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              Translating…
-            </>
-          ) : showTranslated ? (
-            <>
-              <Globe className="size-3.5" />
-              {seeOriginalLabel}
-            </>
-          ) : (
-            <>
-              <Globe className="size-3.5" />
-              {translateLabel}
-              <span className="font-medium text-ink-3">· {toNative}</span>
-            </>
+      {((collapsible && expanded && overflows) || canTranslate) && (
+        /* "Show less" and Translate share one row. Stacked as two bare inline
+           buttons they ran into each other on one line ("Show lessTranslate"),
+           so they sit in a flex row with a gap and a middle dot between them.
+           "Show less" stays on its own row under the body rather than tucked
+           against the last word, because the end of an expanded post lands
+           anywhere and a control that moves around is one you have to hunt for. */
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {collapsible && expanded && overflows && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="text-[13px] font-semibold text-ink-3 transition-colors hover:text-ink"
+            >
+              Show less
+            </button>
           )}
-        </button>
+          {collapsible && expanded && overflows && canTranslate && (
+            <span aria-hidden className="text-[13px] text-ink-3">
+              ·
+            </span>
+          )}
+          {canTranslate && (
+            <button
+              type="button"
+              onClick={() => {
+                if (showTranslated) {
+                  setShowTranslated(false);
+                  return;
+                }
+                void runTranslate();
+              }}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-md text-[12.5px] font-semibold text-brand transition hover:underline disabled:opacity-60"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Translating…
+                </>
+              ) : showTranslated ? (
+                <>
+                  <Globe className="size-3.5" />
+                  {seeOriginalLabel}
+                </>
+              ) : (
+                <>
+                  <Globe className="size-3.5" />
+                  {translateLabel}
+                  <span className="font-medium text-ink-3">· {toNative}</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

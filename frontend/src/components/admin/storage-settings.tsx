@@ -377,7 +377,7 @@ export function StorageSection() {
             label="Bucket"
             value={cfg.r2_bucket}
             onChange={(v) => set("r2_bucket", v)}
-            placeholder="unikbiz-media"
+            placeholder="uniklife-media"
             disabled={!ready}
           />
           <SecretField
@@ -400,8 +400,8 @@ export function StorageSection() {
             label="Public base URL"
             value={cfg.r2_public_base_url}
             onChange={(v) => set("r2_public_base_url", v)}
-            placeholder="https://storage.unikbiz.com"
-            hint="Custom domain (e.g. storage.unikbiz.com) or https://&lt;id&gt;.r2.dev. https:// is added automatically if omitted; no trailing slash. This is what every public image/video URL is built from."
+            placeholder="https://storage.uniklife.dev"
+            hint="Custom domain (e.g. storage.uniklife.dev) or https://&lt;id&gt;.r2.dev. https:// is added automatically if omitted; no trailing slash. This is what every public image/video URL is built from."
             className="sm:col-span-2"
             disabled={!ready}
           />
@@ -409,7 +409,7 @@ export function StorageSection() {
             label="Private bucket (Locker)"
             value={cfg.r2_private_bucket}
             onChange={(v) => set("r2_private_bucket", v)}
-            placeholder="unikbiz-media-private"
+            placeholder="uniklife-media-private"
             hint="Separate bucket with NO public access — PIN-gated Locker files. Leave blank to keep Locker files in built-in storage."
             disabled={!ready}
           />
@@ -417,7 +417,7 @@ export function StorageSection() {
             label="Private base URL"
             value={cfg.r2_private_base_url}
             onChange={(v) => set("r2_private_base_url", v)}
-            placeholder="https://private.unikbiz.com"
+            placeholder="https://private.uniklife.dev"
             hint="Domain for the private bucket. Private files are still served via short-lived signed links; https:// is added automatically."
             disabled={!ready}
           />
@@ -435,7 +435,7 @@ export function StorageSection() {
             label="Storage zone"
             value={cfg.bunny_storage_zone}
             onChange={(v) => set("bunny_storage_zone", v)}
-            placeholder="unikbiz"
+            placeholder="uniklife"
             disabled={!ready}
           />
           <Field
@@ -459,7 +459,7 @@ export function StorageSection() {
             label="Pull zone URL (CDN)"
             value={cfg.bunny_pull_zone_url}
             onChange={(v) => set("bunny_pull_zone_url", v)}
-            placeholder="https://unikbiz.b-cdn.net"
+            placeholder="https://uniklife.b-cdn.net"
             hint="Public CDN base used in returned media URLs — no trailing slash"
             className="sm:col-span-2"
             disabled={!ready}

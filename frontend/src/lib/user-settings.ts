@@ -1,7 +1,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
-import type { LocaleId, NativeLangId } from "@/lib/i18n";
+import { timezoneForCountry, toCountry, toOfferedLang, type LocaleId, type NativeLangId } from "@/lib/i18n";
 
 export type UserSettings = {
   userId: string;
@@ -46,7 +46,6 @@ type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const b = (v: unknown, fb = false) => (typeof v === "boolean" ? v : fb);
 
-const LOCALES = new Set(["en", "te", "hi", "ta", "kn", "ml", "mr", "gu", "pa", "bn", "or", "ur"]);
 
 export function defaultUserSettings(userId = ""): UserSettings {
   return {
@@ -115,11 +114,14 @@ function mapRow(r: Row): UserSettings {
     marketingConsent: b(r.marketing_consent, false),
     analyticsConsent: b(r.analytics_consent, true),
     aiTrainingConsent: b(r.ai_training_consent, false),
-    locale: (LOCALES.has(locale) ? locale : "en") as LocaleId,
-    nativeLang: (LOCALES.has(native) ? native : "te") as NativeLangId,
+    // Only en/te are offered; anything else saved earlier (hi, ta, …) reads as English.
+    locale: toOfferedLang(locale) as LocaleId,
+    nativeLang: toOfferedLang(native) as NativeLangId,
     currency: s(r.currency, "INR"),
-    timezone: s(r.timezone, "Asia/Kolkata"),
-    region: s(r.region, "India"),
+    // The zone follows the country (India → Asia/Kolkata by default); a zone
+    // saved from the old free picker is ignored so the two can never disagree.
+    timezone: timezoneForCountry(r.region as string | null),
+    region: toCountry(r.region as string | null),
     numberFormat: numFmt === "intl" ? "intl" : "in",
     dateFormat: s(r.date_format, "DD/MM/YYYY"),
     measure: s(r.measure, "Metric"),
@@ -362,15 +364,6 @@ export async function revokeOtherSessions(): Promise<{ ok: boolean; count?: numb
   const { data, error } = await supabase.rpc("revoke_my_other_sessions");
   if (error) return { ok: false, error: error.message };
   return { ok: true, count: typeof data === "number" ? data : undefined };
-}
-
-export async function changePassword(
-  newPassword: string,
-): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Service unavailable" };
-  if (newPassword.length < 8) return { ok: false, error: "Password must be at least 8 characters" };
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 export async function listMyPayments(limit = 20): Promise<

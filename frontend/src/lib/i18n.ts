@@ -51,6 +51,25 @@ export const NATIVE_LANGUAGES: NativeLanguage[] = [
   { id: "ur", native: "اردو", en: "Urdu", tag: "ur-IN" },
 ];
 
+/**
+ * The only languages a member can PICK — app language and Translate target
+ * alike. The full tables above stay (other code imports them, and saved rows
+ * may still hold e.g. "hi"), but every picker offers just these two, and a
+ * saved value outside them reads back as English.
+ */
+export const OFFERED_LANG_IDS = ["en", "te"] as const;
+export type OfferedLangId = (typeof OFFERED_LANG_IDS)[number];
+export const APP_LANGUAGE_OPTIONS = LANGUAGES.filter((l) =>
+  (OFFERED_LANG_IDS as readonly string[]).includes(l.id),
+);
+export const NATIVE_LANGUAGE_OPTIONS = NATIVE_LANGUAGES.filter((l) =>
+  (OFFERED_LANG_IDS as readonly string[]).includes(l.id),
+);
+/** Clamp any stored language to en/te — unknown or retired values become English. */
+export function toOfferedLang(v: unknown): OfferedLangId {
+  return v === "te" ? "te" : "en";
+}
+
 /* Phase 2 UI — not full app chrome yet (native translate still supported above). */
 export const PHASE2 = ["Assamese", "Nepali", "Sanskrit"];
 
@@ -283,4 +302,44 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
 
 export function t(locale: LocaleId, key: string): string {
   return UI[locale]?.[key] ?? key;
+}
+
+/**
+ * Country decides the time zone — members never pick one.
+ *
+ * Settings used to offer a separate Timezone list next to a free-text Region,
+ * which let the two disagree. Now the member picks a country and the zone
+ * follows it. India (Asia/Kolkata) is the default for everyone, and anything
+ * unrecognised also falls back to it.
+ */
+export const DEFAULT_COUNTRY = "India";
+export const DEFAULT_TIMEZONE = "Asia/Kolkata";
+
+export const COUNTRIES: { name: string; timezone: string }[] = [
+  { name: "India", timezone: "Asia/Kolkata" },
+  { name: "United Arab Emirates", timezone: "Asia/Dubai" },
+  { name: "Saudi Arabia", timezone: "Asia/Riyadh" },
+  { name: "Qatar", timezone: "Asia/Qatar" },
+  { name: "Kuwait", timezone: "Asia/Kuwait" },
+  { name: "Oman", timezone: "Asia/Muscat" },
+  { name: "Bahrain", timezone: "Asia/Bahrain" },
+  { name: "Singapore", timezone: "Asia/Singapore" },
+  { name: "Malaysia", timezone: "Asia/Kuala_Lumpur" },
+  { name: "United Kingdom", timezone: "Europe/London" },
+  { name: "Germany", timezone: "Europe/Berlin" },
+  { name: "United States", timezone: "America/New_York" },
+  { name: "Canada", timezone: "America/Toronto" },
+  { name: "Australia", timezone: "Australia/Sydney" },
+  { name: "New Zealand", timezone: "Pacific/Auckland" },
+];
+
+/** The country as stored, or India when blank or unknown. */
+export function toCountry(region: string | null | undefined): string {
+  const r = (region ?? "").trim().toLowerCase();
+  return COUNTRIES.find((c) => c.name.toLowerCase() === r)?.name ?? DEFAULT_COUNTRY;
+}
+
+/** The time zone for a country; India's when blank or unknown. */
+export function timezoneForCountry(region: string | null | undefined): string {
+  return COUNTRIES.find((c) => c.name === toCountry(region))?.timezone ?? DEFAULT_TIMEZONE;
 }

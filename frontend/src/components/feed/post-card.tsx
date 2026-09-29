@@ -32,7 +32,7 @@ import { Chip, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { ReportModal } from "@/components/actions/report-modal";
-import { EditPostModal } from "@/components/feed/edit-post-modal";
+import { EditedLabel } from "@/components/feed/edited-label";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { PostTranslate } from "@/components/feed/post-translate";
 import { LinkEmbed } from "@/components/feed/link-embed";
@@ -43,7 +43,6 @@ import { cn } from "@/lib/utils";
 import type { PostMediaItem } from "@/lib/mock";
 import {
   copyTextToClipboard,
-  formatEditedAt,
   formatPostTime,
   postShareText,
   postShareUrl,
@@ -52,6 +51,7 @@ import { profilePath } from "@/lib/profiles";
 import {
   addComment,
   deletePost,
+  openEditComposer,
   openViewer,
   sharePost,
   toast,
@@ -134,7 +134,6 @@ export function PostCard({
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -284,19 +283,7 @@ export function PostCard({
             >
               {timeLabel}
             </Link>
-            {post.editedAt ? (
-              <>
-                <span className="text-[12px] text-ink-3" aria-hidden>
-                  ·
-                </span>
-                <span
-                  className="shrink-0 text-[12px] font-medium text-ink-3"
-                  title={formatEditedAt(post.editedAt)}
-                >
-                  Edited
-                </span>
-              </>
-            ) : null}
+            <EditedLabel post={post} />
           </div>
           {/* One concise subtitle line — role · company · city. Visibility only
               shows (as a leading icon + label) when it's not public; the post
@@ -355,7 +342,7 @@ export function PostCard({
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      setEditOpen(true);
+                      openEditComposer(post.id);
                     }}
                     className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
                   >
@@ -579,10 +566,6 @@ export function PostCard({
           </div>
         )}
       </footer>
-
-      {isOwner && (
-        <EditPostModal open={editOpen} onClose={() => setEditOpen(false)} post={post} />
-      )}
 
       <ShareSheet
         open={shareOpen}

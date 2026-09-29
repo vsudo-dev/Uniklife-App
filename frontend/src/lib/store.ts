@@ -24,7 +24,7 @@ import {
   type PlanId,
   type PlanPrices,
 } from "./plans";
-import { langName, nativeLangName, type LocaleId, type NativeLangId } from "./i18n";
+import { langName, nativeLangName, toOfferedLang, type LocaleId, type NativeLangId } from "./i18n";
 import { parseJourney, type JourneyKey } from "./uniklife";
 import { haptic } from "./haptics";
 import { EMPTY_GATE, fetchPostGate, isGateError, type PostGate } from "./post-gate";
@@ -392,7 +392,13 @@ export type AppState = {
   messenger: MessengerState;
   notifications: (Notice & { read: boolean })[];
   /** `communityId` preselects the community when composing from a community page. */
-  composer: { open: boolean; type: CreateType; communityId?: string };
+  composer: {
+    open: boolean;
+    type: CreateType;
+    communityId?: string;
+    /** Set while the composer is editing an existing post (edit mode). */
+    editId?: string;
+  };
   /**
    * Focused create sheets.
    *
@@ -774,14 +780,12 @@ export function hydrate() {
       // UI prefs only
       sidebarCollapsed:
         typeof data.sidebarCollapsed === "boolean" ? data.sidebarCollapsed : base.sidebarCollapsed,
-      locale: data.locale ?? base.locale,
+      locale: data.locale ? (toOfferedLang(data.locale) as LocaleId) : base.locale,
       currency: data.currency ?? base.currency,
       planPrices: data.planPrices ?? base.planPrices,
+      // en/te only — a retired choice (hi, ta, …) falls back to English.
       nativeLang:
-        typeof data.nativeLang === "string" &&
-        ["en", "te", "hi", "ta", "kn", "ml", "mr", "gu", "pa", "bn", "or", "ur"].includes(data.nativeLang)
-          ? (data.nativeLang as NativeLangId)
-          : base.nativeLang,
+        typeof data.nativeLang === "string" ? (toOfferedLang(data.nativeLang) as NativeLangId) : base.nativeLang,
       autoTranslate: typeof data.autoTranslate === "boolean" ? data.autoTranslate : false,
       mobileConfig: mergeMobileConfig(defaultMobileConfig(), data.mobileConfig),
       feedPromo: mergeFeedPromo(defaultFeedPromo(), data.feedPromo),
@@ -1188,22 +1192,50 @@ export type EditPostPatch = {
   text: string;
   visibility?: Visibility;
   /**
-   * Requirement fields, still accepted so the edit dialog keeps compiling.
-   *
-   * They are no longer written anywhere. A requirement used to be a row in
-   * `rfqs` with its own columns; since 0151 it is an ordinary post whose
-   * quantity, budget, city and deadline are written into the body text, so the
-   * only thing an edit can change is `text` — which already contains them.
+   * The post's media after the edit, in order — kept items first as they were,
+   * new uploads after. Omitted = media untouched.
    */
-  qty?: string;
-  budget?: string;
-  city?: string;
-  category?: string;
+  media?: PostMediaItem[];
+  /** Only sent while the poll has no votes; a voted poll is read-only. */
+  poll?: { question: string; options: string[] };
 };
 
 /**
+ * Open the composer in edit mode for one of your own posts.
+ *
+ * The same composer you post with (LinkedIn / Facebook): pre-filled, the type
+ * switcher hidden, Save instead of Post. Only the author gets here — the menu
+ * item is author-only and RLS (p_post_write) refuses anyone else's update.
+ */
+export function openEditComposer(postId: string) {
+  const post = state.posts.find((p) => p.id === postId);
+  const meId = state.authUser?.id;
+  if (!post || !meId || post.authorId !== meId) {
+    toast("You can only edit your own posts", "danger");
+    return;
+  }
+  haptic("selection");
+  const type: CreateType =
+    post.kind === "poll" || post.kind === "question" || post.kind === "achievement" || post.kind === "requirement"
+      ? post.kind
+      : "update";
+  set(
+    (s) => ({ ...s, composer: { open: true, type, editId: postId }, createMenu: false }),
+    false,
+  );
+}
+
+/**
  * Author edit — Facebook / LinkedIn / X style.
- * Updates local feed immediately, stamps editedAt, syncs to Supabase (posts.edited_at).
+ *
+ * Optimistic: the card and the post page (both read `state.posts`) update at
+ * once, then the server write, then a reconcile from the database so the card
+ * shows exactly what was stored (server edited_at, real media ids).
+ *
+ * Only a text or media change is an EDIT: it stamps edited_at, and the 0269
+ * trigger records the previous version in post_edits. An audience-only change
+ * saves quietly, with no "Edited" label. Likes, comments, shares and the
+ * original timestamp are never touched.
  */
 export async function editPost(id: string, patch: EditPostPatch): Promise<boolean> {
   const post = state.posts.find((p) => p.id === id);
@@ -1218,85 +1250,141 @@ export async function editPost(id: string, patch: EditPostPatch): Promise<boolea
   }
 
   const text = patch.text.trim();
-  if (!text && post.kind !== "poll") {
-    // Media-only posts may have empty-ish text; allow single space from composer history
-    if (!(post.attachment?.type === "media")) {
-      toast("Write something before saving", "info");
-      return false;
-    }
+  const oldMedia = post.attachment?.type === "media" ? post.attachment.items ?? [] : [];
+  const nextMedia = patch.media ?? oldMedia;
+  if (!text && nextMedia.length === 0 && post.kind !== "poll") {
+    toast("Write something before saving", "info");
+    return false;
   }
 
-  const editedAt = new Date().toISOString();
+  const oldMediaKey = oldMedia.map((m) => m.url).join("\n");
+  const mediaChanged =
+    patch.media !== undefined && patch.media.map((m) => m.url).join("\n") !== oldMediaKey;
+  const textChanged = text !== (post.text || "").trim();
+  const contentChanged = textChanged || mediaChanged;
   const visibility = patch.visibility ?? post.visibility ?? "public";
+  const editedAt = contentChanged ? new Date().toISOString() : (post.editedAt ?? null);
+  const before = post;
 
   updatePost(id, (p) => {
-    let next: FeedPost = {
-      ...p,
-      text: text || p.text,
-      visibility,
-      editedAt,
-    };
-
-    if (p.kind === "poll" && p.poll) {
+    let next: FeedPost = { ...p, text, visibility, editedAt };
+    if (mediaChanged) {
+      next.attachment = nextMedia.length
+        ? {
+            type: "media",
+            label: nextMedia[0]?.label || "Media",
+            grad:
+              p.attachment?.type === "media"
+                ? p.attachment.grad
+                : "from-sky-500/30 via-indigo-500/25 to-purple-500/30",
+            items: nextMedia,
+          }
+        : undefined;
+    }
+    if (patch.poll && p.poll) {
+      const labels = patch.poll.options.map((o) => o.trim()).filter(Boolean);
       next = {
         ...next,
-        poll: { ...p.poll, question: text || p.poll.question },
-        text: text || p.text,
+        poll: {
+          ...p.poll,
+          question: patch.poll.question.trim() || p.poll.question,
+          options: labels.map((label) => ({ label, votes: 0 })),
+          myVotes: [],
+        },
       };
     }
-
     return next;
   });
+  syncViewerPost(id);
 
-  // Keep viewer snapshot in sync if open on this post
-  if (state.viewer.postId === id && state.viewer.post) {
-    set((s) => {
-      const live = s.posts.find((p) => p.id === id);
-      return live
-        ? { ...s, viewer: { ...s.viewer, post: live } }
-        : s;
-    }, false);
+  const sb = supabase;
+  if (!sb || !/^[0-9a-f-]{36}$/i.test(id)) {
+    // Local-only id — stay optimistic until a cloud id exists.
+    toast("Post updated", "success");
+    return true;
+  }
+
+  const rollback = () => {
+    updatePost(id, () => before);
+    syncViewerPost(id);
+  };
+
+  try {
+    /* The posts row is written FIRST: the 0269 trigger snapshots post_media as
+       it is at this moment, which is the previous media. */
+    const row: Record<string, unknown> = { text: text || " ", visibility };
+    if (contentChanged) row.edited_at = editedAt;
+    const { error } = await sb.from("posts").update(row).eq("id", id).eq("author_id", meId);
+    if (error) throw error;
+
+    if (mediaChanged) {
+      const del = await sb.from("post_media").delete().eq("post_id", id);
+      if (del.error) throw del.error;
+      if (nextMedia.length) {
+        const ins = await sb.from("post_media").insert(
+          nextMedia.map((m, i) => ({
+            post_id: id,
+            kind: m.kind === "video" ? "video" : m.kind === "doc" ? "doc" : "image",
+            url: m.url,
+            label: m.label ?? null,
+            position: i,
+          })),
+        );
+        if (ins.error) throw ins.error;
+      }
+    }
+
+    if (patch.poll && post.poll) {
+      const { updatePostPoll } = await import("./polls");
+      const res = await updatePostPoll({
+        postId: id,
+        question: patch.poll.question,
+        options: patch.poll.options,
+      });
+      if (res.error) throw new Error(res.error);
+    }
+  } catch (e) {
+    rollback();
+    const msg = e instanceof Error ? e.message : "";
+    toast(
+      msg ? `Could not save changes — ${msg}` : "Could not save changes — check your connection",
+      "danger",
+    );
+    return false;
   }
 
   toast("Post updated", "success");
 
-  const sb = supabase;
-  if (!sb || !/^[0-9a-f-]{36}$/i.test(id)) {
-    // Local-only id — stay optimistic until cloud id exists
-    return true;
-  }
-
-  try {
-    const { error } = await sb
-      .from("posts")
-      .update({
-        text: text || " ",
-        visibility,
-        edited_at: editedAt,
-      })
-      .eq("id", id)
-      .eq("author_id", meId);
-
-    if (error) {
-      toast(error.message || "Could not save changes", "danger");
-      return false;
-    }
-
-    /* A requirement needs no second write any more: its quantity, budget, city
-       and deadline are part of the post text, so the update above has already
-       saved them. It used to mirror them into the `rfqs` row this post was
-       linked to, and that table went in 0151. */
-    const live = state.posts.find((p) => p.id === id);
-
-    // Poll question lives on post_polls
-    if (live?.kind === "poll" && text) {
-      await sb.from("post_polls").update({ question: text }).eq("post_id", id);
-    }
-  } catch {
-    toast("Could not save changes — check your connection", "danger");
-  }
+  /* Reconcile with what the database now holds (server edited_at, media ids,
+     poll option ids), keeping this viewer's own state (liked, saved, comments). */
+  void import("./posts").then(({ fetchPostById }) =>
+    fetchPostById(id).then(({ post: fresh }) => {
+      if (!fresh) return;
+      updatePost(id, (p) => ({
+        ...p,
+        text: fresh.text,
+        visibility: fresh.visibility,
+        attachment:
+          fresh.attachment ?? (p.attachment?.type === "media" ? undefined : p.attachment),
+        editedAt: fresh.editedAt,
+        poll: fresh.poll
+          ? { ...fresh.poll, myVotes: p.poll ? pollMyVotes(p.poll) : [] }
+          : p.poll,
+      }));
+      syncViewerPost(id);
+    }),
+  );
 
   return true;
+}
+
+/** Keep the media-viewer snapshot in step with the live post. */
+function syncViewerPost(id: string) {
+  if (state.viewer.postId !== id || !state.viewer.post) return;
+  set((s) => {
+    const live = s.posts.find((p) => p.id === id);
+    return live ? { ...s, viewer: { ...s.viewer, post: live } } : s;
+  }, false);
 }
 
 async function persistShareToSupabase(postId: string) {
@@ -1502,7 +1590,7 @@ export function openComposer(
 }
 
 export function closeComposer() {
-  set((s) => ({ ...s, composer: { ...s.composer, open: false } }), false);
+  set((s) => ({ ...s, composer: { ...s.composer, open: false, editId: undefined } }), false);
 }
 
 /* App Shell — command palette (⌘K) and the create quick-menu. */

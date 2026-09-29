@@ -63,6 +63,7 @@ import { canEditBusiness, listMyBusinesses } from "@/lib/business-profiles";
 import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { MediaEditor } from "@/components/composer/media-editor";
+import { FormatBar } from "@/components/composer/format-bar";
 import {
   CREATE_TYPES,
   ctaLabel,
@@ -88,7 +89,9 @@ import { createEventRow, deleteEventRemote } from "@/lib/events";
 import { FEATURE, blockedReasonAll, checkFeature } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-import { toastInfo, toastRetry } from "@/lib/feedback";
+import { toastInfo, toastRetry, toastError, toastSuccess } from "@/lib/feedback";
+import { diffEdit, type EditSnapshot } from "@/lib/post-edit-diff";
+import { emitPostEdited, loadPostForEdit, savePostEdit, type EditablePost } from "@/lib/post-edit";
 
 /**
  * What the post composer offers on its own.
@@ -200,7 +203,14 @@ export default function Create() {
   const insets = useSafeAreaInsets();
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
-  const params = useLocalSearchParams<{ kind?: string; media?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; media?: string; edit?: string }>();
+  /**
+   * Edit mode — ?edit=<postId> opens this same composer pre-filled with one of
+   * your own posts (LinkedIn / Facebook): Save instead of Post, the type fixed,
+   * no draft auto-save, and "Discard changes?" on the way out.
+   */
+  const editId = typeof params.edit === "string" && params.edit ? params.edit : null;
+  const isEdit = !!editId;
   /* Communities is opt-in (lib/surfaces.ts): while it is off, ?kind=community
      falls back to a plain post and the "Communities" audience is not offered. */
   const communitiesOn = useSurfaces().communities;
@@ -245,6 +255,9 @@ export default function Create() {
   /** Synchronous double-submit guard — `saving` is state, so two fast taps both
    *  read it as false before the next render lands. */
   const publishingRef = useRef(false);
+  /* Body input + its selection, for the Bold / Italic / list / # bar. */
+  const bodyRef = useRef<TextInput>(null);
+  const [bodySel, setBodySel] = useState({ start: 0, end: 0 });
   const kb = useKeyboardInset();
 
   /**
@@ -291,7 +304,7 @@ export default function Create() {
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
-    if (params.kind || params.media) return;
+    if (params.kind || params.media || params.edit) return;
     const d = storage.get<ComposerDraft | null>(DRAFT_KEY, null);
     if (!d || !draftHasContent(d)) return;
     setKind(d.kind ?? "update");
@@ -313,7 +326,7 @@ export default function Create() {
 
   // Persist the draft (debounced) so closing the composer never loses work.
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydratedRef.current || isEdit) return;
     const draft: ComposerDraft = {
       kind, text, visibility, achievementLabel, title, city,
       category, date, time, mode, venue,
@@ -335,6 +348,68 @@ export default function Create() {
     pollOptions, pollAllowMultiple,
   ]);
 
+  const [editPost, setEditPost] = useState<EditablePost | null>(null);
+  const [editBase, setEditBase] = useState<EditSnapshot | null>(null);
+  const [pollQuestion, setPollQuestion] = useState("");
+  /* A poll someone voted on is read-only — changing it would change what they
+     voted for (X does not allow it either). The text around it stays editable. */
+  const pollLocked = !!editPost?.poll && editPost.poll.options.some((o) => o.votes > 0);
+
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    void loadPostForEdit(editId).then((p) => {
+      if (!active) return;
+      if (!p || !userId || p.author_id !== userId) {
+        toastError("Can't edit this post", "You can only edit your own posts.");
+        router.back();
+        return;
+      }
+      const k: CreateKind =
+        p.kind === "poll" || p.kind === "question" || p.kind === "achievement" ? p.kind : "update";
+      const items: ComposerMedia[] = (p.media ?? []).map((m) => ({
+        id: `remote-${m.id}`,
+        uri: m.url,
+        kind: m.kind === "video" ? "video" : m.kind === "gif" ? "gif" : "image",
+        fileName: m.label,
+      }));
+      const locked = !!p.poll && p.poll.options.some((o) => o.votes > 0);
+      setKind(k);
+      setText(p.text);
+      setVisibility(p.visibility);
+      setMedia(items);
+      if (p.poll) {
+        setPollQuestion(p.poll.question);
+        setPollOptions(p.poll.options.map((o) => o.label));
+        setPollAllowMultiple(!!p.poll.allowMultiple);
+      }
+      setEditPost(p);
+      setEditBase({
+        text: p.text,
+        visibility: p.visibility,
+        media: items.map((m) => m.uri),
+        poll:
+          p.poll && !locked
+            ? { question: p.poll.question, options: p.poll.options.map((o) => o.label) }
+            : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, userId]);
+
+  const editChanges =
+    editBase && isEdit
+      ? diffEdit(editBase, {
+          text,
+          visibility,
+          media: media.map((m) => m.uri),
+          poll: editBase.poll ? { question: pollQuestion, options: pollOptions } : null,
+        })
+      : null;
+
   const meta = typeMeta(kind);
 
   const supportsMedia =
@@ -351,11 +426,21 @@ export default function Create() {
   const charLimit = kind === "poll" ? 280 : 2000;
   const canPublish = useMemo(() => {
     if (text.length > charLimit) return false;
+    if (isEdit) {
+      if (!editChanges?.any) return false;
+      if (kind === "poll") {
+        if (!editBase?.poll) return true;
+        const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+        return !!(pollQuestion.trim() && opts.length >= 2);
+      }
+      return !!(text.trim() || media.length);
+    }
     if (kind === "poll") return !!(text.trim() && filledOpts.length >= 2);
     if (kind === "achievement") return !!(achievementLabel.trim() || text.trim());
     if (kind === "event") return !!(title.trim() && date.trim());
     return !!(text.trim() || media.length);
-  }, [kind, text, charLimit, filledOpts, achievementLabel, title, date, media.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, text, charLimit, filledOpts, achievementLabel, title, date, media.length, isEdit, editChanges?.any, pollQuestion, pollOptions, editBase]);
 
   const charLen = text.length;
   const charWarn = charLen > charLimit * 0.9;
@@ -485,6 +570,21 @@ export default function Create() {
       if (error) throw error;
       return;
     }
+    const up = await uploadMediaFile(item);
+    const { error: mediaError } = await supabase.from("post_media").insert({
+      post_id: postId,
+      kind: up.kind,
+      url: up.url,
+      label: up.label,
+      position,
+    });
+    if (mediaError) throw mediaError;
+  }
+
+  /** Upload one picked file to R2 through the storage gateway; no DB write. */
+  async function uploadMediaFile(
+    item: ComposerMedia,
+  ): Promise<{ url: string; kind: "image" | "video"; label: string | null }> {
 
     const isVideo = item.kind === "video";
     /*
@@ -527,16 +627,7 @@ export default function Create() {
       kind: uploadKind,
     });
     if (!url) throw new Error(gatewayError || "Upload failed");
-    const publicUrl = url;
-
-    const { error: mediaError } = await supabase.from("post_media").insert({
-      post_id: postId,
-      kind: dbKind,
-      url: publicUrl,
-      label: item.fileName || item.filter || null,
-      position,
-    });
-    if (mediaError) throw mediaError;
+    return { url, kind: dbKind, label: item.fileName || item.filter || null };
   }
 
   async function publish() {
@@ -544,11 +635,87 @@ export default function Create() {
     publishingRef.current = true;
     setSaving(true);
     try {
-      await publishInner();
+      if (isEdit) await saveEditInner();
+      else await publishInner();
     } finally {
       publishingRef.current = false;
       setSaving(false);
       setProgress(0);
+    }
+  }
+
+  /**
+   * Save an edit: upload only NEW files (http URIs are already on R2), then
+   * write the post. Likes, comments and the original time are untouched.
+   */
+  async function saveEditInner() {
+    if (!editId || !editPost || !editChanges) return;
+    try {
+      let finalMedia: { kind: "image" | "video"; url: string; label: string | null }[] | undefined;
+      if (editChanges.media) {
+        finalMedia = [];
+        const fresh = media.filter((m) => !m.uri.startsWith("http")).length || 1;
+        let done = 0;
+        for (const m of media.slice(0, 10)) {
+          if (m.uri.startsWith("http")) {
+            finalMedia.push({
+              kind: m.kind === "video" ? "video" : "image",
+              url: m.uri,
+              label: m.fileName ?? null,
+            });
+          } else {
+            finalMedia.push(await uploadMediaFile(m));
+            done += 1;
+            setProgress(0.1 + (done / fresh) * 0.7);
+          }
+        }
+      }
+      setProgress(0.85);
+      const res = await savePostEdit({
+        postId: editId,
+        text,
+        visibility,
+        contentChanged: editChanges.content,
+        media: finalMedia,
+        poll: editChanges.poll ? { question: pollQuestion, options: pollOptions } : undefined,
+      });
+      if (res.error) throw new Error(res.error);
+      setProgress(1);
+
+      const labels = pollOptions.map((o) => o.trim()).filter(Boolean);
+      emitPostEdited(editId, {
+        text: text.trim(),
+        editedAt: editChanges.content ? (res.editedAt ?? new Date().toISOString()) : (editPost.edited_at ?? null),
+        media: finalMedia
+          ? finalMedia.map((m, i) => ({
+              id: `${editId}-m${i}`,
+              kind: m.kind,
+              url: m.url,
+              label: m.label ?? undefined,
+              position: i,
+            }))
+          : editPost.media,
+        poll:
+          editPost.poll && editChanges.poll
+            ? {
+                ...editPost.poll,
+                question: pollQuestion.trim(),
+                options: labels.map((label) => ({ label, votes: 0 })),
+                myVotes: [],
+              }
+            : editPost.poll,
+      });
+      haptic("success");
+      toastSuccess("Post updated");
+      router.back();
+    } catch (error) {
+      haptic("error");
+      const reason = error instanceof Error ? error.message : "";
+      toastRetry(
+        "Couldn’t save",
+        reason ? `Your changes weren't saved — ${reason.replace(/\.$/, "")}.` : "Your changes weren't saved.",
+        () => void publish(),
+      );
     }
   }
 
@@ -798,6 +965,15 @@ export default function Create() {
    */
   function close() {
     if (saving) return;
+    if (isEdit) {
+      const back = () => (router.canGoBack() ? router.back() : router.navigate("/(tabs)/home"));
+      if (!editChanges?.any) return back();
+      Alert.alert("Discard changes?", "Your edits to this post won't be saved.", [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Discard", style: "destructive", onPress: back },
+      ]);
+      return;
+    }
     const leave = () => router.navigate("/(tabs)/home");
     if (!media.length) return leave();
     Alert.alert("Leave this post?", "Your text is saved as a draft, but attached photos and videos will be removed.", [
@@ -824,7 +1000,7 @@ export default function Create() {
   const bodyMinHeight = hasBelowContent ? 90 : kb > 0 ? 90 : 160;
   const pct = Math.max(6, Math.round(progress * 100));
   const identityName = postingAs ? postingAs.name : displayName;
-  const canSwitchIdentity = postableBusinesses.length > 0;
+  const canSwitchIdentity = !isEdit && postableBusinesses.length > 0;
 
   return (
     <Animated.View
@@ -842,7 +1018,7 @@ export default function Create() {
         </Touchable>
 
         <Text style={styles.topTitle} numberOfLines={1}>
-          {focusedKind ? ctaLabel(focusedKind) : ""}
+          {isEdit ? "Edit post" : focusedKind ? ctaLabel(focusedKind) : ""}
         </Text>
 
         <Touchable
@@ -850,12 +1026,12 @@ export default function Create() {
           haptics="medium"
           onPress={publish}
           style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
-          accessibilityLabel={ctaLabel(kind)}
+          accessibilityLabel={isEdit ? "Save" : ctaLabel(kind)}
         >
           {saving ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
+            <Text style={styles.postBtnText}>{isEdit ? "Save" : ctaLabel(kind)}</Text>
           )}
         </Touchable>
       </View>
@@ -864,7 +1040,7 @@ export default function Create() {
       {saving ? (
         <Animated.View entering={FadeIn.duration(160)} style={styles.uploadBar}>
           <View style={styles.uploadRow}>
-            <Text style={styles.uploadLabel}>Post uploading</Text>
+            <Text style={styles.uploadLabel}>{isEdit ? "Saving changes" : "Post uploading"}</Text>
             <View style={styles.uploadRight}>
               <Text style={styles.uploadPct}>{pct}%</Text>
               <ArrowUp size={13} color={colors.blue} strokeWidth={2.4} />
@@ -922,7 +1098,11 @@ export default function Create() {
                   ) : null}
                 </View>
                 <Text style={styles.identityHint} numberOfLines={1}>
-                  {postingAs ? "Posting as this business" : "Posting as you"}
+                  {isEdit
+                    ? "Likes, comments and its place in the feed stay"
+                    : postingAs
+                      ? "Posting as this business"
+                      : "Posting as you"}
                 </Text>
               </View>
             </Touchable>
@@ -945,7 +1125,7 @@ export default function Create() {
               </Touchable>
 
               {/* Current non-default kind, with one tap back to a plain update. */}
-              {!focusedKind && kind !== "update" ? (
+              {!focusedKind && !isEdit && kind !== "update" ? (
                 <Touchable
                   haptics="selection"
                   scaleTo={0.94}
@@ -1064,11 +1244,14 @@ export default function Create() {
               )}
 
               {/* Main body — fills the card so it never looks empty. */}
+              <FormatBar inputRef={bodyRef} value={text} setValue={setText} selection={bodySel} />
               <TextInput
+                ref={bodyRef}
+                onSelectionChange={(e) => setBodySel(e.nativeEvent.selection)}
                 multiline
                 value={text}
                 onChangeText={setText}
-                placeholder={placeholderFor(kind)}
+                placeholder={isEdit && kind === "poll" ? "Add some context (optional)" : placeholderFor(kind)}
                 placeholderTextColor={colors.muted3}
                 style={[styles.body, { minHeight: bodyMinHeight }]}
                 textAlignVertical="top"
@@ -1143,8 +1326,78 @@ export default function Create() {
                 </Touchable>
               )}
 
+          {/* Poll — edit mode: editable until the first vote, then read-only. */}
+          {isEdit && kind === "poll" && editPost?.poll ? (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Poll</Text>
+              {pollLocked || !editBase?.poll ? (
+                <>
+                  <Text style={styles.editPollQ}>{editPost.poll.question}</Text>
+                  {editPost.poll.options.map((o, i) => (
+                    <View key={o.id ?? i} style={styles.editPollRow}>
+                      <Text style={styles.editPollText} numberOfLines={1}>
+                        {o.label}
+                      </Text>
+                      <Text style={styles.editPollVotes}>
+                        {o.votes} vote{o.votes === 1 ? "" : "s"}
+                      </Text>
+                    </View>
+                  ))}
+                  <Text style={styles.editPollNote}>
+                    People have already voted, so the question and options can’t change. You can still edit the text above.
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    value={pollQuestion}
+                    onChangeText={setPollQuestion}
+                    placeholder="Ask a question…"
+                    placeholderTextColor={colors.muted3}
+                    style={[styles.pollInput, styles.editPollQInput]}
+                    accessibilityLabel="Poll question"
+                  />
+                  {pollOptions.map((opt, i) => (
+                    <View key={i} style={styles.pollRow}>
+                      <View style={styles.pollLetter}>
+                        <Text style={styles.pollLetterText}>{String.fromCharCode(65 + i)}</Text>
+                      </View>
+                      <TextInput
+                        value={opt}
+                        onChangeText={(v) => setOption(i, v)}
+                        placeholder={`Option ${i + 1}`}
+                        placeholderTextColor={colors.muted3}
+                        style={styles.pollInput}
+                      />
+                      {pollOptions.length > 2 ? (
+                        <Touchable
+                          onPress={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
+                          hitSlop={10}
+                          style={styles.pollRemove}
+                        >
+                          <X size={18} color={colors.muted} strokeWidth={2.4} />
+                        </Touchable>
+                      ) : (
+                        <View style={{ width: 32 }} />
+                      )}
+                    </View>
+                  ))}
+                  {pollOptions.length < 6 && (
+                    <Touchable onPress={() => setPollOptions((o) => [...o, ""])} style={styles.addRow}>
+                      <PlusCircle size={18} color={colors.blue} strokeWidth={2} />
+                      <Text style={styles.addRowText}>Add option</Text>
+                    </Touchable>
+                  )}
+                  <Text style={styles.editPollNote}>
+                    No votes yet, so the poll can still change. Once someone votes it locks.
+                  </Text>
+                </>
+              )}
+            </Animated.View>
+          ) : null}
+
           {/* Poll */}
-          {kind === "poll" && (
+          {kind === "poll" && !isEdit && (
             <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
               <Text style={styles.blockLabel}>Options</Text>
               {pollOptions.map((opt, i) => (
@@ -1369,7 +1622,7 @@ export default function Create() {
                 />
               </>
             )}
-            {focusedKind ? null : (
+            {focusedKind || isEdit ? null : (
               <>
                 <Tool
                   icon="stats-chart-outline"
@@ -1402,10 +1655,10 @@ export default function Create() {
               >
                 {charLimit - charLen}
               </Text>
-            ) : draftSaved ? (
+            ) : draftSaved && !isEdit ? (
               <Text style={styles.savedText}>Saved</Text>
             ) : null}
-            {draftSaved || media.length > 0 ? (
+            {!isEdit && (draftSaved || media.length > 0) ? (
               <Touchable
                 onPress={discardDraft}
                 hitSlop={8}
@@ -1849,6 +2102,31 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "500" as const,
     color: c.text,
   },
+  /* Edit mode poll */
+  editPollQInput: {
+    flex: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    backgroundColor: c.inputBg,
+  },
+  editPollQ: { fontSize: 15, fontWeight: "700" as const, color: c.text },
+  editPollRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    backgroundColor: c.inputBg,
+  },
+  editPollText: { flex: 1, fontSize: 14, color: c.text },
+  editPollVotes: { fontSize: 12, color: c.muted, fontWeight: "600" as const },
+  editPollNote: { fontSize: 12, lineHeight: 17, color: c.muted },
   pollRemove: {
     width: 32,
     height: 32,

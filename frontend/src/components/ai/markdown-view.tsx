@@ -13,9 +13,34 @@
  */
 
 import { parseMarkdown, type Inline, type MdBlock } from "@/lib/markdown";
+import Link from "next/link";
+import { hashtagHref, splitHashtags } from "@/lib/hashtags";
 import { cn } from "@/lib/utils";
 
-function Spans({ spans }: { spans: Inline[] }) {
+/** Plain text, with `#tags` as links when the caller asked for them (post bodies). */
+function TextRun({ v, tags }: { v: string; tags: boolean }) {
+  if (!tags) return <>{v}</>;
+  return (
+    <>
+      {splitHashtags(v).map((p, i) =>
+        p.type === "tag" ? (
+          <Link
+            key={i}
+            href={hashtagHref(p.tag)}
+            onClick={(e) => e.stopPropagation()}
+            className="font-medium text-brand hover:underline"
+          >
+            {p.value}
+          </Link>
+        ) : (
+          <span key={i}>{p.value}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function Spans({ spans, tags = false }: { spans: Inline[]; tags?: boolean }) {
   return (
     <>
       {spans.map((s, i) => {
@@ -38,19 +63,24 @@ function Spans({ spans }: { spans: Inline[] }) {
               href={s.href}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
               className="font-medium text-brand underline-offset-2 hover:underline"
             >
               {s.v}
             </a>
           );
         }
-        return <span key={i}>{s.v}</span>;
+        return (
+          <span key={i}>
+            <TextRun v={s.v} tags={tags} />
+          </span>
+        );
       })}
     </>
   );
 }
 
-function Block({ b }: { b: MdBlock }) {
+function Block({ b, tags }: { b: MdBlock; tags: boolean }) {
   switch (b.kind) {
     case "heading": {
       const size =
@@ -61,24 +91,24 @@ function Block({ b }: { b: MdBlock }) {
             : "text-[13.5px] font-bold";
       return (
         <p className={cn("mt-4 mb-1 tracking-tight text-ink first:mt-0", size)}>
-          <Spans spans={b.spans} />
+          <Spans spans={b.spans} tags={tags} />
         </p>
       );
     }
     case "paragraph":
       return (
-        <p className="text-[14px] leading-relaxed text-ink">
-          <Spans spans={b.spans} />
+        <p className="whitespace-pre-line text-ink">
+          <Spans spans={b.spans} tags={tags} />
         </p>
       );
     case "list":
       return b.ordered ? (
         <ol className="ml-1 space-y-1">
           {b.items.map((it, i) => (
-            <li key={i} className="flex gap-2 text-[14px] leading-relaxed text-ink">
+            <li key={i} className="flex gap-2 text-ink">
               <span className="mt-px shrink-0 font-bold tabular-nums text-ai">{i + 1}.</span>
-              <span className="min-w-0">
-                <Spans spans={it} />
+              <span className="min-w-0 whitespace-pre-line">
+                <Spans spans={it} tags={tags} />
               </span>
             </li>
           ))}
@@ -86,10 +116,10 @@ function Block({ b }: { b: MdBlock }) {
       ) : (
         <ul className="ml-1 space-y-1">
           {b.items.map((it, i) => (
-            <li key={i} className="flex gap-2 text-[14px] leading-relaxed text-ink">
+            <li key={i} className="flex gap-2 text-ink">
               <span className="mt-[0.6em] size-1 shrink-0 rounded-full bg-ai" />
-              <span className="min-w-0">
-                <Spans spans={it} />
+              <span className="min-w-0 whitespace-pre-line">
+                <Spans spans={it} tags={tags} />
               </span>
             </li>
           ))}
@@ -106,7 +136,7 @@ function Block({ b }: { b: MdBlock }) {
                     key={i}
                     className="border-b border-line px-2 py-1.5 text-left font-bold text-ink-2"
                   >
-                    <Spans spans={c} />
+                    <Spans spans={c} tags={tags} />
                   </th>
                 ))}
               </tr>
@@ -116,7 +146,7 @@ function Block({ b }: { b: MdBlock }) {
                 <tr key={r} className="align-top">
                   {row.map((c, i) => (
                     <td key={i} className="border-b border-line/60 px-2 py-1.5 text-ink">
-                      <Spans spans={c} />
+                      <Spans spans={c} tags={tags} />
                     </td>
                   ))}
                 </tr>
@@ -133,8 +163,8 @@ function Block({ b }: { b: MdBlock }) {
       );
     case "quote":
       return (
-        <blockquote className="border-l-2 border-ai/40 pl-3 text-[14px] leading-relaxed text-ink-2 italic">
-          <Spans spans={b.spans} />
+        <blockquote className="border-l-2 border-ai/40 pl-3 whitespace-pre-line text-ink-2 italic">
+          <Spans spans={b.spans} tags={tags} />
         </blockquote>
       );
     case "rule":
@@ -144,12 +174,30 @@ function Block({ b }: { b: MdBlock }) {
   }
 }
 
-export function MarkdownView({ text, className }: { text: string; className?: string }) {
+/**
+ * `hashtags` turns `#tag` runs into links to the tag page; post bodies want
+ * that, AI answers and chat do not. Font size and leading come from the
+ * wrapper, so a caller's `className` (a post's 15px) reaches every block.
+ */
+export function MarkdownView({
+  text,
+  className,
+  hashtags = false,
+}: {
+  text: string;
+  className?: string;
+  hashtags?: boolean;
+}) {
   const blocks = parseMarkdown(text);
+  // `cn` does not merge Tailwind classes, so the 14px default is only added
+  // when the caller has not set its own size or leading.
+  const cls = className ?? "";
+  const size = /(^|\s)text-(\[\d|xs\b|sm\b|base\b|lg\b|\d?xl\b)/.test(cls) ? null : "text-[14px]";
+  const lead = /(^|\s)leading-/.test(cls) ? null : "leading-relaxed";
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-2", size, lead, className)}>
       {blocks.map((b, i) => (
-        <Block key={i} b={b} />
+        <Block key={i} b={b} tags={hashtags} />
       ))}
     </div>
   );

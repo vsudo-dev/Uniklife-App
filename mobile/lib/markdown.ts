@@ -108,7 +108,11 @@ export function parseMarkdown(input: string): MdBlock[] {
 
   const flushParagraph = () => {
     if (!para.length) return;
-    blocks.push({ kind: "paragraph", spans: parseInline(para.join(" ").trim()) });
+    // Lines inside a paragraph keep their breaks. A post is typed line by line
+    // (an emoji-led list, a sign-off, a block of hashtags) and joining those
+    // lines with spaces turned it into one run-on paragraph. Renderers show
+    // the "\n" with white-space: pre-line.
+    blocks.push({ kind: "paragraph", spans: parseInline(para.join("\n").trim()) });
     para = [];
   };
 
@@ -226,7 +230,24 @@ export function markdownToPlain(input: string): string {
   return out.join("\n").trim();
 }
 
-/** Does this text carry any formatting worth rendering as blocks? */
+/**
+ * Does this text carry any formatting worth rendering as blocks?
+ *
+ * Only real formatting counts: a heading, list, table, code block, quote or
+ * rule, or an inline span that is not plain text (bold, italic, code, or a
+ * `[label](url)` link whose label is not simply the URL). Bare URLs and
+ * hashtags are not formatting. This used to compare the flattened text with
+ * the input, which made every multi-line post "Markdown" and sent it down the
+ * block renderer, which then lost its line breaks.
+ */
 export function hasMarkdown(input: string): boolean {
-  return markdownToPlain(input) !== input.trim();
+  const richSpan = (spans: Inline[]) =>
+    spans.some(
+      (s) => s.t === "bold" || s.t === "italic" || s.t === "code" || (s.t === "link" && s.v !== s.href),
+    );
+  for (const b of parseMarkdown(input ?? "")) {
+    if (b.kind !== "paragraph") return true;
+    if (richSpan(b.spans)) return true;
+  }
+  return false;
 }

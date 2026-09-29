@@ -1,123 +1,151 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
-  BadgeCheck,
-  Building2,
   ChevronRight,
+  FileText,
   LifeBuoy,
   Loader2,
   LogOut,
   Palette,
-  UserRound,
+  Scale,
+  Shield,
+  Trash2,
 } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { LanguageScreen } from "@/components/i18n/language-screen";
+import { NotificationPrefsScreen } from "@/components/notifications/notification-prefs-screen";
 import { setToastSoundEnabled } from "@/lib/toast-sound";
-import {
-  loadUserSettings,
-  subscribeUserSettings,
-  type UserSettings,
-} from "@/lib/user-settings";
+import { loadUserSettings, subscribeUserSettings } from "@/lib/user-settings";
+import { requestAccountDeletion } from "@/lib/auth-security";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
+import { SettingsSection } from "./section";
 
-export function SettingsScreen() {
-  const router = useRouter();
+/* The non-security groups of the single Settings page — Preferences, Privacy &
+   data and Sign out. Account + Security live in SecurityScreen because they
+   share its auth/session data; SettingsShell stacks them in order. */
+
+/** Theme, language & region, notifications. */
+export function PreferencesSection() {
   const authUser = useStore((s) => s.authUser);
-  const profile = useStore((s) => s.userProfile);
-  const business = useStore((s) => s.userBusiness);
-  const [settings, setSettings] = useState<UserSettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [signOut, setSignOut] = useState(false);
 
-  const refresh = useCallback(async () => {
-    if (!authUser?.id) {
-      setSettings(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const s = await loadUserSettings(authUser.id);
-    setSettings(s);
-    // Keep toast sound module in sync with cloud
-    setToastSoundEnabled(s.toastSound);
-    setLoading(false);
-  }, [authUser?.id]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
+  // Keep the toast-sound module in step with the cloud copy of the setting.
   useEffect(() => {
     if (!authUser?.id) return;
-    return subscribeUserSettings(authUser.id, (s) => {
-      setSettings(s);
-      setToastSoundEnabled(s.toastSound);
-    });
+    void loadUserSettings(authUser.id).then((s) => setToastSoundEnabled(s.toastSound));
+    return subscribeUserSettings(authUser.id, (s) => setToastSoundEnabled(s.toastSound));
   }, [authUser?.id]);
 
-  if (!authUser) {
-    return (
-      <div className="card space-y-3 p-6 text-center">
-        <p className="text-[14px] font-bold">Sign in required</p>
-        <p className="text-[12px] text-ink-3">Settings sync to your account in real time.</p>
-        <button type="button" className={btn("primary", "md")} onClick={() => router.push("/login?next=/settings")}>
-          Sign in
-        </button>
+  return (
+    <SettingsSection id="preferences" title="Preferences">
+      <div className="card divide-y divide-line overflow-hidden">
+        <RowShell icon={Palette} label="Theme" description="Light by default · switch anytime">
+          <ThemeToggle />
+        </RowShell>
       </div>
-    );
-  }
+      <div id="language" className="scroll-mt-[calc(var(--topbar-h,3.5rem)+1rem)]">
+        <LanguageScreen />
+      </div>
+      <div id="notifications" className="scroll-mt-[calc(var(--topbar-h,3.5rem)+1rem)] space-y-2">
+        <p className="px-1 text-[12px] font-semibold text-ink-2">Notifications</p>
+        <NotificationPrefsScreen />
+      </div>
+    </SettingsSection>
+  );
+}
 
-  if (loading || !settings) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-16 text-ink-3">
-        <Loader2 className="size-5 animate-spin" /> Loading settings…
-      </div>
-    );
-  }
+/** Help, legal pages and account deletion. */
+export function PrivacySection() {
+  const router = useRouter();
+  const [del, setDel] = useState(false);
+  const [delBusy, setDelBusy] = useState(false);
 
   return (
-    <div className="space-y-5">
-      <Group title="Account">
-        <NavRow
-          icon={UserRound}
-          label="Profile details"
-          value={profile.name || authUser.name || "—"}
-          onClick={() => router.push("/profile")}
-        />
-        <NavRow
-          icon={Building2}
-          label="Business profiles"
-          value={business.name?.trim() || "Manage"}
-          onClick={() => router.push("/businesses")}
-        />
-        <RowShell icon={BadgeCheck} label="Email">
-          <Chip className="max-w-[9rem] truncate border border-line bg-card-2 font-semibold text-ink-3">
-            {authUser.email || profile.email || "—"}
-          </Chip>
-        </RowShell>
-      </Group>
+    <SettingsSection id="privacy" title="Privacy & data">
+      <div className="card divide-y divide-line overflow-hidden">
+        <NavRow icon={LifeBuoy} label="Help Center" onClick={() => router.push("/content/help/getting-started")} />
+        <NavRow icon={Shield} label="Privacy policy" onClick={() => router.push("/privacy")} />
+        <NavRow icon={FileText} label="Terms of service" onClick={() => router.push("/terms")} />
+        <NavRow icon={Scale} label="Refund policy" onClick={() => router.push("/refund")} />
+        <button
+          type="button"
+          onClick={() => setDel(true)}
+          className="w-full text-left transition hover:bg-danger/5"
+        >
+          <RowShell
+            icon={Trash2}
+            tone="danger"
+            label="Delete account"
+            description="Permanently delete your account and data (completes within 30 days)"
+          >
+            <ChevronRight className="size-4 shrink-0 text-ink-3" />
+          </RowShell>
+        </button>
+      </div>
 
-      <Group title="Preferences">
-        <ThemeRow />
-      </Group>
+      <Modal
+        open={del}
+        onClose={() => setDel(false)}
+        title="Delete your account?"
+        sub="This starts permanent deletion of your account and data."
+      >
+        <p className="text-[13px] text-ink-2">
+          Your account and personal data are deleted within 30 days, as described in our Privacy
+          Policy. Records we must keep by law (for example tax invoices) are retained only as long
+          as required. This cannot be undone.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button type="button" className={btn("soft", "md", "flex-1")} onClick={() => setDel(false)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={delBusy}
+            className={btn("danger", "md", "flex-1")}
+            onClick={() => {
+              void (async () => {
+                setDelBusy(true);
+                const res = await requestAccountDeletion();
+                setDelBusy(false);
+                if (!res.ok) {
+                  toast(res.error || "Could not request deletion", "danger");
+                  return;
+                }
+                setDel(false);
+                toast("Deletion requested — completes within 30 days", "info");
+                await signOutUser("global");
+                router.replace("/login");
+              })();
+            }}
+          >
+            {delBusy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+            Delete my account
+          </button>
+        </div>
+        <p className="mt-3 text-[11px] text-ink-3">
+          Prefer email? Write to info@uniklife.com from your registered address with the subject
+          &quot;Delete my account&quot;.
+        </p>
+      </Modal>
+    </SettingsSection>
+  );
+}
 
-      <Group title="Support">
-        <NavRow
-          icon={LifeBuoy}
-          label="Help Center"
-          onClick={() => router.push("/content/help/getting-started")}
-        />
-      </Group>
-
+/** Sign out of this device, with a confirm. */
+export function SignOutCard() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setSignOut(true)}
+        onClick={() => setOpen(true)}
         className="card flex w-full items-center gap-3 p-3.5 text-left transition hover:border-danger/30 hover:bg-danger/5"
       >
         <span className="flex size-10 items-center justify-center rounded-[12px] bg-danger/10 text-danger">
@@ -129,26 +157,20 @@ export function SettingsScreen() {
         </span>
       </button>
 
-      {settings.updatedAt && (
-        <p className="text-center text-[11px] text-ink-3">
-          Synced · last updated {new Date(settings.updatedAt).toLocaleString("en-IN")}
-        </p>
-      )}
-
       <Modal
-        open={signOut}
-        onClose={() => setSignOut(false)}
+        open={open}
+        onClose={() => setOpen(false)}
         title="Sign out?"
         sub="You can always sign back in with the same account."
       >
         <div className="flex gap-2">
-          <button type="button" onClick={() => setSignOut(false)} className={btn("outline", "md", "flex-1")}>
+          <button type="button" onClick={() => setOpen(false)} className={btn("outline", "md", "flex-1")}>
             Stay signed in
           </button>
           <button
             type="button"
             onClick={() => {
-              setSignOut(false);
+              setOpen(false);
               void (async () => {
                 await signOutUser();
                 toast("Signed out", "info");
@@ -161,37 +183,38 @@ export function SettingsScreen() {
           </button>
         </div>
       </Modal>
-    </div>
+    </>
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <p className="section-label">{title}</p>
-      <div className="card divide-y divide-line overflow-hidden">{children}</div>
-    </section>
-  );
-}
-
-function RowShell({
+export function RowShell({
   icon: Icon,
   label,
   description,
+  tone,
   children,
 }: {
   icon: LucideIcon;
   label: string;
   description?: string;
-  children: React.ReactNode;
+  tone?: "danger";
+  children?: React.ReactNode;
 }) {
   return (
     <div className="flex items-center gap-3 p-3.5 sm:px-4">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
+      <span
+        className={
+          tone === "danger"
+            ? "flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-danger/10 text-danger"
+            : "flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-card-2 text-ink-2"
+        }
+      >
         <Icon className="size-[18px]" strokeWidth={1.9} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-semibold tracking-tight">{label}</span>
+        <span className={`block text-[13px] font-semibold tracking-tight${tone === "danger" ? " text-danger" : ""}`}>
+          {label}
+        </span>
         {description && <span className="mt-0.5 block text-[11px] text-ink-3">{description}</span>}
       </span>
       {children}
@@ -199,7 +222,7 @@ function RowShell({
   );
 }
 
-function NavRow({
+export function NavRow({
   icon,
   label,
   value,
@@ -221,13 +244,5 @@ function NavRow({
         <ChevronRight className="size-4 shrink-0 text-ink-3" />
       </RowShell>
     </button>
-  );
-}
-
-function ThemeRow() {
-  return (
-    <RowShell icon={Palette} label="Theme" description="Light by default · switch anytime">
-      <ThemeToggle />
-    </RowShell>
   );
 }

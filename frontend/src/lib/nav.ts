@@ -16,7 +16,6 @@ import {
   LifeBuoy,
   MessageSquare,
   Radio,
-  RefreshCw,
   Rocket,
   Settings,
   Sparkles,
@@ -117,7 +116,6 @@ const LEADERBOARD: NavItem = { href: "/leaderboard", label: "Leaderboard", icon:
 const REFER: NavItem = { href: "/refer", label: "Affiliate", icon: Gift, accent: "text-events", tint: "bg-events/10" };
 
 const LANGUAGE: NavItem = { href: "/settings/language", label: "Language & region", icon: Languages, accent: "text-analytics", tint: "bg-analytics/10" };
-const SYNC: NavItem = { href: "/settings/sync", label: "Sync & Offline", icon: RefreshCw, accent: "text-community", tint: "bg-community/10" };
 /* Settings has no `support` tab — it falls through to the general screen, so
    this points at /settings rather than inventing a URL that renders the wrong
    page under a convincing path. */
@@ -264,6 +262,6 @@ export const workspaceGroups: NavGroup[] = [
     id: "account",
     label: "Account",
     icon: Settings,
-    items: [LANGUAGE, SYNC, SUPPORT, SETTINGS],
+    items: [LANGUAGE, SUPPORT, SETTINGS],
   },
 ];

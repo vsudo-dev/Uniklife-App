@@ -21,7 +21,8 @@ import { MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Bo
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
-import { EditPostSheet } from "@/components/edit-post-sheet";
+import { EditedTag } from "@/components/edited-tag";
+import { usePostEditPatch } from "@/lib/post-edit";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { PostMediaCarousel } from "@/components/post-media";
 import { LinkEmbed } from "@/components/link-embed";
@@ -138,7 +139,6 @@ export const PostCard = memo(function PostCard({
   const [picker, setPicker] = useState(false);
   const [poll, setPoll] = useState<Poll | undefined>(post.poll);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [liveText, setLiveText] = useState(post.text);
   const [editedAt, setEditedAt] = useState<string | null>(post.edited_at ?? null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -165,16 +165,22 @@ export const PostCard = memo(function PostCard({
   const { fire: fireBurst, iconStyle: anim, overlay: burstOverlay } =
     useReactionBurst(burstColor);
 
+  /* A saved edit (from the composer's edit mode) wins over the list's copy
+     until the list refetches — the card updates in place, no reload. */
+  const editPatch = usePostEditPatch(post.id);
+  const liveMedia = editPatch?.media ?? post.media ?? [];
+
   useEffect(() => {
-    setPoll(post.poll);
+    setPoll(editPatch?.poll ?? post.poll);
     setReaction(post.my_reaction ?? null);
     setLikes(post.like_count ?? 0);
     setCounts(post.reaction_counts ?? emptyReactionCounts());
     setReactors(post.reactors ?? []);
     setComments(post.comment_count ?? 0);
-    setLiveText(post.text);
-    setEditedAt(post.edited_at ?? null);
+    setLiveText(editPatch?.text ?? post.text);
+    setEditedAt(editPatch ? editPatch.editedAt : (post.edited_at ?? null));
   }, [
+    editPatch,
     post.id,
     post.poll,
     post.my_reaction,
@@ -216,7 +222,7 @@ export const PostCard = memo(function PostCard({
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
   const rawBody = (liveText || "").trim();
   const body = rawBody;
-  const hasMedia = (post.media?.length ?? 0) > 0;
+  const hasMedia = liveMedia.length > 0;
 
   /*
    * The body without the link its own card is already showing.
@@ -405,10 +411,15 @@ export const PostCard = memo(function PostCard({
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{relTime(post.created_at)}</Text>
             {editedAt ? (
-              <>
-                <Text style={styles.dot}>·</Text>
-                <Text style={styles.time}>Edited</Text>
-              </>
+              <EditedTag
+                postId={post.id}
+                text={liveText}
+                media={liveMedia}
+                editedAt={editedAt}
+                createdAt={post.created_at}
+                dotStyle={styles.dot}
+                textStyle={styles.time}
+              />
             ) : null}
           </View>
           {author.handle ? (
@@ -536,12 +547,12 @@ export const PostCard = memo(function PostCard({
         (() => {
           // Video posts bleed to the screen edges (Instagram-reel look); image
           // posts stay inside the card with rounded corners.
-          const isVideoPost = post.media.some((m) => m.kind === "video");
+          const isVideoPost = liveMedia.some((m) => m.kind === "video");
           const reel = isVideoPost && isFeed;
           return (
             <View style={reel ? styles.mediaVideoReel : isFeed ? styles.mediaBleed : styles.mediaInset}>
               <PostMediaCarousel
-                items={post.media}
+                items={liveMedia}
                 fullBleed={reel}
                 // While the full reel player is open, the inline feed video must
                 // go idle — otherwise the same clip plays in two places at once.
@@ -772,7 +783,7 @@ export const PostCard = memo(function PostCard({
                 <Touchable
                   onPress={() => {
                     setMenuOpen(false);
-                    setEditOpen(true);
+                    router.push({ pathname: "/create/post", params: { edit: post.id } });
                   }}
                   scaleTo={1}
                   style={styles.menuItem}
@@ -818,19 +829,6 @@ export const PostCard = memo(function PostCard({
           </View>
         </View>
       </Modal>
-
-      <EditPostSheet
-        visible={editOpen}
-        onClose={() => setEditOpen(false)}
-        postId={post.id}
-        initialText={liveText}
-        allowEmpty={hasMedia || !!poll}
-        onSaved={({ text, editedAt: at }) => {
-          setLiveText(text);
-          setEditedAt(at);
-          toastSuccess("Post updated");
-        }}
-      />
 
       <ReportSheet
         visible={reportOpen}
