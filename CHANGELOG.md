@@ -167,6 +167,17 @@ Settings password flow works (without it, "Update password" fails with
 - `mobile/app/settings.tsx`, `mobile/lib/auth-otp.ts`, `mobile/lib/i18n.ts`,
   `mobile/lib/user-settings.ts`, `mobile/providers/locale-provider.tsx`
 
+### Fixed — Login page on phones (mobile web)
+
+On a phone, the sign-in form sat in a boxed card with a grey band behind the
+header, and the three trust points were stacked, so the page scrolled. Phones
+and tablets now show the form as the page itself: one background, no card
+border or shadow, and a slightly smaller brand. The trust points ("Secure &
+private · Members only · Learn anywhere") sit on one quiet line, and the footer
+links are at the bottom. It fits on one screen at 390×844, and at 360px with a
+narrow-phone rule. The desktop layout is unchanged.
+`frontend/src/components/auth/learning-login-shell.module.css`. Deployed as web `219de7ff`.
+
 ### Changed — Time zone follows the country; live preview removed
 
 Settings → Language & region had a separate Timezone list beside a free-text
