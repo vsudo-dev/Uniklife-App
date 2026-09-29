@@ -167,6 +167,16 @@ Settings password flow works (without it, "Update password" fails with
 - `mobile/app/settings.tsx`, `mobile/lib/auth-otp.ts`, `mobile/lib/i18n.ts`,
   `mobile/lib/user-settings.ts`, `mobile/providers/locale-provider.tsx`
 
+### Fixed — Feed "Discover" rail repeated a single promo (web)
+
+With one promo card configured, the web feed's "Discover what's moving on
+Uniklife" rail showed it three or four times side by side. Cause: to feed its
+endless crawl, the rail always repeated the card set (4× when there were fewer
+than 3 cards), even when they all fit on screen. It now measures the rail. When
+the cards fit, each is shown once and the rail stands still, with no crawl or
+drag. The loop starts only when there are more cards than fit. The mobile app
+was already correct. `frontend/src/components/feed/feed-flip-rail.tsx`. Deployed as web `21fbad12`.
+
 ### Fixed — Login page on phones (mobile web)
 
 On a phone, the sign-in form sat in a boxed card with a grey band behind the

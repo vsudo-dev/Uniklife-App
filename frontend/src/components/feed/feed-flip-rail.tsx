@@ -95,13 +95,31 @@ export function FeedFlipRail() {
   const stepPxRef = useRef(STEP);
   const movedInStepRef = useRef(0);
 
+  /* Loop only when the cards overflow the rail. With one or two cards the old
+     code still repeated them 3–4 times to feed the endless crawl, so a single
+     promo showed as a row of identical posters. Cards that fit are shown once
+     and stand still; the mobile app already behaved this way. */
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railW, setRailW] = useState(0);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const measure = () => setRailW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cards.length]);
+  const loops = railW > 0 && cards.length * STEP > railW;
+
   const strip = useMemo(() => {
     if (cards.length === 0) return [];
+    if (!loops) return cards.map((c) => ({ ...c, _key: c.id }));
     const sets = cards.length < 3 ? 4 : 3;
     return Array.from({ length: sets }, (_, s) =>
       cards.map((c) => ({ ...c, _key: `${c.id}__${s}` })),
     ).flat();
-  }, [cards]);
+  }, [cards, loops]);
 
   const loopWidth = useMemo(() => {
     if (cards.length === 0) return 1;
@@ -135,7 +153,7 @@ export function FeedFlipRail() {
    * so the eye can settle — not a frantic marquee.
    */
   useEffect(() => {
-    if (!promo.enabled || cards.length === 0 || promo.autoplayMs <= 0) return;
+    if (!promo.enabled || cards.length === 0 || promo.autoplayMs <= 0 || !loops) return;
 
     // Map admin autoplayMs → speed (higher ms = slower crawl)
     // 9000ms → SPEED_MIN, 2500ms → SPEED_MAX
@@ -178,7 +196,7 @@ export function FeedFlipRail() {
       movedInStepRef.current = 0;
       pauseUntilRef.current = 0;
     };
-  }, [promo.enabled, promo.autoplayMs, cards.length, applyOffset]);
+  }, [promo.enabled, promo.autoplayMs, cards.length, applyOffset, loops]);
 
   // Auto-flip only while auto-scrolling (not when user is on the rail)
   useEffect(() => {
@@ -209,6 +227,7 @@ export function FeedFlipRail() {
 
   function onPointerDown(e: React.PointerEvent) {
     // Only primary button / touch
+    if (!loops) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     draggingRef.current = true;
@@ -276,9 +295,10 @@ export function FeedFlipRail() {
       </div>
 
       <div
+        ref={railRef}
         className={cn(
           "relative touch-pan-y overflow-hidden select-none",
-          dragging ? "cursor-grabbing" : "cursor-grab",
+          loops && (dragging ? "cursor-grabbing" : "cursor-grab"),
         )}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -288,7 +308,7 @@ export function FeedFlipRail() {
         <div
           className="flex w-max gap-7 will-change-transform px-3 sm:px-4"
           style={{
-            transform: `translate3d(${offset}px, 0, 0)`,
+            transform: `translate3d(${loops ? offset : 0}px, 0, 0)`,
             // No CSS transition on auto-scroll (rAF is already smooth);
             // only avoid lag while dragging.
             transition: "none",
