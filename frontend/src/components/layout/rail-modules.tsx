@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { eventStartMs, isPastEvent } from "@/lib/event-timeline";
 import {
   ArrowUpRight,
   CalendarPlus,
@@ -246,7 +247,16 @@ export function AiBriefModule() {
 
 
 export function EventsUpcomingModule() {
-  const events = useStore((s) => s.events);
+  const all = useStore((s) => s.events);
+  /* Only events still ahead, soonest first. The card used to take the first two
+     events in store order, so finished ones (12 Sept, 13 Oct…) sat under
+     "Upcoming". Same past/upcoming rule as the Events page (isPastEvent). */
+  const events = useMemo(() => {
+    const now = Date.now();
+    return all
+      .filter((e) => !isPastEvent(e, now))
+      .sort((a, b) => eventStartMs(a) - eventStartMs(b));
+  }, [all]);
   return (
     <RailCard>
       <RailHeader title="Upcoming events" href="/events" />
@@ -259,7 +269,7 @@ export function EventsUpcomingModule() {
           ))}
         </div>
       ) : (
-        <EmptyLine text="Events from your network show up here." />
+        <EmptyLine text="No upcoming events right now." />
       )}
     </RailCard>
   );

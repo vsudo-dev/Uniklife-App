@@ -69,12 +69,15 @@ export function FeedFlipRail() {
 
   const { communities: communitiesOn } = useSurfaces();
   /* A promo card pointing into the held-back Communities section is dropped
-     while surface.communities is off, whatever the promo config says. */
+     while surface.communities is off. Judged by where the card actually links,
+     not its linkKind label: cards cloned from an old community card kept
+     linkKind "community" while linking to /learning or /directory, and were
+     silently hidden — two of three published cards vanished from the rail. */
   const cards = enabledFlipCards(promo, {
     platform: vpMobile ? "mobileWeb" : "desktop",
     userLevel,
   }).filter(
-    (c) => communitiesOn || (c.linkKind !== "community" && !(c.href || "").startsWith("/communit")),
+    (c) => communitiesOn || !(c.href || "").startsWith("/communit"),
   );
 
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});

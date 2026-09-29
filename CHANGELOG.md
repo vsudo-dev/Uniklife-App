@@ -167,6 +167,27 @@ Settings password flow works (without it, "Update password" fails with
 - `mobile/app/settings.tsx`, `mobile/lib/auth-otp.ts`, `mobile/lib/i18n.ts`,
   `mobile/lib/user-settings.ts`, `mobile/providers/locale-provider.tsx`
 
+### Fixed — "Upcoming events" in the web right sidebar showed past events
+
+The feed's right-rail "Upcoming events" card took the first two events in
+store order, so finished ones such as the 12 Sept B.O.S.S. session appeared
+under "Upcoming". It now keeps only events that haven't ended and shows the
+two soonest first. It uses the same past/upcoming rule as the Events page
+(`isPastEvent`, `eventStartMs` from `lib/event-timeline.ts`). With nothing
+ahead, it says "No upcoming events right now."
+`frontend/src/components/layout/rail-modules.tsx`. Deployed as web `c600a954`.
+
+### Fixed — Two of three published Discover cards were hidden on web
+
+After publishing three cards, the web feed still showed one. Cause: the
+Learning and Directory cards had been cloned from an old community card and
+kept `linkKind: "community"`. While Communities is switched off, the rail
+dropped any card with that label, whatever it linked to. The rail now judges
+by the real link (`href` starting `/communit`), not the label. The two
+mislabelled cards were corrected to `page` in the live `feed_promo` setting,
+so their flip side no longer shows a community icon. The app was unaffected.
+`frontend/src/components/feed/feed-flip-rail.tsx`. Deployed as web `1b2d80e2`.
+
 ### Fixed — Feed Showcase admin lost unpublished card images and edits
 
 In Admin → Feed Showcase, an image uploaded to a card, or any other edit,
