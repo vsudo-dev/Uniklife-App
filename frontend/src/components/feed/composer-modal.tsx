@@ -104,8 +104,6 @@ const AUDIENCE_HELP: Record<Visibility, string> = {
  */
 const TYPES: { id: CreateType; label: string; icon: LucideIcon; cls: string }[] = [
   { id: "update", label: "Update", icon: ImageIcon, cls: "text-brand" },
-  { id: "question", label: "Question", icon: CircleHelp, cls: "text-learn" },
-  { id: "achievement", label: "Achievement", icon: Trophy, cls: "text-gold" },
   { id: "poll", label: "Poll", icon: Vote, cls: "text-analytics" },
 ];
 
@@ -142,6 +140,7 @@ export function ComposerModal() {
   const open = useStore((s) => s.composer.open);
   const type = useStore((s) => s.composer.type);
   const prefillCommunityId = useStore((s) => s.composer.communityId);
+  const pick = useStore((s) => s.composer.pick);
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
   const communities = useStore((s) => s.communities);
@@ -241,6 +240,16 @@ export function ComposerModal() {
   const askingDiscardRef = useRef(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  /* Photo / Video from the + menu or the feed box open the composer and go
+     straight to the picker — the tap that opened it still counts as the user
+     gesture browsers require for a file dialog. */
+  useEffect(() => {
+    if (!open || !pick) return;
+    const t = window.setTimeout(() => {
+      (pick === "video" ? videoInputRef : imageInputRef).current?.click();
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [open, pick]);
   const gifInputRef = useRef<HTMLInputElement>(null);
   const [reqDetailsOpen, setReqDetailsOpen] = useState(false);
   const docInputRef = useRef<HTMLInputElement>(null);

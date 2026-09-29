@@ -11,6 +11,27 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Changed — Create is four choices: Update, Photo, Video, Poll (web)
+
+By the owner's call, creating a post offers only **Update · Photo · Video ·
+Poll** everywhere on the web:
+- **The + menu** had eight options (Requirement, Achievement, Question,
+  Product, Event, Community…) and read like a form catalogue on a phone.
+- **The feed's "Share a business update…" box** had Media, Requirement,
+  Achievement, Poll and Event.
+- **The composer's own type switcher** is now Update and Poll.
+
+**Photo** and **Video** are an Update that opens straight into the photo or
+video picker. This works through a new `pick` option on `openComposer` and
+`composer.pick` in the store. Requirement, event, product and community pages
+elsewhere keep working; they are just no longer offered from Create. The app
+is unchanged.
+
+`frontend/src/components/layout/create-menu.tsx`,
+`frontend/src/components/feed/composer.tsx`,
+`frontend/src/components/feed/composer-modal.tsx`, `frontend/src/lib/store.ts`.
+Deployed as web `96db2fc8`.
+
 ### Fixed — Venu Kalyan (Unik AI) wrote poor Tenglish
 
 Members reported that Venu's Telugu-in-English replies read badly. Reviewing

@@ -398,6 +398,8 @@ export type AppState = {
     communityId?: string;
     /** Set while the composer is editing an existing post (edit mode). */
     editId?: string;
+    /** Open straight into the photo or video picker (Photo / Video in the + menu). */
+    pick?: "image" | "video";
   };
   /**
    * Focused create sheets.
@@ -1559,7 +1561,7 @@ const SHEET_TYPES = new Set<CreateType>(["product", "community", "event"]);
 
 export function openComposer(
   type: CreateType = "update",
-  opts?: { communityId?: string },
+  opts?: { communityId?: string; pick?: "image" | "video" },
 ) {
   /*
     One gate, checked at the door.
@@ -1582,7 +1584,7 @@ export function openComposer(
   set(
     (s) => ({
       ...s,
-      composer: { open: true, type, communityId: opts?.communityId },
+      composer: { open: true, type, communityId: opts?.communityId, pick: opts?.pick },
       createMenu: false,
     }),
     false,
