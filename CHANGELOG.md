@@ -11,6 +11,23 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Directory map was a blank grey box on phones (mobile web)
+
+On a phone, Directory → Maps showed an empty grey panel: no tiles, no zoom
+controls, only the pin count. Cause: on phones the map's box was a stretched
+flex child (`flex-1`) with no definite height. The map element inside sized
+itself `h-full`, which resolves to 0px against a non-definite height, so
+MapLibre created a zero-height map and drew nothing. Three changes:
+- The phone box now has a fixed height (`shrink-0`; `flex-1` only from `lg`).
+- The map element fills its box with `absolute inset-0` instead of percentage
+  heights.
+- A `ResizeObserver` calls `map.resize()` when the box changes (rotation,
+  sheets, rail), which MapLibre never did on its own.
+
+The business profile map already sits in a positioned, fixed-height box, so
+it is unaffected. `frontend/src/components/maps/map-view.tsx`,
+`frontend/src/components/maps/map-canvas.tsx`. Deployed as web `dbdc9db9`.
+
 ### Fixed — Map pins piled in a square block; cluster counts showed as bare numbers
 
 - **Businesses without an exact address filled a square.** Migration 0264 pinned

@@ -476,6 +476,7 @@ export function MapCanvas({
   useEffect(() => {
     let cancelled = false;
     let raf = 0;
+    let resizeObs: ResizeObserver | null = null;
     readyRef.current = false;
     const markers = markersRef.current;
 
@@ -499,6 +500,13 @@ export function MapCanvas({
         attributionControl: { compact: true },
       });
       mapRef.current = map;
+      /* Keep the canvas matched to its box: a phone rotating, the rail
+         collapsing or a sheet opening all change it, and MapLibre only reads
+         the size once at creation. */
+      if (containerRef.current && typeof ResizeObserver !== "undefined") {
+        resizeObs = new ResizeObserver(() => mapRef.current?.resize());
+        resizeObs.observe(containerRef.current);
+      }
 
       /**
        * Which map errors are worth a line in the console.
@@ -751,6 +759,7 @@ export function MapCanvas({
 
     return () => {
       cancelled = true;
+      resizeObs?.disconnect();
       if (raf) cancelAnimationFrame(raf);
       for (const m of markers.values()) m.marker.remove();
       markers.clear();
@@ -815,5 +824,5 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.seq]);
 
-  return <div ref={containerRef} className="umap h-full w-full select-none" />;
+  return <div ref={containerRef} className="umap absolute inset-0 select-none" />;
 }

@@ -870,7 +870,10 @@ export function MapView({
       {/* ─────────────────────────────────────────────────────────────
           RIGHT PANEL: Full-Bleed Google Maps Canvas
       ───────────────────────────────────────────────────────────── */}
-      <main className="relative h-[calc(100dvh-19rem)] min-h-[380px] flex-1 overflow-hidden bg-[#E8EEF6] lg:h-full lg:min-h-0">
+      {/* Phones: a fixed height and NO flex-1. As a stretched flex child the box
+          had no definite height, so the canvas inside (h-full) resolved to 0px
+          and MapLibre drew nothing — a grey box with no tiles or controls. */}
+      <main className="relative h-[calc(100dvh-19rem)] min-h-[380px] shrink-0 overflow-hidden bg-[#E8EEF6] lg:h-full lg:min-h-0 lg:flex-1 lg:shrink">
         <MapCanvas
           pins={pins}
           mode={mode}
