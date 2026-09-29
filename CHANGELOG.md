@@ -13,7 +13,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ### Fixed — Course enrollment stuck on "Enrolling…" (web + app)
 
-**Deployed 2026-09-29:** web `f7755e75`, app OTA group `6540179a` (runtime 1.6.0, Android + iOS). Note: `npm run ota -- "message"` still fails on Windows because the message is re-split into words; run `npx eas-cli update --channel production --environment production --non-interactive --message "..."` directly. No migration: the database side was checked on the live DB and is sound (`enrollments` PK `(course_id, user_id)`, own-row RLS policy for all commands, level and paid gates as BEFORE INSERT triggers; no member has lesson progress or views without an enrollment row). The faults were all in the clients.
+**Deployed 2026-09-29:** web `f7755e75`, app OTA group `6540179a` (runtime 1.6.0, Android + iOS). `npm run ota` is fixed: it now runs `mobile/scripts/ota.mjs`, which joins the message words back together (npm on Windows split them, so eas published nothing and exited quietly), passes `--environment production --non-interactive`, defaults the message to the last commit subject, and fails loudly unless eas prints an update group. Verified: OTA group `e222629f`. No migration: the database side was checked on the live DB and is sound (`enrollments` PK `(course_id, user_id)`, own-row RLS policy for all commands, level and paid gates as BEFORE INSERT triggers; no member has lesson progress or views without an enrollment row). The faults were all in the clients.
 
 Root causes:
 
