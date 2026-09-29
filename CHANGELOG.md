@@ -11,6 +11,34 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Map pins piled in a square block; cluster counts showed as bare numbers
+
+- **Businesses without an exact address filled a square.** Migration 0264 pinned
+  them at their city centre plus an offset made of two *independent* random
+  numbers for latitude and longitude, so every city became a perfect ~3 km
+  square. In Hyderabad (~1,500 businesses) that was one packed block.
+  Migration `0270_natural_city_spread.sql` changes three things:
+  - It makes the offset polar: a stable angle and distance per business,
+    weighted towards the centre so a city looks dense in the middle and thins
+    out.
+  - It sizes the spread by place: ~11 km for Hyderabad/Secunderabad/Rangareddy/
+    Medchal, ~6 km for large cities, ~3.5 km for towns.
+  - It corrects longitude for latitude so the spread is a circle on the ground.
+
+  All 4,902 approximate pins were re-placed. The Hyderabad spread went from
+  0.027° to 0.198° of latitude. Businesses with real coordinates were not
+  touched. Eight businesses whose city isn't in `place_centroids` (e.g. "Other
+  State") still have no pin, as before. The only side effect is that
+  `updated_at` bumped on those rows. No notifications or events fire (checked
+  every trigger on `businesses`). **Applied to the live DB and recorded.** The
+  app reads the same coordinates, so it improves with no update.
+- **Cluster counts showed as bare numbers over city names.** The bubble styles
+  lived in `globals.css`. A tab opened before a deploy keeps its old global
+  stylesheet but lazy-loads the new map code, so the bubbles had no style. The
+  styles moved to `frontend/src/components/maps/map-bubbles.css`, imported by
+  `map-canvas.tsx` and `map-view.tsx`, so they always arrive with the map.
+  Deployed as web `28e899e9`.
+
 ### Fixed — Directory "Maps" on phones (mobile web) and the empty tab-bar slot
 
 - **Naming.** Our own map was labelled "Google Map" / "Interactive Google

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Map as MLMap, GeoJSONSource, StyleSpecification, FilterSpecification, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./map-bubbles.css";
 import { KIND_META, type MapPin, type PinKind } from "@/lib/geo";
 
 export type MapMode = "standard" | "satellite" | "dark";

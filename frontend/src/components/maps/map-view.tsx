@@ -1,5 +1,7 @@
 "use client";
 
+import "./map-bubbles.css";
+
 import { shareUrl } from "@/lib/site";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
