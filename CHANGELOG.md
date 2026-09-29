@@ -11,6 +11,37 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Venu Kalyan (Unik AI) wrote poor Tenglish
+
+Members reported that Venu's Telugu-in-English replies read badly. Reviewing
+the persona and real replies showed the prompt itself taught the mistakes:
+- misspellings such as "ardham avtundi", "clear ga cheppanu", "ayinaa" and
+  "annamaata";
+- inconsistent vowel doubling ("chaalaa" vs "chala");
+- no guidance on the dative, so replies said "meeru … help kavali" instead of
+  "meeku … kavali", "vere edanna" and "repu nunche".
+
+Migration `0271_venu_persona_tenglish.sql` rewrites the greeting and the
+LANGUAGE section:
+- **Business words stay English.** Business terms stay in English, and no
+  bookish Telugu (vyapaaram, abhivruddhi).
+- **Spelling guide.** One common WhatsApp-style spelling per word: chala,
+  kani, ela, enti, ippudu, tarvata, cheyyandi, kavali, edaina…
+- **Grammar rules:**
+  - meeku for need/have/understand;
+  - meeru with respectful -andi verbs;
+  - question endings;
+  - leda for "or";
+  - case endings on English nouns ("customers ki", "team tho").
+- **A wrong → right list** built from real replies.
+- **No Hindi words**, and "garu" with the member's name.
+- **Four good example lines, corrected signature lines, and a final re-read
+  check.**
+
+Frameworks, programs and guardrails are unchanged. **Applied to the live DB
+and recorded.** It takes effect on the next message, with no deploy (the
+gateway reads the persona per request).
+
 ### Changed — Lighter "+" composer on phones (web)
 
 - **One GIF button.** The tool row had both "GIF" (search tray) and "Upload
