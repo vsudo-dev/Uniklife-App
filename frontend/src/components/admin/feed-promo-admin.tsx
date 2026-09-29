@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -48,6 +48,7 @@ import {
   type PublishTarget,
 } from "@/lib/feed-promo";
 import {
+  isFeedPromoDirty,
   publishFeedPromo,
   resetFeedPromo,
   setFeedPromo,
@@ -84,6 +85,19 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
   // In-memory clipboard for Clone / Copy / Paste actions
   const [bannerClipboard, setBannerClipboard] = useState<FeedBanner | null>(null);
   const [cardClipboard, setCardClipboard] = useState<FeedFlipCard | null>(null);
+
+  /* Unpublished edits live only in memory. Warn before the page is closed or
+     reloaded with some pending, and say so on screen. */
+  const dirty = isFeedPromoDirty();
+  useEffect(() => {
+    if (!dirty) return;
+    const onLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
 
   // Normalize banners array
   const banners = useMemo(() => {
@@ -378,6 +392,11 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
 
   const publishBar = (
     <div className="flex flex-wrap items-center gap-2">
+      {dirty && (
+        <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn">
+          Unpublished changes
+        </span>
+      )}
       <button
         type="button"
         className={btn("ghost", "sm")}

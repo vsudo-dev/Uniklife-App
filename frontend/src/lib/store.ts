@@ -3902,15 +3902,28 @@ export function resetMobileConfig() {
    Admin · Feed flip-card showcase (web home rail)
 --------------------------------------------------------------------------- */
 
+/* Unpublished admin edits. The live layer refetches settings on window focus,
+   tab visibility and realtime events, and each refetch used to merge the
+   PUBLISHED feed_promo over the store — so an admin who uploaded a card image,
+   glanced at another browser tab and came back found the image gone. While
+   this is true, remote copies are ignored; publishing (or a reset) clears it. */
+let feedPromoDirty = false;
+export function isFeedPromoDirty() {
+  return feedPromoDirty;
+}
+
 export function updateFeedPromo(patch: Partial<FeedPromoConfig>) {
+  feedPromoDirty = true;
   set((s) => ({ ...s, feedPromo: mergeFeedPromo(s.feedPromo, patch) }));
 }
 
 export function setFeedPromo(next: FeedPromoConfig) {
+  feedPromoDirty = true;
   set((s) => ({ ...s, feedPromo: next }));
 }
 
 export function resetFeedPromo() {
+  feedPromoDirty = true;
   set((s) => ({ ...s, feedPromo: defaultFeedPromo() }));
   toast("Feed showcase reset to defaults", "info");
 }
@@ -3936,6 +3949,7 @@ export async function publishFeedPromo(): Promise<boolean> {
     toast(`Feed showcase cloud save failed: ${error.message}`, "danger");
     return false;
   }
+  feedPromoDirty = false;
   toast("Feed showcase published", "success");
   return true;
 }
@@ -3943,6 +3957,7 @@ export async function publishFeedPromo(): Promise<boolean> {
 /** Load feed promo from Supabase (called from live layer). */
 export function applyRemoteFeedPromo(value: unknown) {
   if (!value || typeof value !== "object") return;
+  if (feedPromoDirty) return;
   set((s) => ({
     ...s,
     feedPromo: mergeFeedPromo(s.feedPromo, value as Partial<FeedPromoConfig>),

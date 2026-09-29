@@ -167,6 +167,19 @@ Settings password flow works (without it, "Update password" fails with
 - `mobile/app/settings.tsx`, `mobile/lib/auth-otp.ts`, `mobile/lib/i18n.ts`,
   `mobile/lib/user-settings.ts`, `mobile/providers/locale-provider.tsx`
 
+### Fixed — Feed Showcase admin lost unpublished card images and edits
+
+In Admin → Feed Showcase, an image uploaded to a card, or any other edit,
+vanished if the admin switched to another browser tab and came back before
+pressing Publish. Cause: edits are held in the store until Publish, but the
+live layer refetches settings on window focus, tab visibility and realtime
+events. Each refetch merged the published `feed_promo` over the store,
+replacing the draft. Unpublished edits are now tracked (`isFeedPromoDirty()` in
+`lib/store.ts`), and remote copies are ignored until Publish succeeds. The
+editor shows an "Unpublished changes" badge by the Publish button, and the
+browser warns before closing or reloading with changes pending.
+`frontend/src/lib/store.ts`, `frontend/src/components/admin/feed-promo-admin.tsx`. Deployed as web `40cac807`.
+
 ### Fixed — Feed "Discover" rail repeated a single promo (web)
 
 With one promo card configured, the web feed's "Discover what's moving on
