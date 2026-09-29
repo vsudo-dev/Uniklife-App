@@ -12,7 +12,6 @@ import {
   ChevronRight,
   CircleHelp,
   ClipboardList,
-  FileImage,
   FileText,
   Film,
   Globe,
@@ -243,6 +242,7 @@ export function ComposerModal() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const gifInputRef = useRef<HTMLInputElement>(null);
+  const [reqDetailsOpen, setReqDetailsOpen] = useState(false);
   const docInputRef = useRef<HTMLInputElement>(null);
   const productImageRef = useRef<HTMLInputElement>(null);
 
@@ -770,12 +770,6 @@ export function ComposerModal() {
       case "requirement":
         return (
           <div className="space-y-3.5">
-            <TypeBanner
-              icon={ClipboardList}
-              cls="bg-market/10 text-market border-market/20"
-              title="Requirement"
-              hint="Describe what you need. It posts to your feed, and people reply there."
-            />
             <Field label="What do you need?">
               <FormatTextarea
                 setValue={setText}
@@ -787,6 +781,20 @@ export function ComposerModal() {
                 autoFocus
               />
             </Field>
+            {/* The header already says what this is, so the old banner that
+                repeated it is gone, and the four detail fields fold behind one
+                link: on a phone they filled the sheet before anyone had typed
+                the need itself. They open on their own when any has a value. */}
+            {!reqDetailsOpen && !(qty || budget || city || deadline) ? (
+              <button
+                type="button"
+                onClick={() => setReqDetailsOpen(true)}
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline"
+              >
+                <Plus className="size-3.5" /> Add details
+                <span className="font-medium text-ink-3">· quantity, budget, location, deadline</span>
+              </button>
+            ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Quantity" hint="Optional">
                 <input
@@ -825,6 +833,7 @@ export function ComposerModal() {
                 </select>
               </Field>
             </div>
+            )}
           </div>
         );
 
@@ -1164,7 +1173,6 @@ export function ComposerModal() {
               <MediaTool label="Photo" icon={ImageIcon} cls="text-brand" onClick={() => imageInputRef.current?.click()} />
               <MediaTool label="Video" icon={Film} cls="text-events" onClick={() => videoInputRef.current?.click()} />
               <MediaTool label="GIF" icon={Smile} cls="text-gold" active={showGifTray} onClick={() => setShowGifTray((v) => !v)} />
-              <MediaTool label="Upload GIF" icon={FileImage} cls="text-learn" onClick={() => gifInputRef.current?.click()} />
               <MediaTool label="Document" icon={FileText} cls="text-community" onClick={() => docInputRef.current?.click()} />
             </div>
           )}
@@ -1203,7 +1211,7 @@ export function ComposerModal() {
         </div>
       }
     >
-      <input ref={imageInputRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true }); e.target.value = ""; }} />
+      <input ref={imageInputRef} type="file" accept={`${acceptFor("image")},${acceptFor("gif")}`} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true }); e.target.value = ""; }} />
       <input ref={videoInputRef} type="file" accept={acceptFor("video")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gifInputRef} type="file" accept={acceptFor("gif")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={docInputRef} type="file" accept={acceptFor("doc")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />

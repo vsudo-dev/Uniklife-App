@@ -11,6 +11,19 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Changed — Lighter "+" composer on phones (web)
+
+- **One GIF button.** The tool row had both "GIF" (search tray) and "Upload
+  GIF", whose icon looked like a second photo button. It is now Photo · Video ·
+  GIF · Document, and the Photo picker also accepts GIF files, so nothing is
+  lost.
+- **Requirement is one question first.** The blue banner repeating "Requirement
+  — describe what you need…" under a header that already says it is gone.
+  Quantity, Budget, Deliver to and Closes in fold behind **"+ Add details ·
+  quantity, budget, location, deadline"**, and open automatically when any has a
+  value (e.g. when editing).
+`frontend/src/components/feed/composer-modal.tsx`. Deployed as web `d6f13b3f`.
+
 ### Fixed — Directory map was a blank grey box on phones (mobile web)
 
 **Follow-up (the first fix was not enough):** reproduced at phone size in a real browser; the map element was still 0px tall because `maplibre-gl.css` sets `.maplibregl-map { position: relative }` on the very element, silently overriding the `absolute inset-0` classes. The container now sets `position: absolute; inset: 0` inline, which the stylesheet cannot override. Verified: map 378×535 at Pixel 7 size with tiles and cluster bubbles drawn. Deployed as web `5a612f2c`.
