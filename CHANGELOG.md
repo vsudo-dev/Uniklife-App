@@ -11,6 +11,47 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Directory "Maps" on phones (mobile web) and the empty tab-bar slot
+
+- **Naming.** Our own map was labelled "Google Map" / "Interactive Google
+  Maps view" / "Loading Google Maps…". It is now **Maps**, "Interactive map",
+  "Loading map…" and "Live map". Buttons that really open Google Maps (Open in
+  Google Maps, the Google/Apple/Waze chooser) keep the name, since that is
+  where they go.
+- **The map was pushed off-screen on phones.** The Maps tab stacked search,
+  category chips and a 40%-height business list above the map, so a phone saw
+  only the list. On phones the list is now hidden and the map fills the
+  remaining screen (min 380px). Places and businesses open as the bottom
+  sheets described below. The Directory tab remains the list, and the desktop
+  rail is unchanged.
+- **Empty fifth tab.** The mobile-web bottom bar had an empty cell at the right.
+  Workspace had been removed and nothing replaced it. **Directory** now fills
+  it, matching the app.
+
+`frontend/src/components/directory/directory-screen.tsx`,
+`frontend/src/components/maps/map-view.tsx`,
+`frontend/src/components/layout/bottom-nav.tsx`. Deployed as web `d7e7dafc` together with the map work below.
+
+### Added — Directory map: click to zoom, place lists, business preview, animation (web)
+
+Most bulk-imported businesses sit on their city or district centre (0264), so hundreds of pins stacked on one point and a cluster click could zoom forever without ever splitting. The Directory's map view now:
+
+- **Groups businesses that share one spot into a "place" bubble.** Clicking it opens that place's business list — "Hyderabad · 312 businesses" — with logo or initials, name, category and a link to each business page. The list is scrollable and loads 40 at a time.
+- **Flies to a cluster's area** when clicked (about 0.75 s, eased). When zooming in would not split it any further, it opens the list instead of zooming again.
+- **Clicking a single business** flies to it and selects it. On desktop the left rail shows the full profile as before. On phones a preview card slides up from the bottom with logo, name, category, city/district, verified badge, "View business", and Call/WhatsApp when the business has a phone number.
+- **Animation:** cluster and place bubbles pop in and pulse gently on hover. They grow with their business count, in the brand navy-to-gold colours. The selected business gets a gold ring.
+- **Reset view** flies back to Andhra Pradesh and Telangana, which is also the opening view. When the category, verified/open filters or search change, the map flies to fit the results, and back home when they are cleared. Zoom +/- and "Near me" now animate the real camera. Before, they fed a stale focus point.
+- **List sync:** hovering a row in the rail lights up its pin, or the bubble that contains it. A new "show on map" pin button on each row flies there.
+- **Phones (375–390 px):** the place list and preview are bottom sheets over the map, and the rail list is capped at 40% of the screen height.
+- Reduced-motion users get instant camera moves and no pop or pulse.
+- **Performance:** one map instance. Only the on-screen clusters are HTML bubbles, synced at most once per frame; single pins stay on the GPU. Listeners and markers are cleaned up when the map unmounts. Switching map style keeps the current camera.
+
+### Key files
+
+- `frontend/src/components/maps/map-canvas.tsx`
+- `frontend/src/components/maps/map-view.tsx`
+- `frontend/src/app/globals.css` (`.umap-*` bubble and sheet styles)
+
 ### Fixed — Course enrollment stuck on "Enrolling…" (web + app)
 
 **Deployed 2026-09-29:** web `f7755e75`, app OTA group `6540179a` (runtime 1.6.0, Android + iOS). `npm run ota` is fixed: it now runs `mobile/scripts/ota.mjs`, which joins the message words back together (npm on Windows split them, so eas published nothing and exited quietly), passes `--environment production --non-interactive`, defaults the message to the last commit subject, and fails loudly unless eas prints an update group. Verified: OTA group `e222629f`. No migration: the database side was checked on the live DB and is sound (`enrollments` PK `(course_id, user_id)`, own-row RLS policy for all commands, level and paid gates as BEFORE INSERT triggers; no member has lesson progress or views without an enrollment row). The faults were all in the clients.

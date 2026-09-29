@@ -1,7 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "@/components/ui/icons";
-import { Briefcase, Compass, Home, MessageSquare, Plus } from "@/components/ui/icons";
+import { Compass, Home, MessageSquare, Plus, Store } from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
 import { openCreateMenu, useStore } from "@/lib/store";
 import { haptic } from "@/lib/haptics";
@@ -10,7 +10,10 @@ import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { cn } from "@/lib/utils";
 import { FastLink, useNav } from "./nav-progress";
 
-/* Exactly five tabs — Feed, Discover, Create (centre), Inbox, Workspace. */
+/* Exactly five tabs — Feed, Discover, Create (centre), Inbox, Directory.
+   The fifth slot held Workspace until it was removed, and nothing replaced it,
+   leaving an empty cell at the right of the bar. Directory fills it, matching
+   the app tab bar. */
 type Tab = { href: string; label: string; icon: LucideIcon };
 
 const LEFT: Tab[] = [
@@ -19,6 +22,7 @@ const LEFT: Tab[] = [
 ];
 const RIGHT: Tab[] = [
   { href: "/messages", label: "Inbox", icon: MessageSquare },
+  { href: "/directory", label: "Directory", icon: Store },
 ];
 
 /**

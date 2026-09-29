@@ -1,7 +1,7 @@
 "use client";
 
 import { shareUrl } from "@/lib/site";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
@@ -21,6 +21,7 @@ import {
   Navigation,
   Phone,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Sparkles,
@@ -57,19 +58,21 @@ import {
   searchDirectory,
   type DirectoryIndexRow,
 } from "@/lib/directory-data";
-import { telHref } from "@/lib/contact-links";
+import { telHref, whatsappHref, whatsappIntro } from "@/lib/contact-links";
 import Link from "next/link";
-import type { Focus, MapMode } from "@/components/maps/map-canvas";
+import type { LngLatBounds, MapCommand, MapMode, OpenPlace } from "@/components/maps/map-canvas";
 
 const MapCanvas = dynamic(() => import("@/components/maps/map-canvas").then((m) => m.MapCanvas), {
   ssr: false,
   loading: () => (
     <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#E8EEF6] dark:bg-card-2">
       <div className="size-8 animate-spin rounded-full border-3 border-brand border-t-transparent" />
-      <span className="text-[13px] font-semibold text-ink-3">Loading Google Maps…</span>
+      <span className="text-[13px] font-semibold text-ink-3">Loading map…</span>
     </div>
   ),
 });
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 const FALLBACK_ME = { lat: 20.5937, lng: 78.9629, city: "India" }; // India center
 
@@ -85,6 +88,34 @@ function hasCoords(b: Business): boolean {
 
 /** The list rail renders this many rows at a time; "Show more" adds another page. */
 const LIST_PAGE = 60;
+
+/** A place list renders this many rows at a time. */
+const PLACE_PAGE = 40;
+
+/** The default view: Andhra Pradesh and Telangana, where the members are. */
+const HOME_BOUNDS: LngLatBounds = [
+  [76.75, 12.6],
+  [84.8, 19.95],
+];
+
+/** Bounds around a set of pins, or null when there is nothing to frame. */
+function boundsOf(pins: Pin[]): LngLatBounds | null {
+  if (!pins.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pins) {
+    if (p.lng < minX) minX = p.lng;
+    if (p.lng > maxX) maxX = p.lng;
+    if (p.lat < minY) minY = p.lat;
+    if (p.lat > maxY) maxY = p.lat;
+  }
+  return [
+    [minX, minY],
+    [maxX, maxY],
+  ];
+}
 
 /** A map index row in the Business shape the pins and rail read. */
 function indexRowToBusiness(r: DirectoryIndexRow): Business {
@@ -146,7 +177,15 @@ export function MapView({
 
   const [mode, setMode] = useState<MapMode>("standard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [focus, setFocus] = useState<Focus>(null);
+  /* Camera instructions for the map; `seq` makes a repeat (Reset view twice) run again. */
+  const [command, setCommand] = useState<MapCommand | null>(null);
+  const send = (c: DistributiveOmit<MapCommand, "seq">) =>
+    setCommand((prev) => ({ ...c, seq: (prev?.seq ?? 0) + 1 }) as MapCommand);
+  /** The place whose business list is open (a shared point or an unsplittable cluster). */
+  const [place, setPlace] = useState<OpenPlace | null>(null);
+  const [placeLimit, setPlaceLimit] = useState(PLACE_PAGE);
+  /** A rail row under the pointer — its pin or bubble lights up on the map. */
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ?? null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -180,13 +219,7 @@ export function MapView({
   function handleCategorySelect(cat: string | null) {
     setSelectedCategory(cat);
     onCategoryChange?.(cat);
-    // If selecting a category, automatically frame map to its pins
-    if (cat) {
-      const match = directoryList.find((b) => hasCoords(b) && bucketOf(b.category).key === cat);
-      if (match) {
-        setFocus({ lat: match.lat, lng: match.lng, zoom: 7 });
-      }
-    }
+    // The map frames the new results itself (the filter effect below).
   }
 
   // Geolocation
@@ -308,6 +341,45 @@ export function MapView({
   // A new filter starts the rail from its first page again.
   useEffect(() => setListLimit(LIST_PAGE), [pins]);
 
+  /* When the filters or search change, fly to fit what is left — and back to
+     the home view when they are all cleared. Keyed on the filters, not on
+     `pins`, so the index arriving or a store refresh never moves the camera. */
+  const filterKey = [selectedCategory, verifiedOnly, openNowOnly, query.trim().toLowerCase(), serverHits?.size ?? -1].join("|");
+  const pinsForFitRef = useRef(pins);
+  pinsForFitRef.current = pins;
+  const firstFilterRef = useRef(true);
+  useEffect(() => {
+    if (firstFilterRef.current) {
+      firstFilterRef.current = false;
+      return;
+    }
+    const t = setTimeout(() => {
+      setPlace(null);
+      const filtered = !!selectedCategory || verifiedOnly || openNowOnly || !!query.trim();
+      const b = filtered ? boundsOf(pinsForFitRef.current) : null;
+      send(b ? { kind: "fit", bounds: b, maxZoom: 12 } : { kind: "fit", bounds: HOME_BOUNDS });
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
+
+  /* The open place list, resolved against the current filters. */
+  const placeRows = useMemo(() => {
+    if (!place) return [];
+    const visible = new Set(pins.map((p) => p.id));
+    return place.ids
+      .filter((id) => visible.has(id))
+      .map((id) => byId.get(id))
+      .filter((b): b is Business => !!b)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [place, pins, byId]);
+  const placeTitle = useMemo(() => {
+    const first = placeRows[0];
+    if (!first) return "This place";
+    const city = first.city || first.district || "This place";
+    return placeRows.every((b) => (b.city || b.district) === city) ? city : `Around ${city}`;
+  }, [placeRows]);
+
   // List of nearby businesses sorted by distance from user
   const nearbyList = useMemo(() => {
     return pins
@@ -339,9 +411,15 @@ export function MapView({
     return selectedFull && selectedFull.id === selectedId ? { ...base, ...selectedFull } : base;
   }, [byId, selectedId, selectedFull]);
 
-  function pickPin(p: Pin) {
+  function pickPin(p: Pin, fromPlace = false) {
     setSelectedId(p.id);
-    setFocus({ lat: p.lat, lng: p.lng, zoom: p.approximate ? 12 : 14 });
+    if (!fromPlace) setPlace(null);
+    send({ kind: "fly", lat: p.lat, lng: p.lng, zoom: p.approximate ? 12 : 14 });
+  }
+
+  function showOnMap(p: Pin) {
+    setHoverId(p.id);
+    send({ kind: "fly", lat: p.lat, lng: p.lng, zoom: p.approximate ? 12 : 14 });
   }
 
   function runSearch() {
@@ -349,9 +427,10 @@ export function MapView({
     if (!t) return;
     const metro = METROS.find((m) => t.includes(m.name.toLowerCase()));
     if (metro) {
-      setFocus({ lat: metro.lat, lng: metro.lng, zoom: 11 });
-    } else if (pins.length > 0) {
-      setFocus({ lat: pins[0].lat, lng: pins[0].lng, zoom: 12 });
+      send({ kind: "fly", lat: metro.lat, lng: metro.lng, zoom: 11 });
+    } else {
+      const b = boundsOf(pins);
+      if (b) send({ kind: "fit", bounds: b, maxZoom: 12 });
     }
     toast(`${pins.length} business${pins.length === 1 ? "" : "es"} found`, "info");
   }
@@ -484,7 +563,8 @@ export function MapView({
 
         {/* ── Place Details View (When Pin/Business is selected) ──── */}
         {selectedPin && selectedBiz ? (
-          <div className="flex flex-1 flex-col overflow-y-auto">
+          /* On phones the preview is a bottom sheet over the map instead. */
+          <div className="hidden flex-1 flex-col overflow-y-auto lg:flex">
             {/* Back button */}
             <div className="p-3">
               <button
@@ -653,9 +733,17 @@ export function MapView({
               </div>
             </div>
           </div>
-        ) : (
-          /* ── Places List ── */
-          <div className="flex-1 overflow-y-auto divide-y divide-line/60">
+        ) : null}
+        {/* ── Places List ── desktop rail only. On phones the Directory tab already
+            is the list; stacking it above the map pushed the map off-screen, so
+            phones get the map full-height and use the place/preview sheets. */}
+        {(
+          <div
+            className={cn(
+              "hidden flex-1 divide-y divide-line/60 overflow-y-auto lg:block",
+              selectedPin && selectedBiz && "lg:hidden",
+            )}
+          >
             {!index ? (
               <div className="p-8 text-center">
                 <div className="mx-auto size-7 animate-spin rounded-full border-3 border-brand border-t-transparent" />
@@ -688,6 +776,8 @@ export function MapView({
                   <div
                     key={p.id}
                     onClick={() => pickPin(p)}
+                    onMouseEnter={() => setHoverId(p.id)}
+                    onMouseLeave={() => setHoverId((h) => (h === p.id ? null : h))}
                     className={cn(
                       "group flex cursor-pointer items-start gap-3 p-3.5 transition hover:bg-card-2/60",
                       isSelected && "bg-brand/5 ring-2 ring-inset ring-brand",
@@ -740,10 +830,19 @@ export function MapView({
                       </div>
                     </div>
 
-                    {/* Quick Directions Arrow */}
-                    <div className="self-center">
-                      <ArrowRight className="size-4 text-ink-3 group-hover:translate-x-0.5 group-hover:text-brand transition" />
-                    </div>
+                    {/* Show on map, without opening the business */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        showOnMap(p);
+                      }}
+                      className="self-center rounded-lg p-1.5 text-ink-3 transition hover:bg-brand/10 hover:text-brand"
+                      aria-label={`Show ${p.name} on map`}
+                      title="Show on map"
+                    >
+                      <MapPin className="size-4" />
+                    </button>
                   </div>
                 );
               })}
@@ -769,15 +868,22 @@ export function MapView({
       {/* ─────────────────────────────────────────────────────────────
           RIGHT PANEL: Full-Bleed Google Maps Canvas
       ───────────────────────────────────────────────────────────── */}
-      <main className="relative h-[62vh] flex-1 overflow-hidden bg-[#E8EEF6] lg:h-full">
+      <main className="relative h-[calc(100dvh-19rem)] min-h-[380px] flex-1 overflow-hidden bg-[#E8EEF6] lg:h-full lg:min-h-0">
         <MapCanvas
           pins={pins}
           mode={mode}
-          focus={focus ?? { lat: me.lat, lng: me.lng, zoom: pins.length === 1 ? 12 : 5 }}
+          command={command}
+          homeBounds={HOME_BOUNDS}
           selectedId={selectedId}
+          highlightId={hoverId}
           onSelect={(id) => {
             const pin = pins.find((p) => p.id === id);
             if (pin) pickPin(pin);
+          }}
+          onOpenPlace={(pl) => {
+            setSelectedId(null);
+            setPlaceLimit(PLACE_PAGE);
+            setPlace(pl);
           }}
         />
 
@@ -809,7 +915,7 @@ export function MapView({
                       mode === m ? "bg-brand text-white" : "text-ink hover:bg-card-2",
                     )}
                   >
-                    <span>{m === "standard" ? "Google Map" : m}</span>
+                    <span>{m === "standard" ? "Map" : m}</span>
                   </button>
                 ))}
               </div>
@@ -819,11 +925,24 @@ export function MapView({
           {/* Near Me Re-center FAB */}
           <button
             type="button"
-            onClick={() => setFocus({ lat: me.lat, lng: me.lng, zoom: 12 })}
+            onClick={() => send({ kind: "fly", lat: me.lat, lng: me.lng, zoom: 12 })}
             className="flex items-center gap-1.5 rounded-2xl border border-line bg-card/95 px-3 py-2 text-[12px] font-bold text-ink shadow-card backdrop-blur-md transition hover:bg-card"
           >
             <Crosshair className="size-3.5 text-brand" />
             <span>Near me</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPlace(null);
+              send({ kind: "fit", bounds: HOME_BOUNDS });
+            }}
+            className="flex items-center gap-1.5 rounded-2xl border border-line bg-card/95 px-3 py-2 text-[12px] font-bold text-ink shadow-card backdrop-blur-md transition hover:bg-card"
+            aria-label="Reset view"
+          >
+            <RotateCcw className="size-3.5 text-brand" />
+            <span className="hidden sm:inline">Reset view</span>
           </button>
         </div>
 
@@ -831,7 +950,7 @@ export function MapView({
         <div className="absolute bottom-6 right-3.5 hidden flex-col overflow-hidden rounded-2xl border border-line bg-card/95 shadow-card backdrop-blur-md sm:flex">
           <button
             type="button"
-            onClick={() => setFocus((f) => ({ lat: f?.lat ?? me.lat, lng: f?.lng ?? me.lng, zoom: (f?.zoom ?? 10) + 1.5 }))}
+            onClick={() => send({ kind: "zoom", delta: 1 })}
             className="flex size-9 items-center justify-center text-ink transition hover:bg-card-2"
             aria-label="Zoom in"
           >
@@ -840,7 +959,7 @@ export function MapView({
           <div className="h-px w-full bg-line" />
           <button
             type="button"
-            onClick={() => setFocus((f) => ({ lat: f?.lat ?? me.lat, lng: f?.lng ?? me.lng, zoom: Math.max((f?.zoom ?? 10) - 1.5, 3) }))}
+            onClick={() => send({ kind: "zoom", delta: -1 })}
             className="flex size-9 items-center justify-center text-ink transition hover:bg-card-2"
             aria-label="Zoom out"
           >
@@ -848,9 +967,142 @@ export function MapView({
           </button>
         </div>
 
+        {/* ── Place list: every business at one spot ─────────────────
+            A floating panel on desktop, a bottom sheet on phones. */}
+        {place ? (
+          <section
+            key={`${place.lat},${place.lng}`}
+            className="umap-sheet absolute inset-x-0 bottom-0 z-20 flex max-h-[62%] flex-col overflow-hidden rounded-t-3xl border border-line bg-card shadow-card lg:inset-x-auto lg:bottom-auto lg:right-3.5 lg:top-3.5 lg:max-h-[calc(100%-1.75rem)] lg:w-[340px] lg:rounded-3xl"
+            aria-label="Businesses at this place"
+          >
+            <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line lg:hidden" />
+            <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+              <MapPin className="size-4 shrink-0 text-brand" />
+              <h3 className="min-w-0 flex-1 truncate text-[14px] font-black text-ink">
+                {placeTitle} · {placeRows.length.toLocaleString("en-IN")} business{placeRows.length === 1 ? "" : "es"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPlace(null)}
+                className="flex size-7 items-center justify-center rounded-full text-ink-3 hover:bg-card-2 hover:text-ink"
+                aria-label="Close list"
+              >
+                <X className="size-4" />
+              </button>
+            </header>
+            <ul className="min-h-0 flex-1 divide-y divide-line/60 overflow-y-auto overscroll-contain">
+              {placeRows.slice(0, placeLimit).map((b) => {
+                const p = businessToPin(b);
+                return (
+                  <li key={b.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-card-2/60">
+                    <button
+                      type="button"
+                      onClick={() => p && pickPin(p, true)}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    >
+                      <Avatar name={b.name} src={b.logoUrl} size={36} shape="squircle" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1">
+                          <span className="truncate text-[13px] font-bold text-ink">{b.name}</span>
+                          {b.verified || b.gst ? <BadgeCheck className="size-3.5 shrink-0 text-success" /> : null}
+                        </span>
+                        <span className="block truncate text-[11.5px] font-medium text-ink-3">{b.category || "Business"}</span>
+                      </span>
+                    </button>
+                    <Link
+                      href={`/business/${b.slug || b.id}`}
+                      className="shrink-0 rounded-lg p-1.5 text-ink-3 transition hover:bg-brand/10 hover:text-brand"
+                      aria-label={`Open ${b.name}`}
+                    >
+                      <ArrowRight className="size-4" />
+                    </Link>
+                  </li>
+                );
+              })}
+              {placeRows.length === 0 ? (
+                <li className="p-6 text-center text-[12px] font-semibold text-ink-3">No businesses here match the filters.</li>
+              ) : null}
+              {placeRows.length > placeLimit ? (
+                <li className="p-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setPlaceLimit((n) => n + PLACE_PAGE)}
+                    className="inline-flex rounded-xl bg-card-2 px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-card-3"
+                  >
+                    Load more ({(placeRows.length - placeLimit).toLocaleString("en-IN")} left)
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          </section>
+        ) : null}
+
+        {/* ── Business preview card over the map (phones and tablets;
+            on desktop the rail shows the full profile) ── */}
+        {selectedPin && selectedBiz ? (
+          <section
+            key={selectedPin.id}
+            className={cn(
+              "umap-sheet absolute inset-x-0 bottom-0 z-30 rounded-t-3xl border border-line bg-card p-4 shadow-card lg:hidden",
+            )}
+            aria-label="Business preview"
+          >
+            <div className="mx-auto -mt-1.5 mb-3 h-1 w-10 rounded-full bg-line" />
+            <div className="flex items-start gap-3">
+              <Avatar name={selectedBiz.name} src={selectedBiz.logoUrl} size={48} shape="squircle" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="truncate text-[15px] font-black text-ink">{selectedBiz.name}</h3>
+                  {selectedPin.verified ? <BadgeCheck className="size-4 shrink-0 text-success" /> : null}
+                </div>
+                <p className="truncate text-[12px] font-semibold text-ink-2">{selectedPin.category}</p>
+                <p className="truncate text-[11.5px] font-medium text-ink-3">
+                  {[...new Set([selectedBiz.city, selectedBiz.district].filter(Boolean))].join(", ") || "India"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-card-2 hover:text-ink"
+                aria-label="Close preview"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <Link
+                href={`/business/${selectedPin.slug || selectedPin.id}`}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand py-2.5 text-[12.5px] font-bold text-white hover:bg-brand/90"
+              >
+                View business <ArrowRight className="size-3.5" />
+              </Link>
+              {telHref(selectedBiz.phone) ? (
+                <a
+                  href={telHref(selectedBiz.phone) ?? undefined}
+                  className="flex size-10 items-center justify-center rounded-xl border border-line text-brand hover:bg-card-2"
+                  aria-label="Call"
+                >
+                  <Phone className="size-4" />
+                </a>
+              ) : null}
+              {whatsappHref(selectedBiz.phone, whatsappIntro(selectedBiz.name)) ? (
+                <a
+                  href={whatsappHref(selectedBiz.phone, whatsappIntro(selectedBiz.name)) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex size-10 items-center justify-center rounded-xl border border-line text-success hover:bg-card-2"
+                  aria-label="WhatsApp"
+                >
+                  <MessageSquare className="size-4" />
+                </a>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
         {/* ── Bottom Map Badge ────────────────────────────────────── */}
         <div className="absolute bottom-2 left-3 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
-          {pins.length} active business pins · Real Google Maps Live
+          {pins.length} active business pins · Live map
         </div>
       </main>
     </div>

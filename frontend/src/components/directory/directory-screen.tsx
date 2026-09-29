@@ -60,12 +60,12 @@ const ALL_DISTRICTS = "__all__";
 
 const SUBTITLE: Record<View, string> = {
   list: "Discover verified MSME businesses across India — your listing stays pinned first.",
-  map: "Interactive Google Maps view — explore verified businesses and suppliers by category.",
+  map: "Interactive map — explore verified businesses and suppliers by category.",
 };
 
 const VIEWS = [
   { id: "list" as const, label: "Directory", icon: LayoutGrid },
-  { id: "map" as const, label: "Google Map", icon: MapIcon },
+  { id: "map" as const, label: "Maps", icon: MapIcon },
 ];
 
 /* The two ways to browse, above the list. Search cuts across both. */
@@ -793,7 +793,7 @@ export function DirectoryScreen() {
                 onClick={() => changeView("map")}
                 className="inline-flex items-center gap-1.5 text-[12px] font-bold text-brand hover:underline"
               >
-                <MapIcon className="size-3.5" /> View on Google Map →
+                <MapIcon className="size-3.5" /> View on Maps →
               </button>
             </div>
 
