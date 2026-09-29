@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { toastInfo } from "@/lib/feedback";
+import { toastError, toastInfo } from "@/lib/feedback";
 import Animated, {
   FadeIn,
   useAnimatedScrollHandler,
@@ -44,7 +44,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
-  enrollInCourse,
+  enrollInCourseResult,
   fetchCoursesProgress,
   fetchLearningLeaderboard,
   fetchMyCertificates,
@@ -303,10 +303,22 @@ export function LearningHub({
     }
     // Press tick is owned by the Touchable that invoked this; the success tick
     // below is the completion confirm.
+    if (enrolling) return;
     setEnrolling(courseId);
-    const ok = await enrollInCourse(userId, courseId);
-    setEnrolling(null);
+    let ok = false;
+    try {
+      const res = await enrollInCourseResult(userId, courseId);
+      ok = res.ok;
+      if (!res.ok) toastError("Could not enroll", res.error);
+    } finally {
+      setEnrolling(null);
+    }
     if (ok) {
+      /* The course screen caches its own bundle; mark it enrolled too. */
+      const slug = courses.find((c) => c.id === courseId)?.slug;
+      for (const routeKey of [slug, courseId]) {
+        if (routeKey) update<{ enrolled: boolean }>(key("course", routeKey, userId), (cur) => (cur ? { ...cur, enrolled: true } : cur));
+      }
       haptic("success");
       update<typeof hub>(LEARNING_KEY, (cur) =>
         cur

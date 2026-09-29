@@ -39,7 +39,7 @@ import {
 import { btn } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import {
-  enrollInCourse,
+  enrollInCourseResult,
   ensureCertificate,
   extractYoutubeThumbnail,
   fetchCourseBySlug,
@@ -78,7 +78,7 @@ import {
   type XpBurst,
 } from "@/lib/lms-xp";
 import { XpBurstOverlay } from "@/components/learning/xp-burst";
-import { toast, useStore } from "@/lib/store";
+import { markEnrolled, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useLearningPlayer } from "./learning-player-context";
 import { LessonPlayer } from "./lesson-player";
@@ -134,6 +134,11 @@ export function CourseDetail({
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
   const enrolledMap = useStore((s) => s.enrolled);
+  /* Read through a ref inside load(): having the map in load's deps re-ran the
+     whole page load (spinner, enrolled reset to the stale store value) every
+     time any enrolment flag in the store changed, including our own. */
+  const enrolledMapRef = useRef(enrolledMap);
+  enrolledMapRef.current = enrolledMap;
   const { session: miniSession, poppedOut, popOut, dock, close: closeMini } =
     useLearningPlayer();
 
@@ -144,6 +149,7 @@ export function CourseDetail({
   const [enrolled, setEnrolled] = useState(false);
   const [pendingBuyId, setPendingBuyId] = useState<string | null>(null);
   const [buyBusy, setBuyBusy] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
   const [openMods, setOpenMods] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<DetailTab>("overview");
   /* A course link can now point at its curriculum or resources. */
@@ -237,7 +243,7 @@ export function CourseDetail({
         (wanted && c.modules.find((m) => m.lessons.some((l) => l.id === wanted.id))) ||
         c.modules[0];
       setOpenMods(new Set(openModule ? [openModule.id] : []));
-      setEnrolled(!!enrolledMap[c.id]);
+      setEnrolled(!!enrolledMapRef.current[c.id]);
       let completedIds: string[] = [];
       if (authUser?.id && supabase) {
         const { data } = await supabase
@@ -275,7 +281,7 @@ export function CourseDetail({
       );
     }
     setLoading(false);
-  }, [slugOrId, initialShell.title, authUser?.id, enrolledMap]);
+  }, [slugOrId, initialShell.title, authUser?.id]);
 
   useEffect(() => {
     void load();
@@ -535,7 +541,11 @@ export function CourseDetail({
     }
   }
 
-  async function onEnroll() {
+  /* Enrol, then (optionally) open a lesson. Pressing Start / Play / a lesson
+     while not enrolled comes through here with that lesson, so starting a free
+     course enrols silently. Paid and level-gated courses never auto-enrol. */
+  async function onEnroll(openLessonId?: string) {
+    if (enrolling) return;
     if (!authUser?.id || !tree) {
       toast("Sign in to enroll", "danger");
       return;
@@ -551,11 +561,37 @@ export function CourseDetail({
       else void onBuy();
       return;
     }
-    const ok = await enrollInCourse(authUser.id, tree.id);
-    if (ok) {
+    setEnrolling(true);
+    try {
+      const res = await enrollInCourseResult(authUser.id, tree.id);
+      if (!res.ok) {
+        toast(res.error, "danger");
+        return;
+      }
       setEnrolled(true);
-      toast("Enrolled successfully — welcome to the course!", "success");
-    } else toast("Enrollment failed", "danger");
+      markEnrolled(tree.id);
+      if (openLessonId) {
+        openLessonAfterEnroll(openLessonId);
+        if (!res.already) toast("Enrolled — enjoy the course!", "success");
+      } else {
+        toast(res.already ? "You're already enrolled" : "Enrolled successfully — welcome to the course!", "success");
+      }
+    } finally {
+      setEnrolling(false);
+    }
+  }
+
+  /* selectLesson's canPlay still sees the pre-enrol render, so open directly.
+     Drip/sequence locks (lesson.locked) still apply. */
+  function openLessonAfterEnroll(id: string) {
+    const lesson = lessonsFlat.find((item) => item.id === id);
+    if (!lesson || lesson.locked) return;
+    setWatching(true);
+    const module = tree?.modules.find((item) => item.lessons.some((l) => l.id === id));
+    if (module) setOpenMods((previous) => new Set([...previous, module.id]));
+    setActiveLessonId(id);
+    setIsPlayingAudio(false);
+    writeLessonUrl(id);
   }
 
   async function onToggleWishlist() {
@@ -1064,7 +1100,7 @@ export function CourseDetail({
                                   type="button"
                                   onClick={() => {
                                     if (allowed) selectLesson(l.id);
-                                    else void onEnroll();
+                                    else void onEnroll(l.id);
                                   }}
                                   className="group flex w-full items-center justify-between gap-3.5 p-3 sm:p-3.5 text-left transition hover:bg-card-2/80"
                                 >
@@ -1183,7 +1219,7 @@ export function CourseDetail({
                 onClick={() => {
                   if (previewLesson && canPlay(previewLesson)) selectLesson(previewLesson.id);
                   else if (enrolled && resumeLesson) selectLesson(resumeLesson.id);
-                  else void onEnroll();
+                  else void onEnroll(resumeLesson?.id);
                 }}
                 className="group relative aspect-video w-full cursor-pointer overflow-hidden bg-card-2"
                 style={
@@ -1245,20 +1281,22 @@ export function CourseDetail({
                 <div className="space-y-2">
                   <button
                     type="button"
-                    disabled={!total || (isPaid && !enrolled && (buyBusy || !!pendingBuyId))}
+                    disabled={enrolling || !total || (isPaid && !enrolled && (buyBusy || !!pendingBuyId))}
                     onClick={() => {
                       if (enrolled) {
                         if (resumeLesson) selectLesson(resumeLesson.id);
                       } else if (locked) {
                         toast(lockedMessage, "danger");
                       } else {
-                        void onEnroll();
+                        void onEnroll(isPaid ? undefined : resumeLesson?.id);
                       }
                     }}
                     className={cn(btn("primary", "lg", "w-full"), "font-black text-sm shadow-soft")}
                   >
                     {!total
                       ? "Lessons Coming Soon"
+                      : enrolling
+                        ? "Enrolling…"
                       : enrolled
                         ? pct >= 100
                           ? "Review Course"
@@ -1435,10 +1473,10 @@ export function CourseDetail({
               <button
                 type="button"
                 className={btn("primary", "sm")}
-                disabled={isPaid && (buyBusy || !!pendingBuyId)}
+                disabled={enrolling || (isPaid && (buyBusy || !!pendingBuyId))}
                 onClick={() => void onEnroll()}
               >
-                {isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll"}
+                {enrolling ? "Enrolling…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll"}
               </button>
             ) : (
               <span
@@ -1691,8 +1729,8 @@ export function CourseDetail({
                     Enrolling is free and keeps your progress across every chapter.
                   </p>
                 </div>
-                <button type="button" className={btn("primary", "md")} onClick={() => void onEnroll()}>
-                  Enroll free
+                <button type="button" className={btn("primary", "md")} disabled={enrolling} onClick={() => void onEnroll(active.id)}>
+                  {enrolling ? "Enrolling…" : "Enroll free"}
                 </button>
               </div>
             ) : null}

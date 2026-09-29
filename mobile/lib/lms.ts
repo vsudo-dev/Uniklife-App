@@ -1,5 +1,6 @@
 /* LMS data layer — same cloud tables as web (courses, modules, lessons, enrollments). */
 
+import { ENROLL_TIMEOUT_MS, enrollResultFromError, withTimeout, type EnrollResult } from "@/lib/lms-enroll";
 import { supabase } from "@/lib/supabase";
 import {
   audienceAllows,
@@ -600,13 +601,38 @@ export async function fetchCoursesProgress(
   return out;
 }
 
+/**
+ * Enrol the member in a course. Idempotent: an existing enrolment is success.
+ *
+ * Checks for the row first because the level and paid gates are BEFORE INSERT
+ * triggers that fire even when the row already exists; then a plain insert, so
+ * no UPDATE is ever attempted. Never throws and never hangs past
+ * ENROLL_TIMEOUT_MS, so a caller's "Enrolling…" flag always clears.
+ */
+export async function enrollInCourseResult(userId: string, courseId: string): Promise<EnrollResult> {
+  if (!supabase || !userId || !courseId) return { ok: false, error: "Sign in to enroll." };
+  const sb = supabase;
+  const timedOut = { data: null, error: { code: "timeout", message: "" } };
+  try {
+    const existing = await withTimeout(
+      sb.from("enrollments").select("course_id").eq("user_id", userId).eq("course_id", courseId).maybeSingle(),
+      ENROLL_TIMEOUT_MS,
+      timedOut,
+    );
+    if (existing.data) return { ok: true, already: true };
+    const { error } = await withTimeout(
+      sb.from("enrollments").insert({ user_id: userId, course_id: courseId }),
+      ENROLL_TIMEOUT_MS,
+      timedOut,
+    );
+    return enrollResultFromError(error);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : "Could not enroll. Try again in a moment." };
+  }
+}
+
 export async function enrollInCourse(userId: string, courseId: string): Promise<boolean> {
-  if (!supabase || !userId || !courseId) return false;
-  const { error } = await supabase.from("enrollments").upsert({
-    user_id: userId,
-    course_id: courseId,
-  });
-  return !error;
+  return (await enrollInCourseResult(userId, courseId)).ok;
 }
 
 export async function markLessonComplete(userId: string, lessonId: string): Promise<boolean> {

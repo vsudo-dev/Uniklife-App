@@ -2972,6 +2972,13 @@ export function toggleEnroll(id: string) {
   void persistMembership("enrollments", "course_id", id, nowEnrolled);
 }
 
+/** Record an enrolment the server has already accepted. Never toggles and never
+    writes: the caller did the insert (see enrollInCourseResult). */
+export function markEnrolled(id: string) {
+  if (state.enrolled[id]) return;
+  set((s) => ({ ...s, enrolled: { ...s.enrolled, [id]: true } }));
+}
+
 /* Per-course lesson completion — courseId → completed lesson ids.
    Progress % is derived in the UI from the known lesson count. */
 export function toggleLesson(courseId: string, lessonId: string) {

@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { storage } from "@/lib/storage";
-import { key } from "@/lib/query-cache";
+import { key, update as updateCache } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
@@ -45,7 +45,7 @@ import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LessonPlayer } from "@/components/lesson-player";
 import { XpBurstOverlay } from "@/components/xp-burst";
 import {
-  enrollInCourse,
+  enrollInCourseResult,
   fetchCompletedLessonIds,
   fetchCourseBySlug,
   lessonTypeIcon,
@@ -80,7 +80,7 @@ import { useTheme } from "@/providers/theme-provider";
 import { usePlayer } from "@/providers/player-provider";
 import { haptic } from "@/lib/haptics";
 import { cancelPurchase, myPurchases, requestPurchase } from "@/lib/purchases";
-import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
+import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
 
@@ -439,9 +439,20 @@ export default function CourseDetailScreen() {
     });
   }, [active, tree, enrolled, userId, watching]);
 
-  async function onEnroll() {
+  /* Enrol, then (optionally) open a lesson. Starting a lesson on a free course
+     comes through here with that lesson, so the member is enrolled silently.
+     Paid and level-gated courses never auto-enrol. */
+  async function onEnroll(openLesson?: LmsLesson) {
+    if (enrolling) return;
     if (!userId || !tree) {
       toastInfo("Sign in required", "Sign in to enroll in this course.");
+      return;
+    }
+    if (locked) {
+      toastInfo(
+        `This course is for ${courseAudienceLabel(tree)}`,
+        "Ask your Uniklife mentor about joining that programme.",
+      );
       return;
     }
     if (isPaid) {
@@ -450,13 +461,30 @@ export default function CourseDetailScreen() {
       return;
     }
     setEnrolling(true);
-    const ok = await enrollInCourse(userId, tree.id);
-    setEnrolling(false);
-    if (ok) {
+    try {
+      const res = await enrollInCourseResult(userId, tree.id);
+      if (!res.ok) {
+        toastError("Could not enroll", res.error);
+        return;
+      }
       setEnrolled(true);
-      toastSuccess("Enrolled", "Start learning — pick a lesson below.");
-    } else {
-      toastError("Enrollment failed", "Check your connection and try again.");
+      /* The course bundle and the hub are cached; without this a revalidation
+         or a revisit within the TTL put "Enroll" back on screen. */
+      const courseId = tree.id;
+      updateCache<{ enrolled: boolean }>(key("course", String(slug), userId), (cur) =>
+        cur ? { ...cur, enrolled: true } : cur,
+      );
+      updateCache<{ enrolledIds: string[] }>(key("learning-hub", userId), (cur) =>
+        cur && !cur.enrolledIds.includes(courseId) ? { ...cur, enrolledIds: [...cur.enrolledIds, courseId] } : cur,
+      );
+      if (openLesson && !openLesson.locked) {
+        openLessonNow(openLesson);
+        if (!res.already) toastSuccess("Enrolled", "Enjoy the course.");
+      } else if (!openLesson) {
+        toastSuccess(res.already ? "Already enrolled" : "Enrolled", "Start learning — pick a lesson below.");
+      }
+    } finally {
+      setEnrolling(false);
     }
   }
 
@@ -523,14 +551,8 @@ export default function CourseDetailScreen() {
     if (!canPlay(l)) {
       const copy = lessonLockCopy(l, { enrolled, lessons: lessonsFlat, modules: tree?.modules, cohortStartAt });
       if (!enrolled || copy?.kind === "enroll") {
-        const ok = await confirm({
-          title: "Lesson locked",
-          message: "Enroll in this course to unlock all lessons and chapters.",
-          confirmLabel: "Enroll",
-          cancelLabel: "Cancel",
-          tone: "brand",
-        });
-        if (ok) void onEnroll();
+        /* Starting a lesson enrols (free courses) or explains why it can't. */
+        void onEnroll(l);
         return;
       }
       haptic("warning");
@@ -545,6 +567,10 @@ export default function CourseDetailScreen() {
       toastInfo(copy?.kind === "scheduled" ? "Coming soon" : "Locked", copy?.label ?? "This lesson is not open yet.");
       return;
     }
+    openLessonNow(l);
+  }
+
+  function openLessonNow(l: LmsLesson) {
     setWatching(true);
     const module = tree?.modules.find(item => item.lessons.some(lesson => lesson.id === l.id));
     if(module) setOpenMods(previous => new Set([...previous, module.id]));
@@ -620,7 +646,7 @@ export default function CourseDetailScreen() {
             onPress={() => {
               if (previewLesson && canPlay(previewLesson)) void selectLesson(previewLesson);
               else if (enrolled && resumeLesson) void selectLesson(resumeLesson);
-              else void onEnroll();
+              else void onEnroll(resumeLesson ?? undefined);
             }}
             style={{
               width: "100%",
@@ -929,7 +955,7 @@ export default function CourseDetailScreen() {
                   "Ask your Uniklife mentor about joining that programme.",
                 );
               } else {
-                void onEnroll();
+                void onEnroll(resumeLesson ?? undefined);
               }
             }}
           >
@@ -1055,7 +1081,7 @@ export default function CourseDetailScreen() {
                 {active ? active.title : "Select a lesson"}
               </Text>
               {!enrolled && (
-                <Touchable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
+                <Touchable style={s.posterEnroll} onPress={() => void onEnroll(active ?? undefined)} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
                     {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll free"}
                   </Text>

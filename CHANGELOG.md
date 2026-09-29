@@ -11,6 +11,34 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
 
+### Fixed — Course enrollment stuck on "Enrolling…" (web + app)
+
+**Deployed 2026-09-29:** web `f7755e75`, app OTA group `6540179a` (runtime 1.6.0, Android + iOS). Note: `npm run ota -- "message"` still fails on Windows because the message is re-split into words; run `npx eas-cli update --channel production --environment production --non-interactive --message "..."` directly. No migration: the database side was checked on the live DB and is sound (`enrollments` PK `(course_id, user_id)`, own-row RLS policy for all commands, level and paid gates as BEFORE INSERT triggers; no member has lesson progress or views without an enrollment row). The faults were all in the clients.
+
+Root causes:
+
+- **The "Enrolling…" flag had no `finally`** (app course screen and Learning hub). It was set, then the enroll call awaited, then cleared. A thrown or hung request (e.g. a stalled token refresh on a phone) left the button on "Enrolling…" / "Please wait…" for good.
+- **The app's course screen forgot the enrolment.** The course bundle (course + "am I enrolled") is cached; enrolling set local state only, so the next revalidation or a revisit within the cache window put "Enroll" back. The hub updated its own cache but not the course screen's, and the course screen did not update the hub's.
+- **The web Learning catalogue un-enrolled people.** After a successful enroll it called `toggleEnroll`, which *flips* the store flag and writes again: for a course already marked in the store it deleted the enrollment row that had just been inserted; otherwise it inserted a duplicate and silently failed.
+- **The web course page reloaded itself on every enrolment change** (`load` depended on the store's enrolled map), briefly resetting the button to the stale store value, and never wrote the new enrolment into the store, so "My learning" and catalogue cards lagged.
+- **Every refusal read as a network error.** The enroll call returned a bare boolean, so the level gate ("not open to BOSS members"), the paid gate and a duplicate row all showed "Enrollment failed — check your connection". It also used an upsert, which on an existing row needs an UPDATE and still fires the insert gates.
+
+What changed:
+
+- New `enrollInCourseResult` (web + app): checks for an existing row first (already enrolled = success), then a plain insert; a duplicate (23505) is success; gate errors become readable messages; never throws and gives up after 15 s. `enrollInCourse` stays as a boolean wrapper.
+- Every enroll button now uses `try/finally`, shows "Enrolling…" only while the request is in flight, is disabled meanwhile, and shows the real error in a toast.
+- **Starting a free course enrolls automatically.** Pressing Start / Continue, the cover play button, or any lesson in the curriculum while not enrolled enrolls silently and opens that lesson (the app no longer asks "Lesson locked — Enroll?"). Paid courses still go to the purchase request; level-gated courses still show the "This course is for …" message; drip/sequence locks still apply.
+- Enrolled state is written everywhere at once: web store (`markEnrolled`, which never toggles), app course cache and Learning-hub cache.
+
+### Key files
+
+- `frontend/src/lib/lms-enroll.ts` (new, + `lms-enroll.test.ts`, registered in `vitest.config.mts`), `mobile/lib/lms-enroll.ts` (mirror)
+- `frontend/src/lib/lms.ts`, `mobile/lib/lms.ts` — `enrollInCourseResult`
+- `frontend/src/lib/store.ts` — `markEnrolled`
+- `frontend/src/components/learning/course-detail.tsx`, `frontend/src/components/learning/learning-screen.tsx`
+- `mobile/app/course/[slug].tsx`, `mobile/components/learning-hub.tsx`
+- JS only; ships to the app over the air. No migration (none written, none applied).
+
 ### Added — Edit post rebuilt (web + app)
 
 The owner found editing a post "very simple and hard to understand". The

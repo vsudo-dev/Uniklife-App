@@ -28,7 +28,7 @@ import { Chip } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LearningLeaderboard } from "@/components/learning/learning-leaderboard";
 import {
-  enrollInCourse,
+  enrollInCourseResult,
   fetchMyCertificates,
   fetchMyLearningScore,
   fetchPublishedCourses,
@@ -54,7 +54,7 @@ import {
   loadCourseProgress,
   type CourseProgressSummary,
 } from "@/lib/lms-watch-progress";
-import { toast, toggleEnroll, useStore } from "@/lib/store";
+import { markEnrolled, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { ScrollChips } from "@/components/ui/scroll-chips";
 
@@ -300,16 +300,19 @@ export function LearningScreen() {
     }
     if (busyRef.current.has(courseId)) return;
     busyRef.current.add(courseId);
-    const ok = await enrollInCourse(authUser.id, courseId).finally(() =>
+    const res = await enrollInCourseResult(authUser.id, courseId).finally(() =>
       busyRef.current.delete(courseId),
     );
-    if (!ok) {
-      toast("Enrollment failed — check connection", "danger");
+    if (!res.ok) {
+      toast(res.error, "danger");
       return;
     }
-    toggleEnroll(courseId);
+    /* markEnrolled, not toggleEnroll: toggleEnroll flips the flag and writes
+       again, so a course already true in the store was un-enrolled (its row
+       deleted) straight after a successful insert. */
+    markEnrolled(courseId);
     setEnrolledIds((ids) => (ids.includes(courseId) ? ids : [...ids, courseId]));
-    toast("Enrolled — open course to start learning!", "success");
+    toast(res.already ? "You're already enrolled — open the course to continue" : "Enrolled — open course to start learning!", "success");
   }
 
   async function onToggleWishlist(courseId: string) {
