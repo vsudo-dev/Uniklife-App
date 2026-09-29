@@ -824,5 +824,14 @@ export function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.seq]);
 
-  return <div ref={containerRef} className="umap absolute inset-0 select-none" />;
+  // Inline position, not classes: maplibre-gl.css sets .maplibregl-map
+  // { position: relative } on this element, which silently beat "absolute
+  // inset-0" and left the map 0px tall on phones.
+  return (
+    <div
+      ref={containerRef}
+      className="umap select-none"
+      style={{ position: "absolute", inset: 0 }}
+    />
+  );
 }

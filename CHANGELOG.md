@@ -13,6 +13,8 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ### Fixed — Directory map was a blank grey box on phones (mobile web)
 
+**Follow-up (the first fix was not enough):** reproduced at phone size in a real browser; the map element was still 0px tall because `maplibre-gl.css` sets `.maplibregl-map { position: relative }` on the very element, silently overriding the `absolute inset-0` classes. The container now sets `position: absolute; inset: 0` inline, which the stylesheet cannot override. Verified: map 378×535 at Pixel 7 size with tiles and cluster bubbles drawn. Deployed as web `5a612f2c`.
+
 On a phone, Directory → Maps showed an empty grey panel: no tiles, no zoom
 controls, only the pin count. Cause: on phones the map's box was a stretched
 flex child (`flex-1`) with no definite height. The map element inside sized
