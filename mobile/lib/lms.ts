@@ -2,6 +2,7 @@
 
 import { ENROLL_TIMEOUT_MS, enrollResultFromError, withTimeout, type EnrollResult } from "@/lib/lms-enroll";
 import { supabase } from "@/lib/supabase";
+import { isEmbedOnly, resolveDirect, resolveEmbed } from "@/lib/video-embed";
 import {
   audienceAllows,
   describeAudience,
@@ -10,7 +11,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
 export type CourseStatus = "draft" | "published" | "archived";
 export type ResourceKind = "file" | "link" | "download" | "slide";
@@ -166,6 +167,18 @@ export function resolvePlayback(
 ): { mode: "iframe" | "video" | "link"; src: string } {
   if (!url) return { mode: "link", src: "" };
   const p = provider || detectVideoProvider(url);
+
+  // Encrypted lesson: played natively; the real stream URL comes from the server.
+  if (p === "secure") return { mode: "video", src: url };
+
+  // Recognised by what the link IS, whatever provider was picked: Google Drive, Loom,
+  // Wistia, Dailymotion, … are player pages (the WebView embeds them); a Dropbox share
+  // link is rewritten to the file itself.
+  const direct = resolveDirect(url);
+  if (direct) return { mode: "video", src: direct };
+  const embed = resolveEmbed(url);
+  if (embed && isEmbedOnly(embed)) return { mode: "iframe", src: embed.src };
+  if (embed && p !== "mp4" && p !== "upload") return { mode: "iframe", src: embed.src };
 
   if (p === "youtube") {
     const id =

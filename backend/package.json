@@ -10,9 +10,13 @@
     "db:diff": "supabase db diff",
     "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
     "db:push": "supabase db push",
-    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification storage comm-gateway admin-ops auth-otp integrations integrations-dispatch api-gateway admin-import events-payment-webhook"
+    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification storage comm-gateway admin-ops auth-otp integrations integrations-dispatch api-gateway admin-import events-payment-webhook lesson-stream"
   },
   "devDependencies": {
     "supabase": "^2.109.1"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1145.0",
+    "@aws-sdk/lib-storage": "^3.1145.0"
   }
 }

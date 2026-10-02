@@ -15,11 +15,24 @@ import {
   VolumeOff,
 } from "@/components/learning/player-icons";
 import { detectVideoProvider, type VideoProvider } from "@/lib/lms";
+import {
+  fetchLessonStream,
+  loadHlsJs,
+  startSecureHls,
+  type QualityLevel,
+  type SecureHls,
+} from "@/lib/secure-stream";
 import { cn } from "@/lib/utils";
+import { vimeoParts } from "@/lib/video-embed";
+import { SecureWatermark } from "./secure-watermark";
 
 type Props = {
   url: string;
   provider?: VideoProvider | null;
+  /** Provider "secure": the lesson to stream. Access is decided server-side. */
+  lessonId?: string;
+  /** Text drawn faintly over secure video — the viewer's email. */
+  watermark?: string;
   title?: string;
   posterUrl?: string;
   className?: string;
@@ -60,7 +73,7 @@ function ytId(url: string): string | null {
 }
 
 function vimeoId(url: string): string | null {
-  return url.match(/vimeo\.com\/(?:video\/)?(\d+)/)?.[1] ?? null;
+  return vimeoParts(url)?.id ?? null;
 }
 
 function isHls(url: string) {
@@ -92,6 +105,8 @@ function resolveEngine(url: string, provider?: VideoProvider | null): Engine {
 export function NativeMediaPlayer({
   url,
   provider,
+  lessonId,
+  watermark,
   title,
   posterUrl,
   className,
@@ -127,8 +142,16 @@ export function NativeMediaPlayer({
   const progressIntervalRef = useRef(progressIntervalMs);
   const lastProgressEmit = useRef(0);
 
-  const engine = url?.trim() ? resolveEngine(url, provider) : null;
+  /* Secure lessons have no public URL to play: the stream is requested by lesson
+     id and the server decides whether this member may watch. */
+  const secure = provider === "secure" && !!lessonId;
+  const engine: Engine | null = secure ? "file" : url?.trim() ? resolveEngine(url, provider) : null;
   engineRef.current = engine;
+  const secureRef = useRef<SecureHls | null>(null);
+  const [levels, setLevels] = useState<QualityLevel[]>([]);
+  const [quality, setQuality] = useState(-1); // -1 = auto
+  const [activeLevel, setActiveLevel] = useState(-1);
+  const [qualityOpen, setQualityOpen] = useState(false);
 
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -138,7 +161,7 @@ export function NativeMediaPlayer({
   const [duration, setDuration] = useState(0);
   const [rate, setRate] = useState(1);
   const [chromeOn, setChromeOn] = useState(true);
-  const [buffering, setBuffering] = useState(!!url);
+  const [buffering, setBuffering] = useState(!!url || secure);
   const [error, setError] = useState<string | null>(null);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -186,9 +209,9 @@ export function NativeMediaPlayer({
     setChromeOn(true);
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => {
-      if (playingRef.current && !speedOpen) setChromeOn(false);
+      if (playingRef.current && !speedOpen && !qualityOpen) setChromeOn(false);
     }, 2800);
-  }, [speedOpen]);
+  }, [speedOpen, qualityOpen]);
 
   /** Stable progress emitter — never put this in media-effect deps. */
   const emitProgress = useCallback((t: number, d: number) => {
@@ -462,6 +485,7 @@ export function NativeMediaPlayer({
 
   const togglePip = useCallback(async () => {
     bumpChrome();
+    if (secure) return; // picture-in-picture would lift the video out from under the watermark
     const e = engineRef.current;
     try {
       if (e === "file" && videoRef.current) {
@@ -480,7 +504,7 @@ export function NativeMediaPlayer({
       /* browser refused PiP */
     }
     onPopOut?.();
-  }, [bumpChrome, onPopOut]);
+  }, [bumpChrome, onPopOut, secure]);
 
   const toggleFs = useCallback(async () => {
     bumpChrome();
@@ -618,11 +642,14 @@ export function NativeMediaPlayer({
 
   /* ---------- FILE / HLS ---------- */
   useEffect(() => {
-    if (engine !== "file" || !url) return;
+    if (engine !== "file" || (!url && !secure)) return;
     const el = videoRef.current;
     if (!el) return;
 
     setError(null);
+    setLevels([]);
+    setQuality(-1);
+    setActiveLevel(-1);
     setBuffering(true);
     setReady(false);
     setPlaying(false);
@@ -636,6 +663,45 @@ export function NativeMediaPlayer({
 
     async function wire() {
       if (!el) return;
+      if (secure && lessonId) {
+        // Always hls.js, never the browser's native HLS: only hls.js can put
+        // the token on each request. (iPhone Safari supports it via Managed
+        // Media Source from iOS 17.1; older iOS is told to update.)
+        const r = await fetchLessonStream(lessonId);
+        if (cancelled) return;
+        if (!r.ok) {
+          setError(r.message);
+          setBuffering(false);
+          return;
+        }
+        try {
+          const Hls = await loadHlsJs();
+          if (cancelled) return;
+          if (!Hls?.isSupported()) {
+            setError("This browser can't play protected video. Please update it, or use a recent Chrome, Edge, Firefox or Safari.");
+            setBuffering(false);
+            return;
+          }
+          secureRef.current = startSecureHls({
+            Hls,
+            video: el,
+            lessonId,
+            session: r.session,
+            startHeight: 480,
+            onLevels: setLevels,
+            onLevelSwitch: setActiveLevel,
+            onError: (m) => {
+              setError(m);
+              setBuffering(false);
+            },
+          });
+        } catch {
+          setError("This video could not be played");
+          setBuffering(false);
+        }
+        el.playbackRate = rateRef.current;
+        return;
+      }
       if (isHls(url) && !el.canPlayType("application/vnd.apple.mpegurl")) {
         try {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -748,12 +814,14 @@ export function NativeMediaPlayer({
       } catch {
         /* ignore */
       }
+      secureRef.current?.destroy();
+      secureRef.current = null;
       el.removeAttribute("src");
       el.load();
     };
     // Only re-init when media identity changes (never on parent re-render).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, url]);
+  }, [engine, url, secure, lessonId]);
 
   /* ---------- YOUTUBE ---------- */
   useEffect(() => {
@@ -947,7 +1015,9 @@ export function NativeMediaPlayer({
         if (dead || !surfaceRef.current) return;
         surfaceRef.current.innerHTML = "";
         const iframe = document.createElement("iframe");
-        iframe.src = `https://player.vimeo.com/video/${id}?controls=0&title=0&byline=0&portrait=0&playsinline=1&dnt=1`;
+        // Unlisted videos (vimeo.com/<id>/<hash>) only play with their hash.
+        const hash = vimeoParts(url)?.hash;
+        iframe.src = `https://player.vimeo.com/video/${id}?${hash ? `h=${hash}&` : ""}controls=0&title=0&byline=0&portrait=0&playsinline=1&dnt=1`;
         iframe.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
         iframe.allow = "autoplay; fullscreen; picture-in-picture";
         surfaceRef.current.appendChild(iframe);
@@ -1035,7 +1105,7 @@ export function NativeMediaPlayer({
   const progress = duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
   const bufferedPct =
     duration > 0 ? Math.max(progress, Math.min(100, (buffered / duration) * 100)) : 0;
-  const showPip = engine === "file" || !!onPopOut;
+  const showPip = !secure && (engine === "file" || !!onPopOut);
 
   /* ── Compact mini chrome: play / pause / mute / close only ─────────── */
   if (compact) {
@@ -1050,6 +1120,7 @@ export function NativeMediaPlayer({
         )}
         role="application"
         aria-label={title || "Mini player"}
+        onContextMenu={secure ? (e) => e.preventDefault() : undefined}
       >
         <div className="absolute inset-0">
           {engine === "file" ? (
@@ -1061,6 +1132,8 @@ export function NativeMediaPlayer({
               muted={muted}
               controls={false}
               disablePictureInPicture
+              controlsList={secure ? "nodownload noremoteplayback" : undefined}
+              disableRemotePlayback={secure || undefined}
             />
           ) : (
             <div
@@ -1069,6 +1142,8 @@ export function NativeMediaPlayer({
             />
           )}
         </div>
+
+        {secure && watermark ? <SecureWatermark text={watermark} /> : null}
 
         {posterUrl && !ready && !error && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -1195,6 +1270,7 @@ export function NativeMediaPlayer({
       role="application"
       aria-label={title || "Video player"}
       aria-keyshortcuts="Space K F M I ArrowLeft ArrowRight J L"
+      onContextMenu={secure ? (e) => e.preventDefault() : undefined}
     >
       <div className="absolute inset-0">
         {engine === "file" ? (
@@ -1205,6 +1281,9 @@ export function NativeMediaPlayer({
             poster={posterUrl || undefined}
             muted={muted}
             controls={false}
+            disablePictureInPicture={secure || undefined}
+            controlsList={secure ? "nodownload noremoteplayback" : undefined}
+            disableRemotePlayback={secure || undefined}
             onDoubleClick={(e) => {
               e.stopPropagation();
               void toggleFs();
@@ -1217,6 +1296,8 @@ export function NativeMediaPlayer({
           />
         )}
       </div>
+
+      {secure && watermark ? <SecureWatermark text={watermark} /> : null}
 
       {posterUrl && !ready && !error && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -1504,11 +1585,53 @@ export function NativeMediaPlayer({
           </span>
 
           <div className="relative ml-auto flex items-center">
+            {secure && levels.length > 1 ? (
+              <div className="relative">
+                <CtrlBtn
+                  label="Video quality"
+                  onClick={() => {
+                    bumpChrome();
+                    setSpeedOpen(false);
+                    setQualityOpen((v) => !v);
+                  }}
+                >
+                  <Gear className="size-[18px]" />
+                  <span className="px-0.5 text-[12px] font-bold tabular-nums">
+                    {quality === -1
+                      ? `Auto${activeLevel >= 0 && levels[activeLevel] ? ` · ${levels[activeLevel].label}` : ""}`
+                      : levels[quality]?.label}
+                  </span>
+                </CtrlBtn>
+                {qualityOpen && (
+                  <div className="absolute right-0 bottom-full z-40 mb-2 min-w-[8rem] overflow-hidden rounded-lg bg-black/92 py-1 shadow-lg ring-1 ring-white/10 backdrop-blur-md">
+                    {[{ index: -1, label: "Auto" }, ...[...levels].reverse()].map((l) => (
+                      <button
+                        key={l.index}
+                        type="button"
+                        onClick={() => {
+                          setQuality(l.index);
+                          secureRef.current?.setLevel(l.index);
+                          setQualityOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[12px] font-semibold transition",
+                          l.index === quality ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10",
+                        )}
+                      >
+                        <span>{l.label}</span>
+                        {l.index === quality ? <span className="text-[10px] text-white/50">✓</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
             <div className="relative">
               <CtrlBtn
                 label="Playback speed"
                 onClick={() => {
                   bumpChrome();
+                  setQualityOpen(false);
                   setSpeedOpen((v) => !v);
                 }}
               >

@@ -24,7 +24,16 @@
 
 import type { JourneyKey } from "@/lib/uniklife";
 
-export type UserStatus = "active" | "suspended" | "pending" | "banned";
+/** `suspended` is shown to staff as "On hold"; `deactivated` is closed-but-kept. */
+export type UserStatus = "active" | "suspended" | "pending" | "banned" | "deactivated";
+
+export const USER_STATUS_LABEL: Record<UserStatus, string> = {
+  active: "active",
+  pending: "pending",
+  suspended: "on hold",
+  deactivated: "deactivated",
+  banned: "banned",
+};
 
 export type AdminUser = {
   id?: string;

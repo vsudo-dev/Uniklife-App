@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { FRAME_HOSTS } from "./src/lib/video-embed";
 
 /* Supabase origins — used for connect-src (REST + Realtime websocket).
  *
@@ -132,9 +133,28 @@ const cspDirectives = [
   // Razorpay Standard Checkout renders its payment UI in an iframe. PDFs
   // preview in iframes straight off storage; office docs render via the
   // Microsoft Office web viewer.
-  // Post bodies embed players for links members paste: YouTube, Instagram
-  // (reels/posts/IGTV) and Vimeo.
-  `frame-src 'self' https://*.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://www.instagram.com https://player.vimeo.com https://www.google.com https://maps.google.com`,
+  // Post bodies embed players for links members paste: Instagram (reels/posts/IGTV)
+  // and the video services below.
+  //
+  // FRAME_HOSTS (src/lib/video-embed.ts) is every host a lesson-video embed can land
+  // on — YouTube, Vimeo, Google Drive, Loom, Wistia, Dailymotion, Streamable,
+  // Facebook, Bunny, Cloudflare Stream, Vidyard. It is one list on purpose: a host
+  // missing here is not a quiet degradation, the browser replaces the video with
+  // "This content is blocked" (that is what a Google Drive link did while
+  // drive.google.com was absent). A test pins that every embed the resolver can
+  // produce is covered.
+  `frame-src ${[
+    "'self'",
+    "https://*.razorpay.com",
+    SUPABASE_ORIGIN,
+    "https://view.officeapps.live.com",
+    "https://www.instagram.com",
+    "https://www.google.com",
+    "https://maps.google.com",
+    ...FRAME_HOSTS,
+  ]
+    .filter((h, i, all) => all.indexOf(h) === i)
+    .join(" ")}`,
   "frame-ancestors 'self'",
   "base-uri 'self'",
   // Razorpay's non-iframe fallback posts a form to its own origin.

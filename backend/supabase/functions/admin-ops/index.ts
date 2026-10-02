@@ -9,6 +9,22 @@
 
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { callerUser, hasStaffPermission, serviceClient } from "../_shared/staff.ts";
+import {
+  applyMemberships,
+  auditMembershipChanges,
+  batchOf,
+  clean as cleanStr,
+  ensureBatch,
+  loadBatches,
+  loadTiers,
+  normCode,
+  parseDay,
+  parseMonths,
+  parseValidUntil,
+  snapshot,
+  tierOf,
+  type MembershipRow,
+} from "../_shared/membership.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -41,6 +57,30 @@ Deno.serve(async (req) => {
     uniklife_journey?: string;
     /** set_signup_policy */
     enabled?: boolean;
+    /** update_user_details */
+    fields?: Record<string, unknown>;
+    /** set_account_state: active | pending | suspended | deactivated | banned */
+    state?: string;
+    /** delete_user_profile: the member's email, typed by the admin */
+    confirm_email?: string;
+    /** delete_business: the business name, typed by the admin */
+    confirm_name?: string;
+    /** notes_* */
+    subject_type?: string;
+    subject_id?: string;
+    note_id?: string;
+    text?: string;
+    pinned?: boolean;
+    /** batches / tiers / bulk member update (migration 0276) */
+    batch_id?: string;
+    tier_key?: string;
+    patch?: Record<string, unknown>;
+    batch?: string | null;
+    membership_tier?: string;
+    valid_until?: string;
+    validity_months?: number | string;
+    create_batch?: boolean;
+    recompute_validity?: boolean;
   };
   try {
     body = await req.json();
@@ -50,6 +90,27 @@ Deno.serve(async (req) => {
 
   const action = body.action ?? "";
   const sb = serviceClient();
+
+  /** Adds `actor_name` to audit/note rows so the UI can say who did something. */
+  async function withActors<T extends Record<string, unknown>>(
+    rows: T[],
+    keys: string[] = ["actor_id"],
+  ): Promise<(T & Record<string, unknown>)[]> {
+    const ids = [...new Set(rows.flatMap((r) => keys.map((k) => r[k]).filter((v): v is string => typeof v === "string")))];
+    const names = new Map<string, string>();
+    if (ids.length) {
+      const { data } = await sb.from("profiles").select("id, name").in("id", ids);
+      for (const p of data ?? []) names.set(String((p as { id: string }).id), String((p as { name?: string }).name ?? ""));
+    }
+    return rows.map((r) => {
+      const out: Record<string, unknown> = { ...r };
+      for (const k of keys) {
+        const v = r[k];
+        out[k.replace(/_id$/, "_name")] = typeof v === "string" ? names.get(v) || null : null;
+      }
+      return out as T & Record<string, unknown>;
+    });
+  }
 
   /* ---- add one member by hand -------------------------------------------
      The counterpart to closing public signup: if nobody can register
@@ -81,6 +142,31 @@ Deno.serve(async (req) => {
     if (!LEVELS.includes(level)) {
       return json({ error: `Level must be one of ${LEVELS.join(", ").toUpperCase()}` }, 400);
     }
+
+    /* Batch, membership and LMS validity — all checked BEFORE the account is created, so a
+       typo in any of them leaves nothing half-made. */
+    const wantBatch = cleanStr(body.batch);
+    const wantTier = cleanStr(body.membership_tier);
+    const [tierList, batchList] = await Promise.all([loadTiers(sb), loadBatches(sb)]);
+    let memberTier: string | null = null;
+    if (wantTier) {
+      memberTier = tierOf(wantTier, tierList);
+      if (!memberTier) {
+        return json({ error: `Unknown membership "${wantTier}" (expected ${tierList.filter((t) => t.active).map((t) => t.name).join(", ")})` }, 400);
+      }
+    }
+    let memberBatchId: string | null = null;
+    if (wantBatch) {
+      const b = batchOf(wantBatch, batchList);
+      if (b) memberBatchId = b.id;
+      else if (body.create_batch !== true) {
+        return json({ error: `Unknown batch "${wantBatch}". Create it first, or tick "create this batch".` }, 400);
+      }
+    }
+    const untilParsed = parseValidUntil(body.valid_until);
+    if (!untilParsed.ok) return json({ error: untilParsed.error }, 400);
+    const monthsParsed = parseMonths(body.validity_months);
+    if (!monthsParsed.ok) return json({ error: monthsParsed.error }, 400);
 
     // Already a member? Say so plainly rather than creating a second account.
     const { data: existing } = await sb.from("profiles").select("id").eq("email", email).maybeSingle();
@@ -126,6 +212,23 @@ Deno.serve(async (req) => {
       return json({ error: pErr.message }, 500);
     }
 
+    // Batch / membership / validity. The member exists either way, so a failure here is
+    // reported, not rolled back.
+    let membershipNote: string | null = null;
+    if (wantBatch || memberTier || untilParsed.value || monthsParsed.value) {
+      if (wantBatch && !memberBatchId) memberBatchId = await ensureBatch(sb, wantBatch, user.id);
+      const mr: MembershipRow = { id: newId, source: "manual" };
+      if (memberBatchId) mr.batch_id = memberBatchId;
+      if (memberTier) mr.tier = memberTier;
+      if (untilParsed.value) mr.valid_until = untilParsed.value;
+      else if (monthsParsed.value) mr.months = monthsParsed.value;
+      const applied = await applyMemberships(sb, [mr], user.id, { recompute_on_change: body.recompute_validity !== false });
+      if (applied.error) membershipNote = `Member added, but batch / membership could not be saved: ${applied.error}`;
+      else if ((applied.data?.validity_skipped_past ?? 0) > 0) {
+        membershipNote = "The batch's access period has already ended, so no LMS end date was set. Set one by hand if needed.";
+      }
+    }
+
     await sb.from("audit_logs").insert({
       actor_id: user.id,
       action: "Member added by staff",
@@ -134,7 +237,7 @@ Deno.serve(async (req) => {
       meta: { email, level, handle },
     });
 
-    return json({ ok: true, user_id: newId, email, handle });
+    return json({ ok: true, user_id: newId, email, handle, note: membershipNote });
   }
 
   /* ---- the public-signup switch ----------------------------------------- */
@@ -178,16 +281,486 @@ Deno.serve(async (req) => {
     return json({ ok: true, public_signup_enabled: enabled });
   }
 
+  /* ---- edit a member's details -------------------------------------------
+     Name, handle, city and the like are plain profile columns, but email and
+     phone are also the member's LOGIN identity in auth.users, which only the
+     service role can change. Both are moved together: auth first (it is the
+     one that can be refused, e.g. an address already registered), then the
+     profile, and the auth change is rolled back if the profile write fails so
+     the two never disagree about who this person is. */
+  if (action === "update_user_details") {
+    const can =
+      (await hasStaffPermission(user, "users.write")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden — users.write required" }, 403);
+
+    const uid = body.user_id?.trim();
+    if (!uid) return json({ error: "user_id required" }, 400);
+
+    const f = (body.fields ?? {}) as Record<string, unknown>;
+    const { data: before } = await sb
+      .from("profiles")
+      .select("name, email, phone, handle, city, district, company, industry, website, bio, verified, trust_score")
+      .eq("id", uid)
+      .maybeSingle();
+    if (!before) return json({ error: "No such member" }, 404);
+
+    const patch: Record<string, unknown> = {};
+    const text = (k: string, max: number) => {
+      if (!(k in f)) return;
+      const v = String(f[k] ?? "").trim().slice(0, max);
+      patch[k] = v === "" ? null : v;
+    };
+
+    if ("name" in f) {
+      const name = String(f.name ?? "").trim().slice(0, 120);
+      if (!name) return json({ error: "Name cannot be empty" }, 400);
+      patch.name = name;
+    }
+    text("city", 80);
+    text("district", 80);
+    text("company", 160);
+    text("industry", 120);
+    text("website", 300);
+    text("bio", 1000);
+    text("phone", 32);
+
+    if ("handle" in f) {
+      const handle = String(f.handle ?? "").trim().toLowerCase().replace(/^@/, "");
+      if (!/^[a-z0-9_.]{3,30}$/.test(handle)) {
+        return json({ error: "Handle must be 3–30 letters, numbers, dots or underscores" }, 400);
+      }
+      if (handle !== before.handle) {
+        const { data: taken } = await sb.from("profiles").select("id").eq("handle", handle).neq("id", uid).maybeSingle();
+        if (taken) return json({ error: "That handle is already taken" }, 409);
+        patch.handle = handle;
+      }
+    }
+
+    if ("verified" in f) patch.verified = f.verified === true;
+    if ("trust_score" in f) {
+      const n = Math.round(Number(f.trust_score));
+      if (!Number.isFinite(n) || n < 0 || n > 100) return json({ error: "Trust must be between 0 and 100" }, 400);
+      patch.trust_score = n;
+    }
+
+    // Email / phone also live in auth.users.
+    let newEmail: string | null = null;
+    if ("email" in f) {
+      const e = String(f.email ?? "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return json({ error: "A valid email is required" }, 400);
+      if (e !== String(before.email ?? "").toLowerCase()) {
+        const { data: dup } = await sb.from("profiles").select("id").eq("email", e).neq("id", uid).maybeSingle();
+        if (dup) return json({ error: "Someone already uses that email address" }, 409);
+        newEmail = e;
+        patch.email = e;
+      }
+    }
+
+    if (Object.keys(patch).length === 0) return json({ ok: true, changed: [] });
+
+    const warnings: string[] = [];
+    if (newEmail) {
+      const { error: aErr } = await sb.auth.admin.updateUserById(uid, { email: newEmail, email_confirm: true });
+      if (aErr) return json({ error: aErr.message || "Could not change the sign-in email" }, 400);
+    }
+    if ("phone" in patch) {
+      // Best effort: a phone the auth layer rejects must not block fixing the
+      // number staff and the member see on the profile.
+      const p = patch.phone as string | null;
+      const { error: pErr } = await sb.auth.admin.updateUserById(uid, { phone: p ?? "", phone_confirm: !!p });
+      if (pErr) warnings.push(`Phone saved on the profile, but not as a sign-in number: ${pErr.message}`);
+    }
+
+    const { error: uErr } = await sb
+      .from("profiles")
+      .update({ ...patch, updated_by_origin: "admin", updated_at: new Date().toISOString() })
+      .eq("id", uid);
+    if (uErr) {
+      if (newEmail) await sb.auth.admin.updateUserById(uid, { email: String(before.email ?? ""), email_confirm: true });
+      return json({ error: uErr.message }, 400);
+    }
+
+    const changed = Object.keys(patch);
+    const oldValue: Record<string, unknown> = {};
+    for (const k of changed) oldValue[k] = (before as Record<string, unknown>)[k] ?? null;
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "Member details edited (admin)",
+      subject_type: "user",
+      subject_id: uid,
+      meta: { changed },
+      old_value: oldValue,
+      new_value: patch,
+    });
+
+    return json({ ok: true, changed, warnings });
+  }
+
+  /* ---- batches, membership tiers and bulk member updates (migration 0276) ---------
+     Batches and tiers are admin-managed lists; a member's batch, tier and LMS end date live
+     in member_memberships (readable by the member and staff only, written ONLY here, through
+     admin_set_memberships). Editing a batch's length never moves anyone's end date by itself —
+     staff recalculate on purpose (batch_recompute) so access is never shortened by accident. */
+  const canMembers = async () =>
+    (await hasStaffPermission(user, "users.write")) || (await hasStaffPermission(user, "admin.access"));
+
+  if (action === "batch_save") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const f = (body.fields ?? {}) as Record<string, unknown>;
+    const id = cleanStr(body.batch_id) || null;
+    const patch: Record<string, unknown> = {};
+
+    if (!id || "code" in f) {
+      const code = cleanStr(f.code).replace(/\s+/g, " ");
+      if (!code) return json({ error: "A batch number or name is required" }, 400);
+      if (code.length > 40) return json({ error: "A batch number can be at most 40 characters" }, 400);
+      patch.code = code;
+    }
+    if ("name" in f) patch.name = cleanStr(f.name).slice(0, 120) || null;
+    if ("notes" in f) patch.notes = cleanStr(f.notes).slice(0, 1000) || null;
+    if ("active" in f) patch.active = f.active === true;
+    for (const k of ["starts_on", "ends_on"] as const) {
+      if (k in f) {
+        const raw = cleanStr(f[k]);
+        if (!raw) patch[k] = null;
+        else {
+          const d = parseDay(raw);
+          if (!d) return json({ error: `"${raw}" is not a date for ${k === "starts_on" ? "start" : "end"} (use DD/MM/YYYY or 2027-03-31)` }, 400);
+          patch[k] = d;
+        }
+      }
+    }
+    if ("validity_months" in f) {
+      const m = parseMonths(f.validity_months);
+      if (!m.ok) return json({ error: m.error }, 400);
+      patch.validity_months = m.value;
+    }
+
+    let row: Record<string, unknown> | null = null;
+    if (id) {
+      const { data: before } = await sb.from("member_batches").select("*").eq("id", id).maybeSingle();
+      if (!before) return json({ error: "No such batch" }, 404);
+      const merged = { ...before, ...patch } as Record<string, string | null>;
+      if (merged.starts_on && merged.ends_on && merged.ends_on < merged.starts_on) {
+        return json({ error: "The end date is before the start date" }, 400);
+      }
+      const { error } = await sb.from("member_batches").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) return json({ error: /duplicate|unique/i.test(error.message) ? "A batch with that number already exists" : error.message }, 409);
+      row = before as Record<string, unknown>;
+      await sb.from("audit_logs").insert({
+        actor_id: user.id, action: "Batch updated", subject_type: "batch", subject_id: id,
+        meta: { code: merged.code }, old_value: before, new_value: patch,
+      });
+      return json({ ok: true, id });
+    }
+    const { data: created, error } = await sb.from("member_batches").insert({ ...patch, created_by: user.id }).select("id").single();
+    if (error) return json({ error: /duplicate|unique/i.test(error.message) ? "A batch with that number already exists" : error.message }, 409);
+    row = created as Record<string, unknown>;
+    await sb.from("audit_logs").insert({
+      actor_id: user.id, action: "Batch created", subject_type: "batch", subject_id: String(row.id),
+      meta: { code: patch.code }, new_value: patch,
+    });
+    return json({ ok: true, id: String(row.id) });
+  }
+
+  if (action === "batch_delete") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const id = cleanStr(body.batch_id);
+    if (!id) return json({ error: "batch_id required" }, 400);
+    const { data: b } = await sb.from("member_batches").select("code").eq("id", id).maybeSingle();
+    if (!b) return json({ error: "No such batch" }, 404);
+    const { count: members } = await sb.from("member_memberships").select("user_id", { count: "exact", head: true }).eq("batch_id", id);
+    const { count: courses } = await sb.from("courses").select("id", { count: "exact", head: true }).contains("audience_batches", [id]);
+    if ((members ?? 0) > 0 || (courses ?? 0) > 0) {
+      return json({
+        error: `This batch has ${members ?? 0} member(s) and is used by ${courses ?? 0} course(s). Mark it inactive instead, or move them first.`,
+      }, 409);
+    }
+    const { error } = await sb.from("member_batches").delete().eq("id", id);
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id, action: "Batch deleted", subject_type: "batch", subject_id: id, meta: { code: (b as { code: string }).code },
+    });
+    return json({ ok: true });
+  }
+
+  /* Work every member's end date out again from the batch's rules. Deliberate and
+     separate from editing the batch. Never lengthens or shortens by surprise: a date that
+     would land in the past is skipped (counted), and an explicit manual date is replaced
+     only when staff ask (include_manual). */
+  if (action === "batch_recompute") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const id = cleanStr(body.batch_id);
+    if (!id) return json({ error: "batch_id required" }, 400);
+    const { data: ms } = await sb.from("member_memberships").select("user_id, validity_source").eq("batch_id", id).limit(10000);
+    const includeManual = body.patch?.include_manual === true;
+    const ids = ((ms ?? []) as { user_id: string; validity_source: string | null }[])
+      .filter((m) => includeManual || m.validity_source !== "manual")
+      .map((m) => m.user_id);
+    const before = await snapshot(sb, ids);
+    let set = 0, skipped = 0;
+    for (let i = 0; i < ids.length; i += 500) {
+      const r = await applyMemberships(sb, ids.slice(i, i + 500).map((uid) => ({ id: uid, recompute: true, source: "batch" })), user.id);
+      if (r.error) return json({ error: r.error }, 400);
+      set += r.data?.validity_set ?? 0;
+      skipped += r.data?.validity_skipped_past ?? 0;
+    }
+    const after = await snapshot(sb, ids);
+    await auditMembershipChanges(sb, user.id, before, after, "LMS validity recalculated (batch)", null, { batch_id: id });
+    return json({ ok: true, members: ids.length, updated: set, skipped_past: skipped, kept_manual: (ms ?? []).length - ids.length });
+  }
+
+  if (action === "tier_save") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const f = (body.fields ?? {}) as Record<string, unknown>;
+    let key = cleanStr(body.tier_key).toLowerCase();
+    const name = cleanStr(f.name);
+    const isNew = !key;
+    if (isNew) key = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+    if (!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(key)) return json({ error: "Give the membership a name of at least 2 letters or digits" }, 400);
+    const patch: Record<string, unknown> = {};
+    if (isNew || "name" in f) {
+      if (!name) return json({ error: "A name is required" }, 400);
+      patch.name = name.slice(0, 60);
+    }
+    if ("rank" in f) patch.rank = Math.round(Number(f.rank)) || 0;
+    if ("color" in f) patch.color = /^#[0-9a-f]{6}$/i.test(cleanStr(f.color)) ? cleanStr(f.color) : null;
+    if ("validity_months" in f) {
+      const m = parseMonths(f.validity_months);
+      if (!m.ok) return json({ error: m.error }, 400);
+      patch.validity_months = m.value;
+    }
+    if ("active" in f) {
+      if (key === "general" && f.active !== true) return json({ error: "General is the default membership and cannot be switched off" }, 400);
+      patch.active = f.active === true;
+    }
+    const { data: before } = await sb.from("membership_tiers").select("*").eq("key", key).maybeSingle();
+    if (isNew && before) return json({ error: "A membership with that name already exists" }, 409);
+    if (!isNew && !before) return json({ error: "No such membership" }, 404);
+    const { error } = before
+      ? await sb.from("membership_tiers").update({ ...patch, updated_at: new Date().toISOString() }).eq("key", key)
+      : await sb.from("membership_tiers").insert({ key, ...patch });
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id, action: before ? "Membership updated" : "Membership created", subject_type: "membership_tier", subject_id: key,
+      meta: { name: patch.name ?? (before as { name?: string } | null)?.name }, old_value: before ?? null, new_value: patch,
+    });
+    return json({ ok: true, key });
+  }
+
+  if (action === "tier_delete") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const key = cleanStr(body.tier_key).toLowerCase();
+    if (!key) return json({ error: "tier_key required" }, 400);
+    if (key === "general") return json({ error: "General is the default membership and cannot be deleted" }, 400);
+    const { count: members } = await sb.from("member_memberships").select("user_id", { count: "exact", head: true }).eq("membership_tier", key);
+    const { count: courses } = await sb.from("courses").select("id", { count: "exact", head: true }).contains("audience_tiers", [key]);
+    if ((members ?? 0) > 0 || (courses ?? 0) > 0) {
+      return json({ error: `${members ?? 0} member(s) have this membership and ${courses ?? 0} course(s) use it. Switch it off instead, or move them first.` }, 409);
+    }
+    const { error } = await sb.from("membership_tiers").delete().eq("key", key);
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({ actor_id: user.id, action: "Membership deleted", subject_type: "membership_tier", subject_id: key });
+    return json({ ok: true });
+  }
+
+  /* Change level / batch / membership / LMS end date for many members at once.
+     Only the keys present in "patch" are applied, so setting a batch cannot touch anyone's
+     level, tier or date. Up to 1000 members per call (the screen chunks larger selections).
+       patch: level, batch (code | id | null = remove), membership_tier, valid_until, validity_months,
+              clear_validity (remove the limit), recompute (work the date out from batch + membership) */
+  if (action === "bulk_update_members") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const ids = [...new Set((body.user_ids ?? []).map((x) => cleanStr(x)).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
+    if (ids.length === 0) return json({ error: "Select at least one member" }, 400);
+    if (ids.length > 1000) return json({ error: "At most 1000 members per request" }, 400);
+    const patch = (body.patch ?? {}) as Record<string, unknown>;
+    const reason = cleanStr(body.reason) || null;
+    const LEVELS = ["boss", "ubm", "msgb", "sip", "vkm"];
+
+    let level: string | null = null;
+    if ("level" in patch && cleanStr(patch.level)) {
+      level = cleanStr(patch.level).toLowerCase();
+      if (!LEVELS.includes(level)) return json({ error: `Level must be one of ${LEVELS.join(", ").toUpperCase()}` }, 400);
+    }
+    const [tierList, batchList] = await Promise.all([loadTiers(sb), loadBatches(sb)]);
+    const row: MembershipRow = { id: "" };
+    let touchesMembership = false;
+    if ("membership_tier" in patch && cleanStr(patch.membership_tier)) {
+      const t = tierOf(patch.membership_tier, tierList);
+      if (!t) return json({ error: `Unknown membership "${cleanStr(patch.membership_tier)}"` }, 400);
+      row.tier = t; touchesMembership = true;
+    }
+    if ("batch" in patch) {
+      const raw = patch.batch === null ? "" : cleanStr(patch.batch);
+      if (!raw) { row.batch_id = null; touchesMembership = true; }
+      else {
+        let b = batchOf(raw, batchList)?.id ?? null;
+        if (!b) {
+          if (body.create_batch !== true) return json({ error: `Unknown batch "${raw}". Create it first, or tick "create this batch".` }, 400);
+          b = await ensureBatch(sb, raw, user.id);
+          if (!b) return json({ error: "Could not create that batch" }, 400);
+        }
+        row.batch_id = b; touchesMembership = true;
+      }
+    }
+    const vu = parseValidUntil(patch.valid_until);
+    if (!vu.ok) return json({ error: vu.error }, 400);
+    const vm = parseMonths(patch.validity_months);
+    if (!vm.ok) return json({ error: vm.error }, 400);
+    if (vu.value) { row.valid_until = vu.value; touchesMembership = true; }
+    else if (vm.value) { row.months = vm.value; touchesMembership = true; }
+    else if (patch.clear_validity === true) { row.clear_validity = true; touchesMembership = true; }
+    else if (patch.recompute === true) { row.recompute = true; touchesMembership = true; }
+    if (!level && !touchesMembership) return json({ error: "Nothing to change — pick a level, batch, membership or LMS date" }, 400);
+
+    const out: Record<string, unknown> = { ok: true, selected: ids.length };
+
+    if (level) {
+      const { data: lb } = await sb.from("profiles").select("id, uniklife_journey").in("id", ids);
+      const was = new Map(((lb ?? []) as { id: string; uniklife_journey: string }[]).map((r) => [r.id, r.uniklife_journey]));
+      const { data: n, error } = await sb.rpc("admin_bulk_set_level", { p_ids: ids, p_level: level });
+      if (error) return json({ error: error.message }, 400);
+      out.level_changed = n;
+      const rows = ids
+        .filter((id) => was.has(id) && was.get(id) !== level)
+        .map((id) => ({
+          actor_id: user.id, action: "Member level changed (bulk)", subject_type: "user", subject_id: id, reason,
+          old_value: { level: was.get(id) }, new_value: { level },
+        }));
+      for (let i = 0; i < rows.length; i += 500) await sb.from("audit_logs").insert(rows.slice(i, i + 500));
+    }
+
+    if (touchesMembership) {
+      const before = await snapshot(sb, ids);
+      const applied = await applyMemberships(
+        sb,
+        ids.map((id) => ({ ...row, id, source: row.valid_until || row.months || row.clear_validity ? "manual" : undefined })),
+        user.id,
+        { recompute_on_change: body.recompute_validity !== false },
+      );
+      if (applied.error || !applied.data) return json({ error: applied.error ?? "Could not save" }, 400);
+      const after = await snapshot(sb, ids);
+      await auditMembershipChanges(sb, user.id, before, after, "Member membership updated (bulk)", reason);
+      out.membership_changed = applied.data.changed;
+      out.validity_set = applied.data.validity_set;
+      out.validity_skipped_past = applied.data.validity_skipped_past;
+    }
+    return json(out);
+  }
+
+  /* ---- hold / deactivate / ban / restore ---------------------------------
+     profiles.account_status on its own was only a label — nothing stopped a
+     held member signing in. The real lock is the auth-level ban
+     (auth.users.banned_until): GoTrue refuses a new sign-in and refuses to
+     refresh the session, so an existing session dies within the access-token
+     lifetime (about an hour). Restoring lifts the ban.
+
+       suspended   → "On hold": temporary, under review. Blocked from signing in.
+       deactivated → account closed but kept. Blocked; can be restored any time.
+       banned      → permanent removal of access for abuse. Blocked.
+       active / pending → not blocked.
+
+     Reason is mandatory for anything that blocks a person, and every change is
+     audit-logged. Staff accounts and the caller's own account are refused. */
+  if (action === "set_account_state") {
+    const can =
+      (await hasStaffPermission(user, "users.ban")) ||
+      (await hasStaffPermission(user, "users.write")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden — users.ban required" }, 403);
+
+    const uid = body.user_id?.trim();
+    const state = String(body.state ?? "");
+    const reason = String(body.reason ?? "").trim();
+    const STATES = ["active", "pending", "suspended", "deactivated", "banned"];
+    if (!uid) return json({ error: "user_id required" }, 400);
+    if (!STATES.includes(state)) return json({ error: `state must be one of ${STATES.join(", ")}` }, 400);
+    const blocks = state === "suspended" || state === "deactivated" || state === "banned";
+    if (blocks && !reason) return json({ error: "A reason is required" }, 400);
+    if (blocks && uid === user.id) return json({ error: "You cannot restrict your own account" }, 400);
+
+    const { data: before } = await sb.from("profiles").select("account_status, name").eq("id", uid).maybeSingle();
+    if (!before) return json({ error: "No such member" }, 404);
+
+    if (blocks) {
+      const { data: staff } = await sb
+        .from("platform_staff")
+        .select("id")
+        .eq("user_id", uid)
+        .eq("status", "active")
+        .maybeSingle();
+      if (staff) {
+        return json({ error: "This member is active platform staff. Remove their staff access first." }, 409);
+      }
+    }
+    if (before.account_status === state) return json({ ok: true, state, unchanged: true });
+
+    const { error: aErr } = await sb.auth.admin.updateUserById(uid, {
+      ban_duration: blocks ? "876000h" : "none",
+    });
+    if (aErr) return json({ error: aErr.message || "Could not change sign-in access" }, 400);
+
+    const { error: pErr } = await sb
+      .from("profiles")
+      .update({ account_status: state, updated_by_origin: "admin", updated_at: new Date().toISOString() })
+      .eq("id", uid);
+    if (pErr) {
+      // Put sign-in back the way it was so the two never disagree.
+      const wasBlocked = ["suspended", "deactivated", "banned"].includes(String(before.account_status));
+      await sb.auth.admin.updateUserById(uid, { ban_duration: wasBlocked ? "876000h" : "none" });
+      return json({ error: pErr.message }, 400);
+    }
+
+    const label: Record<string, string> = {
+      active: "Account restored",
+      pending: "Account set to pending",
+      suspended: "Account put on hold",
+      deactivated: "Account deactivated",
+      banned: "Account banned",
+    };
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: label[state],
+      subject_type: "user",
+      subject_id: uid,
+      reason: reason || null,
+      meta: { from: before.account_status, to: state, signin_blocked: blocks },
+    });
+    return json({ ok: true, state });
+  }
+
   if (action === "delete_user_profile") {
     const can =
       (await hasStaffPermission(user, "users.delete")) ||
-      (await hasStaffPermission(user, "users.ban")) ||
       (await hasStaffPermission(user, "admin.access"));
     if (!can) return json({ error: "Forbidden — users.delete required" }, 403);
 
     const targetId = body.user_id?.trim();
     if (!targetId) return json({ error: "user_id required" }, 400);
     if (targetId === user.id) return json({ error: "Cannot delete your own account from admin" }, 400);
+    if (!String(body.reason ?? "").trim()) return json({ error: "A reason is required" }, 400);
+
+    // Typed confirmation, checked here as well as in the UI: the address must
+    // match the member being deleted, so a stale or wrong row id cannot erase
+    // someone else.
+    const { data: target } = await sb.from("profiles").select("email").eq("id", targetId).maybeSingle();
+    if (!target) return json({ error: "No such member" }, 404);
+    const typed = String(body.confirm_email ?? "").trim().toLowerCase();
+    if (!typed || typed !== String(target.email ?? "").trim().toLowerCase()) {
+      return json({ error: "Confirmation email does not match this member" }, 400);
+    }
+
+    const { data: staffRow } = await sb
+      .from("platform_staff")
+      .select("id")
+      .eq("user_id", targetId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (staffRow) {
+      return json({ error: "This member is active platform staff. Remove their staff access first." }, 409);
+    }
 
     // Snapshot businesses count for audit — we keep them
     const { count: bizCount } = await sb
@@ -230,6 +803,266 @@ Deno.serve(async (req) => {
     });
   }
 
+  /* ---- staff notes on a member or a business ------------------------------
+     Stored in admin_notes (service-role only). Every add / edit / pin / delete
+     is also written to audit_logs against the subject, so it shows in that
+     member's or business's Activity and in the platform-wide audit log. An edit
+     keeps the previous text in the audit entry, and a delete keeps the deleted
+     text, so nothing a note ever said is lost. */
+  const noteSubject = (t: unknown): "user" | "business" | null => (t === "user" || t === "business" ? t : null);
+  async function canNote(type: "user" | "business", write: boolean) {
+    const perms =
+      type === "business"
+        ? write ? ["businesses.write"] : ["businesses.read", "businesses.write"]
+        : write ? ["users.write"] : ["users.read", "users.write"];
+    for (const p of [...perms, "admin.access"]) if (await hasStaffPermission(user, p)) return true;
+    return false;
+  }
+  const clip = (s: string) => (s.length > 140 ? `${s.slice(0, 140)}…` : s);
+
+  if (action === "notes_list") {
+    const type = noteSubject(body.subject_type);
+    const sid = String(body.subject_id ?? "").trim();
+    if (!type || !sid) return json({ error: "subject_type and subject_id required" }, 400);
+    if (!(await canNote(type, false))) return json({ error: "Forbidden" }, 403);
+    const { data, error } = await sb
+      .from("admin_notes")
+      .select("id, body, pinned, edited, created_by, created_at, updated_by, updated_at")
+      .eq("subject_type", type)
+      .eq("subject_id", sid)
+      .order("pinned", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) return json({ error: error.message }, 400);
+    return json({ notes: await withActors(data ?? [], ["created_by", "updated_by"]) });
+  }
+
+  if (action === "note_add") {
+    const type = noteSubject(body.subject_type);
+    const sid = String(body.subject_id ?? "").trim();
+    const text = String(body.text ?? "").trim();
+    if (!type || !sid) return json({ error: "subject_type and subject_id required" }, 400);
+    if (!text) return json({ error: "Write something first" }, 400);
+    if (text.length > 4000) return json({ error: "A note can be at most 4000 characters" }, 400);
+    if (!(await canNote(type, true))) return json({ error: "Forbidden — write access required" }, 403);
+    const { data: exists } = await sb.from(type === "user" ? "profiles" : "businesses").select("id").eq("id", sid).maybeSingle();
+    if (!exists) return json({ error: type === "user" ? "No such member" : "No such business" }, 404);
+
+    const { data: row, error } = await sb
+      .from("admin_notes")
+      .insert({ subject_type: type, subject_id: sid, body: text, pinned: body.pinned === true, created_by: user.id })
+      .select("id")
+      .single();
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "Note added",
+      subject_type: type,
+      subject_id: sid,
+      meta: { note_id: row.id, preview: clip(text) },
+      new_value: { body: text },
+    });
+    return json({ ok: true, id: row.id });
+  }
+
+  if (action === "note_update" || action === "note_delete") {
+    const nid = String(body.note_id ?? "").trim();
+    if (!nid) return json({ error: "note_id required" }, 400);
+    const { data: note } = await sb
+      .from("admin_notes")
+      .select("id, subject_type, subject_id, body, pinned")
+      .eq("id", nid)
+      .maybeSingle();
+    if (!note) return json({ error: "No such note" }, 404);
+    const type = noteSubject(note.subject_type)!;
+    if (!(await canNote(type, true))) return json({ error: "Forbidden — write access required" }, 403);
+
+    if (action === "note_delete") {
+      const { error } = await sb.from("admin_notes").delete().eq("id", nid);
+      if (error) return json({ error: error.message }, 400);
+      await sb.from("audit_logs").insert({
+        actor_id: user.id,
+        action: "Note deleted",
+        subject_type: type,
+        subject_id: note.subject_id,
+        meta: { note_id: nid, preview: clip(note.body) },
+        old_value: { body: note.body },
+      });
+      return json({ ok: true });
+    }
+
+    const patch: Record<string, unknown> = {};
+    let edited = false;
+    if (typeof body.text === "string") {
+      const text = body.text.trim();
+      if (!text) return json({ error: "A note cannot be empty — delete it instead" }, 400);
+      if (text.length > 4000) return json({ error: "A note can be at most 4000 characters" }, 400);
+      if (text !== note.body) {
+        patch.body = text;
+        patch.edited = true;
+        edited = true;
+      }
+    }
+    const pinChanged = typeof body.pinned === "boolean" && body.pinned !== note.pinned;
+    if (pinChanged) patch.pinned = body.pinned;
+    if (Object.keys(patch).length === 0) return json({ ok: true, unchanged: true });
+
+    const { error } = await sb
+      .from("admin_notes")
+      .update({ ...patch, updated_by: user.id, updated_at: new Date().toISOString() })
+      .eq("id", nid);
+    if (error) return json({ error: error.message }, 400);
+
+    if (edited) {
+      await sb.from("audit_logs").insert({
+        actor_id: user.id,
+        action: "Note edited",
+        subject_type: type,
+        subject_id: note.subject_id,
+        meta: { note_id: nid, preview: clip(String(patch.body)) },
+        old_value: { body: note.body },
+        new_value: { body: patch.body },
+      });
+    }
+    if (pinChanged) {
+      await sb.from("audit_logs").insert({
+        actor_id: user.id,
+        action: body.pinned ? "Note pinned" : "Note unpinned",
+        subject_type: type,
+        subject_id: note.subject_id,
+        meta: { note_id: nid, preview: clip(note.body) },
+      });
+    }
+    return json({ ok: true });
+  }
+
+  /* ---- business: activity, edit, hold / deactivate / delete ---------------- */
+  const canBizWrite = async () =>
+    (await hasStaffPermission(user, "businesses.write")) ||
+    (await hasStaffPermission(user, "businesses.suspend")) ||
+    (await hasStaffPermission(user, "admin.access"));
+
+  if (action === "business_activity") {
+    const bid = String(body.business_id ?? "").trim();
+    if (!bid) return json({ error: "business_id required" }, 400);
+    if (!(await canNote("business", false))) return json({ error: "Forbidden" }, 403);
+    const { data } = await sb
+      .from("audit_logs")
+      .select("id, actor_id, action, subject_type, subject_id, reason, meta, old_value, new_value, created_at")
+      .eq("subject_type", "business")
+      .eq("subject_id", bid)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    return json({ activity: await withActors(data ?? []) });
+  }
+
+  if (action === "update_business_details") {
+    if (!(await canBizWrite())) return json({ error: "Forbidden — businesses.write required" }, 403);
+    const bid = String(body.business_id ?? "").trim();
+    if (!bid) return json({ error: "business_id required" }, 400);
+    const f = (body.fields ?? {}) as Record<string, unknown>;
+
+    const COLS = "name, category, industry, business_type, city, district, blurb, phone, email, website, address, gstin, gst, msme, exporter, years";
+    const { data: before } = await sb.from("businesses").select(COLS).eq("id", bid).maybeSingle();
+    if (!before) return json({ error: "No such business" }, 404);
+
+    const patch: Record<string, unknown> = {};
+    const text = (k: string, max: number) => {
+      if (!(k in f)) return;
+      const v = String(f[k] ?? "").trim().slice(0, max);
+      patch[k] = v === "" ? null : v;
+    };
+    if ("name" in f) {
+      const name = String(f.name ?? "").trim().slice(0, 160);
+      if (!name) return json({ error: "Business name cannot be empty" }, 400);
+      patch.name = name;
+    }
+    text("category", 120); text("industry", 120); text("business_type", 120);
+    text("city", 80); text("district", 80); text("blurb", 1000);
+    text("phone", 32); text("website", 300); text("address", 300);
+    if ("email" in f) {
+      const e = String(f.email ?? "").trim().toLowerCase();
+      if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return json({ error: "That email address is not valid" }, 400);
+      patch.email = e || null;
+    }
+    if ("gstin" in f) {
+      const g = String(f.gstin ?? "").trim().toUpperCase();
+      if (g && !/^[0-9A-Z]{15}$/.test(g)) return json({ error: "GSTIN must be 15 letters and digits" }, 400);
+      patch.gstin = g || null;
+      patch.gst = !!g;
+    }
+    if ("msme" in f) patch.msme = f.msme === true;
+    if ("exporter" in f) patch.exporter = f.exporter === true;
+    if ("years" in f) {
+      const y = Math.round(Number(f.years));
+      if (!Number.isFinite(y) || y < 0 || y > 200) return json({ error: "Years must be between 0 and 200" }, 400);
+      patch.years = y;
+    }
+    // Only record what actually changed.
+    const changed = Object.keys(patch).filter(
+      (k) => JSON.stringify(patch[k] ?? null) !== JSON.stringify((before as Record<string, unknown>)[k] ?? null),
+    );
+    if (changed.length === 0) return json({ ok: true, changed: [] });
+    const real: Record<string, unknown> = {};
+    const oldV: Record<string, unknown> = {};
+    for (const k of changed) { real[k] = patch[k]; oldV[k] = (before as Record<string, unknown>)[k] ?? null; }
+
+    const { error } = await sb.from("businesses").update({ ...real, updated_at: new Date().toISOString() }).eq("id", bid);
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: "Business details edited (admin)",
+      subject_type: "business",
+      subject_id: bid,
+      meta: { changed },
+      old_value: oldV,
+      new_value: real,
+    });
+    return json({ ok: true, changed });
+  }
+
+  /* draft / active → listed or being set up; suspended = "On hold";
+     deactivated = closed but kept; deleted = soft delete. Anything that takes a
+     business off the public directory needs a reason and clears `published`. */
+  if (action === "set_business_state") {
+    if (!(await canBizWrite())) return json({ error: "Forbidden — businesses.suspend required" }, 403);
+    const bid = String(body.business_id ?? "").trim();
+    const state = String(body.state ?? "");
+    const reason = String(body.reason ?? "").trim();
+    const STATES = ["draft", "active", "suspended", "deactivated", "deleted"];
+    if (!bid) return json({ error: "business_id required" }, 400);
+    if (!STATES.includes(state)) return json({ error: `state must be one of ${STATES.join(", ")}` }, 400);
+    const hides = state === "suspended" || state === "deactivated" || state === "deleted";
+    if (hides && !reason) return json({ error: "A reason is required" }, 400);
+
+    const { data: before } = await sb.from("businesses").select("status, published, name").eq("id", bid).maybeSingle();
+    if (!before) return json({ error: "No such business" }, 404);
+    if (before.status === state) return json({ ok: true, state, unchanged: true });
+
+    const patch: Record<string, unknown> = { status: state, updated_at: new Date().toISOString() };
+    if (hides) patch.published = false;
+    if (state === "active") patch.published = true;
+    const { error } = await sb.from("businesses").update(patch).eq("id", bid);
+    if (error) return json({ error: error.message }, 400);
+
+    const label: Record<string, string> = {
+      draft: "Business set to draft",
+      active: "Business restored",
+      suspended: "Business put on hold",
+      deactivated: "Business deactivated",
+      deleted: "Business deleted (soft)",
+    };
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: label[state],
+      subject_type: "business",
+      subject_id: bid,
+      reason: reason || null,
+      meta: { from: before.status, to: state, was_published: before.published },
+    });
+    return json({ ok: true, state });
+  }
+
   if (action === "delete_business") {
     const can =
       (await hasStaffPermission(user, "businesses.write")) ||
@@ -239,6 +1072,7 @@ Deno.serve(async (req) => {
 
     const bid = body.business_id?.trim();
     if (!bid) return json({ error: "business_id required" }, 400);
+    if (!String(body.reason ?? "").trim()) return json({ error: "A reason is required" }, 400);
 
     // Hard delete business only — never touches profiles / auth users
     const { data: before } = await sb
@@ -246,6 +1080,11 @@ Deno.serve(async (req) => {
       .select("id, name, owner_id")
       .eq("id", bid)
       .maybeSingle();
+    if (!before) return json({ error: "No such business" }, 404);
+    // Typed confirmation, checked here as well as in the UI.
+    if (String(body.confirm_name ?? "").trim().toLowerCase() !== String(before.name ?? "").trim().toLowerCase()) {
+      return json({ error: "Confirmation name does not match this business" }, 400);
+    }
 
     const { error } = await sb.from("businesses").delete().eq("id", bid);
     if (error) return json({ error: error.message }, 400);
@@ -500,12 +1339,13 @@ Deno.serve(async (req) => {
       .limit(50);
 
     // Activity — this user as subject or actor
-    const { data: activity } = await sb
+    const { data: activityRaw } = await sb
       .from("audit_logs")
-      .select("id, actor_id, action, subject_type, subject_id, reason, meta, created_at")
+      .select("id, actor_id, action, subject_type, subject_id, reason, meta, old_value, new_value, created_at")
       .or(`subject_id.eq.${uid},actor_id.eq.${uid}`)
       .order("created_at", { ascending: false })
-      .limit(60);
+      .limit(100);
+    const activity = await withActors(activityRaw ?? []);
 
     // Security posture
     const { data: settings } = await sb

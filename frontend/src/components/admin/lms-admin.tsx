@@ -49,6 +49,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
 import {
   VIDEO_PROVIDERS,
+  secureContentUrl,
   addCourseResource,
   addLesson,
   addLessonResource,
@@ -110,6 +111,7 @@ import {
 } from "@/lib/lms-ai";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { SecureVideoPanel } from "./secure-video-panel";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 /**
@@ -3982,8 +3984,9 @@ function LessonEditorModal({
   const [saving, setSaving] = useState(false);
 
   const detected = useMemo(() => {
+    if (provider === "secure") return "secure";
     return contentUrl ? detectVideoProvider(contentUrl) : null;
-  }, [contentUrl]);
+  }, [contentUrl, provider]);
 
   const modalPlayback = useMemo(() => {
     if (!contentUrl) return null;
@@ -4092,6 +4095,10 @@ function LessonEditorModal({
             )}
           </div>
 
+          {provider === "secure" ? (
+            <SecureVideoPanel lessonId={lesson.id} />
+          ) : (
+            <>
           <Field
             label="Video / content URL"
             hint={
@@ -4163,6 +4170,8 @@ function LessonEditorModal({
               </div>
             )}
           </div>
+            </>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Video provider" hint="Auto-detected from URL or pick manually">
@@ -4170,8 +4179,12 @@ function LessonEditorModal({
                 className="input w-full"
                 value={provider}
                 onChange={(e) => {
-                  setProvider(e.target.value as VideoProvider);
+                  const next = e.target.value as VideoProvider;
+                  setProvider(next);
                   setManualOverride(true);
+                  // "secure" has no URL — a marker keeps "has a video" checks true.
+                  if (next === "secure") setContentUrl(secureContentUrl(lesson.id));
+                  else if (contentUrl.startsWith("secure:")) setContentUrl("");
                 }}
               >
                 <option value="">Auto-detect from URL</option>

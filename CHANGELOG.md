@@ -7,6 +7,380 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
+
+### Batches, membership tiers and LMS validity (backend + import; admin screens still to come)
+
+**Deployed 2026-10-02:** migrations `0276`–`0279` applied to the live database (ledger
+recorded); `admin-import` and `admin-ops` edge functions deployed. Frontend pieces below ship
+with the web deploy. Mobile OTA/APK **not** published.
+
+#### Added
+- **Batches** (code, name, start date, validity in months or a fixed end date) and admin-editable
+  **membership tiers** (seeded General = no limit, Gold = 6 months, Diamond = 12 months; staff can
+  add or change tiers). A member's LMS end date is the **later** of their batch end and tier end.
+- **Import and Add Member** accept batch, membership tier, valid-until date and validity months;
+  unknown tiers fail the row, unknown batches are created (option, default on). Sheets whose
+  "Batch" column really holds levels (BOSS/UBM…) or whose level column holds Diamond/Gold are
+  recognised from the values.
+- **Bulk update** for existing members (level, batch, membership, end date / months / remove limit /
+  recalculate) via `admin-ops` `bulk_update_members`, with a per-member audit entry; batch and
+  tier create / edit / delete / recalculate actions.
+- **Enforcement:** lessons of an expired member are hidden by row-level rules ("access expired");
+  new enrolments are blocked when expired; courses can be limited to tiers and batches
+  (`courses.audience_tiers`, `audience_batches`; none selected = everyone).
+- Every member has a membership row (0279, backfilled for all 4,914; new signups get one by a
+  trigger that can never block signup).
+
+#### Fixed
+- **Re-import no longer erases data:** a blank level cell used to demote an existing member to BOSS,
+  and a blank business-name cell renamed the business to the person's name. Blanks now keep the
+  stored value; filled cells update it.
+
+#### Database
+- `0276_batches_tiers_validity.sql`, `0277_safe_reimport_and_months.sql`,
+  `0278_membership_results_and_stats.sql`, `0279_membership_row_for_everyone.sql` — all applied.
+  Existing members stay unlimited (no end dates were set).
+
+#### Key files
+`backend/supabase/functions/_shared/membership.ts`, `admin-import/index.ts`, `admin-ops/index.ts`,
+`frontend/src/lib/csv.ts`, `frontend/src/lib/admin-membership.ts`,
+`frontend/src/components/admin/user-import.tsx`.
+
+#### Not yet built
+Users-screen batch/membership columns, filters and bulk modal; a Batches & plans admin section;
+course audience picker for tiers/batches; learner-facing "access ended" messages (web + mobile).
+
+---
+
+---
+
+#### Account control (earlier today)
+
+**Deployed 2026-10-02:** migration `0272_account_control.sql` applied to the live
+database and recorded in the ledger (`db push --dry-run` → up to date); edge
+function `admin-ops`; web on Cloudflare via `npm run cf:deploy`.
+
+### Added — Secure lesson video (**deployed 2026-10-02**; mobile update NOT yet published)
+
+**What is live:** migration 0275 applied and recorded; private R2 buckets
+`unikbiz-lms-hls`, `unikbiz-lms-keys`, `unikbiz-lms-raw` (7-day expiry) — r2.dev
+public URL disabled and no custom domains, checked; Worker `unikbiz-media` on
+`media.uniklife.dev` (version `81f4aa5d`; workers.dev off); the same signing secret set
+on the Worker and as `MEDIA_JWT_SECRET` on Supabase (never printed or written to a
+file); edge function `lesson-stream`; web app (see below). Existing lessons were not
+touched (54 before and after: 51 mp4, 3 none). Rollback for the web app: previous live
+version `95295f4e-bd59-4cd0-8bff-105ccb573d29`.
+
+**Proven on production** (31 checks, then everything removed): a throwaway enrolled
+member and a non-enrolled one on a hidden draft course. Enrolled member got tokens;
+non-enrolled refused 403 "not enrolled"; signed-out 401; a normal lesson refused 400;
+the live Worker served master / variant / key / segment, the segment was encrypted and
+decrypted to valid video with the served key and playlist IV; CORS only for the real
+site; segment token cannot open playlists and vice versa; tampered token 401; another
+lesson's path 403; second segment request an edge-cache hit; mobile mode returned baked
+playlists; **after the enrolment was deleted the same member was refused again, in web
+and mobile mode**; and ffmpeg (a plain HLS client) played the production mobile URL to
+a valid 20 s file. Cleanup verified against the baseline (0 test users / profiles /
+courses / audit rows left; test objects deleted from both buckets).
+
+**Existing players re-checked** (the changed web player bundled and run in headless
+Edge): an ordinary MP4 and a plain public HLS stream both play, with no watermark /
+quality menu / right-click block, and picture-in-picture still available (10 checks).
+
+**Still open:** the app update (see the mobile bullet) is committed in the repo but NOT
+published; `upload-to-r2.mjs` has not been run against real R2 (it needs R2 S3 keys; the
+test upload used wrangler); no real lesson has been set to Secure video yet.
+
+A lesson can now be set to **Secure video**: encrypted adaptive-bitrate HLS in
+private Cloudflare R2, with no file URL to copy. Full guide, deploy steps, cost and
+security checklist: [`docs/secure-lesson-video.md`](docs/secure-lesson-video.md).
+
+- **Who can watch** is decided by the same rule as the rest of the LMS
+  (`lesson_access_state`: enrolment, drip release, sequential unlock, free preview;
+  staff with learning.view may preview), checked again every ~4 minutes — so
+  removing an enrolment stops the video within about 5 minutes.
+- **`lesson-stream` edge function** signs two short-lived tokens (playlists ≤ 1 h,
+  segments + the AES key ≤ 5 min). **`backend/media-worker`** (Cloudflare Worker at
+  `media.uniklife.dev`) is the only reader of the private buckets: allow-listed paths
+  only, verifies signature / audience / expiry / token type / lesson / maximum
+  lifetime, edge-caches segments without the token, never caches the key.
+- **Encoding**: `backend/scripts/lms-video/transcode.sh` makes a 360 / 480 / 720 /
+  1080p ladder (rungs above the source skipped) with aligned GOPs, AES-128 with a
+  random key and IV per video, the key kept outside the HLS folder. It checks its own
+  output by decrypting a segment of every rung. `upload-to-r2.mjs` pushes HLS to the
+  video bucket and the key to a separate bucket (right cache headers, refuses a video
+  without its key); `setup-r2.mjs` creates the buckets with a 7-day expiry on raw uploads.
+- **Player** (existing Uniklife player, not a second one): starts on 480p, quality menu,
+  a drifting email watermark that repairs itself if removed, no right-click / picture-in-
+  picture / download. Admin → episode editor has a **Secure video** provider with the
+  lesson id, the exact commands and a **Check upload** button.
+- **Mobile app plays secure lessons too.** ExoPlayer / AVPlayer can't add a token to
+  each request, so the app asks `lesson-stream` in "embed" mode and the Worker returns
+  playlists with tokens baked in (variant URIs carry the playlist token; segments and
+  the key carry a Worker-minted token, default 30 min). The shared `PlayerProvider`
+  fetches the stream, then asks again at 75% of that life and swaps the source in place
+  at the same position and play state; if access has been removed it pauses and shows
+  why ("Enrol in this course to watch this lesson."). The app draws the same drifting
+  email watermark and turns picture-in-picture off for these lessons. Trade-off: mobile
+  tokens sit in URLs and a revoked enrolment takes up to ~23 min to bite (web: ~5);
+  tune with `EMBED_TTL_SECONDS` / `MEDIA_EMBED_TTL_SECONDS`. Web on iPhone Safari
+  needs iOS 17.1+; the app does not.
+- Departures from the original brief, and why: the existing hls.js player was extended
+  instead of adding video.js; the token service is the edge function (real enrolment
+  data) rather than a separate Express app; segment tokens are refreshed by the player
+  because a 5-minute token baked into a long playlist would expire mid-lesson.
+- **Testing done**: 28 Worker tests (16 web + 12 mobile/embed: playlist rewriting, baked
+  token type / lifetime / lesson / IP inheritance); 14 tests of the app's refresh logic
+  (fake clock, player, server); **ffmpeg, a plain HLS client with no token logic like
+  ExoPlayer/AVPlayer, played the rewritten playlist through the live local Worker**
+  (variants, key, decrypt → valid 20 s video); transcode on a
+  generated sample including decryption of every rung; the real Worker under
+  `wrangler dev --local` (headers, cache miss → hit, key never cached, range, CORS,
+  decrypting a served segment); the actual `secure-stream.ts` in headless Edge
+  (plays, 480p start, quality switch, expired token → refresh → recovers, revoked
+  access → stops with a message). **Not tested**: the edge function itself (no Deno
+  here), the deployed Worker, real R2, iOS Safari, the web player's quality menu and
+  watermark rendering, and the **app's React Native code on a phone or emulator** (it
+  type-checks; its refresh logic is tested as above). Check on a staging lesson, on
+  Android and iOS, after deploying.
+- **Done**: all of the switch-on steps except publishing the app (done with wrangler /
+  the Supabase CLI; `setup-r2.mjs` was replaced by `wrangler r2 bucket create` + a
+  lifecycle rule). To use it: set an episode's provider to Secure video, then
+  `transcode.sh` and upload.
+
+### Added
+
+- **Account control tab** on a member's full profile (Admin → Users → open a
+  member → *Account control*). One place for everything that restricts or removes
+  a member:
+  - **Put on hold** — temporary, for a review or dispute. Blocked from signing in,
+    hidden from the directory, all data kept.
+  - **Deactivate** — account closed but kept; can be reactivated any time.
+  - **Ban** — permanent block for abuse or fraud; can still be lifted.
+  - **Restore access / Approve** — lifts any of the above.
+  - **Delete member permanently** — in a separate danger zone. Needs a reason and
+    the member's email typed in; says exactly what is removed (sign-in account,
+    profile and content tied to it) and what is kept (businesses, with the owner
+    cleared; payment records, unlinked).
+  Each action opens a dialog listing exactly what it will do and asks for a
+  reason (required for anything that blocks someone). The current state, and the
+  last change with its reason, are shown at the top.
+- New status **Deactivated** (shown next to Active / Pending / On hold / Banned in
+  the user filters and badges). The internal value `suspended` is displayed as
+  "On hold".
+
+- **Quick view (member side panel) is easier to leave and does more.** Clicking
+  anywhere outside the panel now closes it, as does Escape; a **Back** button sits
+  at the top left next to the close icon. New one-tap shortcuts: **Email**,
+  **Call** (tel link), **WhatsApp** (10-digit numbers get +91) and **Copy ID**,
+  plus Business and Joined rows in the contact card. Key file:
+  `frontend/src/components/admin/users-admin.tsx`.
+  - **Follow-up fix, same day:** the first version rendered inside the page, so
+    the admin's sticky top bar covered the panel's header — the Back button and
+    title were hidden and the top bar and sidebar stayed bright above the
+    backdrop. The panel and backdrop are now rendered at the top of the document
+    (like dialogs), the page behind no longer scrolls while it is open, and the
+    Manage Courses dialog still opens above it.
+
+- **Businesses get the same controls** (Admin → Business & Directory):
+  - Clicking a row opens a **Quick view** side panel (Back button, closes on an
+    outside click or Escape, Email / Call / WhatsApp / Copy ID shortcuts, details,
+    owner, counts, "Open full details"). **Manage** goes straight to the full page.
+  - The full page is now tabs: **Overview**, **Activity**, **Notes**, **Business
+    control**. **Edit details** (header and Overview) opens a form for name,
+    category, industry, type, years, city, district, address, phone, email,
+    website, GSTIN, MSME, exporter and About; values are validated and the
+    before → after is logged.
+  - **Business control** has Put on hold, Deactivate, Delete (hide, restorable),
+    Restore / Activate, and a separate **Delete permanently** danger zone that
+    needs a reason and the business name typed in (checked again on the server).
+    Reasons are required for anything that hides a listing. Only the business is
+    touched, never the owner's account.
+  - New business status **Deactivated**. `suspended` is shown as "On hold".
+  - Header buttons for Suspend / Delete / Restore / Delete forever are gone (they
+    were plain confirm boxes with no reason recorded). "Approve & verify" no
+    longer silently re-activates a suspended business; it only activates drafts.
+- **Notes are now saved.** The member Notes tab kept notes in browser memory, so
+  they vanished on refresh and were invisible to other staff. Notes (members and
+  businesses) are stored in the new `admin_notes` table, shared between staff,
+  with edit, pin and delete. Every add, edit, pin and delete is written to the
+  platform audit log against that member or business; an edit keeps the previous
+  text and a delete keeps the deleted text in the log, so nothing a note said is
+  lost.
+- **Activity log on every member and business.** The Activity tab now shows who
+  did each thing, when, the reason, and for edits "field: before → after" (and the
+  before / after text for notes). It reads the same audit log as Security & Audit,
+  so the entries show in both places. Member detail edits now record before →
+  after in the same fields.
+
+### Fixed
+
+- **Google Drive lesson videos showed "This content is blocked. Contact the site owner
+  to fix the issue." (and Loom, Wistia, Dailymotion, Streamable, Facebook, Bunny,
+  Cloudflare Stream and Vidyard would have).** Cause: the site's Content-Security-Policy
+  `frame-src` — the list of sites a page may embed — did not include
+  `drive.google.com` (nor those others), so the browser refused the frame. Reproduced in
+  a real browser against the live site (*"Framing 'https://drive.google.com/' violates the
+  following Content Security Policy directive: frame-src …"*). Fixed in two layers:
+  - **The policy**: `frame-src` is now built from one list, `FRAME_HOSTS` in
+    `frontend/src/lib/video-embed.ts`, which also decides what the player can embed — so
+    "supported" and "allowed" cannot drift apart again. Checked in a browser: under the
+    policy live before this fix 9 of those services were blocked; under the new one all
+    are allowed, and an unrelated site (the control) is still blocked. Re-checked against
+    the live site after deploying.
+  - **The player**: Drive and the services above only offer a player page, and the learner
+    player had no mode for that (a Drive link was handed to a plain `<video>` tag, which
+    can never work). They now play in their own frame with an "Open in a new tab" link, and
+    Drive shows the one thing that usually goes wrong: the file must be shared as
+    "Anyone with the link". No watch-progress for these (a cross-origin frame doesn't
+    report it) — the learner marks the lesson complete.
+  - **Link recognition** (`video-embed.ts`, 47 tests): every common Drive shape (view,
+    open?id=, uc?id=, /u/0/, docs.google.com/file, pasted without https, stray spaces;
+    folders and Google Docs are correctly not treated as video); Vimeo including
+    **unlisted links with their hash** (previously refused by Vimeo) and showcase /
+    channel / group links; YouTube (watch, youtu.be, shorts, live, embed, m., nocookie);
+    Loom, Wistia, Dailymotion (incl. dai.ly), Streamable, Facebook, Bunny Stream,
+    Cloudflare Stream, Vidyard; Dropbox share links rewritten to the file itself. Link
+    look-alikes (`drive.google.com.evil.example`) are rejected. A link is recognised by
+    what it is, so a Drive link filed under the wrong provider still works. No database
+    change: these save under the existing `url` / `gdrive` providers.
+  - Also fixed while testing: a Vimeo showcase link took the showcase number for the video.
+  - Web deployed 2026-10-02 (version `4e5c0b84`). The app has the same recognition in its
+    code (`mobile/lib/video-embed.ts`) but **that is not published** — see below.
+- **App build on this machine is blocked by Windows, not by the code.** A local
+  `assembleSideloadRelease` bundled the JavaScript successfully (4,443 modules, so today's
+  app changes compile) and then failed at the Hermes step: *"hermesc.exe was blocked by
+  your organization's Device Guard policy"*. Smart App Control is ON, and
+  `node_modules/hermes-compiler/.../hermesc.exe` is unsigned. Nothing was uploaded or
+  published (`publish-apk.mjs` was not run). Options are in the session notes: turn Smart
+  App Control off (one-way in Windows), build on EAS in the cloud, or build on a machine
+  without it.
+  **Resolved the same day:** after Smart App Control was turned off by the owner, the local
+  `assembleSideloadRelease` succeeded (4 min 30 s): `app-sideload-release.apk`, versionName
+  1.6.1, versionCode 215, 166 MB, JavaScript compiled to Hermes bytecode. It contains the
+  secure-video player, the Drive / Loom / Vimeo-hash link recognition and the admin work.
+  Built locally only — **not uploaded to R2 and not published** (no manifest change).
+- **People cards counted the page, not the platform.** With 4,914 members the
+  Business Owners card said 49 and SIP & VKM said 5, because both (and Avg Trust)
+  were counted from the 50 members on screen. Real figures: 4,911 owners, 94 SIP &
+  VKM; average trust is genuinely 0 for everyone. The cards now come from one
+  server-side count (`admin_people_stats()`, migration 0274, staff-only). The
+  **Level** filter and the Business Owners, SIP & VKM and AI Power Users segments
+  had the same flaw — they filtered only the loaded page — and are now applied in
+  the query. (The owners filter must name the `owner_id` relationship; without it
+  PostgREST answers 300 because `businesses` links to `profiles` twice.)
+- **An owner could lift a hold on their own business, or verify it.** Owners may
+  update their own business row and nothing locked `status` or `verified`; a
+  normal profile re-save sends `status: active`. A trigger now keeps hold /
+  deactivation and verification staff-only. It preserves the old value instead of
+  raising, so an owner's ordinary save still works. Verified with a rolled-back
+  probe as an owner: a suspended business stayed suspended and unverified.
+- **A hold or ban never actually stopped anyone.** `account_status` was only a
+  label — it hid members from a few lists, but a "suspended" or "banned" member
+  could still sign in and use the app. Hold, deactivate and ban now also set an
+  auth-level ban (`banned_until`), which refuses new sign-ins and session
+  refreshes; an existing session ends within about an hour. Restoring lifts it.
+  Nobody was affected before the change: all 4,914 members were active and none
+  were banned in auth.
+- **A member could set their own account status through the API** (the
+  owner-update policy has no column restriction), so a "pending" member could
+  approve themselves. Status changes are now locked to staff with `users.write`,
+  the service role, or a SQL session (same pattern as the level lock in 0260).
+  Verified with a rolled-back probe as a normal member: refused.
+- Status changes no longer write straight to the table from the browser and the
+  screen no longer shows a member as restricted before the server has accepted
+  it. The silent fall-back to a label-only "soft delete" when the edge function
+  was unreachable is gone.
+
+### Changed
+
+- Deleting a member now requires a reason, the typed email (checked again on the
+  server) and the `users.delete` permission; `users.ban` alone no longer allows a
+  delete. Active platform staff and your own account cannot be held, deactivated,
+  banned or deleted — remove the staff access first.
+- The old "Delete profile" button and dialog in the profile header, the
+  Suspend / Ban entries in the quick-action row, and the Suspend / Remove buttons
+  in the quick-inspector drawer are removed. The drawer points to the Account
+  control tab instead (Approve for pending members stays).
+- The *Restricted* segment now includes deactivated members.
+
+### Database
+
+0272–0275 are **applied to the live database and recorded in the ledger**
+(`db push --dry-run` → up to date). No existing data changed.
+
+- `0272_account_control.sql` — widens the `account_status` check to include
+  `deactivated` and adds the `trg_profile_status_lock` trigger.
+- `0273_business_control_and_notes.sql` — widens `businesses.status` to include
+  `deactivated`; adds `trg_business_status_lock`; creates `admin_notes` (RLS on, no
+  policies, all grants revoked from anon / authenticated — reachable only through
+  the `admin-ops` edge function).
+- `0274_admin_people_stats.sql` — `admin_people_stats()`, staff-checked inside,
+  execute revoked from anon.
+- `0275_secure_lesson_video.sql` — allows `lessons.video_provider = 'secure'`.
+  **Applied and recorded** (the 54 existing lessons unchanged).
+
+### Key files
+
+`backend/supabase/migrations/0272_account_control.sql`,
+`backend/supabase/functions/admin-ops/index.ts` (`set_account_state`, stricter
+`delete_user_profile`),
+`frontend/src/components/admin/user-account-control.tsx` (new),
+`frontend/src/components/admin/user-detail.tsx`,
+`frontend/src/components/admin/users-admin.tsx`,
+`frontend/src/components/admin/data.ts`,
+`frontend/src/lib/admin-users.ts`;
+businesses, notes and activity: `backend/supabase/migrations/0273_*.sql`,
+`0274_*.sql`, `frontend/src/components/admin/businesses-admin.tsx`,
+`business-control.tsx`, `business-edit-modal.tsx`, `business-quick-view.tsx`,
+`admin-notes-panel.tsx`, `activity-timeline.tsx` (all new except the first),
+`frontend/src/lib/admin-ops.ts`, `admin-notes.ts`, `admin-business.ts` (new).
+
+---
+
+## 2026-10-01 — Admin can edit a member's details
+
+**Deployed 2026-10-02** together with the account-control work above (the first
+`admin-ops` deploy on 2026-10-01 was refused with 403 because the CLI was logged
+into a different Supabase account; it was re-authenticated since). No migration of
+its own.
+
+### Added
+
+- **Edit a member** (Admin → Users → open a member): an **Edit details** button
+  in the header actions and an **Edit** button on the Profile tab open a form for
+  name, sign-in email, phone, handle, city, district, business name, business
+  type, website, bio, trust score and the verified flag. Previously every one of
+  these was read-only.
+- **Edit a linked business** from the member's Businesses tab: name, category,
+  city, phone, email, GSTIN. Status, verification and deletion deliberately stay
+  on Admin → Businesses.
+- **Verify / Unverify** in the header was a toast that saved nothing; it now
+  really flips the member's verified flag.
+
+### Changed
+
+- New `update_user_details` action in `admin-ops`. Email and phone are also the
+  member's login in `auth.users`, which the browser cannot change, so the edit
+  goes through the service role (needs `users.write`). It checks the email and
+  handle are not already taken, changes auth first, then the profile, and rolls
+  the auth email back if the profile write fails so the two never disagree. A
+  phone the auth layer rejects is saved on the profile with a warning rather
+  than blocking the edit. Every edit is audit-logged with old and new values.
+- Business edits use the existing `businesses.write` row-level policy (direct
+  update plus an audit entry), so no new server code was needed.
+- Profile tab now shows district and business type.
+
+### Key files
+
+`backend/supabase/functions/admin-ops/index.ts`,
+`frontend/src/lib/admin-user.ts`,
+`frontend/src/components/admin/user-edit-modals.tsx` (new),
+`frontend/src/components/admin/user-detail.tsx`.
+
+---
+
 ## 2026-09-29 — Post formatting and hashtags
 
 **Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.

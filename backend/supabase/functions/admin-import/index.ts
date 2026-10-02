@@ -38,6 +38,20 @@
 
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { callerUser, hasStaffPermission, serviceClient } from "../_shared/staff.ts";
+import {
+  applyMemberships,
+  auditMembershipChanges,
+  batchOf,
+  ensureBatch,
+  loadBatches,
+  loadTiers,
+  normCode,
+  parseMonths,
+  parseValidUntil,
+  snapshot,
+  tierOf,
+  type MembershipRow,
+} from "../_shared/membership.ts";
 
 /** Rows per request. Kept small so one chunk stays well inside the wall clock. */
 const MAX_ROWS_PER_CHUNK = 200;
@@ -58,6 +72,14 @@ type Row = {
   groups?: string;
   /** Communities to join by name or slug, comma separated (migration 0262). */
   communities?: string;
+  /** Cohort / batch number or code (migration 0276). */
+  batch?: string;
+  /** Membership tier name: Diamond, Gold, General, or any tier staff added. */
+  membership_tier?: string;
+  /** LMS access end date: DD/MM/YYYY, 31 Mar 2027 or 2027-03-31. */
+  valid_until?: string;
+  /** LMS access length, in months from today. Ignored when valid_until is given. */
+  validity_months?: string;
 } & Partial<Record<(typeof DETAIL_KEYS)[number], string>>;
 
 /**
@@ -96,6 +118,12 @@ type Outcome = {
   unmatchedGroups?: string[];
   /** Community names on this row that matched nothing. */
   unmatchedCommunities?: string[];
+  /** Batch that this row will create (dry run) or created. */
+  newBatch?: string;
+  /** The row's batch/membership produced an end date already in the past, so none was applied. */
+  validitySkipped?: boolean;
+  /** An explicit valid_until that is already in the past (applied — the sheet said so). */
+  validityPast?: boolean;
 };
 
 const clean = (v: unknown) => String(v ?? "").trim();
@@ -298,8 +326,11 @@ Deno.serve(async (req) => {
         .is("deleted_at", null)
         .order("name"),
     ]);
+    const [tiersList, batchList] = await Promise.all([loadTiers(sb), loadBatches(sb)]);
     return json({
       levels: JOURNEY_KEYS.map((k) => k.toUpperCase()),
+      tiers: tiersList.filter((t) => t.active).map((t) => ({ name: t.name, months: t.validity_months })),
+      batches: batchList.filter((b) => b.active).map((b) => ({ code: b.code, name: b.name ?? "", months: b.validity_months, starts_on: b.starts_on, ends_on: b.ends_on })),
       conversations: (convs ?? []).map((c) => {
         const r = c as { kind: string; title: string | null; slug: string | null; programme: string | null; community_id: string | null };
         return {
@@ -365,8 +396,15 @@ Deno.serve(async (req) => {
     const dryRun = (job as { dry_run: boolean }).dry_run === true;
     const opts = ((job as { options: Record<string, unknown> }).options ?? {}) as {
       join_district?: boolean;
+      /** Create a batch the sheet names that does not exist yet (default on). */
+      create_batches?: boolean;
+      /** Work the LMS end date out from batch + membership when those change (default on). */
+      recompute_validity?: boolean;
     };
     const joinDistrict = opts.join_district !== false;
+    const createBatches = opts.create_batches !== false;
+    const recomputeValidity = opts.recompute_validity !== false;
+    const [tiers, batches] = await Promise.all([loadTiers(sb), loadBatches(sb)]);
 
     const rows = Array.isArray(body.rows) ? body.rows : [];
     if (rows.length === 0) return json({ error: "No rows in this chunk" }, 400);
@@ -378,7 +416,17 @@ Deno.serve(async (req) => {
     const outcomes: Outcome[] = [];
     const journeyWrites: { id: string; level: string }[] = [];
     const detailWrites: Record<string, string>[] = [];
-    const usable: { row: Row; index: number; email: string }[] = [];
+    const usable: {
+      row: Row;
+      index: number;
+      email: string;
+      /** Only an EXPLICIT level in the sheet; blank leaves a member's level alone. */
+      level: string | null;
+      tier: string | null;
+      batchCode: string | null;
+      validUntil: string | null;
+      months: number | null;
+    }[] = [];
     const seen = new Set<string>();
 
     rows.forEach((row, i) => {
@@ -411,14 +459,59 @@ Deno.serve(async (req) => {
          a misspelling is. Rejecting here rather than after creation keeps the
          account untouched, so the sheet can be corrected and re-run; the
          import is idempotent by row. */
+      const level = journeyOf(row.uniklife_journey);
       const rawLevel = clean(row.uniklife_journey);
-      if (rawLevel && !journeyOf(rawLevel)) {
+      let tier: string | null = null;
+      const rawTier = clean(row.membership_tier);
+      if (rawTier) {
+        tier = tierOf(rawTier, tiers);
+        if (!tier) {
+          outcomes.push({
+            row: rowNo, email, status: "failed",
+            reason: `unknown membership "${rawTier}" (expected ${tiers.filter((t) => t.active).map((t) => t.name).join(", ")})`,
+          });
+          return;
+        }
+      }
+      if (rawLevel && !level) {
+        /* Old sheets put the plan in the "Member level" column, and a column headed
+           "Membership" or "Tier" lands there too. When the cell is really a MEMBERSHIP
+           name (Diamond, Gold, …) it is one — not a misspelled level. Anything that is
+           neither still fails the row. */
+        const asTier = tierOf(rawLevel, tiers);
+        if (asTier) {
+          if (!tier) tier = asTier;
+        } else {
+          outcomes.push({
+            row: rowNo,
+            email,
+            status: "failed",
+            reason: `unknown member level "${rawLevel}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
+          });
+          return;
+        }
+      }
+
+      const rawBatch = clean(row.batch);
+      if (rawBatch.length > 40) {
+        outcomes.push({ row: rowNo, email, status: "failed", reason: "batch is longer than 40 characters" });
+        return;
+      }
+      if (rawBatch && !batchOf(rawBatch, batches) && !createBatches) {
         outcomes.push({
-          row: rowNo,
-          email,
-          status: "failed",
-          reason: `unknown member level "${rawLevel}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
+          row: rowNo, email, status: "failed",
+          reason: `unknown batch "${rawBatch}" — create it first, or tick "Create batches that do not exist yet"`,
         });
+        return;
+      }
+      const vu = parseValidUntil(row.valid_until);
+      if (!vu.ok) {
+        outcomes.push({ row: rowNo, email, status: "failed", reason: vu.error });
+        return;
+      }
+      const vm = parseMonths(row.validity_months);
+      if (!vm.ok) {
+        outcomes.push({ row: rowNo, email, status: "failed", reason: vm.error });
         return;
       }
       // A duplicate inside one chunk would otherwise race itself: two concurrent
@@ -428,7 +521,12 @@ Deno.serve(async (req) => {
         return;
       }
       seen.add(email);
-      usable.push({ row, index: rowNo, email });
+      usable.push({
+        row, index: rowNo, email, level, tier,
+        batchCode: rawBatch || null,
+        validUntil: vu.value,
+        months: vu.value ? null : vm.value, // an explicit date wins over "N months"
+      });
     });
 
     /* ---- who already exists, in ONE query ------------------------------- */
@@ -502,10 +600,13 @@ Deno.serve(async (req) => {
            `usable`, so repeating the check here would be unreachable. */
         const d = lower(u.row.district);
         const missedGroups = groupNamesOf(u.row.groups).filter((n) => !knownNames.has(normName(n)));
+        const newBatch = u.batchCode && !batchOf(u.batchCode, batches) ? u.batchCode : undefined;
         outcomes.push({
           row: u.index,
           email: u.email,
           status: existing.has(u.email) ? "updated" : "created",
+          newBatch,
+          validityPast: !!u.validUntil && Date.parse(u.validUntil) < Date.now(),
           districtUnmatched: joinDistrict && !!d && !matched.has(d),
           unmatchedGroups: missedGroups.length ? missedGroups : undefined,
           unmatchedCommunities: (() => {
@@ -526,6 +627,27 @@ Deno.serve(async (req) => {
        operator who wants the mail asks for it; nobody gets it by forgetting a
        flag. */
     const sendWelcome = body.send_welcome === true;
+
+    /* Batches the sheet names that do not exist yet — created once each, before any
+       account is touched, and only when the operator left "create missing batches" on
+       (rows that need one fail in validation otherwise). */
+    const batchIdByCode = new Map<string, string>();
+    for (const u of usable) {
+      if (!u.batchCode) continue;
+      const key = normCode(u.batchCode);
+      if (batchIdByCode.has(key)) continue;
+      const known = batchOf(u.batchCode, batches);
+      if (known) batchIdByCode.set(key, known.id);
+      else {
+        const id = await ensureBatch(sb, u.batchCode, user.id);
+        if (id) batchIdByCode.set(key, id);
+      }
+    }
+    const membershipRows: MembershipRow[] = [];
+    const emailById = new Map<string, string>();
+    const createdBatchCodes = new Set(
+      usable.filter((u) => u.batchCode && !batchOf(u.batchCode, batches)).map((u) => u.batchCode as string),
+    );
 
     const created = await pooled(usable, CREATE_CONCURRENCY, async (u) => {
       const known = existing.get(u.email);
@@ -697,8 +819,22 @@ Deno.serve(async (req) => {
       /* Blank means BOSS; a misspelling never reaches here, because rows with
          an unrecognised level are rejected before any account is created.
          See the guard above the dry-run block. */
-      const stage = journeyOf(c.u.row.uniklife_journey) ?? "boss";
-      journeyWrites.push({ id: c.userId, level: stage });
+      /* ONLY an explicit level is written. This used to be `?? "boss"`, which — for a
+         member who already existed — wrote BOSS over their level whenever the cell was
+         blank: re-importing a sheet without a level column quietly demoted everyone it
+         touched. A brand-new member needs no write at all: the column defaults to BOSS. */
+      if (c.u.level) journeyWrites.push({ id: c.userId, level: c.u.level });
+
+      const hasMembership = c.u.batchCode || c.u.tier || c.u.validUntil || c.u.months;
+      if (hasMembership) {
+        const mr: MembershipRow = { id: c.userId, source: "import" };
+        if (c.u.batchCode) mr.batch_id = batchIdByCode.get(normCode(c.u.batchCode)) ?? null;
+        if (c.u.tier) mr.tier = c.u.tier;
+        if (c.u.validUntil) mr.valid_until = c.u.validUntil;
+        else if (c.u.months) mr.months = c.u.months;
+        membershipRows.push(mr);
+        emailById.set(c.userId, c.u.email);
+      }
       const d: Record<string, string> = { id: c.userId };
       for (const k of DETAIL_KEYS) {
         const v = clean(c.u.row[k]);
@@ -767,6 +903,40 @@ Deno.serve(async (req) => {
           reason: `member levels not applied to ${journeyWrites.length} row(s): ${jErr.message}`,
           raw: null,
         });
+      }
+    }
+
+    /* ---- batch / membership / LMS validity (migrations 0276–0278) -------------
+       After the accounts exist. Only the keys a row actually carries are written, so
+       a sheet without a batch column leaves every member's batch alone; a blank cell
+       never clears anything. One audit entry per member whose batch, tier or end date
+       really changed, with before and after. */
+    let membershipError: string | null = null;
+    if (membershipRows.length) {
+      const ids = membershipRows.map((m) => m.id);
+      const before = await snapshot(sb, ids);
+      const applied = await applyMemberships(sb, membershipRows, user.id, { recompute_on_change: recomputeValidity });
+      if (applied.error || !applied.data) {
+        membershipError = applied.error ?? "membership write failed";
+        console.error("membership write failed:", membershipError);
+        await sb.from("user_import_errors").insert({
+          job_id: jobId, row_number: null, email: null,
+          reason: `batch/membership not applied to ${membershipRows.length} row(s): ${membershipError}`,
+          raw: null,
+        });
+      } else {
+        const skippedEmails = new Set((applied.data.skipped_past_ids ?? []).map((id) => emailById.get(id)));
+        for (const o of outcomes) {
+          if (skippedEmails.has(o.email)) o.validitySkipped = true;
+          if (o.status !== "failed") {
+            const u = usable.find((x) => x.email === o.email);
+            if (u?.batchCode && createdBatchCodes.has(u.batchCode)) o.newBatch = u.batchCode;
+            // An explicit end date that is already past is applied (the sheet said so) — and flagged.
+            if (u?.validUntil && Date.parse(u.validUntil) < Date.now()) o.validityPast = true;
+          }
+        }
+        const after = await snapshot(sb, ids);
+        await auditMembershipChanges(sb, user.id, before, after, "Member membership updated (import)", null, { job_id: jobId });
       }
     }
 
@@ -858,7 +1028,7 @@ Deno.serve(async (req) => {
       })
       .eq("id", jobId);
 
-    return json({ results: outcomes, counts, levelWriteError, welcomeSent, welcomeFailed });
+    return json({ results: outcomes, counts, levelWriteError, membershipError, welcomeSent, welcomeFailed });
   }
 
   /* ============================== finish ================================= */
@@ -915,5 +1085,10 @@ function tally(outcomes: Outcome[]) {
     unmatchedGroupNames: [...names].slice(0, 25),
     communitiesUnmatched: outcomes.filter((o) => (o.unmatchedCommunities ?? []).length > 0).length,
     unmatchedCommunityNames: [...commNames].slice(0, 25),
+    // Batches the sheet introduced (distinct names, capped), and rows whose computed
+    // LMS end date was already past (so none was applied) / whose explicit date is past.
+    newBatchNames: [...new Set(outcomes.map((o) => o.newBatch).filter(Boolean) as string[])].slice(0, 25),
+    validitySkipped: outcomes.filter((o) => o.validitySkipped).length,
+    validityPast: outcomes.filter((o) => o.validityPast).length,
   };
 }

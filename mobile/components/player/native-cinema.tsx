@@ -47,6 +47,7 @@ import {
   Sun,
 } from "@/components/ui/app-icon";
 import { PlayerChrome } from "@/components/player/player-chrome";
+import { SecureWatermark } from "@/components/player/secure-watermark";
 import {
   SkipBack10,
   SkipForward10,
@@ -87,6 +88,8 @@ export type NativeCinemaProps = {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   player: VideoPlayer;
+  /** Encrypted lesson: draws this text (the viewer's email) over the video and turns off picture-in-picture. */
+  watermark?: string;
 };
 
 export function NativeCinema({
@@ -104,7 +107,9 @@ export function NativeCinema({
   fullscreen,
   onToggleFullscreen,
   player,
+  watermark,
 }: NativeCinemaProps) {
+  const protectedVideo = !!watermark;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const videoRef = useRef<VideoView>(null);
@@ -461,8 +466,8 @@ export function NativeCinema({
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           nativeControls={false}
-          allowsPictureInPicture
-          startsPictureInPictureAutomatically
+          allowsPictureInPicture={!protectedVideo}
+          startsPictureInPictureAutomatically={!protectedVideo}
           onPictureInPictureStart={() => setPipActive(true)}
           onPictureInPictureStop={() => setPipActive(false)}
         />
@@ -479,11 +484,13 @@ export function NativeCinema({
         contentFit={contentFit}
         nativeControls={false}
         fullscreenOptions={{ enable: false }}
-        allowsPictureInPicture
-        startsPictureInPictureAutomatically
+        allowsPictureInPicture={!protectedVideo}
+        startsPictureInPictureAutomatically={!protectedVideo}
         onPictureInPictureStart={() => setPipActive(true)}
         onPictureInPictureStop={() => setPipActive(false)}
       />
+
+      {protectedVideo ? <SecureWatermark text={watermark as string} /> : null}
 
       {/* Poster only until the first frame exists — never over moving video. */}
       {pb.buffering && posterUrl && pb.time < 0.4 ? (

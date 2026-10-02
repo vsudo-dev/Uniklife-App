@@ -170,7 +170,7 @@ export const IMPORT_FIELDS = [
   // through instead of silently importing ten thousand blank members.
   { key: "uniklife_journey", label: "Member level", required: false,
     aliases: ["uniklifejourney", "journey", "uniklife", "uniklifestage", "stage", "level",
-      "memberlevel", "userlevel", "program", "programme", "batch", "journeystage",
+      "memberlevel", "userlevel", "program", "programme", "journeystage",
       "uniklifelevel", "course", "plan", "plankey", "tier", "membership", "planname"] },
   // Groups and channels to drop the member into, by name. One cell may hold
   // several, separated by comma, semicolon or pipe — an admin writing
@@ -187,6 +187,27 @@ export const IMPORT_FIELDS = [
   { key: "communities", label: "Communities", required: false,
     aliases: ["communities", "community", "communitynames", "communityname", "hub", "hubs",
       "chapter", "chapters", "club", "clubs"] },
+
+  /* ---- batch, membership and LMS access (migration 0276) ------------------
+     "batch" was once an alias of the Member-level column; it is the batch NUMBER now,
+     and the dialog still recognises an old sheet whose "batch" column actually holds
+     BOSS / UBM / … and moves it to Member level. The membership column accepts any
+     membership name staff have set up (Diamond, Gold, General, …); bare "tier" and
+     "membership" stay with Member level for old sheets, and a Member-level column that
+     really holds Diamond / Gold is read as membership (here and on the server). */
+  { key: "batch", label: "Batch no.", required: false,
+    aliases: ["batch", "batchno", "batchnumber", "batchcode", "batchname", "batchid",
+      "cohort", "cohortno", "cohortnumber", "cohortname"] },
+  { key: "membership_tier", label: "Membership (Diamond / Gold / General…)", required: false,
+    aliases: ["membershiptier", "membershiplevel", "membershiptype", "membershipname",
+      "membertier", "tiername", "package", "packagename", "plantype"] },
+  { key: "valid_until", label: "LMS valid until (date)", required: false,
+    aliases: ["validuntil", "validtill", "validthrough", "validupto", "lmsvaliduntil", "lmsvalidtill",
+      "accessuntil", "accesstill", "accessexpiry", "accessexpires", "lmsexpiry", "lmsenddate",
+      "expirydate", "expiry", "expireson", "enddate"] },
+  { key: "validity_months", label: "LMS validity (months)", required: false,
+    aliases: ["validitymonths", "lmsvaliditymonths", "lmsmonths", "accessmonths", "durationmonths",
+      "lmsvalidity", "accessduration", "validity"] },
 
   /* ---- optional details (migration 0261) --------------------------------
      `detail: true` puts them in the dialog's "Profile & business details"
@@ -281,4 +302,35 @@ export function toCsv(header: string[], rows: (string | number | null | undefine
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [header.map(cell).join(","), ...rows.map((r) => r.map(cell).join(","))].join("\r\n");
+}
+
+/* A header can lie: old sheets call the BOSS/UBM column "batch", and a column headed
+   "Membership" or "Tier" (which Member level answers to for old sheets) often holds
+   Diamond / Gold. Look at the VALUES, and move a column to the field it really is —
+   only when the target field has no column yet, and only when almost everything in
+   it fits (so one stray cell cannot hijack a column). */
+export function sniffColumns(
+  header: string[],
+  rows: string[][],
+  guess: Record<ImportFieldKey, number>,
+  tierNames: string[],
+): Record<ImportFieldKey, number> {
+  const out = { ...guess };
+  const LEVELS = ["boss", "ubm", "msgb", "sip", "vkm"];
+  const share = (col: number, set: string[]) => {
+    const vals = rows.map((r) => (r[col] ?? "").trim().toLowerCase()).filter(Boolean);
+    if (vals.length < 3) return 0;
+    return vals.filter((v) => set.includes(v)).length / vals.length;
+  };
+  const has = (k: ImportFieldKey) => (out[k] ?? -1) >= 0;
+  if (has("batch") && !has("uniklife_journey") && share(out.batch, LEVELS) >= 0.8) {
+    out.uniklife_journey = out.batch;
+    out.batch = -1;
+  }
+  if (has("uniklife_journey") && !has("membership_tier") && share(out.uniklife_journey, tierNames) >= 0.8) {
+    out.membership_tier = out.uniklife_journey;
+    out.uniklife_journey = -1;
+  }
+  void header;
+  return out;
 }

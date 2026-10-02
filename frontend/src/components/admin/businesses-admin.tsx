@@ -7,31 +7,36 @@ import {
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
-  Ban,
   Building2,
   CheckCircle2,
   Clock,
   ExternalLink,
   FileText,
   Loader2,
+  Pencil,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Trash2,
   Users,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
-import { confirmDialog } from "@/lib/confirm";
-import { deleteBusiness } from "@/lib/business-profiles";
 import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 import { cn } from "@/lib/utils";
 import { useAdminPoll } from "./use-admin-poll";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
+import { Tabs } from "@/components/ui/tabs";
+import { BusinessControlTab, BUSINESS_STATUS_LABEL } from "./business-control";
+import { BusinessEditModal } from "./business-edit-modal";
+import { BusinessQuickView } from "./business-quick-view";
+import { AdminNotesPanel } from "./admin-notes-panel";
+import { ActivityTimeline } from "./activity-timeline";
+import { fetchBusinessActivity } from "@/lib/admin-business";
+import type { AdminUserActivity } from "@/lib/admin-user";
 
-export type BizStatus = "draft" | "active" | "suspended" | "deleted";
+export type BizStatus = "draft" | "active" | "suspended" | "deactivated" | "deleted";
 
 /** Rows per admin page. */
 const ADMIN_PAGE = 100;
@@ -54,7 +59,7 @@ async function inBatches<T>(
 }
 
 /** The status strip, and therefore also what ?status= accepts. One list. */
-const STATUS_FILTERS = ["all", "active", "draft", "suspended", "deleted"] as const;
+const STATUS_FILTERS = ["all", "active", "draft", "suspended", "deactivated", "deleted"] as const;
 
 export type AdminBusiness = {
   id: string;
@@ -109,14 +114,15 @@ const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 const STATUS_TONE: Record<BizStatus, Tone> = {
   draft: "warning",
   active: "success",
-  suspended: "danger",
+  suspended: "warning",
+  deactivated: "muted",
   deleted: "muted",
 };
 
 function mapBiz(r: Record<string, unknown>): AdminBusiness {
   const statusRaw = s(r.status, "active");
   const status: BizStatus =
-    statusRaw === "draft" || statusRaw === "suspended" || statusRaw === "deleted"
+    statusRaw === "draft" || statusRaw === "suspended" || statusRaw === "deactivated" || statusRaw === "deleted"
       ? statusRaw
       : "active";
   return {
@@ -172,6 +178,9 @@ export function BusinessesAdmin() {
   const [rows, setRows] = useState<AdminBusiness[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<AdminBusiness | null>(null);
+  /* Clicking a row opens the quick view; "Manage" or "Open full details" goes
+     to the full page. */
+  const [quick, setQuick] = useState<AdminBusiness | null>(null);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | BizStatus>("all");
   /* "Show me the pending verifications" is the most-shared admin view here. */
@@ -352,7 +361,7 @@ export function BusinessesAdmin() {
         <Kpi label="Active" value={loading ? "…" : String(kpis.active)} icon={CheckCircle2} tone="success" />
         <Kpi label="Verified" value={loading ? "…" : String(kpis.verified)} icon={BadgeCheck} tone="info" />
         <Kpi label="Draft / pending" value={loading ? "…" : String(kpis.draft)} icon={Clock} tone="warning" />
-        <Kpi label="Suspended" value={loading ? "…" : String(kpis.suspended)} icon={ShieldAlert} tone="danger" />
+        <Kpi label="On hold" value={loading ? "…" : String(kpis.suspended)} icon={ShieldAlert} tone="danger" />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -374,7 +383,7 @@ export function BusinessesAdmin() {
                 statusFilter === f ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:bg-card-2/80",
               )}
             >
-              {f === "all" ? "All" : f}
+              {f === "all" ? "All" : BUSINESS_STATUS_LABEL[f]}
             </button>
           ))}
         </div>
@@ -393,7 +402,7 @@ export function BusinessesAdmin() {
       ) : (
         <Table head={["Business", "Owner", "City / Category", "Trust", "GST", "Status", "Actions"]}>
           {filtered.map((b) => (
-            <tr key={b.id} className="cursor-pointer hover:bg-card-2/50" onClick={() => setSelected(b)}>
+            <tr key={b.id} className="cursor-pointer hover:bg-card-2/50" onClick={() => setQuick(b)}>
               <td className="px-4 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <Avatar name={b.name} src={b.logoUrl} size={30} shape="squircle" />
@@ -423,7 +432,7 @@ export function BusinessesAdmin() {
                 )}
               </td>
               <td className="px-4 py-2.5">
-                <Pill tone={STATUS_TONE[b.status]}>{b.status}</Pill>
+                <Pill tone={STATUS_TONE[b.status]}>{BUSINESS_STATUS_LABEL[b.status]}</Pill>
               </td>
               <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                 <button type="button" className={btn("soft", "sm")} onClick={() => setSelected(b)}>
@@ -441,6 +450,16 @@ export function BusinessesAdmin() {
           </button>
         </div>
       ) : null}
+      {quick && (
+        <BusinessQuickView
+          business={quick}
+          onClose={() => setQuick(null)}
+          onOpenFull={() => {
+            setSelected(quick);
+            setQuick(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -571,39 +590,9 @@ function BusinessDetail({
     return true;
   }
 
-  async function setStatus(next: BizStatus) {
-    const labels: Record<BizStatus, string> = {
-      active: "Activate this business? It becomes visible again when published.",
-      draft: "Move back to draft? Public page stays hidden until published.",
-      suspended: "Suspend this business? It will be hidden from the public directory.",
-      deleted: "Soft-delete this business? Owners can no longer use it as active.",
-    };
-    const ok = await confirmDialog({
-      title: `${next === "suspended" ? "Suspend" : next === "deleted" ? "Delete" : next === "active" ? "Activate" : "Set draft"} ${local.name}?`,
-      description: labels[next],
-      detail: local.name,
-      tone: next === "suspended" || next === "deleted" ? "danger" : "primary",
-      confirmLabel: next === "suspended" ? "Suspend" : next === "deleted" ? "Delete" : "Confirm",
-    });
-    if (!ok) return;
-    const extra: Record<string, unknown> = { status: next };
-    if (next === "suspended" || next === "deleted") {
-      extra.published = false;
-    }
-    if (next === "active") {
-      extra.published = true;
-    }
-    await patchBusiness(
-      extra,
-      next === "suspended" ? "Business Suspended" : next === "deleted" ? "Business Deleted" : "Business Status Updated",
-      `${local.name} → ${next}`,
-      next === "suspended" || next === "deleted" ? "danger" : "success",
-    );
-  }
-
   async function setVerified(on: boolean) {
     await patchBusiness(
-      { verified: on, ...(on ? { status: "active", published: true } : {}) },
+      { verified: on, ...(on && local.status === "draft" ? { status: "active", published: true } : {}) },
       on ? "Business Verified" : "Business Unverified",
       on ? `${local.name} verified & approved` : `${local.name} verification removed`,
     );
@@ -617,174 +606,12 @@ function BusinessDetail({
     );
   }
 
-  /** Soft-delete business profile only (user account stays). */
-  async function softDeleteBiz() {
-    const ok = await confirmDialog({
-      title: `Delete business “${local.name}”?`,
-      description:
-        "Deletes this business profile only. The owner’s user account is not affected. The listing is hidden from the directory.",
-      detail: local.name,
-      tone: "danger",
-      confirmLabel: "Delete business",
-    });
-    if (!ok) return;
-    setBusy(true);
-    const res = await deleteBusiness(local.id, { hard: false });
-    setBusy(false);
-    if (!res.ok) {
-      toast(res.error || "Delete failed", "danger");
-      return;
-    }
-    void logAuditEvent({
-      action: "Business Soft-Deleted",
-      subjectType: "business",
-      subjectId: local.id,
-      newValue: { status: "deleted" },
-    });
-    toast(`${local.name} deleted (business only)`, "danger");
-    onChanged();
-    onBack();
-  }
+  const [editOpen, setEditOpen] = useState(false);
+  const patchLocal = (patch: Partial<AdminBusiness>) => setLocal((prev) => ({ ...prev, ...patch }));
+  const canToggle = local.status === "draft" || local.status === "active";
 
-  /** Permanent row delete — business only, never the user. */
-  async function hardDeleteBiz() {
-    const ok = await confirmDialog({
-      title: `Permanently delete “${local.name}”?`,
-      description:
-        "Removes the business record (catalogue and members cascade). The owner user profile is kept. This cannot be undone.",
-      detail: local.name,
-      tone: "danger",
-      confirmLabel: "Delete forever",
-    });
-    if (!ok) return;
-    setBusy(true);
-    const res = await deleteBusiness(local.id, { hard: true });
-    setBusy(false);
-    if (!res.ok) {
-      toast(res.error || "Permanent delete failed", "danger");
-      return;
-    }
-    void logAuditEvent({
-      action: "Business Hard-Deleted",
-      subjectType: "business",
-      subjectId: local.id,
-      oldValue: { name: local.name, ownerId: local.ownerId },
-    });
-    toast(`${local.name} permanently deleted`, "danger");
-    onChanged();
-    onBack();
-  }
-
-  return (
+  const overview = (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 transition hover:text-ink"
-      >
-        <ArrowLeft className="size-4" /> All businesses
-      </button>
-
-      <div className="card p-4">
-        <div className="flex flex-wrap items-start gap-3">
-          <Avatar name={local.name} src={local.logoUrl} size={56} shape="squircle" />
-          <div className="min-w-0 flex-1">
-            <p className="flex flex-wrap items-center gap-2 text-base font-extrabold">
-              {local.name}
-              <Pill tone={STATUS_TONE[local.status]}>{local.status}</Pill>
-              {local.verified && (
-                <Pill tone="success">
-                  <BadgeCheck className="size-3" /> verified
-                </Pill>
-              )}
-              {!local.published && <Pill tone="warning">unpublished</Pill>}
-            </p>
-            <p className="text-[12px] text-ink-3">
-              {local.category}
-              {local.city ? ` · ${local.city}` : ""}
-              {local.businessType ? ` · ${local.businessType}` : ""}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-ink-3">/{local.slug}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <Pill tone="brand">Trust {local.trustScore}</Pill>
-              {(local.gst || local.gstin) && <Pill tone="info">GST</Pill>}
-              {local.msme && <Pill tone="info">MSME</Pill>}
-              {local.exporter && <Pill tone="info">Exporter</Pill>}
-            </div>
-          </div>
-          <Link
-            href={`/business/${encodeURIComponent(local.slug)}`}
-            target="_blank"
-            className={btn("soft", "sm")}
-          >
-            <ExternalLink className="size-3.5" /> Public page
-          </Link>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-          {!local.verified && local.status !== "deleted" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void setVerified(true)}
-              className={btn("primary", "sm")}
-            >
-              <BadgeCheck className="size-3.5" /> Approve & verify
-            </button>
-          )}
-          {local.verified && (
-            <button type="button" disabled={busy} onClick={() => void setVerified(false)} className={btn("soft", "sm")}>
-              Remove verification
-            </button>
-          )}
-          {local.status === "draft" && (
-            <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("primary", "sm")}>
-              <CheckCircle2 className="size-3.5" /> Activate
-            </button>
-          )}
-          {!local.published && local.status === "active" && (
-            <button type="button" disabled={busy} onClick={() => void setPublished(true)} className={btn("soft", "sm")}>
-              Publish
-            </button>
-          )}
-          {local.published && local.status === "active" && (
-            <button type="button" disabled={busy} onClick={() => void setPublished(false)} className={btn("soft", "sm")}>
-              Unpublish
-            </button>
-          )}
-          {local.status !== "suspended" && local.status !== "deleted" && (
-            <button type="button" disabled={busy} onClick={() => void setStatus("suspended")} className={btn("soft", "sm")}>
-              <Ban className="size-3.5 text-danger" /> Suspend
-            </button>
-          )}
-          {local.status === "suspended" && (
-            <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("primary", "sm")}>
-              Reactivate
-            </button>
-          )}
-          {local.status !== "deleted" && (
-            <button type="button" disabled={busy} onClick={() => void softDeleteBiz()} className={btn("soft", "sm")}>
-              <Trash2 className="size-3.5 text-danger" /> Delete business
-            </button>
-          )}
-          {local.status === "deleted" && (
-            <>
-              <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("soft", "sm")}>
-                Restore
-              </button>
-              <button type="button" disabled={busy} onClick={() => void hardDeleteBiz()} className={btn("soft", "sm")}>
-                <Trash2 className="size-3.5 text-danger" /> Delete forever
-              </button>
-            </>
-          )}
-          {local.status !== "deleted" && (
-            <button type="button" disabled={busy} onClick={() => void hardDeleteBiz()} className={btn("soft", "sm")}>
-              Delete forever
-            </button>
-          )}
-        </div>
-      </div>
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Catalogue" value={String(local.catalogueCount ?? 0)} icon={FileText} tone="warning" />
         <Kpi label="Team" value={String(local.memberCount ?? members.length)} icon={Users} tone="brand" />
@@ -792,17 +619,25 @@ function BusinessDetail({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Business profile" sub="Live row from businesses">
+        <Panel
+          title="Business profile"
+          sub="Live row from businesses"
+          action={
+            <button type="button" onClick={() => setEditOpen(true)} className={btn("soft", "sm")}>
+              <Pencil className="size-3.5" /> Edit
+            </button>
+          }
+        >
           <Row k="Name" v={local.name} />
           <Row k="Type" v={local.businessType || "—"} />
           <Row k="Industry" v={local.industry || local.category || "—"} />
-          <Row k="City" v={local.city || "—"} />
+          <Row k="City" v={[local.city, local.district].filter(Boolean).join(", ") || "—"} />
           <Row k="Address" v={local.address || "—"} />
           <Row k="Phone" v={local.phone || "—"} />
           <Row k="Email" v={local.email || "—"} />
           <Row k="Website" v={local.website || "—"} />
           <Row k="Years" v={local.years || "—"} />
-          <Row k="Blurb" v={local.blurb || "—"} />
+          <Row k="About" v={local.blurb || "—"} />
         </Panel>
 
         <Panel title="Owner & verification" sub="Who owns this listing">
@@ -863,15 +698,169 @@ function BusinessDetail({
           </Table>
         )}
       </Panel>
+    </div>
+  );
 
-      {local.status === "suspended" && (
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 transition hover:text-ink"
+      >
+        <ArrowLeft className="size-4" /> All businesses
+      </button>
+
+      <div className="card p-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <Avatar name={local.name} src={local.logoUrl} size={56} shape="squircle" />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-2 text-base font-extrabold">
+              {local.name}
+              <Pill tone={STATUS_TONE[local.status]}>{BUSINESS_STATUS_LABEL[local.status]}</Pill>
+              {local.verified && (
+                <Pill tone="success">
+                  <BadgeCheck className="size-3" /> verified
+                </Pill>
+              )}
+              {!local.published && local.status === "active" && <Pill tone="warning">unpublished</Pill>}
+            </p>
+            <p className="text-[12px] text-ink-3">
+              {local.category}
+              {local.city ? ` · ${local.city}` : ""}
+              {local.businessType ? ` · ${local.businessType}` : ""}
+            </p>
+            <p className="mt-1 font-mono text-[11px] text-ink-3">/{local.slug}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Pill tone="brand">Trust {local.trustScore}</Pill>
+              {(local.gst || local.gstin) && <Pill tone="info">GST</Pill>}
+              {local.msme && <Pill tone="info">MSME</Pill>}
+              {local.exporter && <Pill tone="info">Exporter</Pill>}
+            </div>
+          </div>
+          <Link
+            href={`/business/${encodeURIComponent(local.slug)}`}
+            target="_blank"
+            className={btn("soft", "sm")}
+          >
+            <ExternalLink className="size-3.5" /> Public page
+          </Link>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
+          <button type="button" onClick={() => setEditOpen(true)} className={btn("soft", "sm")}>
+            <Pencil className="size-3.5" /> Edit details
+          </button>
+          {canToggle && !local.verified && (
+            <button type="button" disabled={busy} onClick={() => void setVerified(true)} className={btn("primary", "sm")}>
+              <BadgeCheck className="size-3.5" /> Approve & verify
+            </button>
+          )}
+          {local.verified && (
+            <button type="button" disabled={busy} onClick={() => void setVerified(false)} className={btn("soft", "sm")}>
+              Remove verification
+            </button>
+          )}
+          {local.status === "active" && !local.published && (
+            <button type="button" disabled={busy} onClick={() => void setPublished(true)} className={btn("soft", "sm")}>
+              Publish
+            </button>
+          )}
+          {local.status === "active" && local.published && (
+            <button type="button" disabled={busy} onClick={() => void setPublished(false)} className={btn("soft", "sm")}>
+              Unpublish
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(local.status === "suspended" || local.status === "deactivated") && (
         <div className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/5 p-3 text-[13px]">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
           <p className="text-ink-2">
-            This business is <strong>suspended</strong>. It is hidden from the public directory and cannot trade as an active listing until reactivated.
+            This business is <strong>{local.status === "suspended" ? "on hold" : "deactivated"}</strong>. It is hidden
+            from the public directory until it is restored from the <strong>Business control</strong> tab.
           </p>
         </div>
       )}
+
+      <Tabs
+        items={[
+          { id: "overview", label: "Overview", content: overview },
+          {
+            id: "activity",
+            label: "Activity",
+            content: <BusinessActivityTab businessId={local.id} created={fmtDate(local.createdAt)} />,
+          },
+          { id: "notes", label: "Notes", content: <AdminNotesPanel subjectType="business" subjectId={local.id} /> },
+          {
+            id: "control",
+            label: "Business control",
+            content: (
+              <BusinessControlTab
+                business={local}
+                onChanged={(patch) => {
+                  patchLocal(patch);
+                  onChanged();
+                }}
+                onDeleted={() => {
+                  onChanged();
+                  onBack();
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+
+      <BusinessEditModal
+        business={local}
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        onSaved={(patch) => {
+          patchLocal(patch);
+          onChanged();
+        }}
+      />
     </div>
+  );
+}
+
+/* Fetches on mount, so it is fresh every time the tab is opened (including after
+   a note or an edit). The data is the platform audit log filtered to this
+   business, so the same entries also appear under Security & Audit. */
+function BusinessActivityTab({ businessId, created }: { businessId: string; created: string }) {
+  const [events, setEvents] = useState<AdminUserActivity[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchBusinessActivity(businessId).then(({ activity, error: err }) => {
+      if (cancelled) return;
+      setError(err ?? null);
+      setEvents(activity ?? []);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [businessId]);
+
+  return (
+    <Panel
+      title="Activity log"
+      sub="Edits, status changes and notes on this business, with who did it and why. Also in Security & Audit."
+    >
+      {loading ? (
+        <div className="flex items-center gap-2 py-8 text-ink-3">
+          <Loader2 className="size-4 animate-spin" /> Loading…
+        </div>
+      ) : error ? (
+        <p className="py-4 text-[13px] text-warning">{error}</p>
+      ) : (
+        <ActivityTimeline events={events} footer={{ label: "Listing created", when: created }} />
+      )}
+    </Panel>
   );
 }

@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev` (wrangler dev --local). .dev.vars is gitignored.
+# In production these come from `wrangler secret put` and wrangler.jsonc vars.
+JWT_SECRET=change-me-to-a-long-random-string-of-at-least-32-characters
+ALLOWED_ORIGINS=http://localhost:3000
+IP_BINDING=off
+# IP_HASH_SALT=only-needed-when-IP_BINDING=on

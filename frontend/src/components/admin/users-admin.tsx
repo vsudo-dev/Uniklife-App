@@ -1,11 +1,15 @@
 "use client";
 
 import { useAdminPoll } from "./use-admin-poll";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { lockBodyScroll } from "@/lib/dom";
 import { useUrlChoice, useUrlParam } from "@/lib/url-state";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  MessageSquare,
   Award,
   Ban,
   BookOpen,
@@ -29,7 +33,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Trash2,
   Upload,
   UserCheck,
   UserPlus,
@@ -61,7 +64,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 import { type AdminCourseAccessItem, fetchAdminCoursesCatalogue, revokeCourseAccess } from "@/lib/lms-access";
-import type { AdminUser, UserStatus } from "./data";
+import { USER_STATUS_LABEL, type AdminUser, type UserStatus } from "./data";
 
 /* ---------------------------------------------------------------------------
    Status mappings
@@ -70,13 +73,14 @@ import type { AdminUser, UserStatus } from "./data";
 const USER_STATUS_TONE: Record<UserStatus, Tone> = {
   active: "success",
   pending: "warning",
-  suspended: "muted",
+  suspended: "warning",
+  deactivated: "muted",
   banned: "danger",
 };
 
 export function parseAccountStatus(raw: unknown): UserStatus {
   const v = typeof raw === "string" ? raw.toLowerCase() : "";
-  if (v === "suspended" || v === "pending" || v === "banned") return v;
+  if (v === "suspended" || v === "pending" || v === "banned" || v === "deactivated") return v;
   return "active";
 }
 
@@ -89,7 +93,7 @@ type UserSegment = "all" | "pending" | "owners" | "senior" | "restricted" | "ai"
 /** The status and level strips, and therefore also what ?status= / ?level=
     accept. Declared once so a URL cannot be rejected for a value the screen
     plainly offers. */
-const STATUS_FILTERS = ["all", "active", "pending", "suspended", "banned"] as const;
+const STATUS_FILTERS = ["all", "active", "pending", "suspended", "deactivated", "banned"] as const;
 const LEVEL_FILTERS = ["all", ...JOURNEY_STAGES.map((st) => st.key)] as const;
 
 /** The levels that mean someone is well into the programme. Used by the
@@ -190,16 +194,20 @@ export function UsersAdmin() {
     setCourseModalOpen(true);
   };
 
-  // Load pending count once and on reload
+  /* Platform-wide numbers for the cards (migration 0274). These used to be
+     counted from the page of members on screen, so with 4,914 members the
+     cards read "49 owners" and "5 senior". `pendingCount` keeps its name
+     because the segment badge reads it too. */
+  const [stats, setStats] = useState<{ total: number; owners: number; senior: number; avgTrust: number } | null>(null);
   const loadPendingCount = useCallback(async () => {
     try {
       const { supabase } = await import("@/lib/supabase/client");
       if (!supabase) return;
-      const { count } = await supabase
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("account_status", "pending");
-      setPendingCount(count ?? 0);
+      const { data } = await supabase.rpc("admin_people_stats");
+      const s = data as { total?: number; pending?: number; owners?: number; senior?: number; avg_trust?: number } | null;
+      if (!s) return;
+      setPendingCount(s.pending ?? 0);
+      setStats({ total: s.total ?? 0, owners: s.owners ?? 0, senior: s.senior ?? 0, avgTrust: s.avg_trust ?? 0 });
     } catch {
       /* offline */
     }
@@ -220,14 +228,28 @@ export function UsersAdmin() {
       let total = 0;
 
       const term = q.trim();
+      /* Every segment and the level strip are applied in the query. They used
+         to filter only the 50 rows already loaded, so "Business Owners" or
+         "SIP" showed whichever of this page's members happened to match. */
+      const usageAll = await listAllUserAiUsage();
+      const aiIds = Object.entries(usageAll.data ?? {})
+        .filter(([, row]) => row.requests > 0)
+        .map(([uid]) => uid)
+        .slice(0, 200);
       let sel = supabase
         .from("profiles")
         .select(
-          "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey",
+          segment === "owners"
+            ? "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey, owned:businesses!businesses_owner_id_fkey!inner(id)"
+            : "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey",
           { count: "exact" },
         )
         .order("created_at", { ascending: false })
         .range(page * pageSize, page * pageSize + pageSize - 1);
+
+      if (levelFilter !== "all") sel = sel.eq("uniklife_journey", levelFilter);
+      if (segment === "senior") sel = sel.in("uniklife_journey", SENIOR_LEVELS);
+      if (segment === "ai") sel = sel.in("id", aiIds.length ? aiIds : ["00000000-0000-0000-0000-000000000000"]);
 
       if (term) {
         const safe = term.replace(/[,()]/g, " ").trim();
@@ -244,7 +266,7 @@ export function UsersAdmin() {
       if (segment === "pending") {
         sel = sel.eq("account_status", "pending");
       } else if (segment === "restricted") {
-        sel = sel.in("account_status", ["suspended", "banned"]);
+        sel = sel.in("account_status", ["suspended", "deactivated", "banned"]);
       } else if (statusFilter !== "all") {
         sel = sel.eq("account_status", statusFilter);
       }
@@ -259,7 +281,7 @@ export function UsersAdmin() {
       total = res.count ?? 0;
 
       setTotalUsers(total);
-      const usage = await listAllUserAiUsage();
+      const usage = usageAll;
 
       if (error || !data) {
         if (error) toast(error.message, "danger");
@@ -345,7 +367,7 @@ export function UsersAdmin() {
       setLoadingUsers(false);
       void loadPendingCount();
     }
-  }, [q, segment, statusFilter, districtFilter, page, pageSize, loadPendingCount]);
+  }, [q, segment, statusFilter, districtFilter, levelFilter, page, pageSize, loadPendingCount]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadUsers(), q ? 250 : 0);
@@ -379,98 +401,53 @@ export function UsersAdmin() {
   // to every profiles and businesses change on the platform.
   useAdminPoll(loadUsers);
 
-  // Client-side segment filters for page (business owners, senior levels, ai users)
-  const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
-      const level = u.uniklifeJourney ?? DEFAULT_LEVEL;
-      if (levelFilter !== "all" && level !== levelFilter) return false;
-      if (segment === "owners" && (u.businessCount ?? 0) <= 0) return false;
-      if (segment === "senior" && !SENIOR_LEVELS.includes(level)) return false;
-      if (segment === "ai" && (!u.id || !aiUsageMap[u.id]?.requests)) return false;
-      return true;
-    });
-  }, [users, levelFilter, segment, aiUsageMap]);
+  // Segments and the level strip are filtered by the query, so the page is shown as loaded.
+  const filteredUsers = users;
 
   // Status updates
-  async function setStatus(email: string, status: UserStatus, msg: string) {
-    const target = users.find((u) => u.email === email);
+  /* Hold / deactivate / ban / restore. Goes through admin-ops, which also sets
+     the auth-level ban; the list is only updated once the server has accepted,
+     so the screen never claims a member is blocked when they are not. Returns
+     whether it worked so callers can close their dialogs. */
+  async function setStatus(email: string, status: UserStatus, msg: string, reason?: string): Promise<boolean> {
+    const target = users.find((u) => u.email === email) ?? (fullDetailUser?.email === email ? fullDetailUser : null);
+    if (!target?.id) {
+      toast("This member has no linked account id yet.", "danger");
+      return false;
+    }
+    const { setUserAccountStatus } = await import("@/lib/admin-users");
+    const res = await setUserAccountStatus(target.id, status, reason);
+    if (!res.ok) {
+      toast(res.error || "Could not change the account status", "danger");
+      return false;
+    }
     setUsers((list) => list.map((u) => (u.email === email ? { ...u, status } : u)));
-    if (inspectorUser && inspectorUser.email === email) {
-      setInspectorUser({ ...inspectorUser, status });
-    }
-    if (fullDetailUser && fullDetailUser.email === email) {
-      setFullDetailUser({ ...fullDetailUser, status });
-    }
-
-    if (target?.id) {
-      try {
-        const { supabase } = await import("@/lib/supabase/client");
-        const { logAuditEvent } = await import("@/lib/platform-staff-ops");
-        if (supabase) {
-          const { error } = await supabase
-            .from("profiles")
-            .update({ account_status: status, updated_at: new Date().toISOString() })
-            .eq("id", target.id);
-          if (error) {
-            toast(error.message, "danger");
-            void loadUsers();
-            return;
-          }
-          void logAuditEvent({
-            action:
-              status === "banned"
-                ? "User Banned"
-                : status === "suspended"
-                  ? "User Suspended"
-                  : status === "active"
-                    ? "User Approved/Activated"
-                    : "User Status Updated",
-            subjectType: "user",
-            subjectId: target.id,
-            oldValue: { status: target.status },
-            newValue: { status },
-          });
-        }
-      } catch {
-        /* offline */
-      }
-    }
-    toast(msg, status === "banned" || status === "suspended" ? "danger" : "success");
+    setInspectorUser((cur) => (cur && cur.email === email ? { ...cur, status } : cur));
+    setFullDetailUser((cur) => (cur && cur.email === email ? { ...cur, status } : cur));
+    toast(msg, status === "active" || status === "pending" ? "success" : "danger");
     void loadPendingCount();
+    return true;
   }
 
-  // Deletion
-  async function removeUser(email: string, mode: "soft" | "hard" = "soft", reason?: string) {
-    const target = users.find((u) => u.email === email);
+  // Permanent deletion (typed-email confirmation checked again on the server).
+  async function removeUser(email: string, reason: string, confirmEmail: string): Promise<boolean> {
+    const target = users.find((u) => u.email === email) ?? (fullDetailUser?.email === email ? fullDetailUser : null);
     if (!target?.id) {
-      setUsers((list) => list.filter((u) => u.email !== email));
-      setInspectorUser(null);
-      setFullDetailUser(null);
-      toast("Removed staged row", "info");
-      return;
+      toast("This member has no linked account id yet.", "danger");
+      return false;
     }
-
-    const { hardDeleteUserProfile, softDeleteUserProfile } = await import("@/lib/admin-users");
-    const res =
-      mode === "hard"
-        ? await hardDeleteUserProfile(target.id, reason)
-        : await softDeleteUserProfile(target.id, reason);
-
+    const { hardDeleteUserProfile } = await import("@/lib/admin-users");
+    const res = await hardDeleteUserProfile(target.id, reason, confirmEmail);
     if (!res.ok) {
-      toast(res.error || "Could not delete user profile", "danger");
-      return;
+      toast(res.error || "Could not delete the member", "danger");
+      return false;
     }
-
-    setUsers((list) => list.filter((u) => u.id !== target.id && u.email !== email));
+    setUsers((list) => list.filter((u) => u.id !== target.id));
     setInspectorUser(null);
     setFullDetailUser(null);
-    toast(
-      mode === "hard"
-        ? `${target.name} profile removed`
-        : `${target.name} profile suspended/banned`,
-      "danger",
-    );
+    toast(`${target.name} deleted`, "danger");
     void loadUsers();
+    return true;
   }
 
   // Export CSV
@@ -501,7 +478,7 @@ export function UsersAdmin() {
         if (segment === "pending") {
           sel = sel.eq("account_status", "pending");
         } else if (segment === "restricted") {
-          sel = sel.in("account_status", ["suspended", "banned"]);
+          sel = sel.in("account_status", ["suspended", "deactivated", "banned"]);
         } else if (statusFilter !== "all") {
           sel = sel.eq("account_status", statusFilter);
         }
@@ -616,13 +593,7 @@ export function UsersAdmin() {
     );
   }
 
-  const withBizCount = users.filter((u) => (u.businessCount ?? 0) > 0).length;
-  const seniorCount = users.filter((u) =>
-    SENIOR_LEVELS.includes(u.uniklifeJourney ?? DEFAULT_LEVEL),
-  ).length;
-  const avgTrust = users.length
-    ? Math.round(users.reduce((a, u) => a + u.trust, 0) / users.length)
-    : 0;
+  const n = (v: number | undefined) => (v === undefined ? "…" : v.toLocaleString("en-IN"));
 
   return (
     <div className="space-y-4">
@@ -710,7 +681,7 @@ export function UsersAdmin() {
             <Users className="size-4 text-brand" />
           </div>
           <p className="mt-2 font-mono text-2xl font-extrabold text-ink">
-            {loadingUsers ? "…" : totalUsers.toLocaleString("en-IN")}
+            {n(stats?.total)}
           </p>
           <span className="mt-1 text-[10px] text-ink-3">Platform registry</span>
         </button>
@@ -748,9 +719,9 @@ export function UsersAdmin() {
             <Building2 className="size-4 text-info" />
           </div>
           <p className="mt-2 font-mono text-2xl font-extrabold text-ink">
-            {withBizCount}
+            {n(stats?.owners)}
           </p>
-          <span className="mt-1 text-[10px] text-ink-3">On this page</span>
+          <span className="mt-1 text-[10px] text-ink-3">Own a business</span>
         </button>
 
         <button
@@ -766,7 +737,7 @@ export function UsersAdmin() {
             <Award className="size-4 text-brand" />
           </div>
           <p className="mt-2 font-mono text-2xl font-extrabold text-ink">
-            {seniorCount}
+            {n(stats?.senior)}
           </p>
           <span className="mt-1 text-[10px] text-ink-3">Senior levels</span>
         </button>
@@ -777,7 +748,7 @@ export function UsersAdmin() {
             <ShieldCheck className="size-4 text-emerald-500" />
           </div>
           <p className="mt-2 font-mono text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
-            {avgTrust}
+            {n(stats?.avgTrust)}
           </p>
           <span className="mt-1 text-[10px] text-ink-3">Out of 100</span>
         </div>
@@ -899,7 +870,7 @@ export function UsersAdmin() {
                       : "text-ink-2 hover:text-ink",
                   )}
                 >
-                  {s === "all" ? "All" : s}
+                  {s === "all" ? "All" : USER_STATUS_LABEL[s]}
                 </button>
               ))}
             </div>
@@ -1184,7 +1155,7 @@ export function UsersAdmin() {
 
                   {/* Status */}
                   <td className="px-3 py-2.5">
-                    <Pill tone={USER_STATUS_TONE[u.status]}>{u.status}</Pill>
+                    <Pill tone={USER_STATUS_TONE[u.status]}>{USER_STATUS_LABEL[u.status]}</Pill>
                   </td>
 
                   {/* Joined */}
@@ -1285,7 +1256,6 @@ export function UsersAdmin() {
           aiStats={inspectorUser.id ? aiUsageMap[inspectorUser.id] : undefined}
           onClose={() => setInspectorUser(null)}
           onStatus={setStatus}
-          onDelete={removeUser}
           onOpenFull={() => {
             setFullDetailUser(inspectorUser);
             setInspectorUser(null);
@@ -1341,7 +1311,6 @@ function UserInspectorDrawer({
   aiStats,
   onClose,
   onStatus,
-  onDelete,
   onOpenFull,
   onCopy,
   onManageCourses,
@@ -1349,8 +1318,7 @@ function UserInspectorDrawer({
   user: AdminUser;
   aiStats?: { requests: number; tokens: number };
   onClose: () => void;
-  onStatus: (email: string, status: UserStatus, msg: string) => Promise<void>;
-  onDelete: (email: string, mode: "soft" | "hard") => Promise<void>;
+  onStatus: (email: string, status: UserStatus, msg: string) => Promise<boolean>;
   onOpenFull: () => void;
   onCopy: (val: string, label: string) => void;
   onManageCourses: (user: AdminUser) => void;
@@ -1375,18 +1343,61 @@ function UserInspectorDrawer({
       cancelled = true;
     };
   }, [user.id]);
-  return (
-    <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-line bg-card shadow-2xl transition-all">
+  // Escape closes, like the backdrop click below. The page behind stops
+  // scrolling while the panel is open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const unlock = lockBodyScroll();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      unlock();
+    };
+  }, [onClose]);
+
+  const phoneDigits = (user.phone || "").replace(/[^\d+]/g, "");
+  const waDigits = phoneDigits.replace(/^\+/, "");
+  const waNumber = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+
+  /* Portaled to <body> like Modal: rendered in place, the admin's sticky top
+     bar and sidebar sat above the panel and hid its Back button and title. */
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <>
+      {/* Click anywhere outside the panel to close it. */}
+      <button
+        type="button"
+        aria-label="Close quick view"
+        onClick={onClose}
+        className="fixed inset-0 z-[90] cursor-default bg-overlay/60 backdrop-blur-[2px]"
+      />
+    <div
+      role="dialog"
+      aria-label="Member quick view"
+      className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-md flex-col border-l border-line bg-card shadow-2xl transition-all"
+    >
       {/* Drawer Header */}
-      <div className="flex items-center justify-between border-b border-line px-5 py-4">
-        <div className="flex items-center gap-2">
-          <Eye className="size-4 text-brand" />
-          <h3 className="text-sm font-extrabold text-ink">Member Quick Inspector</h3>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className={cn(btn("soft", "sm"), "h-8 shrink-0 px-2.5")}
+            title="Back to the member list"
+          >
+            <ArrowLeft className="size-3.5" /> Back
+          </button>
+          <h3 className="flex items-center gap-1.5 truncate text-sm font-extrabold text-ink">
+            <Eye className="size-4 shrink-0 text-brand" /> Quick view
+          </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="flex size-7 items-center justify-center rounded-lg text-ink-3 hover:bg-card-2 hover:text-ink"
+          aria-label="Close"
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-card-2 hover:text-ink"
         >
           <X className="size-4" />
         </button>
@@ -1400,12 +1411,64 @@ function UserInspectorDrawer({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="truncate font-extrabold text-ink text-base">{user.name}</h4>
-              <Pill tone={USER_STATUS_TONE[user.status]}>{user.status}</Pill>
+              <Pill tone={USER_STATUS_TONE[user.status]}>{USER_STATUS_LABEL[user.status]}</Pill>
             </div>
             <p className="font-mono text-xs text-ink-3">
               {user.handle ? `@${user.handle}` : "No handle"} · {user.role}
             </p>
           </div>
+        </div>
+
+        {/* Reach out / copy shortcuts */}
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            {
+              label: "Email",
+              icon: Mail,
+              href: user.email ? `mailto:${user.email}` : undefined,
+            },
+            {
+              label: "Call",
+              icon: Phone,
+              href: phoneDigits ? `tel:${phoneDigits}` : undefined,
+            },
+            {
+              label: "WhatsApp",
+              icon: MessageSquare,
+              href: waNumber ? `https://wa.me/${waNumber}` : undefined,
+            },
+          ].map((a) => {
+            const Icon = a.icon;
+            return a.href ? (
+              <a
+                key={a.label}
+                href={a.href}
+                target={a.href.startsWith("http") ? "_blank" : undefined}
+                rel="noreferrer"
+                className="flex flex-col items-center gap-1 rounded-xl border border-line bg-card py-2.5 text-[11px] font-semibold text-ink-2 transition hover:border-brand/40 hover:text-brand"
+              >
+                <Icon className="size-4" />
+                {a.label}
+              </a>
+            ) : (
+              <span
+                key={a.label}
+                className="flex flex-col items-center gap-1 rounded-xl border border-line bg-card-2/40 py-2.5 text-[11px] font-semibold text-ink-3 opacity-50"
+              >
+                <Icon className="size-4" />
+                {a.label}
+              </span>
+            );
+          })}
+          <button
+            type="button"
+            disabled={!user.id}
+            onClick={() => user.id && onCopy(user.id, "Member ID")}
+            className="flex flex-col items-center gap-1 rounded-xl border border-line bg-card py-2.5 text-[11px] font-semibold text-ink-2 transition hover:border-brand/40 hover:text-brand disabled:opacity-50"
+          >
+            <Copy className="size-4" />
+            Copy ID
+          </button>
         </div>
 
         {/* Quick Contact & Action Ribbon */}
@@ -1457,6 +1520,22 @@ function UserInspectorDrawer({
               <span className="font-semibold text-ink">
                 {[user.city, user.district].filter(Boolean).join(", ") || "—"}
               </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-3 flex items-center gap-1.5">
+                <Building2 className="size-3.5" /> Business
+              </span>
+              <span className="max-w-[210px] truncate text-right font-semibold text-ink">
+                {[user.company, user.businessType].filter(Boolean).join(" · ") || "—"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-3 flex items-center gap-1.5">
+                <Clock className="size-3.5" /> Joined
+              </span>
+              <span className="font-semibold text-ink">{user.joined}</span>
             </div>
           </div>
         </div>
@@ -1582,26 +1661,6 @@ function UserInspectorDrawer({
               </button>
             )}
 
-            {user.status === "active" && (
-              <button
-                type="button"
-                onClick={() => void onStatus(user.email, "suspended", `Suspended ${user.name}`)}
-                className={cn(btn("soft", "md"), "w-full justify-center text-danger hover:bg-danger/10")}
-              >
-                <Ban className="size-4" /> Suspend Member
-              </button>
-            )}
-
-            {(user.status === "suspended" || user.status === "banned") && (
-              <button
-                type="button"
-                onClick={() => void onStatus(user.email, "active", `Reactivated ${user.name}`)}
-                className={cn(btn("soft", "md"), "w-full justify-center text-emerald-600 hover:bg-emerald-50")}
-              >
-                <CheckCircle2 className="size-4" /> Reactivate Member
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onOpenFull}
@@ -1611,26 +1670,16 @@ function UserInspectorDrawer({
               <ArrowRight className="size-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={async () => {
-                const confirmed = await confirmDialog({
-                  title: `Delete profile for ${user.name}?`,
-                  description: "Their profile and auth will be removed. Businesses will be detached.",
-                  confirmLabel: "Delete profile",
-                  tone: "danger",
-                });
-                if (!confirmed) return;
-                await onDelete(user.email, "soft");
-              }}
-              className={cn(btn("ghost", "sm"), "w-full justify-center text-xs text-danger hover:bg-danger/10")}
-            >
-              <Trash2 className="size-3.5" /> Remove / Ban Profile
-            </button>
+            <p className="text-center text-[11px] text-ink-3">
+              Hold, deactivate, ban or delete this member from the <b className="text-ink-2">Account control</b> tab
+              of the full profile.
+            </p>
           </div>
         </div>
       </div>
     </div>
+    </>,
+    document.body,
   );
 }
 

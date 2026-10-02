@@ -319,6 +319,8 @@ export default function CourseDetailScreen() {
         lessonIndex: activeIndex + 1,
         totalLessons: total,
         mode: playbackMode,
+        // Encrypted lesson: PlayerProvider asks the server for the stream.
+        secure: active.videoProvider === "secure",
         shareUrl: shareUrls.course(tree.slug || tree.id),
       },
       startAt,

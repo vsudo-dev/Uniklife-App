@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
-  Ban,
   BadgeCheck,
   Bell,
   Building2,
@@ -24,11 +23,10 @@ import {
   LogIn,
   MessageSquare,
   MonitorSmartphone,
-  Pin,
+  Pencil,
   Rocket,
   ShieldCheck,
   Sparkles,
-  Trash2,
   TrendingUp,
   UserCheck,
   Wallet,
@@ -38,7 +36,6 @@ import {
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
 import {
   formatTokens,
@@ -59,14 +56,19 @@ import {
 import {
   fetchAdminUserView,
   setUserLevel,
+  updateMemberDetails,
   type AdminUserView,
 } from "@/lib/admin-user";
+import { EditBusinessModal, EditMemberModal } from "./user-edit-modals";
 import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, Table, type Tone } from "./widgets";
 import { JourneyTag } from "@/components/profile/journey-rail";
-import type { AdminUser, UserStatus } from "./data";
+import { USER_STATUS_LABEL, type AdminUser, type UserStatus } from "./data";
+import { AccountControlTab } from "./user-account-control";
+import { AdminNotesPanel } from "./admin-notes-panel";
+import { ActivityTimeline } from "./activity-timeline";
 
 const INR = (n: number) => `₹${(n || 0).toLocaleString("en-IN")}`;
 const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -75,7 +77,8 @@ const fmtDateTime = (v?: string | null) => (v ? new Date(v).toLocaleString("en-I
 const USER_PILL: Record<UserStatus, Tone> = {
   active: "success",
   pending: "warning",
-  suspended: "muted",
+  suspended: "warning",
+  deactivated: "muted",
   banned: "danger",
 };
 
@@ -131,20 +134,17 @@ export function UserDetail({
 }: {
   user: AdminUser;
   onBack: () => void;
-  onStatus: (email: string, status: UserStatus, msg: string) => void | Promise<void>;
-  /** Profile-only delete (never deletes businesses). */
-  onDelete: (email: string, mode: "soft" | "hard", reason?: string) => void | Promise<void>;
+  /** Resolves true once the server accepted the change (and sign-in is blocked/unblocked). */
+  onStatus: (email: string, status: UserStatus, msg: string, reason?: string) => Promise<boolean>;
+  /** Permanent delete of the member (never deletes businesses). */
+  onDelete: (email: string, reason: string, confirmEmail: string) => Promise<boolean>;
   onUserPatched?: (patch: Partial<AdminUser>) => void;
 }) {
-  const [del, setDel] = useState(false);
-  const [delMode, setDelMode] = useState<"soft" | "hard">("soft");
-  const [delReason, setDelReason] = useState("");
-  const [delBusy, setDelBusy] = useState(false);
-  const [notes, setNotes] = useState<{ text: string; pinned: boolean }[]>([]);
-  const [note, setNote] = useState("");
   const [businesses, setBusinesses] = useState<UserBiz[]>([]);
   const [bizLoading, setBizLoading] = useState(true);
   const [bizTick, setBizTick] = useState(0);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editBiz, setEditBiz] = useState<UserBiz | null>(null);
 
   // Full admin view (posts, products, RFQs, payments, devices, subscription,
   // security, activity) — service-role bundle via the admin-ops edge function.
@@ -301,30 +301,22 @@ export function UserDetail({
   }
 
   const QUICK: { label: string; icon: LucideIcon; on: () => void; danger?: boolean }[] = [
+    { label: "Edit details", icon: Pencil, on: () => setEditOpen(true) },
     {
-      label: "Verify",
+      label: user.verified ? "Unverify" : "Verify",
       icon: UserCheck,
-      on: () => toast(`${user.name} marked verified (profile flag is separate from businesses)`, "success"),
-    },
-    {
-      label: user.status === "suspended" ? "Reactivate" : "Suspend",
-      icon: Ban,
-      on: () =>
-        void onStatus(
-          user.email,
-          user.status === "suspended" ? "active" : "suspended",
-          user.status === "suspended" ? `${user.name} reactivated` : `${user.name} suspended`,
-        ),
-    },
-    {
-      label: user.status === "banned" ? "Unban" : "Ban",
-      icon: AlertTriangle,
-      on: () =>
-        void onStatus(
-          user.email,
-          user.status === "banned" ? "active" : "banned",
-          user.status === "banned" ? `${user.name} unbanned` : `${user.name} banned`,
-        ),
+      on: () => {
+        if (!user.id) return;
+        const next = !user.verified;
+        void updateMemberDetails(user.id, { verified: next }).then((res) => {
+          if (res.error) {
+            toast(res.error, "danger");
+            return;
+          }
+          onUserPatched?.({ verified: next });
+          toast(next ? `${user.name} marked verified` : `${user.name} verification removed`, "success");
+        });
+      },
     },
     { label: "Login as", icon: LogIn, on: () => toast("Impersonation requires a secure staff session endpoint", "info") },
     { label: "Reset password", icon: KeyRound, on: () => toast("Password reset email — wire the auth admin API", "info") },
@@ -351,7 +343,7 @@ export function UserDetail({
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-base font-extrabold">
               {user.name}
-              <Pill tone={USER_PILL[user.status]}>{user.status}</Pill>
+              <Pill tone={USER_PILL[user.status]}>{USER_STATUS_LABEL[user.status]}</Pill>
               {user.verified && (
                 <Pill tone="success">
                   <BadgeCheck className="size-3" /> verified
@@ -383,17 +375,6 @@ export function UserDetail({
               {city !== "—" && <Pill tone="muted">{city}</Pill>}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDelMode("soft");
-              setDelReason("");
-              setDel(true);
-            }}
-            className={btn("soft", "sm")}
-          >
-            <Trash2 className="size-3.5 text-danger" /> Delete profile
-          </button>
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
@@ -427,7 +408,7 @@ export function UserDetail({
           {
             id: "profile",
             label: "Profile",
-            content: <ProfileTab user={user} phone={phone} city={city} />,
+            content: <ProfileTab user={user} phone={phone} city={city} onEdit={() => setEditOpen(true)} />,
           },
           {
             id: "posts",
@@ -470,84 +451,43 @@ export function UserDetail({
           {
             id: "business",
             label: `Businesses (${businesses.length || user.businessCount || 0})`,
-            content: <BusinessTab user={user} businesses={businesses} loading={bizLoading} />,
+            content: (
+              <BusinessTab user={user} businesses={businesses} loading={bizLoading} onEdit={setEditBiz} />
+            ),
+          },
+          {
+            id: "account",
+            label: "Account control",
+            content: (
+              <AccountControlTab
+                user={user}
+                view={view}
+                viewLoading={viewLoading}
+                businessCount={businesses.length || user.businessCount || 0}
+                onStatus={onStatus}
+                onDelete={onDelete}
+                onChanged={reloadView}
+              />
+            ),
           },
           {
             id: "notes",
             label: "Notes",
-            content: <NotesTab notes={notes} setNotes={setNotes} note={note} setNote={setNote} />,
+            content: <AdminNotesPanel subjectType="user" subjectId={user.id} onChanged={reloadView} />,
           },
         ]}
       />
 
-      <Modal
-        open={del}
-        onClose={() => !delBusy && setDel(false)}
-        title={`Delete user profile — ${user.name}?`}
-        sub="User profile only. Business profiles are never deleted here — use Admin → Businesses."
-        footer={
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={delBusy}
-              onClick={() => setDel(false)}
-              className={btn("soft", "md", "flex-1")}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={delBusy || !delReason.trim()}
-              onClick={async () => {
-                setDelBusy(true);
-                await onDelete(user.email, delMode, delReason.trim());
-                setDelBusy(false);
-                setDel(false);
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-danger px-4.5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
-            >
-              {delBusy ? <Loader2 className="size-4 animate-spin" /> : null}
-              {delMode === "hard" ? "Delete profile forever" : "Ban profile"}
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setDelMode("soft")}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-[12px] font-semibold",
-                delMode === "soft" ? "bg-brand text-white" : "bg-card-2 text-ink-2",
-              )}
-            >
-              Soft (ban profile)
-            </button>
-            <button
-              type="button"
-              onClick={() => setDelMode("hard")}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-[12px] font-semibold",
-                delMode === "hard" ? "bg-danger text-white" : "bg-card-2 text-ink-2",
-              )}
-            >
-              Hard (remove auth + profile)
-            </button>
-          </div>
-          <input
-            value={delReason}
-            onChange={(e) => setDelReason(e.target.value)}
-            placeholder="Reason (required)…"
-            className="input w-full"
-          />
-          <p className="text-[11px] text-ink-3">
-            {delMode === "soft"
-              ? "Sets account_status to banned. User cannot use the app as active. All businesses stay intact."
-              : "Removes the auth user + profile row. Business listings remain with the owner cleared. Manage businesses separately."}
-          </p>
-        </div>
-      </Modal>
+      <EditMemberModal
+        user={user}
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        onSaved={(patch) => {
+          onUserPatched?.(patch);
+          reloadView();
+        }}
+      />
+      <EditBusinessModal biz={editBiz} onClose={() => setEditBiz(null)} onSaved={() => setBizTick((t) => t + 1)} />
     </div>
   );
 }
@@ -637,15 +577,33 @@ function Overview({
   );
 }
 
-function ProfileTab({ user, phone, city }: { user: AdminUser; phone: string; city: string }) {
+function ProfileTab({
+  user,
+  phone,
+  city,
+  onEdit,
+}: {
+  user: AdminUser;
+  phone: string;
+  city: string;
+  onEdit: () => void;
+}) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Panel title="Personal">
+      <Panel
+        title="Personal"
+        action={
+          <button type="button" onClick={onEdit} className={btn("soft", "sm")}>
+            <Pencil className="size-3.5" /> Edit
+          </button>
+        }
+      >
         <Row k="Name" v={user.name} />
         <Row k="Email" v={user.email || "—"} />
         <Row k="Phone" v={phone} />
-        <Row k="Location" v={city} />
+        <Row k="Location" v={[city === "—" ? "" : city, user.district].filter(Boolean).join(", ") || "—"} />
         <Row k="Company" v={user.company || "—"} />
+        <Row k="Business type" v={user.businessType || "—"} />
         <Row k="Handle" v={user.handle ? `@${user.handle}` : "—"} />
         <Row k="Website" v={user.website || "—"} />
       </Panel>
@@ -972,10 +930,12 @@ function BusinessTab({
   user,
   businesses,
   loading,
+  onEdit,
 }: {
   user: AdminUser;
   businesses: UserBiz[];
   loading: boolean;
+  onEdit: (b: UserBiz) => void;
 }) {
   if (loading) {
     return (
@@ -999,7 +959,7 @@ function BusinessTab({
     <div className="space-y-3">
       <Panel
         title={`${businesses.length} linked business${businesses.length === 1 ? "" : "es"}`}
-        sub="Read-only here · delete or suspend businesses from Admin → Businesses only"
+        sub="Edit contact details here · status, verification and deletion live on Admin → Businesses"
         action={
           <Link href="/admin/businesses" className={btn("soft", "sm")}>
             <Building2 className="size-3.5" /> Businesses admin
@@ -1030,6 +990,9 @@ function BusinessTab({
                 {b.gstin ? <p className="font-mono text-[10px] text-ink-3">{b.gstin}</p> : null}
               </div>
               <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => onEdit(b)} className={btn("soft", "sm")}>
+                  <Pencil className="size-3.5" /> Edit
+                </button>
                 <Link href={`/business/${encodeURIComponent(b.slug)}`} target="_blank" className={btn("soft", "sm")}>
                   <ExternalLink className="size-3.5" /> Open
                 </Link>
@@ -1198,83 +1161,14 @@ function ActivityTab({
   loading: boolean;
   joined: string;
 }) {
-  const events = view?.activity ?? [];
   return (
     <TabState loading={loading}>
-      <Panel title="Activity timeline" sub="Audit events where this user is the subject or actor">
-        <div className="space-y-0">
-          {events.map((e, i) => (
-            <div key={e.id || i} className="flex gap-3">
-              <div className="flex flex-col items-center">
-                <span className="mt-1 size-2.5 shrink-0 rounded-full bg-brand" />
-                {i < events.length - 1 ? <span className="w-px flex-1 bg-line" /> : null}
-              </div>
-              <div className="pb-3.5">
-                <p className="text-[13px] font-semibold">{e.action}</p>
-                <p className="text-[11px] text-ink-3">
-                  {fmtDateTime(e.created_at)}
-                  {e.subject_type ? ` · ${e.subject_type}` : ""}
-                  {e.reason ? ` · ${e.reason}` : ""}
-                </p>
-              </div>
-            </div>
-          ))}
-          <div className="flex gap-3">
-            <div className="flex flex-col items-center">
-              <span className="mt-1 size-2.5 shrink-0 rounded-full bg-success" />
-            </div>
-            <div className="pb-1">
-              <p className="text-[13px] font-semibold">Account on record</p>
-              <p className="text-[11px] text-ink-3">{joined || "—"}</p>
-            </div>
-          </div>
-        </div>
+      <Panel
+        title="Activity log"
+        sub="Everything done to or by this member — edits, status changes and notes — with who did it and why. Also in Security & Audit."
+      >
+        <ActivityTimeline events={view?.activity ?? []} footer={{ label: "Account on record", when: joined }} />
       </Panel>
     </TabState>
-  );
-}
-
-function NotesTab({
-  notes,
-  setNotes,
-  note,
-  setNote,
-}: {
-  notes: { text: string; pinned: boolean }[];
-  setNotes: (fn: (n: { text: string; pinned: boolean }[]) => { text: string; pinned: boolean }[]) => void;
-  note: string;
-  setNote: (v: string) => void;
-}) {
-  function add() {
-    if (!note.trim()) return;
-    setNotes((n) => [{ text: note.trim(), pinned: false }, ...n]);
-    setNote("");
-    toast("Note added", "success");
-  }
-  return (
-    <div className="space-y-3">
-      <Panel title="Internal admin notes" sub="Private — never visible to the user">
-        <div className="flex gap-2">
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-            placeholder="Add a private note…"
-            className="input flex-1"
-          />
-          <button type="button" onClick={add} disabled={!note.trim()} className={btn("primary", "sm", "disabled:opacity-40")}>
-            Add
-          </button>
-        </div>
-      </Panel>
-      <div className="space-y-2">
-        {notes.map((n, i) => (
-          <div key={i} className={cn("card flex items-start gap-2.5 p-3.5", n.pinned && "border-gold/30 bg-gold/5")}>
-            {n.pinned && <Pin className="mt-0.5 size-3.5 shrink-0 text-gold" />}
-            <p className="flex-1 text-[13px] text-ink-2">{n.text}</p>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

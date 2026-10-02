@@ -1,0 +1,44 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unikbiz-media",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-15",
+  "observability": { "enabled": true },
+
+  // Only reachable on the custom domain. workers.dev is switched off so the
+  // Worker cannot be hit on a hostname where Cache API and WAF rules differ.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "media.uniklife.dev", "custom_domain": true }],
+
+  // Both buckets are PRIVATE — never enable the r2.dev URL or a public custom
+  // domain on them; this Worker is the only way in. Create with:
+  //   npx wrangler r2 bucket create unikbiz-lms-hls
+  //   npx wrangler r2 bucket create unikbiz-lms-keys
+  "r2_buckets": [
+    { "binding": "MEDIA_BUCKET", "bucket_name": "unikbiz-lms-hls" },
+    { "binding": "KEY_BUCKET", "bucket_name": "unikbiz-lms-keys" }
+  ],
+
+  "vars": {
+    // Browsers allowed to read media. Comma separated, exact origins.
+    "ALLOWED_ORIGINS": "https://unikbiz.com,https://www.unikbiz.com,https://uniklife.com,https://www.uniklife.com,https://lms.uniklife.com,https://unikbiz.unikbizpro.workers.dev",
+    // Reject any other Host header (belt and braces next to the route).
+    "MEDIA_HOST": "media.uniklife.dev",
+    "JWT_ISSUER": "unikbiz-lms",
+    "JWT_AUDIENCE": "unikbiz-media",
+    // "on" = a token only works from the IP it was issued to. Mobile networks
+    // (CGNAT, Wi-Fi <-> 4G hand-over) change IP mid-lesson, so this is off by
+    // default and rejects real members when on. See docs/secure-lesson-video.md.
+    "IP_BINDING": "off",
+    // How long the tokens baked into playlists for the MOBILE app live (seconds,
+    // clamped 300-3600). The app refreshes at 75% of this. Must equal
+    // MEDIA_EMBED_TTL_SECONDS on the lesson-stream edge function (default 1800 both).
+    "EMBED_TTL_SECONDS": "1800"
+  }
+
+  // Secrets (never in this file):
+  //   npx wrangler secret put JWT_SECRET      — same value as the MEDIA_JWT_SECRET
+  //                                             secret on the lesson-stream edge function
+  //   npx wrangler secret put IP_HASH_SALT    — only needed when IP_BINDING is "on"
+}

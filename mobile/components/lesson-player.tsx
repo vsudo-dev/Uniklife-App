@@ -24,6 +24,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { type VideoContentFit, type VideoPlayer } from "expo-video";
 import { usePlayer } from "@/providers/player-provider";
+import { useSession } from "@/providers/session-provider";
 import { WebView } from "react-native-webview";
 import Animated, {
   FadeIn,
@@ -234,7 +235,10 @@ function CinemaShell(props: ShellProps) {
  * video will occupy — no swap, nothing to unmount.
  */
 function CinemaWithPlayer(props: ShellProps) {
-  const { player: contextPlayer } = usePlayer();
+  const { player: contextPlayer, playbackError, activeLesson } = usePlayer();
+  const { session } = useSession();
+  // Encrypted lessons carry the viewer's email over the video.
+  const watermark = activeLesson?.secure ? session?.user?.email || session?.user?.id || "Uniklife member" : undefined;
   const player = props.player ?? contextPlayer;
 
   const [fullscreen, setFullscreen] = useState(false);
@@ -265,6 +269,22 @@ function CinemaWithPlayer(props: ShellProps) {
     };
   }, []);
 
+  // An encrypted lesson the server refused (not enrolled, not released yet, …):
+  // say why instead of leaving a spinner or a stale frame.
+  if (playbackError) {
+    return (
+      <View style={styles.stage}>
+        {props.posterUrl ? (
+          <Image source={{ uri: props.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} />
+        ) : null}
+        <View style={styles.secureErrorScrim} />
+        <View style={styles.centerAbs} pointerEvents="none">
+          <Text style={styles.secureErrorText}>{playbackError}</Text>
+        </View>
+      </View>
+    );
+  }
+
   if (!player) {
     return (
       <View style={styles.stage}>
@@ -281,6 +301,7 @@ function CinemaWithPlayer(props: ShellProps) {
   const playerComponent = (
     <NativeCinema
       player={player}
+      watermark={watermark}
       title={props.title}
       courseTitle={props.courseTitle}
       lessonIndex={props.lessonIndex}
@@ -1340,6 +1361,18 @@ const styles = sheet({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
+  },
+  secureErrorScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.62)",
+  },
+  secureErrorText: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "center",
+    paddingHorizontal: 28,
+    lineHeight: 21,
   },
 
   chrome: {

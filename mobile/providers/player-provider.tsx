@@ -13,6 +13,8 @@ import { setAudioModeAsync } from "expo-audio";
 import { createVideoPlayer, type VideoPlayer } from "expo-video";
 import { router } from "expo-router";
 import { useStreamLease, type ActiveStream, type StreamLeaseState } from "@/lib/access-limits";
+import { fetchSecureStream } from "@/lib/secure-stream";
+import { createSecureRefresher, type SecureRefresher } from "@/lib/secure-refresh";
 import { useSession } from "@/providers/session-provider";
 
 export interface ActiveLessonInfo {
@@ -28,6 +30,8 @@ export interface ActiveLessonInfo {
   lessonIndex?: number;
   totalLessons?: number;
   mode?: "native" | "embed";
+  /** Encrypted lesson: the stream URL is requested from the server (provider "secure"). */
+  secure?: boolean;
   shareUrl?: string;
 }
 
@@ -56,6 +60,8 @@ interface PlayerContextValue {
   unregisterController: () => void;
   /** Concurrent-stream lease for the active lesson (migration 0259). */
   stream: StreamGate;
+  /** Why the active lesson cannot play (e.g. not enrolled) — set for secure lessons. */
+  playbackError: string | null;
 }
 
 export interface StreamGate {
@@ -104,6 +110,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   /** Guards against a slow replaceAsync landing after a newer lesson was opened. */
   const openSeq = useRef(0);
 
+  /* ---- secure (encrypted) lessons ------------------------------------------
+     The server returns a playlist URL whose tokens expire (~30 min). Before that
+     we ask again — which also re-checks access — and swap the source in place at
+     the same position and play state. */
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const secureRef = useRef<SecureRefresher | null>(null);
+  const sourceMetaRef = useRef<{ title?: string; artist?: string; artwork?: string } | undefined>(undefined);
+
+  const stopSecureTimer = useCallback(() => {
+    secureRef.current?.stop();
+    secureRef.current = null;
+  }, []);
+
   // Initialize audio session for sustained background playback & lockscreen controls
   useEffect(() => {
     void (async () => {
@@ -148,6 +167,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const beginSecureRefresh = useCallback((lessonId: string, afterSeconds: number, seq: number) => {
+    secureRef.current?.stop();
+    const refresher = createSecureRefresher({
+      lessonId,
+      fetchStream: fetchSecureStream,
+      getPlayer: () => playerRef.current,
+      makeSource: (uri: string) => ({ uri, metadata: sourceMetaRef.current }),
+      isCurrent: () => seq === openSeq.current,
+      onDenied: (message) => {
+        setIsPlaying(false);
+        setPlaybackError(message);
+      },
+    });
+    secureRef.current = refresher;
+    refresher.start(afterSeconds);
+  }, []);
+
   const openLesson = useCallback(
     (lesson: ActiveLessonInfo, startAt?: number) => {
       setActiveLesson(lesson);
@@ -156,6 +192,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setCurrentTime(typeof startAt === "number" && startAt > 0 ? startAt : 0);
       setDuration(0);
       const seq = ++openSeq.current;
+      stopSecureTimer();
+      setPlaybackError(null);
       modeRef.current = lesson.mode === "embed" ? "embed" : "native";
 
       /*
@@ -171,9 +209,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
 
       // Initialize persistent native player for direct video streams
-      if (lesson.videoUrl) {
+      const startNative = (uri: string) => {
         const mediaSource = {
-          uri: lesson.videoUrl,
+          uri,
           metadata: {
             title: lesson.lessonTitle || "Uniklife Learning",
             artist: lesson.courseTitle || lesson.mentorName || "Uniklife",
@@ -183,6 +221,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             artwork: /^https:\/\//i.test(lesson.posterUrl || "") ? (lesson.posterUrl as string) : undefined,
           },
         };
+        sourceMetaRef.current = mediaSource.metadata;
 
         if (playerRef.current) {
           const p = playerRef.current;
@@ -240,6 +279,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (status === "readyToPlay" && p.duration > 0) {
               setDuration(p.duration);
             }
+            if (status === "error") secureRef.current?.retryNow();
           });
 
           playerSubsRef.current = [s1, s2, s3];
@@ -258,9 +298,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           if (__DEV__) console.warn("[PlayerProvider] createVideoPlayer error:", err);
         }
+      };
+
+      if (lesson.secure) {
+        // Stop whatever was playing, then ask the server for this lesson's stream.
+        try {
+          playerRef.current?.pause();
+        } catch {}
+        void (async () => {
+          const r = await fetchSecureStream(lesson.lessonId);
+          if (seq !== openSeq.current) return;
+          if (!r.ok) {
+            setIsPlaying(false);
+            setPlaybackError(r.message);
+            return;
+          }
+          startNative(r.stream.url);
+          beginSecureRefresh(lesson.lessonId, r.stream.refreshInSeconds, seq);
+        })();
+        return;
       }
+
+      if (lesson.videoUrl) startNative(lesson.videoUrl);
     },
-    [cleanPlayerSubs],
+    [cleanPlayerSubs, stopSecureTimer, beginSecureRefresh],
   );
 
   const minimize = useCallback(() => {
@@ -287,7 +348,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setIsMinimizedState(false);
     setCurrentTime(0);
     setDuration(0);
-  }, []);
+    stopSecureTimer();
+    setPlaybackError(null);
+  }, [stopSecureTimer]);
 
   const togglePlay = useCallback(() => {
     if (modeRef.current === "embed" && controllerRef.current) {
@@ -334,11 +397,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return () => {
       cleanPlayerSubs();
+      stopSecureTimer();
       try {
         playerRef.current?.pause();
       } catch {}
     };
-  }, [cleanPlayerSubs]);
+  }, [cleanPlayerSubs, stopSecureTimer]);
 
   /*
    * STREAM LIMIT
@@ -419,11 +483,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         registerController,
         unregisterController,
         stream,
+        playbackError,
     }),
     [
       activeLesson, player, isPlaying, isMinimized, openLesson, minimize, expand,
       close, togglePlay, seekTo, updatePlayback, registerController, unregisterController,
-      stream,
+      stream, playbackError,
     ],
   );
 

@@ -166,6 +166,8 @@ export function LearningMiniPlayer() {
           key={`mini-${session.lessonId}:${streamGate.playerKey}`}
           url={session.url}
           provider={session.provider}
+          lessonId={session.lessonId}
+          watermark={authUser?.email || undefined}
           title={session.lessonTitle}
           posterUrl={session.posterUrl}
           startAt={session.startAt}

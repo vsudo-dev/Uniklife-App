@@ -29,7 +29,7 @@
  *                       counts. Rendering the rest would freeze the tab for no gain.
  */
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -45,7 +45,7 @@ import {
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
-import { IMPORT_FIELDS, guessMapping, parseCsv, toCsv, type ImportFieldKey } from "@/lib/csv";
+import { IMPORT_FIELDS, guessMapping, parseCsv, sniffColumns, toCsv, type ImportFieldKey } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { parseJourney } from "@/lib/uniklife";
 import { cleanImportRows } from "@/lib/import-clean";
@@ -53,7 +53,10 @@ import { cleanImportRows } from "@/lib/import-clean";
 /* The tally key for rows whose level cell is empty. A sentinel rather than ""
    so it reads as itself in the chip, and so it can never collide with a real
    level or with the "?" prefix an unrecognised value carries. */
-const BLANK_LEVEL_KEY = "(blank → BOSS)";
+const BLANK_LEVEL_KEY = "(blank: BOSS if new, unchanged if existing)";
+const MEMBERSHIP_KEY = "(membership name)";
+/* The memberships Uniklife ships with; the dialog adds whatever staff have created. */
+const DEFAULT_TIER_NAMES = ["general", "gold", "diamond"];
 
 /** Rows per request. The server caps this at 200; 100 keeps each round trip short. */
 const CHUNK = 100;
@@ -89,6 +92,12 @@ type Counts = {
   /** Rows that named a community nothing matched, and the names. */
   communitiesUnmatched: number;
   unmatchedCommunityNames?: string[];
+  /** Batches the sheet introduced (would be / were created). */
+  newBatchNames?: string[];
+  /** Rows whose batch / membership gave an LMS end date already in the past — none applied. */
+  validitySkipped?: number;
+  /** Rows whose explicit LMS end date is already in the past (applied — the sheet said so). */
+  validityPast?: number;
 };
 
 const ZERO: Counts = {
@@ -115,6 +124,7 @@ const SAMPLE: Record<string, string>[] = [
     name: "Ravi Kumar", email: "ravi@example.com", phone: "9876543210",
     business_name: "Kumar Traders", business_type: "Wholesale", city: "Kochi", district: "Ernakulam",
     uniklife_journey: "VKM", groups: "Vijayawada", communities: "Hyderabad Hub",
+    batch: "Batch 12", membership_tier: "Diamond", valid_until: "31/03/2027",
     state: "Kerala", country: "India", headline: "Founder, Kumar Traders",
     about: "Spice wholesaler for 15 years, supplying 200+ retailers across Kerala.",
     website: "https://linkedin.com/in/ravikumar", languages: "Malayalam, English, Hindi",
@@ -127,6 +137,7 @@ const SAMPLE: Record<string, string>[] = [
   {
     name: "Asha Nair", email: "asha@example.com", phone: "9876543211",
     business_type: "Retail", city: "Kollam", district: "Kollam", uniklife_journey: "BOSS", groups: "Vijayawada",
+    batch: "Batch 12", membership_tier: "Gold", validity_months: "6",
     state: "Kerala", headline: "Boutique owner", languages: "Malayalam, English", msme: "yes",
   },
   {
@@ -165,6 +176,11 @@ export function UserImportModal({
   const [pasted, setPasted] = useState("");
 
   const [joinDistrict, setJoinDistrict] = useState(true);
+  // Batches the sheet names that do not exist yet are created (on by default; the dry run lists them).
+  const [createBatches, setCreateBatches] = useState(true);
+  // Work each member's LMS end date out from their batch / membership when those change.
+  const [recomputeValidity, setRecomputeValidity] = useState(true);
+  const [tierNames, setTierNames] = useState<string[]>(DEFAULT_TIER_NAMES);
   // Off by default, on purpose: see the note on the checkbox.
   const [sendWelcome, setSendWelcome] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -181,6 +197,18 @@ export function UserImportModal({
   const [finished, setFinished] = useState(false);
   const cancelRef = useRef(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // The membership names staff have set up, so a column of them is recognised as membership.
+  useEffect(() => {
+    if (!open) return;
+    void (async () => {
+      const { supabase } = await import("@/lib/supabase/client");
+      const { data } = (await supabase?.from("membership_tiers").select("key, name")) ?? { data: null };
+      if (data?.length) {
+        setTierNames([...new Set(data.flatMap((t) => [String(t.key).toLowerCase(), String(t.name).toLowerCase()]))]);
+      }
+    })();
+  }, [open]);
 
   const reset = useCallback(() => {
     setHeader([]);
@@ -211,7 +239,7 @@ export function UserImportModal({
   function loadTable(table: { header: string[]; rows: string[][] }, name: string) {
     setHeader(table.header);
     setRows(table.rows);
-    setMapping(guessMapping(table.header));
+    setMapping(sniffColumns(table.header, table.rows, guessMapping(table.header), tierNames));
     setSourceName(name);
     setCounts(ZERO);
     setFailures([]);
@@ -371,11 +399,12 @@ export function UserImportModal({
     for (const r of data) {
       const raw = i < 0 ? "" : (r[i] ?? "").trim();
       const parsed = parseJourney(raw);
-      const key = !raw ? BLANK_LEVEL_KEY : parsed ? parsed.toUpperCase() : "?" + raw;
+      const isTier = !parsed && !!raw && tierNames.includes(raw.toLowerCase());
+      const key = !raw ? BLANK_LEVEL_KEY : parsed ? parsed.toUpperCase() : isTier ? MEMBERSHIP_KEY : "?" + raw;
       t[key] = (t[key] ?? 0) + 1;
     }
     return t;
-  }, [data, mapping]);
+  }, [data, mapping, tierNames]);
 
   function rowToPayload(r: string[], rowNumber: number) {
     const at = (k: ImportFieldKey) => {
@@ -435,6 +464,7 @@ export function UserImportModal({
     const allFailures: Outcome[] = [];
     const badGroupNames = new Set<string>();
     const badCommNames = new Set<string>();
+    const newBatchSet = new Set<string>();
     const total = { ...ZERO };
 
     try {
@@ -443,7 +473,12 @@ export function UserImportModal({
         source_name: sourceName || "pasted rows",
         total_rows: rows.length,
         dry_run: dryRun,
-        options: { join_district: joinDistrict, send_welcome: welcome },
+        options: {
+          join_district: joinDistrict,
+          send_welcome: welcome,
+          create_batches: createBatches,
+          recompute_validity: recomputeValidity,
+        },
       });
       jobId = String(started.jobId ?? "");
       if (!jobId) throw new Error("The import job could not be started");
@@ -475,6 +510,10 @@ export function UserImportModal({
         total.communitiesUnmatched += c.communitiesUnmatched ?? 0;
         for (const n of c.unmatchedCommunityNames ?? []) badCommNames.add(n);
         total.unmatchedCommunityNames = [...badCommNames];
+        for (const n of c.newBatchNames ?? []) newBatchSet.add(n);
+        total.newBatchNames = [...newBatchSet];
+        total.validitySkipped = (total.validitySkipped ?? 0) + (c.validitySkipped ?? 0);
+        total.validityPast = (total.validityPast ?? 0) + (c.validityPast ?? 0);
         const results = (res.results ?? []) as Outcome[];
         for (const o of results) if (o.status === "failed") allFailures.push(o);
 
@@ -780,7 +819,9 @@ export function UserImportModal({
                         unknown
                           ? "Not a member level — these rows will fail the dry run"
                           : blank
-                            ? "No level in the sheet — these become BOSS"
+                            ? "No level in these rows — new members start as BOSS; existing members keep their level"
+                            : level === MEMBERSHIP_KEY
+                              ? "This column holds membership names (Diamond, Gold…) — they are read as membership, not level"
                             : undefined
                       }
                     >
@@ -808,12 +849,57 @@ export function UserImportModal({
                 <span>
                   The <b>Member level</b> — BOSS, UBM, MSGB, SIP or VKM — decides which courses,
                   events and feed posts the member sees, and also puts them in that
-                  programme&rsquo;s cohort group and announcements channel. A blank cell becomes
-                  BOSS. The{" "}
+                  programme&rsquo;s cohort group and announcements channel. A blank cell makes a
+                  new member BOSS and leaves an existing member&rsquo;s level as it is. The{" "}
                   <b>Groups / channels</b> column adds them to any other group or channel by name —
                   separate several with a comma. Anyone who left a group stays out.
                 </span>
               </p>
+              <div className="space-y-1.5 rounded-lg border border-line bg-card p-2.5">
+                <p className="text-[11px] font-bold text-ink">Existing members</p>
+                <p className="text-[11px] text-ink-3">
+                  A member already in the system (matched by email) is <b>updated with what your
+                  sheet says</b>. A cell you leave <b>empty keeps the current value</b> — it never
+                  clears anything — so a sheet with only a few columns is safe to import.
+                </p>
+              </div>
+              <div className="space-y-1.5 rounded-lg border border-line bg-card p-2.5">
+                <p className="text-[11px] font-bold text-ink">Batch &amp; LMS access</p>
+                <label className="flex items-start gap-2 text-[12px] text-ink-2">
+                  <input
+                    type="checkbox"
+                    checked={createBatches}
+                    disabled={running}
+                    onChange={(e) => setCreateBatches(e.target.checked)}
+                    className="mt-0.5 size-3.5 accent-[var(--brand)]"
+                  />
+                  <span>
+                    Create batches that do not exist yet
+                    <span className="block text-[11px] text-ink-3">
+                      &ldquo;Batch 12&rdquo;, &ldquo;batch 12&rdquo; and &ldquo; BATCH  12 &rdquo; are one batch. Off = a row naming an
+                      unknown batch fails, so a typo cannot start a new batch. The test run lists the
+                      batches it would create.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-[12px] text-ink-2">
+                  <input
+                    type="checkbox"
+                    checked={recomputeValidity}
+                    disabled={running}
+                    onChange={(e) => setRecomputeValidity(e.target.checked)}
+                    className="mt-0.5 size-3.5 accent-[var(--brand)]"
+                  />
+                  <span>
+                    Set LMS access length from the batch / membership when those change
+                    <span className="block text-[11px] text-ink-3">
+                      Uses the batch&rsquo;s months or end date and the membership&rsquo;s months (Diamond 12, Gold 6 …);
+                      the later one wins. An end date in your sheet always wins. A date that would
+                      already be over is <b>never</b> applied — the member keeps their current access.
+                    </span>
+                  </span>
+                </label>
+              </div>
               <label className="flex items-start gap-2 text-[12px] text-ink-2">
                 <input
                   type="checkbox"
@@ -999,6 +1085,35 @@ export function UserImportModal({
                             .join(", ")}
                       . Use “Valid names” for the exact spelling.
                     </span>
+                  </p>
+                )}
+                {(counts.newBatchNames ?? []).length > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-info">
+                    <Users className="mt-0.5 size-3 shrink-0" />
+                    <span>
+                      {lastWasDry ? "Will create" : "Created"} {(counts.newBatchNames ?? []).length} new batch
+                      {(counts.newBatchNames ?? []).length === 1 ? "" : "es"}:{" "}
+                      {(counts.newBatchNames ?? []).slice(0, 8).map((n) => `“${n}”`).join(", ")}
+                      {(counts.newBatchNames ?? []).length > 8 && ", …"}
+                      {lastWasDry ? ". Check the spelling — a typo would start a batch of its own." : "."}
+                    </span>
+                  </p>
+                )}
+                {(counts.validityPast ?? 0) > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    {(counts.validityPast ?? 0).toLocaleString("en-IN")} row
+                    {(counts.validityPast ?? 0) === 1 ? "" : "s"} give an LMS end date that has already passed —{" "}
+                    {lastWasDry ? "those members would lose lesson access" : "those members now have no lesson access"}.
+                    Check the dates.
+                  </p>
+                )}
+                {(counts.validitySkipped ?? 0) > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    {(counts.validitySkipped ?? 0).toLocaleString("en-IN")} row
+                    {(counts.validitySkipped ?? 0) === 1 ? "" : "s"} belong to a batch whose period is already over, so no
+                    LMS end date was set and their access is unchanged. Give an explicit date if they should expire.
                   </p>
                 )}
                 {counts.districtUnmatched > 0 && (

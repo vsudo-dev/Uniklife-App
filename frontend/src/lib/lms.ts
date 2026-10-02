@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------- */
 
 import { ENROLL_TIMEOUT_MS, enrollResultFromError, withTimeout, type EnrollResult } from "@/lib/lms-enroll";
+import { isEmbedOnly, resolveDirect, resolveEmbed } from "@/lib/video-embed";
 import { supabase } from "@/lib/supabase/client";
 import { slugify } from "@/lib/entities";
 import { maybeCompressImage } from "@/lib/image-compress";
@@ -16,7 +17,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
 export type CourseStatus = "draft" | "published" | "archived";
 export type ResourceKind = "file" | "link" | "download" | "slide";
@@ -162,7 +163,17 @@ export const VIDEO_PROVIDERS: {
   { id: "mp4", label: "MP4 URL", hint: "Direct .mp4 / .webm link" },
   { id: "url", label: "Embed / HLS URL", hint: "Any stream or embed URL" },
   { id: "upload", label: "Uploaded video", hint: "File in course-content storage" },
+  {
+    id: "secure",
+    label: "Secure video",
+    hint: "Encrypted, enrolled members only — no public link (see Video Source panel)",
+  },
 ];
+
+/** Lessons using provider "secure" store this marker as their content URL, so every
+ *  "does this lesson have a video" check stays true. The real stream is requested by
+ *  lesson id from the lesson-stream function — there is no URL to copy. */
+export const secureContentUrl = (lessonId: string) => `secure:${lessonId}`;
 
 /** Detect provider from a pasted URL. */
 export function detectVideoProvider(url: string): VideoProvider {
@@ -190,6 +201,19 @@ export function resolvePlayback(url: string, provider: VideoProvider | null): {
   if (!url) return { mode: "link", src: "" };
   const raw = url.trim();
   const p = provider || detectVideoProvider(raw);
+
+  // Nothing public to embed or link to.
+  if (p === "secure") return { mode: "link", src: "" };
+
+  /* Recognised by what the link IS, whatever provider the editor picked: a Drive,
+     Loom, Wistia, Dailymotion, … link is a player page, never a file. (These all
+     resolve through one module so the player, the admin preview and the site's CSP
+     agree on what is supported.) */
+  const direct = resolveDirect(raw);
+  if (direct) return { mode: "video", src: direct };
+  const embed = resolveEmbed(raw);
+  if (embed && isEmbedOnly(embed)) return { mode: "iframe", src: embed.src };
+  if (embed && p !== "mp4" && p !== "upload") return { mode: "iframe", src: embed.src };
 
   if (p === "youtube") {
     const id =

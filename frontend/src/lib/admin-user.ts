@@ -81,11 +81,16 @@ export type AdminUserDevice = {
 export type AdminUserActivity = {
   id: string;
   actor_id: string | null;
+  /** Who did it — resolved server-side; null for system events. */
+  actor_name?: string | null;
   action: string;
   subject_type: string | null;
   subject_id: string | null;
   reason: string | null;
   meta: Record<string, unknown> | null;
+  /** What a field / note said before and after, for edits. */
+  old_value?: Record<string, unknown> | null;
+  new_value?: Record<string, unknown> | null;
   created_at: string;
 };
 
@@ -146,6 +151,40 @@ export async function fetchAdminUserView(
       activity: res.activity ?? [],
     },
   };
+}
+
+export type MemberDetailsPatch = Partial<{
+  name: string;
+  email: string;
+  phone: string;
+  handle: string;
+  city: string;
+  district: string;
+  company: string;
+  industry: string;
+  website: string;
+  bio: string;
+  verified: boolean;
+  trust_score: number;
+}>;
+
+/**
+ * Edit a member's details. Goes through `admin-ops` because email and phone are
+ * also the sign-in identity in auth.users, which the browser cannot touch.
+ */
+export async function updateMemberDetails(
+  userId: string,
+  fields: MemberDetailsPatch,
+): Promise<{ changed?: string[]; warnings?: string[]; error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  if (!userId) return { error: "This member has no linked account id yet." };
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: { action: "update_user_details", user_id: userId, fields },
+  });
+  if (error) return { error: (data as { error?: string } | null)?.error || (await fnError(error)) || "Could not save the changes" };
+  const res = (data ?? {}) as { error?: string; changed?: string[]; warnings?: string[] };
+  if (res.error) return { error: res.error };
+  return { changed: res.changed ?? [], warnings: res.warnings ?? [] };
 }
 
 /**

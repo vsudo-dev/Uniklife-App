@@ -1542,6 +1542,8 @@ export function CourseDetail({
                         autoplay={streamGate.autoplay || undefined}
                         url={active.contentUrl}
                         provider={active.videoProvider}
+                        lessonId={active.id}
+                        watermark={authUser?.email || undefined}
                         title={active.title}
                         posterUrl={active.posterUrl || tree.coverUrl}
                         startAt={resumeHint}
