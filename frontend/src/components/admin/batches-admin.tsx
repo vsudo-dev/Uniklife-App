@@ -5,6 +5,7 @@ import { Loader2, Plus, RefreshCw, Users } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
 import { confirmDialog } from "@/lib/confirm";
+import { useUrlParam, writeUrlParam } from "@/lib/url-state";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
@@ -38,6 +39,11 @@ export function BatchesAdmin() {
   const [batchModal, setBatchModal] = useState<MemberBatch | "new" | null>(null);
   const [tierModal, setTierModal] = useState<MembershipTier | "new" | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // ?action=add-batch (from the command palette) opens the form, then clears itself.
+  useUrlParam("action", (v) => {
+    if (v === "add-batch") setBatchModal("new");
+    if (v) writeUrlParam("action", null);
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,10 +131,10 @@ export function BatchesAdmin() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Batches" value={n(batches.length)} delta={`${batches.filter((b) => b.active).length} active`} />
-        <Kpi label="Access ended" value={n(stats?.expired)} delta="members locked out of lessons" />
-        <Kpi label="Ending within 30 days" value={n(stats?.expiring30d)} delta="renewal reminders due" />
-        <Kpi label="Members with no batch" value={n(stats?.noBatch)} delta="General / unlimited unless set" />
+        <Kpi label="Batches" value={n(batches.length)} tone="brand" />
+        <Kpi label="Access ended" value={n(stats?.expired)} tone={(stats?.expired ?? 0) > 0 ? "danger" : "success"} />
+        <Kpi label="Ending in 30 days" value={n(stats?.expiring30d)} tone={(stats?.expiring30d ?? 0) > 0 ? "warning" : "success"} />
+        <Kpi label="Members with no batch" value={n(stats?.noBatch)} tone="info" />
       </div>
 
       {/* ---------------------------------------------------------------- memberships */}

@@ -418,6 +418,7 @@ export function SeoAdmin() {
           Served at <code className="font-mono text-ink-2">{llmsUrl}</code>
         </div>
         <textarea
+          aria-label="llms.txt content"
           className="input min-h-[220px] resize-y font-mono text-[12px] leading-relaxed"
           value={form.llmsTxt}
           onChange={(e) => patch("llmsTxt", e.target.value)}

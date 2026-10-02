@@ -419,6 +419,7 @@ export function CommunityAdmin() {
               setSortBy(next);
               writeSortUrl(next);
             }}
+            aria-label="Sort communities"
           >
             <option value="members">Most Subscribers</option>
             <option value="newest">Newest First</option>

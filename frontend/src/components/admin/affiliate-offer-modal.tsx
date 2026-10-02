@@ -255,7 +255,7 @@ export function OfferModal({
             <div className="relative">
               <LinkIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" />
               <input
-                className="input pl-8 font-mono text-xs"
+                className="input input-search-sm pl-8 font-mono text-xs"
                 placeholder="https://rzp.io/l/boss-cohort"
                 value={form.paymentLinkUrl ?? ""}
                 onChange={(e) => set("paymentLinkUrl", e.target.value)}

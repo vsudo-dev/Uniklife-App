@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { AdminGate } from "@/components/admin/admin-gate";
 import { StoreHydrator } from "@/components/layout/store-hydrator";
@@ -17,7 +18,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <>
       <StoreHydrator />
       <AdminGate>
-        <AdminShell>{children}</AdminShell>
+        <Suspense fallback={null}>
+          <AdminShell>{children}</AdminShell>
+        </Suspense>
       </AdminGate>
       <Toaster />
       <ConfirmHost />

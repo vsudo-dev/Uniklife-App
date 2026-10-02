@@ -168,12 +168,12 @@ function SectionGuard({ slug, children }: { slug: string; children: React.ReactN
  */
 function MergedSection({
   slug,
-  title,
   sub,
   panels,
 }: {
   slug: string;
-  title: string;
+  /** Kept for the call sites; the section name is shown by the breadcrumb in the header now. */
+  title?: string;
   sub: string;
   panels: Record<string, React.ReactNode>;
 }) {
@@ -196,7 +196,7 @@ function MergedSection({
   if (items.length === 1) {
     return (
       <div className="space-y-4">
-        <SectionHead title={title} sub={sub} />
+        <p className="text-[13px] text-ink-3">{sub}</p>
         {items[0].content}
       </div>
     );
@@ -204,7 +204,7 @@ function MergedSection({
 
   return (
     <div className="space-y-4">
-      <SectionHead title={title} sub={sub} />
+      <p className="text-[13px] text-ink-3">{sub}</p>
       <Tabs urlKey="section" items={items} />
     </div>
   );

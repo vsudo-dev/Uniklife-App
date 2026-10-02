@@ -504,7 +504,7 @@ function RecordSaleModal({
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 size-4 text-ink-3" />
                 <input
-                  className="input pl-8"
+                  className="input input-search-sm pl-8"
                   placeholder="Name, handle or email"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}

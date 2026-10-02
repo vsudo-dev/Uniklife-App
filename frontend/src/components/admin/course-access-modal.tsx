@@ -366,7 +366,7 @@ export function CourseAccessModal({
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
             <input
-              className="input w-full pl-8.5 text-[12.5px]"
+              className="input input-search-sm w-full pl-8.5 text-[12.5px]"
               placeholder="Search courses by title, instructor, category…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

@@ -39,7 +39,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <div className={cn("card p-4", className)}>
+    <div className={cn("card min-w-0 p-4", className)}>
       {(title || action) && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -58,7 +58,7 @@ export function SectionHead({ title, sub, actions }: { title: string; sub?: stri
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-lg font-extrabold tracking-tight">{title}</h1>
+        <h2 className="text-lg font-extrabold tracking-tight">{title}</h2>
         {sub && <p className="mt-0.5 text-xs text-ink-3">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

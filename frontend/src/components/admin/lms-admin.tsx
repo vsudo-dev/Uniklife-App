@@ -218,7 +218,7 @@ export function LmsAdmin() {
                 </div>
 
                 <div className="card overflow-hidden">
-                  <Table head={["Course", "Instructor", "Level", "Tier / Price", "Status", "Actions"]}>
+                  <Table head={["Course", "Instructor", "Level", "Price · Who can enrol", "Status", "Actions"]}>
                     {courses.map((c) => (
                       <tr key={c.id} className="transition hover:bg-card-2/50">
                         <td className="px-4 py-3">
@@ -258,7 +258,12 @@ export function LmsAdmin() {
                           <span className="font-semibold text-ink">
                             {c.isFree ? "Free" : `₹${c.price.toLocaleString("en-IN")}`}
                           </span>
-                          <span className="ml-1 text-[11px] text-ink-3">({courseAudienceLabel(c)})</span>
+                          <span
+                            className={cn("ml-1 text-[11px]", courseAudienceLabel(c).startsWith("No one") ? "font-semibold text-danger" : "text-ink-3")}
+                            title={courseAudienceLabel(c).startsWith("No one") ? "Nobody can enrol: this course is restricted to no level. Open it in Studio and pick who it is for." : undefined}
+                          >
+                            ({courseAudienceLabel(c)})
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <Pill tone={c.status === "published" ? "success" : "warning"}>
@@ -2754,7 +2759,7 @@ function PlatformMediaLibraryModal({
         <div className="relative">
           <Search className="absolute left-3 top-2.5 size-4 text-ink-3" />
           <input
-            className="input h-9 w-full pl-9 text-[13px]"
+            className="input input-search-sm h-9 w-full pl-9 text-[13px]"
             placeholder="Search by title or source…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

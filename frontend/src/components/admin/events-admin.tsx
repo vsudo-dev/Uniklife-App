@@ -265,7 +265,7 @@ export function EventsAdmin() {
         </div>
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events" className="input w-full pl-9" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events" className="input input-search-sm w-full pl-9" />
         </div>
       </div>
 

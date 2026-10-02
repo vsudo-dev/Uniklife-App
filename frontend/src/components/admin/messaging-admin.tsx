@@ -280,7 +280,7 @@ export function MessagingAdmin() {
           <div className="relative min-w-52 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
             <input
-              className="input pl-8"
+              className="input input-search-sm pl-8"
               placeholder="Search by name, short name or description"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -1025,7 +1025,7 @@ function MembersModal({
             <div className="relative min-w-48 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
               <input
-                className="input pl-8"
+                className="input input-search-sm pl-8"
                 placeholder="Filter this list"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
@@ -1240,7 +1240,7 @@ function AddMembersModal({
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
           <input
-            className="input pl-8"
+            className="input input-search-sm pl-8"
             autoFocus
             placeholder="Name, @handle or email"
             value={query}

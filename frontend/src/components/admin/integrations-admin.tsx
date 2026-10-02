@@ -894,7 +894,7 @@ function EndpointsTab() {
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
         <input
-          className="input w-full pl-9"
+          className="input input-search-sm w-full pl-9"
           placeholder={`Search ${API_ROUTES.length} endpoints and ${totalVariables} variables — try "expiry", "mobile", "tokens"`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}

@@ -4,7 +4,7 @@ import { useAdminPoll } from "./use-admin-poll";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockBodyScroll } from "@/lib/dom";
-import { useUrlChoice, useUrlParam } from "@/lib/url-state";
+import { useUrlChoice, useUrlParam, writeUrlParam } from "@/lib/url-state";
 import {
   AlertCircle,
   ArrowLeft,
@@ -334,6 +334,18 @@ export function UsersAdmin() {
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [courseModalOpen, setCourseModalOpen] = useState(false);
   const [courseTargetUsers, setCourseTargetUsers] = useState<AdminUser[]>([]);
+
+  /* Deep links from the command palette and from other screens: ?q= pre-fills the search, and
+     ?action= opens a dialog. The action is removed from the address once used so a refresh does not
+     reopen it. */
+  useUrlParam("q", (v) => {
+    if (v) setQ(v);
+  });
+  useUrlParam("action", (v) => {
+    if (v === "add-member") setAddModalOpen(true);
+    else if (v === "import") setImportOpen(true);
+    if (v) writeUrlParam("action", null);
+  });
 
   const openCourseAccessForUser = (target: AdminUser) => {
     setCourseTargetUsers([target]);
@@ -969,7 +981,7 @@ export function UsersAdmin() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search by name, email, phone, city, company, handle…"
-              className="input h-9 w-full pl-9 pr-8 text-xs placeholder:text-ink-3"
+              className="input input-search-sm h-9 w-full pl-9 pr-8 text-xs placeholder:text-ink-3"
             />
             {q && (
               <button
@@ -1004,7 +1016,7 @@ export function UsersAdmin() {
           )}
 
           {/* Level Pills */}
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
+          <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
             <span className="px-1 text-[11px] font-semibold text-ink-3">Level:</span>
             {LEVEL_FILTERS.map((lv) => (
               <button
@@ -1027,7 +1039,7 @@ export function UsersAdmin() {
           <select
             value={batchFilter}
             onChange={(e) => selectBatch(e.target.value)}
-            className="input h-9 py-1 text-xs font-semibold"
+            className="input h-9 py-1 text-xs font-semibold" style={{ width: "auto", maxWidth: 200 }}
             aria-label="Filter by batch"
           >
             <option value="all">All batches</option>
@@ -1042,7 +1054,7 @@ export function UsersAdmin() {
           <select
             value={tierFilter}
             onChange={(e) => selectTier(e.target.value)}
-            className="input h-9 py-1 text-xs font-semibold"
+            className="input h-9 py-1 text-xs font-semibold" style={{ width: "auto", maxWidth: 200 }}
             aria-label="Filter by membership"
           >
             <option value="all">All memberships</option>
@@ -1055,7 +1067,7 @@ export function UsersAdmin() {
           <select
             value={accessFilter}
             onChange={(e) => selectAccess(e.target.value as AccessFilter)}
-            className="input h-9 py-1 text-xs font-semibold"
+            className="input h-9 py-1 text-xs font-semibold" style={{ width: "auto", maxWidth: 200 }}
             aria-label="Filter by LMS access"
           >
             {ACCESS_FILTERS.map((a) => (
@@ -1067,7 +1079,7 @@ export function UsersAdmin() {
 
           {/* Status Filter */}
           {segment !== "pending" && segment !== "restricted" && (
-            <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
+            <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
               <span className="px-1 text-[11px] font-semibold text-ink-3">Status:</span>
               {STATUS_FILTERS.map((s) => (
                 <button
@@ -1259,7 +1271,7 @@ export function UsersAdmin() {
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
+        <div className="sticky-actions overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
           <Table
             head={[
               <input

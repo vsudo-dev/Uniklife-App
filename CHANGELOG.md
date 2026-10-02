@@ -9,6 +9,56 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
 
+### Admin panel UX: search, shortcuts, navigation, layout fixes
+
+Web only — no database or edge-function change. Verified in a real browser as a throwaway super-admin (12/12 UX checks; all 39 admin pages load with no console errors); not yet deployed.
+
+Worked as three passes — a first-time-user UX read of every screen (browser crawl of all 39
+admin pages plus screenshots), a "what would break / what is unbuilt" engineering pass, and a
+product call on what to ship now. Research: Linear / Vercel / Stripe-style command palettes
+(Ctrl/Cmd+K, shortcuts shown inline, global search in the top bar, breadcrumbs, a create action).
+
+#### Added
+- **Ctrl/⌘ K (or /) command palette.** The top-bar "Search users, businesses, logs…" box was a
+  placeholder that only showed a "coming online" message. It now opens a real palette: type to
+  jump to any page or tab you have permission for, run common actions (Add a member, Import
+  members, Members waiting for approval, LMS access ended / ending soon, Add a batch), or find a
+  member by name, email, phone or handle. Recent pages are remembered.
+- **Go-to shortcuts:** `g` then `o p c b l n m f s a` jump to Overview, People, Community,
+  Business, Learning, Content, Communications, Money, Settings, Security; `g x` back to the app;
+  `?` opens a cheat sheet. Shortcuts are ignored while typing in a field or when a dialog is open.
+  The sidebar shows each section's key on hover.
+- **Breadcrumb** in the header (Admin / People / Batches & plans) and a "Skip to content" link.
+- **Alerts bell is real:** shows how many members are waiting for approval and opens them.
+- **Deep links:** `?action=add-member|import|add-batch` and `?q=` on People screens (used by the
+  palette, usable in bookmarks).
+- Tests: `admin-nav.test.ts` (every nav tab has a permission entry), `admin-commands.test.ts`.
+
+#### Fixed
+- **Batches & plans tab was invisible to everyone except a super-admin:** it had no entry in the
+  tab-permission table, which fails closed. It now uses the member-list permission (changes are still
+  enforced server-side by `users.write`). A test now guards every tab.
+- **Search icons overlapped the placeholder text** in 11 admin search boxes (the left-padding
+  utility lost to the `.input` rule). They use the project's `input-search-sm` class now.
+- **New filter dropdowns on Members were full-width blocks**; now compact.
+- **Members table:** the Actions column scrolled out of view once batch/LMS columns were added; it
+  now stays pinned at the right.
+- **Batches & plans cards** showed meaningless trend arrows (a misused delta); now plain counts
+  coloured by status.
+- **Repeated titles:** a merged section showed its name in the breadcrumb, a big heading and again
+  as the tab. The big heading is gone (its description line stays).
+- **Phone layout:** Overview, Analytics and Members scrolled sideways at 390px (the shared Panel card could not shrink inside a grid; the Members filter strips could not wrap). Fixed once in Panel and the strips; all pages measured at 0px overflow.
+- **One page heading per screen:** inner section headings are now level-2 (the shell owns the single level-1), and two unlabelled fields (community sort, llms.txt) got labels.
+- **Courses table:** "Tier / Price" renamed "Price · Who can enrol" (there are no tiers to buy any
+  more), and a course open to nobody is shown in red with an explanation.
+
+#### Key files
+`frontend/src/components/admin/admin-shell.tsx`, `admin-commands.ts`, `admin-command-palette.tsx`,
+`sections.tsx`, `users-admin.tsx`, `batches-admin.tsx`, `lms-admin.tsx`,
+`frontend/src/lib/platform-rbac.ts`, `frontend/src/app/globals.css`, `frontend/src/app/admin/layout.tsx`.
+
+---
+
 ### Batches, membership tiers and LMS validity
 
 **Deployed 2026-10-02:** migrations `0276`–`0279` applied to the live database (ledger

@@ -904,7 +904,7 @@ function PartnersTab({
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" />
           <input
-            className="input pl-8"
+            className="input input-search-sm pl-8"
             placeholder="Name, email or code"
             value={q}
             onChange={(e) => setQ(e.target.value)}

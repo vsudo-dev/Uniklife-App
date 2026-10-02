@@ -263,7 +263,7 @@ export function EventGuests({ eventId }: { eventId: string }) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search guests"
-                className="input w-full pl-9"
+                className="input input-search-sm w-full pl-9"
               />
             </div>
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
