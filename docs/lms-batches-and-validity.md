@@ -59,8 +59,8 @@ Columns (headers are matched loosely): **Batch** (or Batch No / Cohort), **Membe
 months**. Dates accept `2027-03-31`, `31/03/2027`, `31-03-2027`, `31 Mar 2027` — valid through the
 end of that day, India time.
 
-* Unknown membership → that row fails (so a typo cannot silently create a tier).
-* Unknown batch → created automatically (option "Create new batches", on by default).
+* Unknown **membership** → created automatically (option "Create memberships that do not exist yet", on by default) with **no time limit** until staff set its months in Batches & plans. "Platinum Plus", "platinum-plus" and " PLATINUM  PLUS " are one membership. A cell that is not a plausible name (a URL, a number, over 40 characters, no letters) fails its row instead, and there can be at most 25 memberships in total. Switch the option off and an unknown membership fails the row, so a typo cannot start a new one. Each creation is audit-logged and the result lists the new memberships.
+* Unknown **batch** → created automatically (option "Create batches that do not exist yet", on by default).
 * A "Batch" column that actually holds levels (BOSS/UBM…), or a level column holding Diamond/Gold,
   is detected from the values and mapped correctly.
 * **Existing members:** the sheet's values update them; **blank cells keep what is stored** (a blank

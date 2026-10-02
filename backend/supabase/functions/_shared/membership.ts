@@ -50,7 +50,61 @@ export async function loadBatches(sb: SupabaseClient): Promise<Batch[]> {
 export function tierOf(v: unknown, tiers: Tier[]): string | null {
   const k = normCode(clean(v));
   if (!k) return null;
-  return tiers.find((t) => t.key === k || normCode(t.name) === k)?.key ?? null;
+  const slug = tierKeyOf(k);
+  return (
+    tiers.find((t) => t.key === k || normCode(t.name) === k)?.key ??
+    // "Platinum  Plus", "platinum-plus" and "Platinum Plus!" are one membership.
+    (slug ? tiers.find((t) => t.key === slug || tierKeyOf(t.name) === slug)?.key : undefined) ??
+    null
+  );
+}
+
+/** The key a membership gets from its name — the same rule as the admin "Add membership" form. */
+export function tierKeyOf(name: string): string {
+  return clean(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+}
+
+/** A name that is plausibly a membership and not a stray cell (a sentence, a URL, a number
+    column mapped by mistake). Letters/digits first, short, ordinary punctuation only. */
+export function tierNameOk(name: string): boolean {
+  const n = clean(name).replace(/\s+/g, " ");
+  if (n.length < 2 || n.length > 40) return false;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} &+\-_.()/']*$/u.test(n)) return false;
+  return /^[a-z0-9][a-z0-9_-]{1,31}$/.test(tierKeyOf(n));
+}
+
+/** An import can introduce memberships, but not without limit: a mis-mapped column would otherwise
+    mint one per distinct cell. */
+export const MAX_TIERS = 25;
+
+/** Find the membership a name refers to, or create it (no time limit until staff set one). Returns
+    the key and whether it was just created; null when the name is unusable or the limit is reached. */
+export async function ensureTier(
+  sb: SupabaseClient,
+  name: string,
+  actor: string | null,
+): Promise<{ key: string; created: boolean } | null> {
+  const display = clean(name).replace(/\s+/g, " ");
+  if (!tierNameOk(display)) return null;
+  const found = async () => tierOf(display, await loadTiers(sb));
+  const existing = await found();
+  if (existing) return { key: existing, created: false };
+
+  const { count } = await sb.from("membership_tiers").select("key", { count: "exact", head: true });
+  if ((count ?? 0) >= MAX_TIERS) return null;
+  const { data: top } = await sb.from("membership_tiers").select("rank").order("rank", { ascending: false }).limit(1);
+  const rank = Number((top as { rank: number }[] | null)?.[0]?.rank ?? 0) + 10;
+  const key = tierKeyOf(display);
+  const { error } = await sb.from("membership_tiers").insert({ key, name: display.slice(0, 60), rank, active: true });
+  if (error) {
+    const raced = await found(); // another chunk created it first
+    return raced ? { key: raced, created: false } : null;
+  }
+  await sb.from("audit_logs").insert({
+    actor_id: actor, action: "Membership created (import)", subject_type: "membership_tier", subject_id: key,
+    meta: { name: display },
+  });
+  return { key, created: true };
 }
 
 /** A batch by id or by code (or exact name). Null when there is none. */

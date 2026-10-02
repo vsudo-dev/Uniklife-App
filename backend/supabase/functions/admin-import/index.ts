@@ -43,12 +43,16 @@ import {
   auditMembershipChanges,
   batchOf,
   ensureBatch,
+  ensureTier,
   loadBatches,
   loadTiers,
   normCode,
   parseMonths,
   parseValidUntil,
+  MAX_TIERS,
   snapshot,
+  tierKeyOf,
+  tierNameOk,
   tierOf,
   type MembershipRow,
 } from "../_shared/membership.ts";
@@ -120,6 +124,8 @@ type Outcome = {
   unmatchedCommunities?: string[];
   /** Batch that this row will create (dry run) or created. */
   newBatch?: string;
+  /** Membership that this row will create (dry run) or created — with no time limit until staff set one. */
+  newTier?: string;
   /** The row's batch/membership produced an end date already in the past, so none was applied. */
   validitySkipped?: boolean;
   /** An explicit valid_until that is already in the past (applied — the sheet said so). */
@@ -398,11 +404,14 @@ Deno.serve(async (req) => {
       join_district?: boolean;
       /** Create a batch the sheet names that does not exist yet (default on). */
       create_batches?: boolean;
+      /** Create a membership the sheet names that does not exist yet (default on). */
+      create_tiers?: boolean;
       /** Work the LMS end date out from batch + membership when those change (default on). */
       recompute_validity?: boolean;
     };
     const joinDistrict = opts.join_district !== false;
     const createBatches = opts.create_batches !== false;
+    const createTiers = opts.create_tiers !== false;
     const recomputeValidity = opts.recompute_validity !== false;
     const [tiers, batches] = await Promise.all([loadTiers(sb), loadBatches(sb)]);
 
@@ -428,6 +437,8 @@ Deno.serve(async (req) => {
       months: number | null;
     }[] = [];
     const seen = new Set<string>();
+    /* Memberships this chunk's valid rows name that do not exist yet: key → name as written. */
+    const pendingTiers = new Map<string, string>();
 
     rows.forEach((row, i) => {
       const rowNo = Number(row.row_number ?? i + 1);
@@ -466,11 +477,23 @@ Deno.serve(async (req) => {
       if (rawTier) {
         tier = tierOf(rawTier, tiers);
         if (!tier) {
-          outcomes.push({
-            row: rowNo, email, status: "failed",
-            reason: `unknown membership "${rawTier}" (expected ${tiers.filter((t) => t.active).map((t) => t.name).join(", ")})`,
-          });
-          return;
+          if (!createTiers) {
+            outcomes.push({
+              row: rowNo, email, status: "failed",
+              reason: `unknown membership "${rawTier}" (expected ${tiers.filter((t) => t.active).map((t) => t.name).join(", ")}) — or tick "Create memberships that do not exist yet"`,
+            });
+            return;
+          }
+          if (!tierNameOk(rawTier)) {
+            outcomes.push({
+              row: rowNo, email, status: "failed",
+              reason: `"${rawTier.slice(0, 40)}" cannot be used as a membership name (2–40 characters: letters, digits, spaces)`,
+            });
+            return;
+          }
+          // A new membership: created once, with no time limit, before any account is touched.
+          tier = tierKeyOf(rawTier);
+          if (!pendingTiers.has(tier)) pendingTiers.set(tier, rawTier.replace(/\s+/g, " "));
         }
       }
       if (rawLevel && !level) {
@@ -601,11 +624,13 @@ Deno.serve(async (req) => {
         const d = lower(u.row.district);
         const missedGroups = groupNamesOf(u.row.groups).filter((n) => !knownNames.has(normName(n)));
         const newBatch = u.batchCode && !batchOf(u.batchCode, batches) ? u.batchCode : undefined;
+        const newTier = u.tier && pendingTiers.has(u.tier) ? pendingTiers.get(u.tier) : undefined;
         outcomes.push({
           row: u.index,
           email: u.email,
           status: existing.has(u.email) ? "updated" : "created",
           newBatch,
+          newTier,
           validityPast: !!u.validUntil && Date.parse(u.validUntil) < Date.now(),
           districtUnmatched: joinDistrict && !!d && !matched.has(d),
           unmatchedGroups: missedGroups.length ? missedGroups : undefined,
@@ -642,6 +667,22 @@ Deno.serve(async (req) => {
         const id = await ensureBatch(sb, u.batchCode, user.id);
         if (id) batchIdByCode.set(key, id);
       }
+    }
+    /* Memberships the sheet names that do not exist yet — created once each, with no time limit,
+       before any account is touched. If one cannot be created (unusable name, or the limit of
+       ${MAX_TIERS} memberships is reached) the chunk stops here, so nothing is half-imported. */
+    const createdTierByKey = new Map<string, string>();
+    for (const [slug, written] of pendingTiers) {
+      if (!usable.some((u) => u.tier === slug)) continue; // its only rows failed validation
+      const made = await ensureTier(sb, written, user.id);
+      if (!made) {
+        return json(
+          { error: `Could not create the membership "${written}" — a name must be 2–40 characters, and there can be at most ${MAX_TIERS} memberships. Nothing in this chunk was imported.` },
+          400,
+        );
+      }
+      for (const u of usable) if (u.tier === slug) u.tier = made.key;
+      if (made.created) createdTierByKey.set(made.key, written);
     }
     const membershipRows: MembershipRow[] = [];
     const emailById = new Map<string, string>();
@@ -931,6 +972,7 @@ Deno.serve(async (req) => {
           if (o.status !== "failed") {
             const u = usable.find((x) => x.email === o.email);
             if (u?.batchCode && createdBatchCodes.has(u.batchCode)) o.newBatch = u.batchCode;
+            if (u?.tier && createdTierByKey.has(u.tier)) o.newTier = createdTierByKey.get(u.tier);
             // An explicit end date that is already past is applied (the sheet said so) — and flagged.
             if (u?.validUntil && Date.parse(u.validUntil) < Date.now()) o.validityPast = true;
           }
@@ -1088,6 +1130,7 @@ function tally(outcomes: Outcome[]) {
     // Batches the sheet introduced (distinct names, capped), and rows whose computed
     // LMS end date was already past (so none was applied) / whose explicit date is past.
     newBatchNames: [...new Set(outcomes.map((o) => o.newBatch).filter(Boolean) as string[])].slice(0, 25),
+    newTierNames: [...new Set(outcomes.map((o) => o.newTier).filter(Boolean) as string[])].slice(0, 25),
     validitySkipped: outcomes.filter((o) => o.validitySkipped).length,
     validityPast: outcomes.filter((o) => o.validityPast).length,
   };

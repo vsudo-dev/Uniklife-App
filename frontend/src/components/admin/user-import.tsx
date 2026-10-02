@@ -94,6 +94,8 @@ type Counts = {
   unmatchedCommunityNames?: string[];
   /** Batches the sheet introduced (would be / were created). */
   newBatchNames?: string[];
+  /** Memberships the sheet introduced (would be / were created, with no time limit). */
+  newTierNames?: string[];
   /** Rows whose batch / membership gave an LMS end date already in the past — none applied. */
   validitySkipped?: number;
   /** Rows whose explicit LMS end date is already in the past (applied — the sheet said so). */
@@ -178,6 +180,7 @@ export function UserImportModal({
   const [joinDistrict, setJoinDistrict] = useState(true);
   // Batches the sheet names that do not exist yet are created (on by default; the dry run lists them).
   const [createBatches, setCreateBatches] = useState(true);
+  const [createTiers, setCreateTiers] = useState(true);
   // Work each member's LMS end date out from their batch / membership when those change.
   const [recomputeValidity, setRecomputeValidity] = useState(true);
   const [tierNames, setTierNames] = useState<string[]>(DEFAULT_TIER_NAMES);
@@ -465,6 +468,7 @@ export function UserImportModal({
     const badGroupNames = new Set<string>();
     const badCommNames = new Set<string>();
     const newBatchSet = new Set<string>();
+    const newTierSet = new Set<string>();
     const total = { ...ZERO };
 
     try {
@@ -477,6 +481,7 @@ export function UserImportModal({
           join_district: joinDistrict,
           send_welcome: welcome,
           create_batches: createBatches,
+          create_tiers: createTiers,
           recompute_validity: recomputeValidity,
         },
       });
@@ -512,6 +517,8 @@ export function UserImportModal({
         total.unmatchedCommunityNames = [...badCommNames];
         for (const n of c.newBatchNames ?? []) newBatchSet.add(n);
         total.newBatchNames = [...newBatchSet];
+        for (const n of c.newTierNames ?? []) newTierSet.add(n);
+        total.newTierNames = [...newTierSet];
         total.validitySkipped = (total.validitySkipped ?? 0) + (c.validitySkipped ?? 0);
         total.validityPast = (total.validityPast ?? 0) + (c.validityPast ?? 0);
         const results = (res.results ?? []) as Outcome[];
@@ -885,6 +892,23 @@ export function UserImportModal({
                 <label className="flex items-start gap-2 text-[12px] text-ink-2">
                   <input
                     type="checkbox"
+                    checked={createTiers}
+                    disabled={running}
+                    onChange={(e) => setCreateTiers(e.target.checked)}
+                    className="mt-0.5 size-3.5 accent-[var(--brand)]"
+                  />
+                  <span>
+                    Create memberships that do not exist yet
+                    <span className="block text-[11px] text-ink-3">
+                      A new name in the Membership column (say &ldquo;Platinum&rdquo;) becomes a membership with <b>no time limit</b>
+                      until you set its months in People &rarr; Batches &amp; plans. &ldquo;Platinum Plus&rdquo; and &ldquo;platinum-plus&rdquo; are one.
+                      Off = a row naming an unknown membership fails, so a typo cannot start a new one. At most 25 memberships.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-[12px] text-ink-2">
+                  <input
+                    type="checkbox"
                     checked={recomputeValidity}
                     disabled={running}
                     onChange={(e) => setRecomputeValidity(e.target.checked)}
@@ -1096,6 +1120,20 @@ export function UserImportModal({
                       {(counts.newBatchNames ?? []).slice(0, 8).map((n) => `“${n}”`).join(", ")}
                       {(counts.newBatchNames ?? []).length > 8 && ", …"}
                       {lastWasDry ? ". Check the spelling — a typo would start a batch of its own." : "."}
+                    </span>
+                  </p>
+                )}
+                {(counts.newTierNames ?? []).length > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-info">
+                    <Users className="mt-0.5 size-3 shrink-0" />
+                    <span>
+                      {lastWasDry ? "Will create" : "Created"} {(counts.newTierNames ?? []).length} new membership
+                      {(counts.newTierNames ?? []).length === 1 ? "" : "s"}:{" "}
+                      {(counts.newTierNames ?? []).slice(0, 8).map((n) => `“${n}”`).join(", ")}
+                      {(counts.newTierNames ?? []).length > 8 && ", …"}
+                      {lastWasDry
+                        ? ". Check the spelling — a typo would start a membership of its own."
+                        : " — with no time limit. Set their months in People → Batches & plans."}
                     </span>
                   </p>
                 )}

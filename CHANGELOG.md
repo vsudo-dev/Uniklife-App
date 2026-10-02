@@ -9,6 +9,20 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
 
+### Import: new memberships are created automatically
+
+**Deployed 2026-10-02:** `admin-import` edge function redeployed; web screen ships with the web deploy. No migration.
+
+#### Changed
+- A membership name in an import sheet that does not exist yet (say "Platinum") is now **created automatically**, like new batches, instead of failing the row. It starts with **no time limit** (members keep unlimited access) until staff set its months in People → Batches & plans; the result says so. New option on the import screen, *Create memberships that do not exist yet* (on by default). The test run lists the memberships it would create so a typo can be caught first.
+- Guardrails against a mis-mapped column minting memberships: the cell must look like a name (2–40 characters, letters/digits/spaces — a URL, a number or a sentence fails the row), at most 25 memberships in total, and "Platinum Plus" / "platinum-plus" / " PLATINUM  PLUS " are always one. If a membership cannot be created the chunk stops before any account is touched. Each creation is audit-logged ("Membership created (import)").
+- With the option off, an unknown membership fails its row as before. A *level* cell that is neither a level nor a membership still fails (a typo like MSCB must never demote anyone).
+
+#### Key files
+`backend/supabase/functions/_shared/membership.ts` (`ensureTier`, `tierKeyOf`, `tierNameOk`), `admin-import/index.ts`, `frontend/src/components/admin/user-import.tsx`. Verified on the live project with throwaway data (17 new checks + the 48-check members suite, all passing, cleaned up to baseline).
+
+---
+
 ### Admin panel UX: search, shortcuts, navigation, layout fixes
 
 Web only — no database or edge-function change. Verified in a real browser as a throwaway super-admin (12/12 UX checks; all 39 admin pages load with no console errors); deployed with the web release.

@@ -1,7 +1,7 @@
 // Run: cd backend/media-worker && node --import tsx --test ../supabase/functions/_shared/membership.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { batchOf, normCode, parseDay, parseMonths, parseValidUntil, tierOf } from "./membership.ts";
+import { batchOf, normCode, parseDay, parseMonths, parseValidUntil, tierKeyOf, tierNameOk, tierOf } from "./membership.ts";
 
 test("dates the way staff type them (day first)", () => {
   for (const [input, day] of [
@@ -63,4 +63,21 @@ test("batches match by code (case and spacing insensitive), id, or exact name", 
   assert.equal(batchOf("Batch 13", batches), null);
   assert.equal(batchOf("", batches), null);
   assert.equal(normCode("  A   B "), "a b");
+});
+
+test("membership names: one membership however it is typed", () => {
+  const tiers = [{ key: "general", name: "General" }, { key: "platinum-plus", name: "Platinum Plus" }];
+  for (const v of ["Platinum Plus", "platinum  plus", "PLATINUM-PLUS", "platinum_plus", "Platinum Plus!"]) assert.equal(tierOf(v, tiers), "platinum-plus", v);
+  assert.equal(tierOf("Gold", tiers), null);
+  assert.equal(tierOf("MSCB", tiers), null);
+});
+
+test("a new membership gets the same key the admin form would give it", () => {
+  assert.equal(tierKeyOf("Platinum Plus"), "platinum-plus");
+  assert.equal(tierKeyOf("  VIP / Founders "), "vip-founders");
+});
+
+test("which cells may become a membership name", () => {
+  for (const ok of ["Platinum", "Gold Plus", "VIP", "Founders (2026)", "Silver & Bronze", "Tier 3"]) assert.equal(tierNameOk(ok), true, ok);
+  for (const bad of ["", "x", "https://example.com/pay", "a".repeat(41), "12,500", "Hello, this is a long note about the member", "$$$", "தமிழ்"]) assert.equal(tierNameOk(bad), false, bad);
 });
