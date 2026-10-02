@@ -1954,6 +1954,8 @@ function SecurityPanel({
                         type="button"
                         className={btn("ghost", "sm")}
                         onClick={() => void setDeviceStatus(d.id, "approved").then(onReload)}
+                        aria-label="Approve this device"
+                        title="Approve this device"
                       >
                         <Check className="size-3.5" />
                       </button>
@@ -1963,6 +1965,8 @@ function SecurityPanel({
                         type="button"
                         className={btn("ghost", "sm")}
                         onClick={() => void setDeviceStatus(d.id, "blocked").then(onReload)}
+                        aria-label="Block this device"
+                        title="Block this device"
                       >
                         <X className="size-3.5" />
                       </button>

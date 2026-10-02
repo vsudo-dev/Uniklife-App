@@ -11,7 +11,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ### Admin panel UX: search, shortcuts, navigation, layout fixes
 
-Web only — no database or edge-function change. Verified in a real browser as a throwaway super-admin (12/12 UX checks; all 39 admin pages load with no console errors); not yet deployed.
+Web only — no database or edge-function change. Verified in a real browser as a throwaway super-admin (12/12 UX checks; all 39 admin pages load with no console errors); deployed with the web release.
 
 Worked as three passes — a first-time-user UX read of every screen (browser crawl of all 39
 admin pages plus screenshots), a "what would break / what is unbuilt" engineering pass, and a
@@ -49,6 +49,7 @@ product call on what to ship now. Research: Linear / Vercel / Stripe-style comma
   as the tab. The big heading is gone (its description line stays).
 - **Phone layout:** Overview, Analytics and Members scrolled sideways at 390px (the shared Panel card could not shrink inside a grid; the Members filter strips could not wrap). Fixed once in Panel and the strips; all pages measured at 0px overflow.
 - **One page heading per screen:** inner section headings are now level-2 (the shell owns the single level-1), and two unlabelled fields (community sort, llms.txt) got labels.
+- **Icon-only buttons now have names** for screen readers and tooltips: delete (providers, templates, gateways), refresh (events), copy / open (SEO addresses), approve / block (staff devices — 200 on one screen).
 - **Courses table:** "Tier / Price" renamed "Price · Who can enrol" (there are no tiers to buy any
   more), and a course open to nobody is shown in red with an explanation.
 

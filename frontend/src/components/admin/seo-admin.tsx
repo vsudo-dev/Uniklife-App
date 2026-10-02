@@ -150,10 +150,10 @@ export function SeoAdmin() {
             >
               <span className="w-24 shrink-0 text-[11px] font-bold text-ink-3 uppercase">{row.label}</span>
               <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-2">{row.url}</code>
-              <button type="button" className={btn("soft", "sm")} onClick={() => copy(row.url, row.label)}>
+              <button type="button" className={btn("soft", "sm")} onClick={() => copy(row.url, row.label)} aria-label={`Copy the ${row.label} address`} title="Copy address">
                 <Copy className="size-3.5" />
               </button>
-              <a href={row.url} target="_blank" rel="noreferrer" className={btn("soft", "sm")}>
+              <a href={row.url} target="_blank" rel="noreferrer" className={btn("soft", "sm")} aria-label={`Open the ${row.label} in a new tab`} title="Open in a new tab">
                 <ExternalLink className="size-3.5" />
               </a>
             </div>

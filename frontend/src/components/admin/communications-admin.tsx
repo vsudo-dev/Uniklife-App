@@ -337,6 +337,8 @@ function ProvidersTab({
                         type="button"
                         className={btn("soft", "sm")}
                         onClick={() => onDelete(p.id)}
+                        aria-label={`Delete provider ${p.name ?? ""}`.trim()}
+                        title="Delete provider"
                       >
                         <Trash2 className="size-3.5 text-danger" />
                       </button>
@@ -774,7 +776,7 @@ function TemplatesTab({
                   <button type="button" className={btn("soft", "sm")} onClick={() => onEdit(t)}>
                     Edit
                   </button>
-                  <button type="button" className={btn("soft", "sm")} onClick={() => onDelete(t.id)}>
+                  <button type="button" className={btn("soft", "sm")} onClick={() => onDelete(t.id)} aria-label="Delete template" title="Delete template">
                     <Trash2 className="size-3.5 text-danger" />
                   </button>
                 </div>

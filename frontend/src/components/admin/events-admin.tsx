@@ -217,7 +217,7 @@ export function EventsAdmin() {
                 <Radio className="size-2.5" /> Live
               </span>
             ) : null}
-            <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
+            <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading} aria-label="Refresh events" title="Refresh events">
               {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
             </button>
             <button type="button" className={btn("primary", "sm")} onClick={() => open("")}>

@@ -163,7 +163,7 @@ function GatewaysTab({
             <button type="button" className={btn("soft", "sm")} onClick={() => onEdit(g)}>
               Edit
             </button>
-            <button type="button" className={btn("soft", "sm")} onClick={() => onDelete(g.id)}>
+            <button type="button" className={btn("soft", "sm")} onClick={() => onDelete(g.id)} aria-label="Delete gateway" title="Delete gateway">
               <Trash2 className="size-3.5 text-danger" />
             </button>
           </div>
