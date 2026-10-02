@@ -266,7 +266,14 @@ export async function createMember(input: {
   name: string;
   phone?: string;
   level?: string;
-}): Promise<{ data?: { userId: string; handle: string }; error?: string }> {
+  /** Batch code or id. */
+  batch?: string;
+  membershipTier?: string;
+  /** Overrides the batch / membership period: DD/MM/YYYY, 31 Mar 2027 or 2027-03-31. */
+  validUntil?: string;
+  /** Create the batch if the code is new. */
+  createBatch?: boolean;
+}): Promise<{ data?: { userId: string; handle: string; note?: string }; error?: string }> {
   if (!supabase) return { error: "Service unavailable" };
   const { data, error } = await supabase.functions.invoke("admin-ops", {
     body: {
@@ -275,9 +282,12 @@ export async function createMember(input: {
       name: input.name,
       phone: input.phone ?? "",
       uniklife_journey: input.level ?? "boss",
+      ...(input.batch ? { batch: input.batch, create_batch: input.createBatch === true } : {}),
+      ...(input.membershipTier ? { membership_tier: input.membershipTier } : {}),
+      ...(input.validUntil ? { valid_until: input.validUntil } : {}),
     },
   });
-  const row = (data ?? {}) as { error?: string; user_id?: string; handle?: string };
+  const row = (data ?? {}) as { error?: string; user_id?: string; handle?: string; note?: string | null };
   if (error || row.error) return { error: row.error || error?.message || "Could not add the member" };
-  return { data: { userId: String(row.user_id), handle: String(row.handle) } };
+  return { data: { userId: String(row.user_id), handle: String(row.handle), note: row.note ?? undefined } };
 }

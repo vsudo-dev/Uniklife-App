@@ -72,6 +72,7 @@ import {
   type UserStatus,
 } from "./data";
 import { UsersAdmin } from "./users-admin";
+import { BatchesAdmin } from "./batches-admin";
 import { CommunityAdmin } from "./community-admin";
 import { MessagingAdmin } from "./messaging-admin";
 import { BusinessesAdmin } from "./businesses-admin";
@@ -230,8 +231,8 @@ export function AdminSection({ slug }: { slug: string }) {
         <MergedSection
           slug="people"
           title="People"
-          sub="Members, the staff who run the platform, and the CRM"
-          panels={{ members: <UsersAdmin />, staff: <StaffAdmin />, crm: <CrmAdmin /> }}
+          sub="Members, batches and plans, the staff who run the platform, and the CRM"
+          panels={{ members: <UsersAdmin />, batches: <BatchesAdmin />, staff: <StaffAdmin />, crm: <CrmAdmin /> }}
         />
       );
       break;

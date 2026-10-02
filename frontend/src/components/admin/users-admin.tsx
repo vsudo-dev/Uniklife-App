@@ -1,7 +1,7 @@
 "use client";
 
 import { useAdminPoll } from "./use-admin-poll";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockBodyScroll } from "@/lib/dom";
 import { useUrlChoice, useUrlParam } from "@/lib/url-state";
@@ -53,6 +53,17 @@ import { cn } from "@/lib/utils";
 import { JourneyTag } from "@/components/profile/journey-rail";
 import { UserDetail, download } from "./user-detail";
 import { UserImportModal } from "./user-import";
+import { BulkMembersModal } from "./bulk-members-modal";
+import {
+  describeBatchRules,
+  fetchBatches,
+  fetchTiers,
+  istDay,
+  monthsLabel,
+  validityState,
+  type MemberBatch,
+  type MembershipTier,
+} from "@/lib/admin-membership";
 import { CourseAccessModal } from "./course-access-modal";
 import { Kpi, Pill, Table, type Tone } from "./widgets";
 import {
@@ -111,6 +122,113 @@ const SEGMENT_TABS: { id: UserSegment; label: string; icon: typeof Users; badgeK
   { id: "ai", label: "AI Power Users", icon: Sparkles },
 ];
 
+/* ---------------------------------------------------------------------------
+   One filter definition for the list, the CSV export and "select all matching".
+   They used to be three copies, and the export quietly ignored some segments.
+--------------------------------------------------------------------------- */
+
+type AccessFilter = "all" | "expired" | "soon" | "unlimited";
+const ACCESS_FILTERS = ["all", "expired", "soon", "unlimited"] as const;
+const ACCESS_LABEL: Record<AccessFilter, string> = {
+  all: "Any LMS access",
+  expired: "LMS access ended",
+  soon: "Ends within 30 days",
+  unlimited: "No time limit",
+};
+const NO_BATCH = "none";
+
+type UserFilters = {
+  q: string;
+  segment: UserSegment;
+  statusFilter: "all" | UserStatus;
+  districtFilter: string;
+  levelFilter: "all" | JourneyKey;
+  /** "all" | "none" (no batch) | a batch id */
+  batchFilter: string;
+  /** "all" | a membership key */
+  tierFilter: string;
+  accessFilter: AccessFilter;
+};
+
+const PROFILE_COLS =
+  "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey";
+const MEMBERSHIP_EMBED = "(batch_id, membership_tier, lms_valid_until, member_batches(code, name))";
+const MAX_SELECT_ALL = 20000;
+
+function joinsMembership(f: UserFilters) {
+  return f.batchFilter !== "all" || f.tierFilter !== "all" || f.accessFilter !== "all";
+}
+
+/** Columns plus the embeds the filters need. The membership embed becomes an
+    inner join only when a membership filter is on, so members without a row are
+    never dropped from an unfiltered list. */
+function withEmbeds(cols: string, f: UserFilters, withMembership: boolean) {
+  let out = cols;
+  if (f.segment === "owners") out += ", owned:businesses!businesses_owner_id_fkey!inner(id)";
+  if (joinsMembership(f)) out += ", member_memberships!inner" + MEMBERSHIP_EMBED;
+  else if (withMembership) out += ", member_memberships" + MEMBERSHIP_EMBED;
+  return out;
+}
+
+// The Supabase builder's generic type is not worth threading through a shared helper.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function applyUserFilters(sel: any, f: UserFilters, aiIds: string[]) {
+  if (f.levelFilter !== "all") sel = sel.eq("uniklife_journey", f.levelFilter);
+  if (f.segment === "senior") sel = sel.in("uniklife_journey", SENIOR_LEVELS);
+  if (f.segment === "ai") sel = sel.in("id", aiIds.length ? aiIds : ["00000000-0000-0000-0000-000000000000"]);
+
+  const safe = f.q.trim().replace(/[,()]/g, " ").trim();
+  if (safe) {
+    sel = sel.or(
+      ["name", "email", "phone", "city", "district", "company", "handle"].map((c) => `${c}.ilike.%${safe}%`).join(","),
+    );
+  }
+
+  if (f.segment === "pending") sel = sel.eq("account_status", "pending");
+  else if (f.segment === "restricted") sel = sel.in("account_status", ["suspended", "deactivated", "banned"]);
+  else if (f.statusFilter !== "all") sel = sel.eq("account_status", f.statusFilter);
+
+  if (f.districtFilter !== "all") sel = sel.eq("district", f.districtFilter);
+
+  if (f.batchFilter === NO_BATCH) sel = sel.is("member_memberships.batch_id", null);
+  else if (f.batchFilter !== "all") sel = sel.eq("member_memberships.batch_id", f.batchFilter);
+  if (f.tierFilter !== "all") sel = sel.eq("member_memberships.membership_tier", f.tierFilter);
+  if (f.accessFilter !== "all") {
+    const now = new Date();
+    const col = "member_memberships.lms_valid_until";
+    if (f.accessFilter === "expired") sel = sel.lt(col, now.toISOString());
+    else if (f.accessFilter === "soon") sel = sel.gte(col, now.toISOString()).lt(col, new Date(now.getTime() + 30 * 864e5).toISOString());
+    else sel = sel.is(col, null);
+  }
+  return sel;
+}
+
+/** PostgREST returns a one-to-one embed as an object, but tolerate an array. */
+function membershipOf(r: Record<string, unknown>) {
+  const raw = r.member_memberships;
+  const m = (Array.isArray(raw) ? raw[0] : raw) as
+    | { batch_id?: string | null; membership_tier?: string | null; lms_valid_until?: string | null; member_batches?: { code?: string } | { code?: string }[] | null }
+    | null
+    | undefined;
+  if (!m) return { batchId: null, batchCode: null, membershipTier: "general", lmsValidUntil: null };
+  const b = Array.isArray(m.member_batches) ? m.member_batches[0] : m.member_batches;
+  return {
+    batchId: m.batch_id ?? null,
+    batchCode: b?.code ?? null,
+    membershipTier: m.membership_tier || "general",
+    lmsValidUntil: m.lms_valid_until ?? null,
+  };
+}
+
+async function getAiIds(): Promise<string[]> {
+  const { listAllUserAiUsage } = await import("@/lib/ai-services");
+  const usage = await listAllUserAiUsage();
+  return Object.entries(usage.data ?? {})
+    .filter(([, row]) => row.requests > 0)
+    .map(([uid]) => uid)
+    .slice(0, 200);
+}
+
 /* ===========================================================================
    UsersAdmin Component
 =========================================================================== */
@@ -166,6 +284,41 @@ export function UsersAdmin() {
     else if (id === "restricted") selectStatus("all");
   }
   const [levelFilter, setLevelFilter] = useState<"all" | JourneyKey>("all");
+  const [batchFilter, setBatchFilter] = useState("all");
+  const [tierFilter, setTierFilter] = useState("all");
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
+  const writeBatchUrl = useUrlParam("batch", (value) => setBatchFilter(value ?? "all"));
+  const writeTierUrl = useUrlParam("membership", (value) => setTierFilter(value ?? "all"));
+  const writeAccessUrl = useUrlChoice("access", ACCESS_FILTERS, "all", (id) => setAccessFilter(id as AccessFilter));
+  function selectBatch(id: string) {
+    setBatchFilter(id);
+    writeBatchUrl(id === "all" ? null : id);
+  }
+  function selectTier(id: string) {
+    setTierFilter(id);
+    writeTierUrl(id === "all" ? null : id);
+  }
+  function selectAccess(id: AccessFilter) {
+    setAccessFilter(id);
+    writeAccessUrl(id);
+  }
+  const [batches, setBatches] = useState<MemberBatch[]>([]);
+  const [tiers, setTiers] = useState<MembershipTier[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const loadMembershipLists = useCallback(async () => {
+    const [b, t] = await Promise.all([fetchBatches(), fetchTiers()]);
+    setBatches(b);
+    setTiers(t);
+  }, []);
+  useEffect(() => {
+    void loadMembershipLists();
+  }, [loadMembershipLists]);
+  const tierName = (key: string | undefined) => tiers.find((t) => t.key === key)?.name ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : "General");
+  const filters = useMemo<UserFilters>(
+    () => ({ q, segment, statusFilter, districtFilter, levelFilter, batchFilter, tierFilter, accessFilter }),
+    [q, segment, statusFilter, districtFilter, levelFilter, batchFilter, tierFilter, accessFilter],
+  );
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(50);
   const [totalUsers, setTotalUsers] = useState(0);
@@ -227,53 +380,24 @@ export function UsersAdmin() {
       let error: { message: string } | null = null;
       let total = 0;
 
-      const term = q.trim();
-      /* Every segment and the level strip are applied in the query. They used
-         to filter only the 50 rows already loaded, so "Business Owners" or
-         "SIP" showed whichever of this page's members happened to match. */
+      /* Every segment, the level strip and the batch / membership / LMS filters are
+         applied in the query. They used to filter only the 50 rows already loaded,
+         so "Business Owners" or "SIP" showed whichever of this page's members
+         happened to match. One definition (applyUserFilters) serves the list, the
+         export and "select all matching". */
       const usageAll = await listAllUserAiUsage();
       const aiIds = Object.entries(usageAll.data ?? {})
         .filter(([, row]) => row.requests > 0)
         .map(([uid]) => uid)
         .slice(0, 200);
-      let sel = supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let sel: any = supabase
         .from("profiles")
-        .select(
-          segment === "owners"
-            ? "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey, owned:businesses!businesses_owner_id_fkey!inner(id)"
-            : "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey",
-          { count: "exact" },
-        )
+        .select(withEmbeds(PROFILE_COLS, filters, true), { count: "exact" })
         .order("created_at", { ascending: false })
+        .order("id")
         .range(page * pageSize, page * pageSize + pageSize - 1);
-
-      if (levelFilter !== "all") sel = sel.eq("uniklife_journey", levelFilter);
-      if (segment === "senior") sel = sel.in("uniklife_journey", SENIOR_LEVELS);
-      if (segment === "ai") sel = sel.in("id", aiIds.length ? aiIds : ["00000000-0000-0000-0000-000000000000"]);
-
-      if (term) {
-        const safe = term.replace(/[,()]/g, " ").trim();
-        if (safe) {
-          sel = sel.or(
-            ["name", "email", "phone", "city", "district", "company", "handle"]
-              .map((c) => `${c}.ilike.%${safe}%`)
-              .join(","),
-          );
-        }
-      }
-
-      // Segment-based or filter-based constraints
-      if (segment === "pending") {
-        sel = sel.eq("account_status", "pending");
-      } else if (segment === "restricted") {
-        sel = sel.in("account_status", ["suspended", "deactivated", "banned"]);
-      } else if (statusFilter !== "all") {
-        sel = sel.eq("account_status", statusFilter);
-      }
-
-      if (districtFilter !== "all") {
-        sel = sel.eq("district", districtFilter);
-      }
+      sel = applyUserFilters(sel, filters, aiIds);
 
       const res = await sel;
       data = (res.data as Record<string, unknown>[] | null) ?? null;
@@ -324,7 +448,9 @@ export function UsersAdmin() {
 
       const remote: AdminUser[] = data.map((r) => {
         const id = (r.id as string) || undefined;
+        const mem = membershipOf(r);
         return {
+          ...mem,
           id,
           name: (r.name as string) || "Member",
           email: (r.email as string) || "",
@@ -367,7 +493,7 @@ export function UsersAdmin() {
       setLoadingUsers(false);
       void loadPendingCount();
     }
-  }, [q, segment, statusFilter, districtFilter, levelFilter, page, pageSize, loadPendingCount]);
+  }, [filters, page, pageSize, loadPendingCount]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadUsers(), q ? 250 : 0);
@@ -376,7 +502,9 @@ export function UsersAdmin() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, segment, statusFilter, districtFilter, levelFilter]);
+    // A selection made under one filter must not be applied under another.
+    setSelectedIds(new Set());
+  }, [filters]);
 
   // Load distinct district options
   useEffect(() => {
@@ -458,32 +586,23 @@ export function UsersAdmin() {
       if (!supabase) return;
       const PAGE = 1000;
       const all: Record<string, unknown>[] = [];
-      const term = q.trim().replace(/[,()]/g, " ").trim();
+      const aiIds = filters.segment === "ai" ? await getAiIds() : [];
 
       for (let from = 0; ; from += PAGE) {
-        let sel = supabase
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let sel: any = supabase
           .from("profiles")
           .select(
-            "name, email, phone, company, industry, city, district, uniklife_journey, account_status, trust_score, created_at",
+            withEmbeds(
+              "name, email, phone, company, industry, city, district, uniklife_journey, account_status, trust_score, created_at",
+              filters,
+              true,
+            ),
           )
           .order("created_at", { ascending: false })
+          .order("id")
           .range(from, from + PAGE - 1);
-        if (term) {
-          sel = sel.or(
-            ["name", "email", "phone", "city", "district", "company", "handle"]
-              .map((c) => `${c}.ilike.%${term}%`)
-              .join(","),
-          );
-        }
-        if (segment === "pending") {
-          sel = sel.eq("account_status", "pending");
-        } else if (segment === "restricted") {
-          sel = sel.in("account_status", ["suspended", "deactivated", "banned"]);
-        } else if (statusFilter !== "all") {
-          sel = sel.eq("account_status", statusFilter);
-        }
-        if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
-        if (levelFilter !== "all") sel = sel.eq("uniklife_journey", levelFilter);
+        sel = applyUserFilters(sel, filters, aiIds);
 
         const { data, error } = await sel;
         if (error) {
@@ -496,7 +615,10 @@ export function UsersAdmin() {
       }
 
       const cell = (v: unknown) => (v == null ? "" : String(v));
-      const rows: string[][] = all.map((r) => [
+      const ymd = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
+      const rows: string[][] = all.map((r) => {
+        const mem = membershipOf(r);
+        return [
         cell(r.name),
         cell(r.email),
         cell(r.phone),
@@ -508,14 +630,18 @@ export function UsersAdmin() {
            reads it back — an exported sheet round-trips into an import without
            anybody editing the column. */
         (parseJourney(r.uniklife_journey) ?? DEFAULT_LEVEL).toUpperCase(),
+        mem.batchCode ?? "",
+        mem.membershipTier,
+        ymd(mem.lmsValidUntil),
         cell(r.account_status),
         cell(r.trust_score ?? 0),
         r.created_at ? String(r.created_at).slice(0, 10) : "",
-      ]);
+      ];
+      });
       download(
         `uniklife-users-${all.length}.csv`,
         toCsv(
-          ["name", "email", "phone", "business_name", "business_type", "city", "district", "level", "status", "trust", "joined"],
+          ["name", "email", "phone", "business_name", "business_type", "city", "district", "level", "batch", "membership_tier", "valid_until", "status", "trust", "joined"],
           rows,
         ),
         "text/csv",
@@ -543,11 +669,48 @@ export function UsersAdmin() {
     });
   }
 
+  const pageAllSelected = filteredUsers.length > 0 && filteredUsers.every((x) => selectedIds.has(x.id || x.email));
+  const selectedOnPage = filteredUsers.filter((x) => selectedIds.has(x.id || x.email)).length;
+
   function toggleSelectAll() {
-    if (selectedIds.size === filteredUsers.length) {
+    if (pageAllSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredUsers.map((u) => u.id || u.email)));
+      setSelectedIds(new Set(filteredUsers.map((x) => x.id || x.email)));
+    }
+  }
+
+  /** Every member matching the current filters, across all pages, so a bulk update can cover
+      a whole batch or level in one go. */
+  async function selectAllMatching() {
+    setSelectingAll(true);
+    try {
+      const { supabase } = await import("@/lib/supabase/client");
+      if (!supabase) return;
+      const aiIds = filters.segment === "ai" ? await getAiIds() : [];
+      const ids: string[] = [];
+      for (let from = 0; from < MAX_SELECT_ALL; from += 1000) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let sel: any = supabase
+          .from("profiles")
+          .select(withEmbeds("id", filters, false))
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, from + 999);
+        sel = applyUserFilters(sel, filters, aiIds);
+        const { data, error } = await sel;
+        if (error) {
+          toast(error.message, "danger");
+          return;
+        }
+        const rows = (data as { id: string }[] | null) ?? [];
+        for (const r of rows) ids.push(r.id);
+        if (rows.length < 1000) break;
+      }
+      setSelectedIds(new Set(ids));
+      if (ids.length >= MAX_SELECT_ALL) toast(`Selected the first ${MAX_SELECT_ALL.toLocaleString("en-IN")} — narrow the filters to reach the rest.`, "info");
+    } finally {
+      setSelectingAll(false);
     }
   }
 
@@ -558,6 +721,9 @@ export function UsersAdmin() {
     selectStatus("all");
     selectDistrict("all");
     selectLevel("all");
+    selectBatch("all");
+    selectTier("all");
+    selectAccess("all");
   }
 
   const hasActiveFilters = Boolean(
@@ -565,7 +731,10 @@ export function UsersAdmin() {
       segment !== "all" ||
       statusFilter !== "all" ||
       districtFilter !== "all" ||
-      levelFilter !== "all",
+      levelFilter !== "all" ||
+      batchFilter !== "all" ||
+      tierFilter !== "all" ||
+      accessFilter !== "all",
   );
 
   // If Full Detail user view is requested, render UserDetail
@@ -854,6 +1023,48 @@ export function UsersAdmin() {
             ))}
           </div>
 
+          {/* Batch / membership / LMS access */}
+          <select
+            value={batchFilter}
+            onChange={(e) => selectBatch(e.target.value)}
+            className="input h-9 py-1 text-xs font-semibold"
+            aria-label="Filter by batch"
+          >
+            <option value="all">All batches</option>
+            <option value={NO_BATCH}>No batch</option>
+            {batches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code}
+                {b.active ? "" : " (inactive)"}
+              </option>
+            ))}
+          </select>
+          <select
+            value={tierFilter}
+            onChange={(e) => selectTier(e.target.value)}
+            className="input h-9 py-1 text-xs font-semibold"
+            aria-label="Filter by membership"
+          >
+            <option value="all">All memberships</option>
+            {tiers.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={accessFilter}
+            onChange={(e) => selectAccess(e.target.value as AccessFilter)}
+            className="input h-9 py-1 text-xs font-semibold"
+            aria-label="Filter by LMS access"
+          >
+            {ACCESS_FILTERS.map((a) => (
+              <option key={a} value={a}>
+                {ACCESS_LABEL[a]}
+              </option>
+            ))}
+          </select>
+
           {/* Status Filter */}
           {segment !== "pending" && segment !== "restricted" && (
             <div className="flex items-center gap-1 rounded-xl border border-line bg-card-2/60 p-1">
@@ -923,6 +1134,24 @@ export function UsersAdmin() {
                 <X className="size-3 cursor-pointer" onClick={() => selectLevel("all")} />
               </span>
             )}
+            {batchFilter !== "all" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                Batch: {batchFilter === NO_BATCH ? "none" : batches.find((b) => b.id === batchFilter)?.code ?? "…"}
+                <X className="size-3 cursor-pointer" onClick={() => selectBatch("all")} />
+              </span>
+            )}
+            {tierFilter !== "all" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                Membership: {tierName(tierFilter)}
+                <X className="size-3 cursor-pointer" onClick={() => selectTier("all")} />
+              </span>
+            )}
+            {accessFilter !== "all" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                {ACCESS_LABEL[accessFilter]}
+                <X className="size-3 cursor-pointer" onClick={() => selectAccess("all")} />
+              </span>
+            )}
             {statusFilter !== "all" && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
                 Status: {statusFilter}
@@ -946,13 +1175,34 @@ export function UsersAdmin() {
           <span className="font-bold text-brand">
             {selectedIds.size} member{selectedIds.size === 1 ? "" : "s"} selected
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {pageAllSelected && totalUsers > filteredUsers.length && selectedIds.size < totalUsers && (
+              <button
+                type="button"
+                disabled={selectingAll}
+                className={cn(btn("soft", "sm"), "h-7 text-xs font-bold disabled:opacity-50")}
+                onClick={() => void selectAllMatching()}
+              >
+                {selectingAll && <Loader2 className="size-3 animate-spin" />}
+                Select all {totalUsers.toLocaleString("en-IN")} matching
+              </button>
+            )}
+            <button
+              type="button"
+              className={cn(btn("primary", "sm"), "h-7 text-xs font-bold")}
+              onClick={() => setBulkOpen(true)}
+              title="Change level, batch, membership or LMS end date for the selected members"
+            >
+              <Layers className="size-3.5" /> Level / Batch / Membership
+            </button>
             <button
               type="button"
               className={cn(btn("soft", "sm"), "h-7 text-xs font-bold text-brand hover:bg-brand/10")}
               onClick={openCourseAccessForSelected}
+              disabled={selectedOnPage === 0}
+              title={selectedIds.size > selectedOnPage ? "Course access applies to the selected members on this page" : undefined}
             >
-              <GraduationCap className="size-3.5" /> LMS Course Access ({selectedIds.size})
+              <GraduationCap className="size-3.5" /> LMS Course Access ({selectedOnPage})
             </button>
             <button
               type="button"
@@ -1015,7 +1265,7 @@ export function UsersAdmin() {
               <input
                 key="selAll"
                 type="checkbox"
-                checked={selectedIds.size > 0 && selectedIds.size === filteredUsers.length}
+                checked={pageAllSelected}
                 onChange={toggleSelectAll}
                 className="rounded border-line"
                 aria-label="Select all"
@@ -1025,6 +1275,8 @@ export function UsersAdmin() {
               "Business / Role",
               "City / District",
               "Level",
+              "Batch / Membership",
+              "LMS access",
               "Trust",
               "AI Uses",
               "Status",
@@ -1134,6 +1386,37 @@ export function UsersAdmin() {
                   {/* Level */}
                   <td className="px-3 py-2.5">
                     <JourneyTag journey={u.uniklifeJourney ?? DEFAULT_LEVEL} />
+                  </td>
+
+                  {/* Batch / membership */}
+                  <td className="px-3 py-2.5 text-xs">
+                    <div className="flex flex-col">
+                      {u.batchCode ? (
+                        <span className="max-w-[120px] truncate text-[11px] font-bold text-ink">{u.batchCode}</span>
+                      ) : (
+                        <span className="text-[11px] text-ink-3">No batch</span>
+                      )}
+                      <span className="text-[10.5px] text-ink-3">{tierName(u.membershipTier)}</span>
+                    </div>
+                  </td>
+
+                  {/* LMS access */}
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs">
+                    {(() => {
+                      const st = validityState(u.lmsValidUntil);
+                      if (st === "none") return <span className="text-ink-3">No limit</span>;
+                      return (
+                        <span
+                          className={cn(
+                            "text-[11px] font-bold",
+                            st === "expired" ? "text-danger" : st === "soon" ? "text-warning" : "text-ink-2",
+                          )}
+                        >
+                          {st === "expired" ? "Ended " : "Until "}
+                          {istDay(u.lmsValidUntil)}
+                        </span>
+                      );
+                    })()}
                   </td>
 
                   {/* Trust */}
@@ -1284,10 +1567,29 @@ export function UsersAdmin() {
       {addModalOpen && (
         <AddMemberModal
           districts={districts}
+          batches={batches}
+          tiers={tiers}
           onClose={() => setAddModalOpen(false)}
           onCreated={() => {
             setAddModalOpen(false);
             void loadUsers();
+            void loadMembershipLists();
+          }}
+        />
+      )}
+
+      {/* Bulk level / batch / membership / validity */}
+      {bulkOpen && (
+        <BulkMembersModal
+          ids={Array.from(selectedIds).filter((id) => /^[0-9a-f-]{36}$/i.test(id))}
+          batches={batches}
+          tiers={tiers}
+          onClose={() => setBulkOpen(false)}
+          onDone={() => {
+            setBulkOpen(false);
+            setSelectedIds(new Set());
+            void loadUsers();
+            void loadMembershipLists();
           }}
         />
       )}
@@ -1689,10 +1991,14 @@ function UserInspectorDrawer({
 
 function AddMemberModal({
   districts,
+  batches,
+  tiers,
   onClose,
   onCreated,
 }: {
   districts: string[];
+  batches: MemberBatch[];
+  tiers: MembershipTier[];
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -1706,6 +2012,11 @@ function AddMemberModal({
      level, and the database would default it anyway. Showing the default is
      honest about what will be saved; an empty select would pretend otherwise. */
   const [level, setLevel] = useState<JourneyKey>(DEFAULT_LEVEL);
+  /* Batch and membership are optional: a member with neither is General with no time limit. */
+  const [batchPick, setBatchPick] = useState("");
+  const [newBatch, setNewBatch] = useState("");
+  const [tier, setTier] = useState("");
+  const [validUntil, setValidUntil] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1733,6 +2044,10 @@ function AddMemberModal({
       name: name.trim(),
       phone: phone.trim(),
       level,
+      batch: batchPick === "__new__" ? newBatch.trim() || undefined : batchPick || undefined,
+      createBatch: batchPick === "__new__",
+      membershipTier: tier || undefined,
+      validUntil: validUntil || undefined,
     });
     setSaving(false);
     if (res.error) {
@@ -1758,6 +2073,7 @@ function AddMemberModal({
     }
 
     toast(`${name} can now sign in with ${email.trim()}`, "success");
+    if (res.data?.note) toast(res.data.note, "info");
     onCreated();
   }
 
@@ -1831,6 +2147,42 @@ function AddMemberModal({
             </select>
           </Field>
         </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Batch (optional)">
+            <select className="input w-full" value={batchPick} onChange={(e) => setBatchPick(e.target.value)}>
+              <option value="">No batch</option>
+              {batches
+                .filter((b) => b.active)
+                .map((b) => (
+                  <option key={b.id} value={b.code}>
+                    {b.code} · {describeBatchRules(b)}
+                  </option>
+                ))}
+              <option value="__new__">+ New batch…</option>
+            </select>
+          </Field>
+          <Field label="Membership (optional)">
+            <select className="input w-full" value={tier} onChange={(e) => setTier(e.target.value)}>
+              <option value="">General</option>
+              {tiers
+                .filter((t) => t.active && t.key !== "general")
+                .map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name} ({monthsLabel(t.validityMonths)})
+                  </option>
+                ))}
+            </select>
+          </Field>
+        </div>
+        {batchPick === "__new__" && (
+          <Field label="New batch code">
+            <input className="input w-full" placeholder="e.g. Batch 14" value={newBatch} onChange={(e) => setNewBatch(e.target.value)} />
+          </Field>
+        )}
+        <Field label="LMS access ends on (optional — overrides the batch / membership period)">
+          <input type="date" className="input w-full" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+        </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="City">

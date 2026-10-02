@@ -66,6 +66,12 @@ export type AdminUser = {
   plan?: string;
   /** True when the plan was granted by an admin import rather than paid for. */
   planImported?: boolean;
+  /** Batch / membership / LMS validity (member_memberships, migration 0276). */
+  batchId?: string | null;
+  batchCode?: string | null;
+  membershipTier?: string;
+  /** ISO instant the member's LMS access ends; null/undefined = no limit. */
+  lmsValidUntil?: string | null;
 };
 
 /* ─────────────────────────────────────────────── support & payments ──

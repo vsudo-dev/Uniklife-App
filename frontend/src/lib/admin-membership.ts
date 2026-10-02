@@ -33,8 +33,8 @@ export type BatchStat = { id: string; members: number; expired: number; expiring
 export type MembershipStats = {
   batches: BatchStat[];
   tiers: { key: string; members: number }[];
-  /** Members with no row at all count as General. */
-  generalImplicit: number;
+  /** Members not in any batch. */
+  noBatch: number;
   expired: number;
   expiring30d: number;
 };
@@ -80,14 +80,14 @@ export async function fetchMembershipStats(): Promise<MembershipStats | null> {
   const d = data as {
     batches?: { id: string; members: number; expired: number; expiring_30d: number }[];
     tiers?: { key: string; members: number }[];
-    general_implicit?: number;
+    no_batch?: number;
     expired?: number;
     expiring_30d?: number;
   };
   return {
     batches: (d.batches ?? []).map((b) => ({ id: b.id, members: b.members, expired: b.expired, expiring30d: b.expiring_30d })),
     tiers: d.tiers ?? [],
-    generalImplicit: d.general_implicit ?? 0,
+    noBatch: d.no_batch ?? 0,
     expired: d.expired ?? 0,
     expiring30d: d.expiring_30d ?? 0,
   };

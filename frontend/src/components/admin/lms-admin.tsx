@@ -98,6 +98,7 @@ import {
   type VideoProvider,
 } from "@/lib/lms";
 import { AudiencePicker } from "@/components/admin/audience-picker";
+import { CourseMembershipAudience } from "@/components/admin/course-membership-audience";
 import { AccessDripPanel } from "@/components/admin/lms/access-drip-panel";
 import { readUrlParam, writeUrlParam } from "@/lib/url-state";
 import type { Audience } from "@/lib/uniklife";
@@ -3128,6 +3129,8 @@ function CourseDetailsForm({
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
   const [audience, setAudience] = useState<Audience>(course.audience);
+  const [audTiers, setAudTiers] = useState<string[]>(course.audienceTiers);
+  const [audBatches, setAudBatches] = useState<string[]>(course.audienceBatches);
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
   const [audText, setAudText] = useState(course.targetAudience.join("\n"));
@@ -3144,6 +3147,8 @@ function CourseDetailsForm({
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
     setAudience(course.audience);
+    setAudTiers(course.audienceTiers);
+    setAudBatches(course.audienceBatches);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
     setAudText(course.targetAudience.join("\n"));
@@ -3161,6 +3166,8 @@ function CourseDetailsForm({
     isFree !== course.isFree ||
     price !== String(course.price || 0) ||
     JSON.stringify(audience) !== JSON.stringify(course.audience) ||
+    JSON.stringify([...audTiers].sort()) !== JSON.stringify([...course.audienceTiers].sort()) ||
+    JSON.stringify([...audBatches].sort()) !== JSON.stringify([...course.audienceBatches].sort()) ||
     learnText !== course.learnPoints.join(NL) ||
     reqText !== course.requirements.join(NL) ||
     audText !== course.targetAudience.join(NL) ||
@@ -3177,6 +3184,8 @@ function CourseDetailsForm({
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
     setAudience(course.audience);
+    setAudTiers(course.audienceTiers);
+    setAudBatches(course.audienceBatches);
     setLearnText(course.learnPoints.join(NL));
     setReqText(course.requirements.join(NL));
     setAudText(course.targetAudience.join(NL));
@@ -3390,6 +3399,17 @@ function CourseDetailsForm({
         <AudiencePicker value={audience} onChange={setAudience} noun="course" />
       </Field>
 
+      <Field label="Limit by membership and batch (optional)">
+        <CourseMembershipAudience
+          tiers={audTiers}
+          batches={audBatches}
+          onChange={(next) => {
+            setAudTiers(next.tiers);
+            setAudBatches(next.batches);
+          }}
+        />
+      </Field>
+
       <ThumbnailPicker
         label="Course cover image / banner"
         hint="Main cover image shown across the learning screen"
@@ -3424,6 +3444,8 @@ function CourseDetailsForm({
               isFree,
               price: Number(price) || 0,
               audience,
+              audienceTiers: audTiers,
+              audienceBatches: audBatches,
               learnPoints: learnText.split("\n"),
               requirements: reqText.split("\n"),
               targetAudience: audText.split("\n"),

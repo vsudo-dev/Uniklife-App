@@ -74,6 +74,8 @@ import {
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
 import { useMemberLevel } from "@/lib/use-member-level";
+import { useMyMembership } from "@/lib/my-membership";
+import { AccessEndedNotice } from "@/components/access-ended-notice";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -376,11 +378,12 @@ export default function CourseDetailScreen() {
   }, [minimize]);
 
   const memberLevel = useMemberLevel();
+  const myMembership = useMyMembership();
   /* A course narrowed to particular member levels. The page still reads —
      a shared link should not dead-end — but enrolment is refused here and
      again by the database trigger. Already-enrolled members are never locked
      out: that access was a deliberate staff grant. */
-  const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
+  const locked = !enrolled && !!tree && (!courseAllowsLevel(tree, memberLevel, myMembership) || myMembership?.expired === true);
   /* Paid courses cannot be self-enrolled (DB-enforced): the member asks to
      buy, staff confirm the offline payment, and that creates the enrolment. */
   const isPaid = !!tree && !tree.isFree && tree.price > 0;
@@ -1006,6 +1009,7 @@ export default function CourseDetailScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
+        <AccessEndedNotice style={{ marginHorizontal: 14 }} />
         {/* ─── 1. Stage ────────────────────────────────────────────
             One stage, and it is the real player.
 

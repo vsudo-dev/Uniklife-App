@@ -65,6 +65,8 @@ import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
 import { courseAllowsLevel, courseAudienceLabel } from "@/lib/lms";
 import { useMemberLevel } from "@/lib/use-member-level";
+import { useMyMembership } from "@/lib/my-membership";
+import { AccessEndedNotice } from "@/components/access-ended-notice";
 import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -90,6 +92,7 @@ export function LearningHub({
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const memberLevel = useMemberLevel();
+  const myMembership = useMyMembership();
 
   /* Learning is switchable platform-wide. Its nav entries go with it, so
      reaching this screen with the switch off means a deep link or a stale
@@ -218,8 +221,8 @@ export function LearningHub({
      and a course must not vanish mid-way through. */
   const courses = useMemo(
     () =>
-      allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel)),
-    [allCourses, enrolledSet, memberLevel],
+      allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel, myMembership)),
+    [allCourses, enrolledSet, memberLevel, myMembership],
   );
   const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
 
@@ -294,7 +297,11 @@ export function LearningHub({
        there is nowhere to send them — naming the audience at least tells them
        which programme to ask about. */
     const course = courses.find((c) => c.id === courseId);
-    if (course && !courseAllowsLevel(course, memberLevel)) {
+    if (myMembership?.expired) {
+      toastInfo("Your LMS access has ended", "Email info@uniklife.com to renew or extend it.");
+      return;
+    }
+    if (course && !courseAllowsLevel(course, memberLevel, myMembership)) {
       toastInfo(
         `This course is for ${courseAudienceLabel(course)}`,
         "Ask your Uniklife mentor about joining that programme.",
@@ -385,6 +392,7 @@ export function LearningHub({
             />
           }
         >
+          <AccessEndedNotice />
           {!!loadError && <Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} />}
           {/* Section rail — the communities hub's chip language, in content
               rather than in the top bar, so the header stays a calm title. */}

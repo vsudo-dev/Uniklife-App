@@ -74,6 +74,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         icon: Users,
         tabs: [
           { id: "members", label: "Members" },
+          { id: "batches", label: "Batches & plans" },
           { id: "staff", label: "Staff & roles" },
           { id: "crm", label: "CRM" },
         ],

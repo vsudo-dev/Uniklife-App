@@ -9,11 +9,10 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
 
-### Batches, membership tiers and LMS validity (backend + import; admin screens still to come)
+### Batches, membership tiers and LMS validity
 
 **Deployed 2026-10-02:** migrations `0276`–`0279` applied to the live database (ledger
-recorded); `admin-import` and `admin-ops` edge functions deployed. Frontend pieces below ship
-with the web deploy. Mobile OTA/APK **not** published.
+recorded); `admin-import` and `admin-ops` edge functions deployed. Web screens ship with the web deploy. Mobile OTA/APK **not** published.
 
 #### Added
 - **Batches** (code, name, start date, validity in months or a fixed end date) and admin-editable
@@ -47,9 +46,35 @@ with the web deploy. Mobile OTA/APK **not** published.
 `frontend/src/lib/csv.ts`, `frontend/src/lib/admin-membership.ts`,
 `frontend/src/components/admin/user-import.tsx`.
 
-#### Not yet built
-Users-screen batch/membership columns, filters and bulk modal; a Batches & plans admin section;
-course audience picker for tiers/batches; learner-facing "access ended" messages (web + mobile).
+#### Admin screens and learner views (this build)
+- **Users screen:** new "Batch / Membership" and "LMS access" columns; filters for batch (incl.
+  "No batch"), membership and LMS access (ended / ends within 30 days / no limit); the CSV export
+  now includes `batch`, `membership_tier`, `valid_until` (re-importable). The list, the export
+  and the new "Select all N matching" now share **one** filter definition — the export used to
+  ignore the Business Owners, SIP & VKM and AI segments and exported everyone.
+- **Bulk update:** select members (or every match across pages) → *Level / Batch / Membership*:
+  level, batch (existing, none, or a new one), membership, and LMS end (recalculate, date, months,
+  remove limit). Every control starts on "No change"; a confirmation lists exactly what will happen.
+  A selection is cleared when filters change so it can never be applied under a different filter.
+- **Add Member:** batch (or new batch), membership and an optional end-date override.
+- **People → Batches & plans:** create / edit / delete batches and memberships, member counts per
+  batch and membership, ended and ending-soon counts, "Members" link (opens the Users screen
+  filtered to that batch), Recalculate with confirmation, and a prompt to recalculate after changing
+  a batch's rule. General cannot be deleted or deactivated; in-use batches/memberships refuse deletion.
+- **Member detail → Member level:** a Batch, membership & LMS access panel (current values, where the
+  date came from, edit).
+- **Courses:** *Limit by membership and batch* under *Who can enrol* (none selected = all). A member
+  must pass level AND membership AND batch.
+- **Learners (web + mobile):** courses a member's membership/batch does not allow are filtered or
+  locked with a clear message; an expired member sees "Your LMS access ended on …" on the learning
+  hub and course page, and cannot start new enrolments.
+- **Tests:** `membership-rules.test.ts` (audience rule, labels, validity helpers); vitest now has the
+  `@` alias. Live PostgREST filter strings were verified against the database with a throwaway user.
+- **Docs:** `docs/lms-batches-and-validity.md` (model, precedence rule, safeguards, limits, market notes).
+
+#### Not changed / limits
+Existing members have no end dates (unlimited) until staff set them. Mobile OTA/APK **not**
+published, so the mobile pieces above reach phones only with the next mobile release.
 
 ---
 

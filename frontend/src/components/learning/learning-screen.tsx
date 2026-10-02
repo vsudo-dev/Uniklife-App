@@ -42,6 +42,8 @@ import {
   type MyLearningScore,
 } from "@/lib/lms";
 import { useMemberLevel } from "@/lib/use-member-level";
+import { useMyMembership } from "@/lib/my-membership";
+import { AccessEndedNotice } from "./access-ended-notice";
 import {
   LMS_STATS_EVENT,
   learningPointsBreakdown,
@@ -68,7 +70,8 @@ type MyLearningFilter = "all" | "in_progress" | "completed";
 export function LearningScreen() {
   const authUser = useStore((s) => s.authUser);
   const memberLevel = useMemberLevel();
-  const courseLocked = (course: CourseShell) => !courseAllowsLevel(course, memberLevel);
+  const myMembership = useMyMembership();
+  const courseLocked = (course: CourseShell) => !courseAllowsLevel(course, memberLevel, myMembership);
   const enrolledMap = useStore((s) => s.enrolled);
   const [allCourses, setAllCourses] = useState<CourseShell[]>([]);
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
@@ -208,8 +211,8 @@ export function LearningScreen() {
      they are already enrolled in — staff can grant access across levels, and
      a course should never vanish out from under someone mid-way through. */
   const courses = useMemo(
-    () => allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel)),
-    [allCourses, enrolledSet, memberLevel],
+    () => allCourses.filter((c) => enrolledSet.has(c.id) || courseAllowsLevel(c, memberLevel, myMembership)),
+    [allCourses, enrolledSet, memberLevel, myMembership],
   );
 
   const mine = useMemo(
@@ -352,6 +355,7 @@ export function LearningScreen() {
 
   return (
     <div className="ub-lms space-y-6">
+      <AccessEndedNotice />
       {loadError && (
         <div
           role="alert"

@@ -71,15 +71,27 @@ export type LmsModule = {
  * visibility. If they disagree a member sees a course they cannot enrol in.
  */
 export function courseAllowsLevel(
-  course: { audience: Audience },
+  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[] },
   level: JourneyKey | null | undefined,
+  /** The member's membership + batch. null = not known yet, which never blocks. */
+  membership?: { tierKey: string; batchId: string | null } | null,
 ): boolean {
-  return audienceAllows(course.audience, level);
+  if (!audienceAllows(course.audience, level)) return false;
+  if (!membership) return true;
+  if (course.audienceTiers?.length && !course.audienceTiers.includes(membership.tierKey)) return false;
+  if (course.audienceBatches?.length && (!membership.batchId || !course.audienceBatches.includes(membership.batchId))) return false;
+  return true;
 }
 
 /** Human label for a course’s audience — for badges and locked copy. */
-export function courseAudienceLabel(course: { audience: Audience }): string {
-  return describeAudience(course.audience);
+export function courseAudienceLabel(
+  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[] },
+): string {
+  const pretty = (k: string) => k.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const parts = [describeAudience(course.audience)];
+  if (course.audienceTiers?.length) parts.push(`${course.audienceTiers.map(pretty).join(" / ")} membership`);
+  if (course.audienceBatches?.length) parts.push("selected batches");
+  return parts.join(" · ");
 }
 
 export type LmsCourseShell = {
@@ -105,6 +117,10 @@ export type LmsCourseShell = {
   minWatchPct: number;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
   audience: Audience;
+  /** Extra limit on top of the level: only these memberships (empty = any). Migration 0276. */
+  audienceTiers: string[];
+  /** Extra limit: only these batches, by id (empty = any). */
+  audienceBatches: string[];
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -264,6 +280,8 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     chapterSequential: r.chapter_sequential === true,
     minWatchPct: Math.max(0, Math.min(100, n(r.min_watch_pct))),
     audience: readAudience(r),
+    audienceTiers: Array.isArray(r.audience_tiers) ? (r.audience_tiers as unknown[]).map(String) : [],
+    audienceBatches: Array.isArray(r.audience_batches) ? (r.audience_batches as unknown[]).map(String) : [],
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",

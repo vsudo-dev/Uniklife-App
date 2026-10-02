@@ -68,6 +68,7 @@ import { JourneyTag } from "@/components/profile/journey-rail";
 import { USER_STATUS_LABEL, type AdminUser, type UserStatus } from "./data";
 import { AccountControlTab } from "./user-account-control";
 import { AdminNotesPanel } from "./admin-notes-panel";
+import { MemberMembershipPanel } from "./member-membership-panel";
 import { ActivityTimeline } from "./activity-timeline";
 
 const INR = (n: number) => `₹${(n || 0).toLocaleString("en-IN")}`;
@@ -892,6 +893,8 @@ function LevelTab({
             ) : null}
           </div>
         </Panel>
+
+        <MemberMembershipPanel userId={user.id} onChanged={onChanged} />
       </div>
     </TabState>
   );

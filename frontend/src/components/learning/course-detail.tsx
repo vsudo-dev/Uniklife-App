@@ -58,6 +58,8 @@ import {
   watchRequirementMet,
 } from "@/lib/lms";
 import { useMemberLevel } from "@/lib/use-member-level";
+import { useMyMembership } from "@/lib/my-membership";
+import { AccessEndedNotice } from "./access-ended-notice";
 import {
   clearWatchProgress,
   loadWatchProgress,
@@ -419,6 +421,7 @@ export function CourseDetail({
   }, [loading, enrolled, lessonsFlat, done]);
 
   const memberLevel = useMemberLevel();
+  const myMembership = useMyMembership();
   /* A course an admin has narrowed to particular member levels. The member can
      still read the page — the catalogue links to it and a shared link should
      not 404 — but enrolment is refused here and again by the database trigger.
@@ -426,7 +429,7 @@ export function CourseDetail({
      upgrade. Enrolled members are never locked out: staff can grant access to
      a course the member's level would not normally reach, and revoking it
      mid-course by a rule change would be worse than letting them finish. */
-  const locked = !enrolled && !!tree && !courseAllowsLevel(tree, memberLevel);
+  const locked = !enrolled && !!tree && (!courseAllowsLevel(tree, memberLevel, myMembership) || myMembership?.expired === true);
   const isPaid = !!tree && !tree.isFree && tree.price > 0;
   const buyLabel = isPaid && tree ? `Buy course · ₹${tree.price.toLocaleString("en-IN")}` : "";
 
@@ -449,7 +452,9 @@ export function CourseDetail({
   /* Naming the audience turns a dead end into something the member can act on —
      they can see it is a SIP course and ask about SIP, rather than wondering
      whether the button is broken. */
-  const lockedMessage = tree
+  const lockedMessage = myMembership?.expired
+    ? "Your LMS access has ended — email info@uniklife.com to renew"
+    : tree
     ? `This course is for ${courseAudienceLabel(tree)} — email info@uniklife.com`
     : "This course isn't open to your account yet — email info@uniklife.com";
 
@@ -1389,6 +1394,7 @@ export function CourseDetail({
       }}
     />
     <div ref={workspaceRef} className="mx-auto w-full max-w-[1400px] scroll-mt-20 space-y-4">
+      <AccessEndedNotice />
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-30 -mx-2 rounded-2xl border border-line bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur-xl sm:px-4">
         <div className="flex items-center gap-3">
