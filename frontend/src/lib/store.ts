@@ -953,7 +953,7 @@ export function dismissToast(id: string) {
    Feed actions
 --------------------------------------------------------------------------- */
 
-async function syncReaction(postId: string, reaction: Reaction | null) {
+async function syncReaction(postId: string, reaction: Reaction | null, rollback: () => void) {
   const sb = supabase;
   const userId = state.authUser?.id;
   if (!sb) return;
@@ -974,6 +974,7 @@ async function syncReaction(postId: string, reaction: Reaction | null) {
         .eq("post_id", postId)
         .eq("user_id", userId);
       if (error) {
+        rollback();
         toast(error.message || "Could not remove reaction", "danger");
         return;
       }
@@ -983,21 +984,24 @@ async function syncReaction(postId: string, reaction: Reaction | null) {
         { onConflict: "post_id,user_id" },
       );
       if (error) {
-        // Some projects lack the unique constraint name Supabase expects — try delete+insert.
-        await sb.from("reactions").delete().eq("post_id", postId).eq("user_id", userId);
-        const ins = await sb.from("reactions").insert({
-          post_id: postId,
-          user_id: userId,
-          reaction,
-        });
-        if (ins.error) {
-          toast(ins.error.message || error.message || "Could not save reaction", "danger");
-          return;
-        }
+        // Never delete the old reaction to "retry" — a failed insert after that
+        // loses it. Put the post back as it was and say so.
+        rollback();
+        toast(error.message || "Could not save reaction", "danger");
+        return;
       }
     }
   } catch {
+    rollback();
     toast("Could not save reaction — check your connection", "danger");
+  }
+}
+
+/** Undo an optimistic post change by restoring the snapshot taken before it. */
+function restorePost(id: string, before: FeedPost | null) {
+  if (before) {
+    const snap = before;
+    updatePost(id, () => snap);
   }
 }
 
@@ -1019,7 +1023,9 @@ export function toggleLike(id: string) {
   }
   let next: Reaction | null = "like";
   const me = meReactor();
+  let before: FeedPost | null = null;
   updatePost(id, (p) => {
+    before = p;
     if (p.liked && (p.reaction ?? "like") === "like") {
       next = null;
       return applyLocalReactionChange(p, null, me);
@@ -1028,7 +1034,7 @@ export function toggleLike(id: string) {
     next = "like";
     return applyLocalReactionChange(p, "like", me);
   });
-  void syncReaction(id, next);
+  void syncReaction(id, next, () => restorePost(id, before));
 }
 
 /* Professional reactions — Like, Celebrate, Support, Insightful, Interested. */
@@ -1040,7 +1046,9 @@ export function setReaction(id: string, r: Reaction) {
   }
   let next: Reaction | null = r;
   const me = meReactor();
+  let before: FeedPost | null = null;
   updatePost(id, (p) => {
+    before = p;
     if (p.reaction === r && p.liked) {
       next = null;
       return applyLocalReactionChange(p, null, me);
@@ -1048,7 +1056,7 @@ export function setReaction(id: string, r: Reaction) {
     next = r;
     return applyLocalReactionChange(p, r, me);
   });
-  void syncReaction(id, next);
+  void syncReaction(id, next, () => restorePost(id, before));
 }
 
 export function addComment(id: string, text: string) {

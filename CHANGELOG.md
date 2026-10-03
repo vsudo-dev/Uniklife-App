@@ -56,12 +56,15 @@ A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) o
   - The Directory tabs read "List / Map".
   - Icon-only buttons have aria-labels.
 
-### Deferred (approved later or needs a decision)
-- Map tile host (OSM tiles without a Referer on mobile, the demo glyph server on web).
-- Visible zoom buttons in the web viewer, the map badge under the preview sheet, and the Discover vs Explore naming.
-- Making the reaction upsert fallback atomic.
-- A Channels tile on web Explore.
-- Swipe-to-close in the chat media viewer.
+### Deferred items, now done (same day)
+- **Map tiles on both platforms come from CARTO** (Voyager for light, dark_all for dark) instead of tile.openstreetmap.org, whose policy blocks heavy app use. The mobile map WebView also gets a `baseUrl`, so requests carry a Referer. When tiles or the map library fail to load, both platforms show "Map tiles unavailable" with Retry instead of a blank map. Web no longer loads fonts from the demotiles demo server, since the map has no text layers. Web "Satellite" mode still shows street tiles (it was never real imagery).
+- **Web image viewer** gets visible zoom out, reset (shows the %) and zoom in buttons.
+- **Web map:** the "active business pins" badge hides while a business is selected.
+- **Web bottom nav** reads "Explore", matching the sidebar.
+- **Reactions (web):** if saving a reaction fails, the post goes back to how it was and an error shows. The old fallback deleted your existing reaction before re-inserting it, so a second failure lost it.
+- **Web Explore** gets a Channels tile (megaphone icon, matching mobile).
+- **Mobile chat image viewer** gets swipe-down-to-close, the same as the feed viewer.
+- Key files: `frontend/src/components/{media/media-viewer,maps/map-canvas,maps/map-view,layout/bottom-nav,ui/section-icons,explore/explore-screen}.tsx`, `frontend/src/lib/store.ts`, `mobile/lib/businesses.ts`, `mobile/app/directory/index.tsx`, `mobile/components/chat-media-viewer.tsx`. Not tested on a device or in a browser.
 
 ### Notes
 - Ticket and both sidebar panel open/close icons changed shape on web after regeneration, because the installed icon package has newer glyphs. Check them visually.

@@ -1148,9 +1148,11 @@ export function MapView({
         ) : null}
 
         {/* ── Bottom Map Badge ────────────────────────────────────── */}
-        <div className="absolute bottom-2 left-3 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
-          {pins.length} active business pins · Live map
-        </div>
+        {!selectedId && (
+          <div className="absolute bottom-2 left-3 rounded-lg bg-black/60 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
+            {pins.length} active business pins · Live map
+          </div>
+        )}
       </main>
     </div>
   );

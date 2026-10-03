@@ -16,6 +16,8 @@ import {
   Send,
   Share2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "@/components/ui/icons";
 import { FilePreview } from "@/components/media/file-preview";
 import { ViewerVideo } from "@/components/media/viewer-video";
@@ -534,6 +536,33 @@ export function MediaViewer() {
             )}
 
             <div className="flex items-center gap-0.5">
+              {zoomable && (
+                <>
+                  <ToolBtn
+                    label="Zoom out"
+                    onClick={() =>
+                      setZoom((z) => {
+                        const next = Math.max(MIN_ZOOM, +(z - ZOOM_STEP).toFixed(2));
+                        if (next <= 1) setOffset({ x: 0, y: 0 });
+                        return next;
+                      })
+                    }
+                    disabled={zoom <= MIN_ZOOM}
+                  >
+                    <ZoomOut className="size-[18px]" />
+                  </ToolBtn>
+                  <ToolBtn label="Reset zoom" onClick={resetView} disabled={zoom === 1}>
+                    <span className="text-[12px] font-semibold tabular-nums">{Math.round(zoom * 100)}%</span>
+                  </ToolBtn>
+                  <ToolBtn
+                    label="Zoom in"
+                    onClick={() => setZoom((z) => Math.min(MAX_ZOOM, +(z + ZOOM_STEP).toFixed(2)))}
+                    disabled={zoom >= MAX_ZOOM}
+                  >
+                    <ZoomIn className="size-[18px]" />
+                  </ToolBtn>
+                </>
+              )}
               <ToolBtn
                 label="Download"
                 onClick={() => void downloadCurrent()}

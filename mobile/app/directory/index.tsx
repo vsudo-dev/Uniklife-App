@@ -200,6 +200,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const webRef = useRef<WebView>(null);
   const [mapMode, setMapMode] = useState<"standard" | "dark">("standard");
   const [mapReady, setMapReady] = useState(false);
+  /* Leaflet (unpkg) or the CARTO tiles failed to load — offer a retry. */
+  const [mapLoadFailed, setMapLoadFailed] = useState(false);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -533,7 +535,10 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
 
   /* The map page is built ONCE and, once opened, stays mounted (hidden while
      the list shows) — switching tabs never reloads Leaflet or the pins. */
-  const mapSource = useMemo(() => ({ html: buildMapHtml(INDIA_CENTER, "standard") }), []);
+  const mapSource = useMemo(
+    () => ({ html: buildMapHtml(INDIA_CENTER, "standard"), baseUrl: "https://unikbiz.com" }),
+    [],
+  );
   const [mapOpened, setMapOpened] = useState(false);
   if (view === "map" && !mapOpened) setMapOpened(true);
 
@@ -942,6 +947,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   try {
                     const msg = JSON.parse(e.nativeEvent.data) as { type?: string; id?: string };
                     if (msg.type === "ready") setMapReady(true);
+                    else if (msg.type === "tilefail" || msg.type === "libfail") setMapLoadFailed(true);
                     else if (msg.type === "select" && msg.id) setSelectedId(msg.id);
                   } catch {
                     /* ignore */
@@ -958,6 +964,23 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   webRef.current?.reload();
                 }}
               />
+
+              {mapLoadFailed ? (
+                <Touchable
+                  onPress={() => {
+                    setMapLoadFailed(false);
+                    setMapReady(false);
+                    webRef.current?.reload();
+                  }}
+                  style={[s.selCard, { top: 12, bottom: undefined }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Map tiles unavailable. Retry"
+                >
+                  <Text style={s.cardMeta}>
+                    Map tiles unavailable · <Text style={{ color: colors.blue, fontWeight: "700" }}>Retry</Text>
+                  </Text>
+                </Touchable>
+              ) : null}
 
               {listLoading ? (
                 <ActivityIndicator color={colors.blue} style={s.mapSpinner} />

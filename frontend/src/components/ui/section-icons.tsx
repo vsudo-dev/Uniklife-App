@@ -12,6 +12,8 @@
  * something; a hex in this file would be a second, competing source of truth.
  */
 
+import { Megaphone } from "@/components/ui/icons";
+
 export type SectionIconId =
   | "directory"
   | "community"
@@ -19,9 +21,15 @@ export type SectionIconId =
   | "ai"
   | "learning"
   | "leaderboard"
-  | "affiliate";
+  | "affiliate"
+  | "channels";
 
 type IconProps = { className?: string };
+
+/** Channels — the megaphone, matching mobile's Bullhorn. */
+export function ChannelsIcon({ className }: IconProps) {
+  return <Megaphone className={className} aria-hidden />;
+}
 
 const svgProps = {
   viewBox: "0 0 24 24",
@@ -163,6 +171,7 @@ export const SECTION_ICONS: Record<SectionIconId, (p: IconProps) => React.ReactE
   learning: LearningIcon,
   leaderboard: LeaderboardIcon,
   affiliate: AffiliateIcon,
+  channels: ChannelsIcon,
 };
 
 /**
@@ -181,6 +190,7 @@ const TINT_VAR: Record<SectionIconId, string> = {
   learning: "var(--color-brand)",
   leaderboard: "var(--color-brand)",
   affiliate: "var(--color-brand)",
+  channels: "var(--color-brand)",
 };
 
 /**

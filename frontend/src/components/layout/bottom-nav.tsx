@@ -18,7 +18,7 @@ type Tab = { href: string; label: string; icon: LucideIcon };
 
 const LEFT: Tab[] = [
   { href: "/", label: "Feed", icon: Home },
-  { href: "/explore", label: "Discover", icon: Compass },
+  { href: "/explore", label: "Explore", icon: Compass },
 ];
 const RIGHT: Tab[] = [
   { href: "/messages", label: "Inbox", icon: MessageSquare },

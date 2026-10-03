@@ -622,7 +622,6 @@ export function buildMapHtml(
     0% { transform: scale(.4); opacity: .9; }
     100% { transform: scale(1.6); opacity: 0; }
   }
-  .dark-mode .leaflet-tile{filter:invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%)}
   .pop{font:13px -apple-system,system-ui,sans-serif;display:flex;gap:8px;align-items:center;min-width:150px}
   .pop img{width:32px;height:32px;border-radius:8px;object-fit:cover}
   .pop b{display:block;font-size:13px}
@@ -633,14 +632,34 @@ export function buildMapHtml(
 </head>
 <body class="${mode === "dark" ? "dark-mode" : ""}">
 <div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  /* Defined before Leaflet so a failed CDN load can still reach the app. */
+  var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="post({ type: 'libfail' })"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
-  var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
   window.onerror = function(msg){ post({ type: 'error', message: String(msg) }); };
-  var map = L.map('map', { zoomControl: false, attributionControl: false })
+  if (!window.L) post({ type: 'libfail' });
+  var map = L.map('map', { zoomControl: false, attributionControl: true })
     .setView([${center.lat}, ${center.lng}], 5);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  /* CARTO basemaps (OSM tiles refuse requests without a Referer). */
+  var TILE_URLS = {
+    standard: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+  };
+  var tile = L.tileLayer(TILE_URLS['${mode}'] || TILE_URLS.standard, {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  }).addTo(map);
+  /* Many failed tiles and no successes = tiles are unreachable; tell the app once. */
+  var tileErrors = 0, tileOk = 0, tileFailSent = false;
+  tile.on('tileload', function(){ tileOk++; });
+  tile.on('tileerror', function(){
+    tileErrors++;
+    if (!tileFailSent && tileErrors >= 6 && tileOk === 0) { tileFailSent = true; post({ type: 'tilefail', count: tileErrors }); }
+  });
   var cluster = L.markerClusterGroup
     ? L.markerClusterGroup({ chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 45, removeOutsideVisibleBounds: true, spiderfyOnMaxZoom: true })
     : L.layerGroup();
@@ -735,8 +754,7 @@ export function buildMapHtml(
 
   window.__recenter = function(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 11, { duration: 0.5 }); };
   window.__setMode = function(newMode){
-    if (newMode === 'dark') document.body.classList.add('dark-mode');
-    else document.body.classList.remove('dark-mode');
+    tile.setUrl(TILE_URLS[newMode] || TILE_URLS.standard);
   };
   window.__select = function(id){ selectPin(id, true); };
   post({ type: 'ready' });

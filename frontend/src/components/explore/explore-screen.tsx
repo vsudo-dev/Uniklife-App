@@ -37,6 +37,7 @@ const DESTINATIONS: {
 }[] = [
   { href: "/directory", label: "Directory", hint: "Verified businesses", id: "directory" },
   { href: "/communities", label: "Community", hint: "Meet industry peers", id: "community" },
+  { href: "/channels", label: "Channels", hint: "Business broadcasts", id: "channels" },
   { href: "/events", label: "Events", hint: "Meetups & expos", id: "events" },
   { href: "/ai", label: "Unik AI", hint: "Your business assistant", id: "ai" },
   { href: "/learning", label: "Learning", hint: "Courses for growth", id: "learning" },

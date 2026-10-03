@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap, GeoJSONSource, StyleSpecification, FilterSpecification, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-bubbles.css";
@@ -9,84 +9,42 @@ import { pinColor, type MapPin, type PinKind } from "@/lib/geo";
 export type MapMode = "standard" | "satellite" | "dark";
 export type Focus = { lat: number; lng: number; zoom?: number } | null;
 
-const GLYPHS = "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf";
-
 /**
- * The tile host.
+ * The tile host: CARTO basemaps (OpenStreetMap data). tile.openstreetmap.org's
+ * usage policy does not allow heavy app traffic and throttles or refuses it,
+ * which is how tiles went missing. CARTO serves the same data on four
+ * subdomains.
  *
- * One, not several. Each source used to list a mirror alongside it and MapLibre
- * round-robins across them — but the .de and .fr mirrors enforce their own
- * hotlink and referer policies, so a share of tiles came back refused while the
- * rest loaded. That is what a single "Failed to fetch (0)" among a screen of
- * working tiles was.
+ * No glyphs: the map draws no text symbol layers (pins are icons, bubbles are
+ * HTML), so the demotiles.maplibre.org font dependency is gone.
  */
-const OSM_TILES = ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
+const cartoTiles = (style: string) =>
+  ["a", "b", "c", "d"].map((sub) => `https://${sub}.basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}{r}.png`);
 
-/**
- * Fonts that exist on the glyph server.
- *
- * "Open Sans Bold" does NOT — it 404s, and MapLibre then falls back to the next
- * name in the list. The labels looked right, so the failed request went
- * unnoticed: one 404 per glyph range, every time the map loaded.
- */
-const TEXT_FONT = ["Open Sans Semibold"];
+const ATTRIBUTION = "© OpenStreetMap contributors © CARTO";
+
+const rasterStyle = (style: string): StyleSpecification => ({
+  version: 8,
+  sources: {
+    base: {
+      type: "raster",
+      tiles: cartoTiles(style),
+      tileSize: 256,
+      maxzoom: 20,
+      attribution: ATTRIBUTION,
+    },
+  },
+  layers: [{ id: "base", type: "raster", source: "base" }],
+});
 
 const STYLES: Record<MapMode, StyleSpecification> = {
-  standard: {
-    version: 8,
-    glyphs: GLYPHS,
-    sources: {
-      osm: {
-        type: "raster",
-        tiles: OSM_TILES,
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      },
-    },
-    layers: [{ id: "osm", type: "raster", source: "osm" }],
-  },
-  satellite: {
-    version: 8,
-    glyphs: GLYPHS,
-    sources: {
-      osm: {
-        type: "raster",
-        tiles: OSM_TILES,
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      },
-    },
-    layers: [{ id: "osm", type: "raster", source: "osm" }],
-  },
-  dark: {
-    version: 8,
-    glyphs: GLYPHS,
-    sources: {
-      osmDark: {
-        type: "raster",
-        tiles: OSM_TILES,
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      },
-    },
-    layers: [
-      {
-        id: "osmDark",
-        type: "raster",
-        source: "osmDark",
-        paint: {
-          "raster-saturation": -0.85,
-          "raster-contrast": 0.25,
-          "raster-brightness-max": 0.45,
-          "raster-brightness-min": 0.05,
-        },
-      },
-    ],
-  },
+  standard: rasterStyle("voyager"),
+  satellite: rasterStyle("voyager"),
+  dark: rasterStyle("dark_all"),
 };
+
+/** Tile failures before the "Map tiles unavailable" notice shows. */
+const TILE_FAIL_THRESHOLD = 3;
 
 const pinIconId = (pinId: string) => `gpin-${pinId}`;
 
@@ -381,6 +339,9 @@ export function MapCanvas({
   const markersRef = useRef<Map<string, HtmlMarker>>(new Map());
   const applyStatesRef = useRef<() => void>(() => {});
   const fitRef = useRef<((b: LngLatBounds, maxZoom?: number) => void) | null>(null);
+  const tileFailsRef = useRef(0);
+  const [tilesDown, setTilesDown] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   pinsRef.current = pins;
   onSelectRef.current = onSelect;
@@ -476,6 +437,8 @@ export function MapCanvas({
     let raf = 0;
     let resizeObs: ResizeObserver | null = null;
     readyRef.current = false;
+    tileFailsRef.current = 0;
+    setTilesDown(false);
     const markers = markersRef.current;
 
     (async () => {
@@ -529,6 +492,14 @@ export function MapCanvas({
           (err.name === "AJAXError" && (err.status === 0 || err.status === undefined));
 
         if (aborted) return;
+
+        // A tile that genuinely failed (not a cancelled pan). A few of them
+        // means the host is down or blocked — say so instead of a blank map.
+        const ev = e as { tile?: unknown; sourceId?: string };
+        if (ev.tile || ev.sourceId === "base") {
+          tileFailsRef.current += 1;
+          if (tileFailsRef.current >= TILE_FAIL_THRESHOLD) setTilesDown(true);
+        }
 
         console.warn("[map]", err.message);
       });
@@ -768,7 +739,7 @@ export function MapCanvas({
       failedIcons.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, retry]);
 
   // Update source data when filtered pins change
   useEffect(() => {
@@ -826,10 +797,27 @@ export function MapCanvas({
   // { position: relative } on this element, which silently beat "absolute
   // inset-0" and left the map 0px tall on phones.
   return (
-    <div
-      ref={containerRef}
-      className="umap select-none"
-      style={{ position: "absolute", inset: 0 }}
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="umap select-none"
+        style={{ position: "absolute", inset: 0 }}
+      />
+      {tilesDown && (
+        <div
+          role="status"
+          className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[12.5px] font-medium text-ink shadow-md ring-1 ring-line"
+        >
+          Map tiles unavailable —
+          <button
+            type="button"
+            onClick={() => setRetry((n) => n + 1)}
+            className="font-semibold text-brand underline-offset-2 hover:underline"
+          >
+            retry
+          </button>
+        </div>
+      )}
+    </>
   );
 }
