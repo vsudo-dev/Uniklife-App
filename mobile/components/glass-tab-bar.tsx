@@ -10,7 +10,7 @@
  */
 import { useEffect, useSyncExternalStore, type ComponentProps, type ComponentType } from "react";
 import { useIsFocused } from "expo-router";
-import { Home, Compass, GraduationCap, Buildings, User } from "@/components/ui/app-icon";
+import { AppIcon, Home, Compass, GraduationCap, User } from "@/components/ui/app-icon";
 import { ICON } from "@/lib/design";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
@@ -34,6 +34,19 @@ type BottomTabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 
+/* Directory is the storefront in the tab bar, the drawer and Explore alike —
+   one object for one place. */
+function StorefrontTabIcon({ size, color, weight }: ReiconProps) {
+  return (
+    <AppIcon
+      name="storefront-outline"
+      size={size}
+      color={color}
+      weight={weight === "Filled" ? "filled" : "outline"}
+    />
+  );
+}
+
 const ICONS: Record<
   string,
   { icon: ComponentType<ReiconProps>; labelKey: string }
@@ -42,7 +55,7 @@ const ICONS: Record<
      and naming it for what it shows beats naming it for where it sits. */
   home: { icon: Home, labelKey: "Feed" },
   learning: { icon: GraduationCap, labelKey: "Learning" },
-  clubs: { icon: Buildings, labelKey: "Directory" },
+  clubs: { icon: StorefrontTabIcon, labelKey: "Directory" },
   profile: { icon: User, labelKey: "Profile" },
 };
 

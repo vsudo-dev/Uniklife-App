@@ -28,9 +28,9 @@ export const REACTION_UI: {
 }[] = [
   { id: "like", label: "Like", emoji: "👍", color: "#1D9BF0" },
   { id: "celebrate", label: "Celebrate", emoji: "🎉", color: "#E7B008" },
-  { id: "support", label: "Love", emoji: "❤️", color: "#F91880" },
+  { id: "support", label: "Support", emoji: "❤️", color: "#F91880" },
   { id: "insightful", label: "Insightful", emoji: "💡", color: "#1D9BF0" },
-  { id: "interested", label: "Curious", emoji: "✨", color: "#1D9BF0" },
+  { id: "interested", label: "Interested", emoji: "✨", color: "#1D9BF0" },
 ];
 
 export type PostReactions = {
@@ -136,6 +136,21 @@ export async function loadReactionsForPosts(
     }
   }
 
+  // B-15: the capped list above can drop the viewer's own reaction on busy
+  // posts, so fetch it on its own and let it win over whatever the list says.
+  const mine = new Map<string, ReactionKind>();
+  if (userId) {
+    const own = await supabase
+      .from("reactions")
+      .select("post_id, reaction")
+      .eq("user_id", userId)
+      .in("post_id", ids);
+    for (const r of (own.data ?? []) as Row[]) {
+      const pid = s(r.post_id);
+      if (pid) mine.set(pid, isReaction(r.reaction) ? r.reaction : "like");
+    }
+  }
+
   for (const row of rows) {
     const pid = s(row.post_id);
     const uid = s(row.user_id);
@@ -164,6 +179,11 @@ export async function loadReactionsForPosts(
     }
 
     out.set(pid, bucket);
+  }
+
+  for (const [pid, kind] of mine) {
+    const bucket = out.get(pid);
+    if (bucket) bucket.myReaction = kind;
   }
 
   return out;

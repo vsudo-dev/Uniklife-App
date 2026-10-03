@@ -21,7 +21,10 @@ import {
   Users,
   X,
   Zap,
+  HeartFilled,
+  StarFilled,
 } from "@/components/ui/icons";
+import type { LucideIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
@@ -562,7 +565,8 @@ export function LearningScreen() {
               {/* Trending Masterclasses */}
               {courses.length > 0 && (
                 <RailSection
-                  title="🔥 Trending Masterclasses"
+                  title="Trending Masterclasses"
+                  icon={Flame}
                   sub="Most engaged courses this week by founders & creators"
                 >
                   {[...courses]
@@ -587,10 +591,13 @@ export function LearningScreen() {
               {collections.map((group) => (
                 <RailSection
                   key={group.name}
-                  title={`✨ ${group.name}`}
+                  title={group.name}
                   sub={`Deep dives and practical frameworks in ${group.name.toLowerCase()}`}
                   count={group.courses.length}
-                  onSeeAll={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                  onSeeAll={() => {
+                    setCategory(group.name);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                 >
                   {group.courses.map((c) => (
                     <div key={c.id} className="w-[18.5rem] shrink-0">
@@ -869,7 +876,10 @@ export function LearningScreen() {
                   : "border-line bg-card text-ink-3 hover:text-ink",
               )}
             >
-              🎓 Earned Certificates ({certificates.length})
+              <span className="inline-flex items-center gap-1.5">
+                <GraduationCap className="size-4" aria-hidden />
+                Earned Certificates ({certificates.length})
+              </span>
             </button>
             <button
               type="button"
@@ -881,7 +891,10 @@ export function LearningScreen() {
                   : "border-line bg-card text-ink-3 hover:text-ink",
               )}
             >
-              🏆 LMS Leaderboard
+              <span className="inline-flex items-center gap-1.5">
+                <Award className="size-4" aria-hidden />
+                LMS Leaderboard
+              </span>
             </button>
           </div>
 
@@ -973,7 +986,7 @@ function HeroBillboard({
             {course.category || "Business Growth"}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/25 border border-amber-300/30 px-2.5 py-0.5 text-[11px] font-black text-amber-200 backdrop-blur-md">
-            <Star className="size-3 fill-amber-300 text-amber-300" /> 4.9 Rating
+            <StarFilled className="size-3 text-amber-300" /> 4.9 Rating
           </span>
         </div>
 
@@ -1068,7 +1081,7 @@ function HeroBillboard({
             )}
             title={isWishlisted ? "Saved in wishlist" : "Save to wishlist"}
           >
-            <Heart className={cn("size-4", isWishlisted && "fill-current")} />
+            {isWishlisted ? <HeartFilled className="size-4" /> : <Heart className="size-4" />}
           </button>
 
           <Link
@@ -1088,12 +1101,14 @@ function HeroBillboard({
 ─────────────────────────────────────────────────────────────────────────── */
 function RailSection({
   title,
+  icon: Icon,
   sub,
   count,
   onSeeAll,
   children,
 }: {
   title: string;
+  icon?: LucideIcon;
   sub?: string;
   /** Cards in the rail. A short rail (fewer than 3) hides the scroll arrows
       and ends in a "browse" tile, so one card is never followed by a dead
@@ -1113,7 +1128,8 @@ function RailSection({
     <section className="space-y-3">
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[1.15rem] font-black tracking-tight text-ink sm:text-[1.25rem]">
+          <h2 className="flex items-center gap-2 text-[1.15rem] font-black tracking-tight text-ink sm:text-[1.25rem]">
+            {Icon ? <Icon className="size-5 shrink-0 text-learn" aria-hidden /> : null}
             {title}
           </h2>
           {sub ? <p className="mt-0.5 text-[12px] font-medium text-ink-3">{sub}</p> : null}
@@ -1326,7 +1342,7 @@ function CourseCard({
           )}
           title={wishlisted ? "Saved" : "Save"}
         >
-          <Heart className={cn("size-3.5", wishlisted && "fill-current")} />
+          {wishlisted ? <HeartFilled className="size-3.5" /> : <Heart className="size-3.5" />}
         </button>
 
         {/* Bottom Badges on Image */}
@@ -1369,7 +1385,7 @@ function CourseCard({
         {/* Star Rating & Learners */}
         <div className="flex items-center gap-2 text-[11.5px]">
           <span className="flex items-center gap-1 font-extrabold text-amber-500">
-            <Star className="size-3.5 fill-amber-500" />
+            <StarFilled className="size-3.5 text-amber-500" />
             4.9
           </span>
           <span className="text-ink-3">

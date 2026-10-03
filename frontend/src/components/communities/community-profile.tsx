@@ -10,24 +10,20 @@ import {
   CheckCircle2,
   ChevronDown,
   Crown,
-  Hash,
   Link2,
   Lock,
-  LogOut,
   MapPin,
   MessageSquare,
   MessagesSquare,
   MoreHorizontal,
   Pencil,
-  Pin,
-  Plus,
   Search,
-  Send,
   Share2,
   ShieldCheck,
   Trash2,
   UserPlus,
   Users,
+  BookmarkFilled,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
@@ -440,7 +436,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
                           setMenuOpen(false);
                         }}
                       >
-                        <Bookmark className={cn("size-3.5 text-ink-3", bookmarked && "fill-current text-brand")} />
+                        {bookmarked ? <BookmarkFilled className="size-3.5 text-brand" /> : <Bookmark className="size-3.5 text-ink-3" />}
                         {bookmarked ? "Saved" : "Save"}
                       </button>
                       {isOwner ? (

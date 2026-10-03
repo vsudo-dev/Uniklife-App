@@ -2993,7 +2993,7 @@ export function toggleLesson(courseId: string, lessonId: string) {
 
 export function completeCourse(courseId: string, lessonIds: string[]) {
   set((s) => ({ ...s, lessonsDone: { ...s.lessonsDone, [courseId]: lessonIds }, enrolled: { ...s.enrolled, [courseId]: true } }));
-  toast("Course complete — certificate unlocked 🎓", "success");
+  toast("Course complete — certificate unlocked", "success");
 }
 
 /* Universal entity bookmark — key is `${type}:${id}`. */
@@ -3005,7 +3005,7 @@ export function toggleEntityBookmark(key: string) {
 
 export function bumpProgress() {
   set((s) => ({ ...s, courseProgress: Math.min(100, s.courseProgress + 6) }));
-  toast(state.courseProgress >= 100 ? "Course complete — certificate unlocked 🎓" : "Progress saved");
+  toast(state.courseProgress >= 100 ? "Course complete — certificate unlocked" : "Progress saved");
 }
 
 /* ---------------------------------------------------------------------------

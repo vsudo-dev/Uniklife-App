@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
   Bookmark,
+  BookmarkFilled,
+  Check,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
@@ -441,7 +443,7 @@ export function PostCard({
                     >
                       {mine && (
                         <span className={cn(multi ? "text-[9px] font-black leading-none" : "size-1.5 rounded-full bg-white")} >
-                          {multi ? "✓" : null}
+                          {multi ? <Check className="size-2.5" strokeWidth={3} /> : null}
                         </span>
                       )}
                     </span>
@@ -500,6 +502,8 @@ export function PostCard({
           <button
             type="button"
             onClick={() => setShowComments((v) => !v)}
+            aria-label={commentCount > 0 ? `Comment, ${commentCount} comments` : "Comment"}
+            aria-expanded={showComments}
             className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
           >
             <MessageCircle className="size-3.5 shrink-0 sm:size-4" />
@@ -511,6 +515,7 @@ export function PostCard({
           <button
             type="button"
             onClick={() => setShareOpen(true)}
+            aria-label={post.shares > 0 ? `Share, ${post.shares} shares` : "Share"}
             className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
           >
             <Share2 className="size-3.5 shrink-0 sm:size-4" />
@@ -522,12 +527,14 @@ export function PostCard({
           <button
             type="button"
             onClick={() => toggleSave(post.id)}
+            aria-label={post.saved ? "Unsave" : "Save"}
+            aria-pressed={!!post.saved}
             className={cn(
               "flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
               post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
             )}
           >
-            <Bookmark className={cn("size-3.5 shrink-0 sm:size-4", post.saved && "fill-brand")} />
+            {post.saved ? <BookmarkFilled className="size-3.5 shrink-0 sm:size-4" /> : <Bookmark className="size-3.5 shrink-0 sm:size-4" />}
             <span className="hidden truncate sm:inline">{post.saved ? "Saved" : "Save"}</span>
           </button>
         </div>

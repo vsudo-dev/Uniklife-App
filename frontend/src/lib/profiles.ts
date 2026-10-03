@@ -30,6 +30,8 @@ export type PublicProfile = {
   availableForWork?: boolean;
   /** Skills / interest tags (from interests / personalization). */
   skills: string[];
+  /** Certifications (profiles.certifications, 0255) — already in the select("*"). */
+  certifications: string[];
   /** Onboarding goals (looking_for). */
   lookingFor: string[];
   languages: string[];
@@ -130,6 +132,7 @@ function mapProfile(r: Row): PublicProfile {
     phone: s(r.phone) || undefined,
     availableForWork: r.available_for_work === true,
     skills: skills ?? [],
+    certifications: asStringArray(r.certifications),
     lookingFor: lookingFor ?? [],
     languages: languages ?? [],
     industry: s(r.industry) || undefined,

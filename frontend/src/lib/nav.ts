@@ -1,7 +1,6 @@
 import type { LucideIcon } from "@/components/ui/icons";
 import { hasReached, type JourneyKey } from "@/lib/uniklife";
 import {
-  BarChart3,
   BookOpen,
   Briefcase,
   Building2,
@@ -116,10 +115,9 @@ const LEADERBOARD: NavItem = { href: "/leaderboard", label: "Leaderboard", icon:
 const REFER: NavItem = { href: "/refer", label: "Affiliate", icon: Gift, accent: "text-events", tint: "bg-events/10" };
 
 const LANGUAGE: NavItem = { href: "/settings/language", label: "Language & region", icon: Languages, accent: "text-analytics", tint: "bg-analytics/10" };
-/* Settings has no `support` tab — it falls through to the general screen, so
-   this points at /settings rather than inventing a URL that renders the wrong
-   page under a convincing path. */
-const SUPPORT: NavItem = { href: "/settings", label: "Support", icon: LifeBuoy, accent: "text-info", tint: "bg-info/10" };
+/* Support goes to the existing public Contact page (FAQ + help channels).
+   It used to point at /settings, duplicating the Settings entry beside it. */
+const SUPPORT: NavItem = { href: "/contact", label: "Support", icon: LifeBuoy, accent: "text-info", tint: "bg-info/10" };
 const SETTINGS: NavItem = { href: "/settings", label: "Settings", icon: Settings, accent: "text-ink-2", tint: "bg-ink-2/10" };
 
 /* Same routes, worded for where they sit. Spread from the originals so the

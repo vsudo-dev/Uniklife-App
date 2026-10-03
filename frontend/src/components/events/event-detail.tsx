@@ -30,6 +30,7 @@ import {
   Play,
   Share2,
   ShieldAlert,
+  BookmarkFilled,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
@@ -261,7 +262,7 @@ export function EventDetail({ event: eventProp, canonicalPath }: { event: EventI
               onClick={() => toggleEntityBookmark(bookKey)}
               className={cn("inline-flex items-center gap-1.5 hover:text-ink", bookmarked && "text-events")}
             >
-              <Bookmark className={cn("size-3.5", bookmarked && "fill-current")} /> {bookmarked ? "Saved" : "Save"}
+              {bookmarked ? <BookmarkFilled className="size-3.5" /> : <Bookmark className="size-3.5" />} {bookmarked ? "Saved" : "Save"}
             </button>
           </div>
         </aside>

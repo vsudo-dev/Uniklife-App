@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bookmark,
+  BookmarkFilled,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -90,6 +91,7 @@ export function MediaViewer() {
   const zoomRef = useRef(zoom);
   const mobileSheetRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const commentsEndRef = useRef<HTMLDivElement>(null);
   indexRef.current = index;
   zoomRef.current = zoom;
@@ -121,7 +123,17 @@ export function MediaViewer() {
       setDesktopSidebar(true);
     }
     const unlock = lockBodyScroll();
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const focusRaf = requestAnimationFrame(() => closeBtnRef.current?.focus());
     const offKey = onKeyWhileOpen((e) => {
+      // Typing in a comment box must not zoom/navigate; Escape still closes.
+      const t = e.target as HTMLElement | null;
+      if (
+        e.key !== "Escape" &&
+        t &&
+        (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)
+      )
+        return;
       if (e.key === "Escape") {
         e.preventDefault();
         if (mobileSheetRef.current) {
@@ -158,8 +170,10 @@ export function MediaViewer() {
       }
     });
     return () => {
+      cancelAnimationFrame(focusRaf);
       unlock();
       offKey();
+      prevFocus?.focus?.();
     };
   }, [open, resetView]);
 
@@ -502,6 +516,7 @@ export function MediaViewer() {
         >
           <div className="pointer-events-auto flex items-center justify-between gap-2">
             <button
+              ref={closeBtnRef}
               type="button"
               onClick={closeViewer}
               aria-label="Close"
@@ -774,8 +789,9 @@ export function MediaViewer() {
                     post.saved ? "text-white" : "text-white/90",
                   )}
                   aria-label={post.saved ? "Unsave" : "Save"}
+                  aria-pressed={!!post.saved}
                 >
-                  <Bookmark className={cn("size-4 shrink-0", post.saved && "fill-white")} />
+                  {post.saved ? <BookmarkFilled className="size-4 shrink-0" /> : <Bookmark className="size-4 shrink-0" />}
                 </button>
               </div>
             </div>
@@ -1000,6 +1016,7 @@ function MobilePostSheet({
             <button
               type="button"
               onClick={() => document.getElementById("viewer-m-comment")?.focus()}
+              aria-label="Comment"
               className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold text-ink-2 hover:bg-card-2"
             >
               <MessageCircle className="size-3.5 shrink-0" />
@@ -1007,6 +1024,7 @@ function MobilePostSheet({
             <button
               type="button"
               onClick={onShare}
+              aria-label="Share"
               className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold text-ink-2 hover:bg-card-2"
             >
               <Share2 className="size-3.5 shrink-0" />
@@ -1014,12 +1032,14 @@ function MobilePostSheet({
             <button
               type="button"
               onClick={() => toggleSave(post.id)}
+              aria-label={post.saved ? "Unsave" : "Save"}
+              aria-pressed={!!post.saved}
               className={cn(
                 "flex min-w-0 items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold hover:bg-card-2",
                 post.saved ? "text-brand" : "text-ink-2",
               )}
             >
-              <Bookmark className={cn("size-3.5 shrink-0", post.saved && "fill-brand")} />
+              {post.saved ? <BookmarkFilled className="size-3.5 shrink-0" /> : <Bookmark className="size-3.5 shrink-0" />}
             </button>
           </div>
 
@@ -1210,6 +1230,7 @@ function PostSidebar({
           <button
             type="button"
             onClick={() => document.getElementById("viewer-comment-input")?.focus()}
+              aria-label="Comment"
             className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
           >
             <MessageCircle className="size-3.5 shrink-0" />
@@ -1218,6 +1239,7 @@ function PostSidebar({
           <button
             type="button"
             onClick={onShare}
+            aria-label="Share"
             className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
           >
             <Share2 className="size-3.5 shrink-0" />
@@ -1226,12 +1248,14 @@ function PostSidebar({
           <button
             type="button"
             onClick={() => toggleSave(post.id)}
+            aria-label={post.saved ? "Unsave" : "Save"}
+            aria-pressed={!!post.saved}
             className={cn(
               "flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2",
               post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
             )}
           >
-            <Bookmark className={cn("size-3.5 shrink-0", post.saved && "fill-brand")} />
+            {post.saved ? <BookmarkFilled className="size-3.5 shrink-0" /> : <Bookmark className="size-3.5 shrink-0" />}
             <span className="hidden truncate sm:inline">{post.saved ? "Saved" : "Save"}</span>
           </button>
         </div>

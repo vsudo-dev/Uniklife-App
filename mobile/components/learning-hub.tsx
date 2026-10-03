@@ -33,9 +33,10 @@ import {
   Check,
   Plus,
   Heart,
-  FilledHeart,
   Users,
   Award,
+  Compass,
+  TrendingUp,
   Copy,
   BookOpen,
 } from "@/components/ui/app-icon";
@@ -367,7 +368,7 @@ export function LearningHub({
       {loading ? (
         <ActivityIndicator color={colors.blue} style={{ marginTop: H + 48 }} />
       ) : loadError && !hub ? (
-        <View style={{ paddingTop: H + 24, paddingHorizontal: 20 }}><Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} /></View>
+        <View style={{ paddingTop: H + 24, paddingHorizontal: 20 }}><Empty error title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} /></View>
       ) : (
         <Animated.ScrollView
           ref={scrollRef}
@@ -393,7 +394,7 @@ export function LearningHub({
           }
         >
           <AccessEndedNotice />
-          {!!loadError && <Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} />}
+          {!!loadError && <Empty error title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} />}
           {/* Section rail — the communities hub's chip language, in content
               rather than in the top bar, so the header stays a calm title. */}
           <ScrollView
@@ -403,10 +404,10 @@ export function LearningHub({
           >
             {(
               [
-                { id: "catalog", label: "Discover", icon: Search },
+                { id: "catalog", label: "Discover", icon: Compass },
                 { id: "mine", label: "My learning", icon: BookOpen, count: mine.length },
                 { id: "wishlist", label: "Saved", icon: Heart, count: wishlistCourses.length },
-                { id: "certificates", label: "Progress", icon: Award },
+                { id: "certificates", label: "Progress", icon: TrendingUp },
               ] as const
             ).map((item) => {
               const on = tab === item.id || (tab === "board" && item.id === "certificates");
@@ -422,7 +423,7 @@ export function LearningHub({
                   accessibilityLabel={item.label}
                   style={[s.railChip, on && s.railChipOn]}
                 >
-                  <Icon size={13} color={on ? "#fff" : colors.muted} strokeWidth={2.2} />
+                  <Icon size={15} color={on ? "#fff" : colors.muted} strokeWidth={2.2} />
                   <Text style={[s.railChipText, on && s.railChipTextOn]}>{item.label}</Text>
                   {"count" in item && item.count > 0 ? (
                     <Text style={[s.railChipCount, on && s.railChipCountOn]}>{item.count}</Text>
@@ -1182,11 +1183,8 @@ function CourseCard({
             style={[s.heart, wishlisted && s.heartOn]}
             accessibilityLabel={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
           >
-            {wishlisted ? (
-              <FilledHeart size={16} color="#fff" />
-            ) : (
-              <Heart size={16} color="#fff" strokeWidth={2} />
-            )}
+            {/* One heart shape for both states; only the fill changes. */}
+            <Heart size={16} color="#fff" strokeWidth={2} weight={wishlisted ? "filled" : "outline"} />
           </Touchable>
         )}
         <LinearGradient
@@ -1322,11 +1320,15 @@ function CertificateCard({
 }
 
 function Empty({
+  error,
   title,
   copy,
   cta,
   onCta,
 }: {
+  /** A failed load, not an empty list — gets its own offline glyph so the
+      two don't read as the same state. */
+  error?: boolean;
   title: string;
   copy: string;
   cta?: string;
@@ -1336,7 +1338,11 @@ function Empty({
   const s = useStyles();
   return (
     <View style={s.empty}>
-      <BookOpen size={36} color={colors.muted} strokeWidth={1.8} />
+      {error ? (
+        <AppIcon name="cloud-offline-outline" size={36} color={colors.muted} />
+      ) : (
+        <BookOpen size={36} color={colors.muted} strokeWidth={1.8} />
+      )}
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
       {cta && onCta ? (
@@ -1398,7 +1404,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 13,
-    paddingVertical: 9,
+    paddingVertical: 11,
     borderRadius: 999,
     backgroundColor: colors.card2,
   },

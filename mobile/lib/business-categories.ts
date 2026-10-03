@@ -21,7 +21,8 @@
  * Hospitality ("hospital" is inside "hospitality", hence `hospital\b`),
  * Electrical before Retail ("Electronics & Electrical Trading"), Retail
  * before Media ("Network Marketing" is direct selling), and the broad
- * "service" catch-all last. The bucket set was widened on 2026-09-28 so every
+ * "service" catch-all last. "car care" is not health (lookbehind on
+ * `care`), and "digital marketing" is media, not technology. The bucket set was widened on 2026-09-28 so every
  * category the bulk import produced lands somewhere sensible. Cards show the
  * business's own category text; the bucket only drives chips, colour, icon.
  */
@@ -29,9 +30,12 @@
 export type BusinessCategory = {
   key: string;
   label: string;
-  /** An Ionicons name — resolved through the generic AppIcon, not a named
-      Reicon export, since this set needs glyphs (factory, wheat, flask…)
-      the curated Reicon re-export list doesn't carry yet. */
+  /** A name for the generic AppIcon. Plain names ("home-outline") resolve
+      through the generated Reicon glyphs; "reicon:<name>" names resolve to a
+      direct named export of reicon-react-native (REICON_DIRECT in
+      app-icon.tsx) for glyphs the generated set doesn't carry, so every
+      bucket draws from one Reicon family instead of falling back to
+      Ionicons. Kept a string so consumers typing it as string still work. */
   icon: string;
   color: string;
   match: RegExp;
@@ -48,9 +52,9 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     key: "healthcare",
     label: "Health, Beauty & Wellness",
-    icon: "medkit-outline",
+    icon: "reicon:hospital",
     color: "#DC2626",
-    match: /hospital\b|hospitals|pharmacy|clinic|health|wellness|beauty|salon|\bspa\b|cosmetic|dental|diagnostic|\bcare\b|ayurved|fitness|\bgym\b/,
+    match: /hospital\b|hospitals|pharmacy|clinic|health|wellness|beauty|salon|\bspa\b|cosmetic|dental|diagnostic|(?<!\bcar )\bcare\b|ayurved|fitness|\bgym\b/,
   },
   {
     key: "education",
@@ -62,7 +66,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     key: "finance",
     label: "Finance & Insurance",
-    icon: "cash-outline",
+    icon: "wallet-outline",
     color: "#059669",
     match: /insurance|financ|invest|\bbank|\bloans?\b|\bcapital\b|\btax\b|audit|accountin|chartered/,
   },
@@ -85,61 +89,61 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
     label: "Technology & IT",
     icon: "laptop-outline",
     color: "#4F46E5",
-    match: /software|\btech\b|information technology|\bit\b|computer|digital|cyber|\bsaas\b|app development|telecom|networking/,
+    match: /software|\btech\b|information technology|\bit\b|computer|digital(?! marketing)|cyber|\bsaas\b|app development|telecom|networking/,
   },
   {
     key: "jewellery",
     label: "Jewellery & Gems",
-    icon: "diamond-outline",
+    icon: "reicon:diamonds",
     color: "#C79A2E",
     match: /jewel|\bgems?\b|\bgold\b|\bsilver\b|diamond/,
   },
   {
     key: "textiles",
     label: "Textiles & Apparel",
-    icon: "shirt-outline",
+    icon: "reicon:tshirt",
     color: "#E11D48",
     match: /textile|garment|apparel|fabric|yarn|cloth|cotton|silk|weav|saree|boutique/,
   },
   {
     key: "manufacturing",
     label: "Manufacturing & Industrial",
-    icon: "construct-outline",
+    icon: "reicon:industry",
     color: "#14406E",
     match: /manufactur|factory|industrial|metal|steel|mining|forge|machin|packag|engineer|handicraft|\bmsme\b/,
   },
   {
     key: "chemicals",
     label: "Chemicals & Pharma",
-    icon: "flask-outline",
+    icon: "reicon:flask",
     color: "#7C3AED",
     match: /chem|pharmaceut|\bpharma\b|plastic|polymer|\bdrugs?\b|fertiliz/,
   },
   {
     key: "agriculture",
     label: "Agriculture & Food",
-    icon: "nutrition-outline",
+    icon: "reicon:leaf",
     color: "#16A34A",
     match: /agro|agri|farm|food|beverage|grain|fruit|spice|\btea\b|coffee|dairy|poultry|fisher|cold storage|bakery|sweets/,
   },
   {
     key: "construction",
     label: "Construction & Interiors",
-    icon: "hammer-outline",
+    icon: "reicon:ruler",
     color: "#D97706",
     match: /construct|infrastructure|hardware|building material|cement|pipe|paint|tile|sanitary|plumb|civil|interior|furniture|architect/,
   },
   {
     key: "logistics",
     label: "Logistics & Warehousing",
-    icon: "cube-outline",
+    icon: "reicon:truck",
     color: "#78716C",
     match: /logistic|transport|freight|courier|cargo|warehouse|shipping|supply chain/,
   },
   {
     key: "hospitality",
     label: "Hospitality & Travel",
-    icon: "airplane-outline",
+    icon: "reicon:airplane",
     color: "#DB2777",
     match: /hotel|hospitality|touris|travel|\bvisa\b|restaurant|resort|catering/,
   },

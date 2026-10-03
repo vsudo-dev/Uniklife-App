@@ -1,12 +1,12 @@
 /**
  * Long-press reaction picker — LinkedIn / Facebook tray with X-like punch.
  *
- * Each emoji springs in with a stagger, lifts on press, and fires a heavier
+ * Each reaction glyph springs in with a stagger, lifts on press, and fires a heavier
  * haptic than a normal tap so choosing a reaction feels like a distinct act
  * from scrolling the feed.
  */
 import { useEffect } from "react";
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -20,6 +20,7 @@ import { Touchable } from "@/components/ui/press";
 import { haptic } from "@/lib/haptics";
 import { shadow } from "@/lib/shadow";
 import { REACTION_UI } from "@/lib/reactions";
+import { ReactionGlyph } from "@/components/reaction-icons";
 import type { ReactionKind } from "@/lib/types";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -28,6 +29,29 @@ type Props = {
   onPick: (kind: ReactionKind) => void;
   style?: StyleProp<ViewStyle>;
 };
+
+/**
+ * One tray open at a time, app-wide. Opening a tray closes any other, and a
+ * list can call dismissReactionTrays() when it starts scrolling so a tray
+ * never floats over content that has moved away from it.
+ */
+const trayClosers = new Set<() => void>();
+
+export function dismissReactionTrays() {
+  for (const close of [...trayClosers]) close();
+}
+
+/** Register an open tray so scrolls / other trays can close it. */
+export function useReactionTrayDismiss(open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    for (const other of [...trayClosers]) other();
+    trayClosers.add(close);
+    return () => {
+      trayClosers.delete(close);
+    };
+  }, [open, close]);
+}
 
 const POP = { damping: 11, stiffness: 320, mass: 0.42 };
 
@@ -57,7 +81,7 @@ export function ReactionTray({ selected, onPick, style }: Props) {
         {REACTION_UI.map((r, i) => (
           <TrayEmoji
             key={r.id}
-            emoji={r.emoji}
+            kind={r.id}
             label={r.label}
             color={r.color}
             selected={selected === r.id}
@@ -72,7 +96,7 @@ export function ReactionTray({ selected, onPick, style }: Props) {
 }
 
 function TrayEmoji({
-  emoji,
+  kind,
   label,
   color,
   selected,
@@ -80,7 +104,7 @@ function TrayEmoji({
   reduce,
   onPick,
 }: {
-  emoji: string;
+  kind: ReactionKind;
   label: string;
   color: string;
   selected: boolean;
@@ -121,7 +145,7 @@ function TrayEmoji({
         accessibilityLabel={label}
       >
         <Animated.View style={motion}>
-          <Text style={styles.emoji}>{emoji}</Text>
+          <ReactionGlyph kind={kind} size={26} color={color} />
         </Animated.View>
       </Touchable>
     </Animated.View>
@@ -151,8 +175,5 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-  },
-  emoji: {
-    fontSize: 26,
   },
 });

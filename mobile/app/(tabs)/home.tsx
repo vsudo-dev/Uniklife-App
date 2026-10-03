@@ -23,6 +23,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
+import { dismissReactionTrays } from "@/components/reaction-tray";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
 import { PromoBanner } from "@/components/promo-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
@@ -523,6 +524,7 @@ export default function Home() {
           </>
         )}
         onScroll={onFeedScroll}
+        onScrollBeginDrag={dismissReactionTrays}
         onViewableItemsChanged={onFeedViewableItemsChanged}
         viewabilityConfig={feedViewability}
         scrollEventThrottle={16}

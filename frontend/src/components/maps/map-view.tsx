@@ -13,11 +13,11 @@ import {
   Building2,
   Check,
   Clock,
-  Compass,
   Crosshair,
   ExternalLink,
   Layers,
   MapPin,
+  MessageCircle,
   MessageSquare,
   Minus,
   Navigation,
@@ -26,8 +26,6 @@ import {
   RotateCcw,
   Search,
   Share2,
-  Sparkles,
-  Star,
   X,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
@@ -37,7 +35,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { isOpenNow } from "@/lib/business-hours";
 import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import {
-  KIND_META,
+  pinColor,
   METROS,
   distanceKm,
   kindOfCategory,
@@ -77,6 +75,18 @@ const MapCanvas = dynamic(() => import("@/components/maps/map-canvas").then((m) 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 const FALLBACK_ME = { lat: 20.5937, lng: 78.9629, city: "India" }; // India center
+
+/** A usable "me" position: finite, not the 0,0 null-island default, and —
+    when the browser reports it — accurate to within ~5 km. */
+const MAX_ME_ACCURACY_M = 5000;
+function isUsableFix(lat: unknown, lng: unknown, accuracy?: number | null): boolean {
+  if (typeof lat !== "number" || typeof lng !== "number") return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat === 0 && lng === 0) return false;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return false;
+  if (typeof accuracy === "number" && Number.isFinite(accuracy) && accuracy > MAX_ME_ACCURACY_M) return false;
+  return true;
+}
 
 function hasCoords(b: Business): boolean {
   return (
@@ -201,15 +211,23 @@ export function MapView({
   /* Every business, small columns only (lib/directory-data.ts) — the map used
      to pin the store's 60-row slice, so imported members were never on it. */
   const [index, setIndex] = useState<DirectoryIndexRow[] | null>(null);
+  const [indexError, setIndexError] = useState(false);
+  const [indexAttempt, setIndexAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    setIndex(null);
+    setIndexError(false);
     fetchDirectoryIndex()
       .then((rows) => alive && setIndex(rows))
-      .catch(() => alive && setIndex([]));
+      .catch(() => {
+        if (!alive) return;
+        setIndex([]);
+        setIndexError(true);
+      });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [indexAttempt]);
 
   // Sync category prop if provided
   useEffect(() => {
@@ -229,6 +247,18 @@ export function MapView({
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          // A 0,0 fix or a coarse (IP/cell, > ~5 km) one is not "me": it would
+          // sort "nearest" against the Atlantic or a whole city away.
+          if (!isUsableFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy)) {
+            if (isUsableFix(userBusiness.lat, userBusiness.lng)) {
+              setMe({
+                lat: userBusiness.lat as number,
+                lng: userBusiness.lng as number,
+                city: userBusiness.city || "Your location",
+              });
+            }
+            return;
+          }
           setMe({
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
@@ -237,20 +267,20 @@ export function MapView({
           setHasGps(true);
         },
         () => {
-          if (typeof userBusiness.lat === "number" && typeof userBusiness.lng === "number" && Number.isFinite(userBusiness.lat)) {
+          if (isUsableFix(userBusiness.lat, userBusiness.lng)) {
             setMe({
-              lat: userBusiness.lat,
-              lng: userBusiness.lng,
+              lat: userBusiness.lat as number,
+              lng: userBusiness.lng as number,
               city: userBusiness.city || "Your location",
             });
           }
         },
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 600_000 },
       );
-    } else if (typeof userBusiness.lat === "number" && typeof userBusiness.lng === "number" && Number.isFinite(userBusiness.lat)) {
+    } else if (isUsableFix(userBusiness.lat, userBusiness.lng)) {
       setMe({
-        lat: userBusiness.lat,
-        lng: userBusiness.lng,
+        lat: userBusiness.lat as number,
+        lng: userBusiness.lng as number,
         city: userBusiness.city || "Your location",
       });
     }
@@ -591,7 +621,7 @@ export function MapView({
               <div className="absolute right-3 top-3">
                 <span
                   className="rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm"
-                  style={{ backgroundColor: KIND_META[selectedPin.kind]?.color || "#2563EB" }}
+                  style={{ backgroundColor: pinColor(selectedPin) }}
                 >
                   {selectedPin.category}
                 </span>
@@ -751,6 +781,19 @@ export function MapView({
                 <div className="mx-auto size-7 animate-spin rounded-full border-3 border-brand border-t-transparent" />
                 <p className="mt-2 text-[12px] font-semibold text-ink-3">Loading businesses…</p>
               </div>
+            ) : indexError ? (
+              <div role="alert" className="p-8 text-center">
+                <Building2 className="mx-auto size-9 text-ink-3" />
+                <p className="mt-2 text-[14px] font-bold text-ink">Couldn’t load businesses</p>
+                <p className="mt-1 text-[12px] text-ink-3">Check your connection and try again.</p>
+                <button
+                  type="button"
+                  onClick={() => setIndexAttempt((n) => n + 1)}
+                  className="mt-3 rounded-lg border border-line px-3 py-1.5 text-[12px] font-bold text-ink transition hover:bg-card-2"
+                >
+                  Retry
+                </button>
+              </div>
             ) : nearbyList.length === 0 ? (
               <div className="p-8 text-center">
                 <Building2 className="mx-auto size-9 text-ink-3" />
@@ -773,7 +816,6 @@ export function MapView({
               <>
               {nearbyList.slice(0, listLimit).map(({ pin: p, biz, dist }) => {
                 const isSelected = selectedId === p.id;
-                const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
                 return (
                   <div
                     key={p.id}
@@ -793,7 +835,7 @@ export function MapView({
                       ) : (
                         <div
                           className="flex size-full items-center justify-center font-black text-white"
-                          style={{ backgroundColor: kindMeta.color }}
+                          style={{ backgroundColor: pinColor(p) }}
                         >
                           {(p.name || "B").charAt(0).toUpperCase()}
                         </div>
@@ -1098,7 +1140,7 @@ export function MapView({
                   className="flex size-10 items-center justify-center rounded-xl border border-line text-success hover:bg-card-2"
                   aria-label="WhatsApp"
                 >
-                  <MessageSquare className="size-4" />
+                  <MessageCircle className="size-4" />
                 </a>
               ) : null}
             </div>

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Map as MLMap, GeoJSONSource, StyleSpecification, FilterSpecification, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-bubbles.css";
-import { KIND_META, type MapPin, type PinKind } from "@/lib/geo";
+import { pinColor, type MapPin, type PinKind } from "@/lib/geo";
 
 export type MapMode = "standard" | "satellite" | "dark";
 export type Focus = { lat: number; lng: number; zoom?: number } | null;
@@ -133,14 +133,13 @@ function featureCollection(pins: MapPin[], readyIcons: Set<string>) {
     const geometry = { type: "Point" as const, coordinates: [p.lng, p.lat] };
     if (g.length === 1) {
       const id = pinIconId(p.id);
-      const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
       features.push({
         type: "Feature" as const,
         geometry,
         properties: {
           id: p.id,
           name: p.name,
-          color: kindMeta.color,
+          color: pinColor(p),
           verified: p.verified ? 1 : 0,
           icon: fancy && readyIcons.has(id) ? id : "",
           n: 1,
@@ -409,8 +408,7 @@ export function MapCanvas({
     await Promise.all(
       todo.map(async (p) => {
         const id = pinIconId(p.id);
-        const kindMeta = KIND_META[p.kind] || KIND_META.supplier;
-        const data = await buildGoogleMapsPin(p, kindMeta.color);
+        const data = await buildGoogleMapsPin(p, pinColor(p));
         if (!mapRef.current) return;
         if (!data) {
           failedIcons.current.add(id);

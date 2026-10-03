@@ -1,3 +1,4 @@
+import { bucketOf } from "@/lib/business-categories";
 /* ---------------------------------------------------------------------------
    Geo helpers for the Maps & Nearby screen.
    Directory map pins come from the live store (see map-view.tsx) —
@@ -84,4 +85,11 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
     Math.sin(dLat / 2) ** 2 +
     Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(s)));
+}
+
+/** Map pin colour = the business's Directory bucket colour (bucketOf), the
+    same taxonomy as the category chips and the mobile map. The old per-kind
+    palette (KIND_META) disagreed with both, so it no longer drives colour. */
+export function pinColor(p: Pick<MapPin, "category">): string {
+  return bucketOf(p.category).color;
 }

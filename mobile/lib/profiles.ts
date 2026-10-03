@@ -20,6 +20,10 @@ export type PublicProfile = {
   coverUrl?: string;
   verified: boolean;
   trust?: number;
+  /** profiles.trust_level, 0–6 (mirrors web). Undefined when absent. */
+  trustLevel?: number;
+  /** profiles.response_time — typical reply speed, free text. */
+  responseTime?: string;
   website?: string;
   email?: string;
   phone?: string;
@@ -108,6 +112,12 @@ function mapProfile(r: Row): PublicProfile {
       : Array.from(new Set([...interests, ...lookingFor])).slice(0, 16);
   const certifications = asStringArray(r.certifications);
   const trustRaw = n(r.trust_score);
+  const levelRaw =
+    typeof r.trust_level === "number" ? r.trust_level : Number(r.trust_level);
+  const trustLevel =
+    r.trust_level != null && Number.isFinite(levelRaw) && levelRaw >= 0
+      ? Math.min(6, Math.round(levelRaw))
+      : undefined;
 
   return {
     id: s(r.id),
@@ -123,6 +133,8 @@ function mapProfile(r: Row): PublicProfile {
     coverUrl: s(r.cover_url) || undefined,
     verified: r.verified === true,
     trust: trustRaw > 0 ? trustRaw : undefined,
+    trustLevel,
+    responseTime: s(r.response_time) || undefined,
     website: s(r.website) || undefined,
     email: s(r.email) || undefined,
     phone: s(r.phone) || undefined,

@@ -28,7 +28,8 @@ export const EXPLORE_3D_ASSETS: Partial<Record<ExploreIllustrationId, any>> = {
   leaderboard: require("@/assets/explore/leaderboard.webp"),
   "business-live": require("@/assets/explore/directory.webp"),
   "event-live": require("@/assets/explore/events.webp"),
-  more: require("@/assets/explore/ai.webp"),
+  /* No "more" entry: reusing ai.webp put the Unik AI object on the More tile
+     too. It falls through to its own drawn grid scene below. */
 };
 
 export type ExploreIllustrationId =

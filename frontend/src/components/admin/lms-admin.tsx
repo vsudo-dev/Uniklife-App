@@ -4039,7 +4039,7 @@ function LessonEditorModal({
         setDurHint(null);
         setDuration(meta.label);
         if (meta.title && !title.trim()) setTitle(meta.title);
-        toast(`⏱️ Auto-detected video length: ${meta.label}`, "info");
+        toast(`Auto-detected video length: ${meta.label}`, "info");
       } else {
         setDurHint(meta.error);
       }
@@ -4171,7 +4171,7 @@ function LessonEditorModal({
                       const formatted = formatSecondsToDurationLabel(d);
                       if (!duration || duration === "10 min") {
                         setDuration(formatted);
-                        toast(`⏱️ Auto-detected video length: ${formatted}`, "info");
+                        toast(`Auto-detected video length: ${formatted}`, "info");
                       }
                     }
                   }}
@@ -4237,7 +4237,7 @@ function LessonEditorModal({
                     if (probedSec) {
                       const formatted = formatSecondsToDurationLabel(probedSec);
                       setDuration(formatted);
-                      toast(`⏱️ Detected video length: ${formatted}`, "info");
+                      toast(`Detected video length: ${formatted}`, "info");
                     }
                     toast("Uploading video…", "info");
                     const url = await uploadCourseFile(authorId, f, "videos");

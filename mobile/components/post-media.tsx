@@ -4,6 +4,7 @@ import {
   FlatList,
   Image,
   type LayoutChangeEvent,
+  Linking,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -16,7 +17,8 @@ import {
 } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
-import { FileText, Play, Volume2, VolumeX, Maximize2, X, Download, Flag } from "@/components/ui/app-icon";
+import { FileText, Play, Volume2, VolumeX, Maximize2, X, Download, Flag, ExternalLink } from "@/components/ui/app-icon";
+import * as WebBrowser from "expo-web-browser";
 import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -24,10 +26,14 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Animated, {
   FadeIn,
   FadeOut,
+  Extrapolation,
+  interpolate,
   runOnJS,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoAspect } from "@/lib/video-aspect";
@@ -181,6 +187,8 @@ export function PostMediaCarousel({
                 onOpen={() => (onOpenVideo ? onOpenVideo() : setViewer(mediaIndex))}
                 onAspect={mediaIndex === 0 ? setSourceAspect : undefined}
               />
+            ) : item.kind === "doc" ? (
+              <DocCard uri={item.url} label={item.label} />
             ) : (
               <FeedZoomImage
                 uri={item.url}
@@ -188,13 +196,6 @@ export function PostMediaCarousel({
                 onOpen={() => setViewer(mediaIndex)}
               />
             )}
-
-            {item.kind === "doc" ? (
-              <View style={styles.docBadge} pointerEvents="none">
-                <FileText size={15} color="#fff" strokeWidth={2} />
-                <Text style={styles.docText}>{item.label || "Document"}</Text>
-              </View>
-            ) : null}
           </View>
         )}
       />
@@ -488,6 +489,60 @@ function FeedZoomImage({
   );
 }
 
+/**
+ * A document attachment (PDF, sheet...). It is not an image, so drawing it with
+ * <Image> painted a black tile and opened a black full-screen viewer (B-18).
+ * It renders as a card and opens the file in the in-app browser.
+ */
+async function openDoc(uri: string) {
+  if (!uri) return;
+  try {
+    await WebBrowser.openBrowserAsync(uri);
+  } catch {
+    try {
+      await Linking.openURL(uri);
+    } catch {
+      toastError("Couldn’t open document", "Try again in a moment.");
+    }
+  }
+}
+
+function docNameOf(uri: string, label?: string): string {
+  if (label && label.trim()) return label.trim();
+  try {
+    const last = decodeURIComponent(uri.split("?")[0].split("/").pop() || "");
+    return last || "Document";
+  } catch {
+    return "Document";
+  }
+}
+
+function DocCard({ uri, label }: { uri: string; label?: string }) {
+  const name = docNameOf(uri, label);
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1).toUpperCase() : "";
+  return (
+    <Pressable
+      style={styles.docCard}
+      onPress={() => void openDoc(uri)}
+      accessibilityRole="button"
+      accessibilityLabel={"Open document " + name}
+    >
+      <View style={styles.docIcon}>
+        <FileText size={30} color="#fff" strokeWidth={1.8} />
+      </View>
+      <Text style={styles.docName} numberOfLines={2}>
+        {name}
+      </Text>
+      {ext && ext.length <= 5 ? <Text style={styles.docExt}>{ext}</Text> : null}
+      <View style={styles.docOpen}>
+        <ExternalLink size={14} color="#fff" strokeWidth={2} />
+        <Text style={styles.docOpenText}>Open</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function PageDots({ count, index }: { count: number; index: number }) {
   const visibleCount = Math.min(count, 8);
   const start = Math.min(
@@ -522,10 +577,23 @@ function MediaViewer({
   const [zoomed, setZoomed] = useState(false);
   const [saving, setSaving] = useState(false);
   const listRef = useRef<FlatList<PostMedia>>(null);
+  /** Vertical drag of the current image: swipe down (or up) to dismiss. */
+  const dragY = useSharedValue(0);
 
   useEffect(() => {
-    if (initialIndex != null) setCurrent(initialIndex);
-  }, [initialIndex]);
+    if (initialIndex != null) {
+      setCurrent(initialIndex);
+      dragY.value = 0;
+    }
+  }, [initialIndex, dragY]);
+
+  // Backdrop fades as the image is dragged away; the chrome fades faster.
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(dragY.value), [0, height * 0.5], [1, 0.1], Extrapolation.CLAMP),
+  }));
+  const chromeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(dragY.value), [0, 90], [1, 0], Extrapolation.CLAMP),
+  }));
 
   const onScrollEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -555,7 +623,8 @@ function MediaViewer({
     <Modal
       visible={initialIndex != null}
       animationType="fade"
-      presentationStyle="fullScreen"
+      // Transparent so the screen behind shows through as the image is swiped away.
+      transparent
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
@@ -564,6 +633,10 @@ function MediaViewer({
           RN Modal unless the modal's tree has its own root — without this the
           fullscreen image simply wouldn't zoom. */}
       <GestureHandlerRootView style={styles.modal}>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, styles.viewerBackdrop, backdropStyle]}
+          pointerEvents="none"
+        />
         <FlatList
           ref={listRef}
           data={items}
@@ -584,60 +657,81 @@ function MediaViewer({
             <View style={{ width, height }}>
               {m.kind === "video" ? (
                 <ViewerVideo uri={m.url} active={current === itemIndex} />
+              ) : m.kind === "doc" ? (
+                <View style={styles.viewerDoc}>
+                  <DocCard uri={m.url} label={m.label} />
+                </View>
               ) : (
                 <ZoomableImage
                   uri={m.url}
                   label={m.label}
                   onZoomChange={setZoomed}
                   onDismiss={onClose}
+                  dragY={current === itemIndex ? dragY : undefined}
                 />
               )}
             </View>
           )}
         />
 
-        <View style={[styles.viewerTop, { paddingTop: Math.max(insets.top, 12) }]} pointerEvents="box-none">
-          <Touchable style={styles.viewerClose} onPress={onClose} accessibilityLabel="Close media viewer">
+        <Animated.View
+          style={[styles.viewerTop, { paddingTop: Math.max(insets.top, 12) }, chromeStyle]}
+          pointerEvents="box-none"
+        >
+          <Touchable
+            style={styles.viewerClose}
+            onPress={onClose}
+            hitSlop={8}
+            accessibilityLabel="Close media viewer"
+          >
             <X size={24} color="#fff" strokeWidth={2.4} />
           </Touchable>
           <Text style={styles.viewerCount}>{current + 1} / {items.length}</Text>
           {/* Top-right controls: download + report */}
           <View style={styles.viewerActionsTop}>
-            <Touchable
-              style={styles.viewerClose}
-              onPress={() => void download()}
-              disabled={saving}
-              accessibilityLabel="Download"
-            >
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Download size={21} color="#fff" strokeWidth={2} />
-              )}
-            </Touchable>
+            {item?.kind === "doc" ? null : (
+              <Touchable
+                style={styles.viewerClose}
+                onPress={() => void download()}
+                disabled={saving}
+                hitSlop={8}
+                accessibilityLabel="Download"
+              >
+                {saving ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Download size={21} color="#fff" strokeWidth={2} />
+                )}
+              </Touchable>
+            )}
             {onReport ? (
               <Touchable
                 style={styles.viewerClose}
                 onPress={onReport}
                 haptics="warning"
                 scaleTo={0.88}
+                hitSlop={8}
                 accessibilityLabel="Report post"
               >
                 <Flag size={19} color="#fff" strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
-        </View>
+        </Animated.View>
 
-        {items.length > 1 ? <PageDots count={items.length} index={current} /> : null}
+        {items.length > 1 ? (
+          <Animated.View style={[StyleSheet.absoluteFill, chromeStyle]} pointerEvents="none">
+            <PageDots count={items.length} index={current} />
+          </Animated.View>
+        ) : null}
 
         {overlay ? (
-          <View
-            style={[styles.viewerOverlay, { paddingBottom: Math.max(insets.bottom, 14) }]}
+          <Animated.View
+            style={[styles.viewerOverlay, { paddingBottom: Math.max(insets.bottom, 14) }, chromeStyle]}
             pointerEvents="box-none"
           >
             {overlay}
-          </View>
+          </Animated.View>
         ) : null}
       </GestureHandlerRootView>
     </Modal>
@@ -653,15 +747,21 @@ function ZoomableImage({
   label,
   onZoomChange,
   onDismiss,
+  dragY,
 }: {
   uri: string;
   label?: string;
   onZoomChange?: (zoomed: boolean) => void;
-  /** Tap on the letterbox beside the image. */
+  /** Tap on the letterbox beside the image, or a swipe down/up. */
   onDismiss?: () => void;
+  /** Shared vertical drag (owned by the viewer, which fades its backdrop). */
+  dragY?: SharedValue<number>;
 }) {
   const { width, height } = useWindowDimensions();
   const [zoomed, setZoomed] = useState(false);
+  // B-19: a real loading / failed state instead of a silent black screen.
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -696,6 +796,8 @@ function ZoomableImage({
 
   useEffect(() => {
     reset();
+    setStatus("loading");
+    setAttempt(0);
   }, [uri, reset]);
 
   const flagZoom = useCallback(
@@ -734,6 +836,31 @@ function ZoomableImage({
       const maxY = (height * (scale.value - 1)) / 2;
       tx.value = Math.min(maxX, Math.max(-maxX, stx.value + e.translationX));
       ty.value = Math.min(maxY, Math.max(-maxY, sty.value + e.translationY));
+    });
+
+  /**
+   * Swipe down (or up) to dismiss, Instagram / X style. Only when not zoomed:
+   * zoomed, a vertical drag pans the picture. failOffsetX hands horizontal
+   * swipes to the pager.
+   */
+  const dismissPan = Gesture.Pan()
+    .enabled(!zoomed && !!dragY)
+    .activeOffsetY([-14, 14])
+    .failOffsetX([-18, 18])
+    .onUpdate((e) => {
+      if (dragY) dragY.value = e.translationY;
+    })
+    .onEnd((e) => {
+      if (!dragY) return;
+      const far = Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 900;
+      if (far && onDismiss) {
+        const dir = (e.translationY || e.velocityY) < 0 ? -1 : 1;
+        dragY.value = withTiming(dir * height, { duration: 170 }, (finished) => {
+          if (finished) runOnJS(onDismiss)();
+        });
+      } else {
+        dragY.value = withSpring(0, { damping: 20, stiffness: 220 });
+      }
     });
 
   const doubleTap = Gesture.Tap()
@@ -784,48 +911,143 @@ function ZoomableImage({
       if (outside) runOnJS(onDismiss)();
     });
 
-  const imageStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
-  }));
+  const imageStyle = useAnimatedStyle(() => {
+    const drag = dragY ? dragY.value : 0;
+    // Shrinks a little as it is dragged away, like the native photo viewers.
+    const shrink = 1 - Math.min(1, Math.abs(drag) / height) * 0.18;
+    return {
+      transform: [
+        { translateX: tx.value },
+        { translateY: ty.value + drag },
+        { scale: scale.value * shrink },
+      ],
+    };
+  });
 
   return (
-    <GestureDetector
-      // Exclusive so a double-tap zoom does not also fire the single tap and
-      // close the viewer mid-zoom.
-      gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))}
-    >
-      <Animated.Image
-        source={{ uri }}
-        style={[styles.viewerMedia, imageStyle]}
-        resizeMode="contain"
-        accessibilityLabel={label || "Post image"}
-        onLoad={(e) => {
-          const s = e.nativeEvent.source;
-          if (s?.width && s?.height) {
-            natW.value = s.width;
-            natH.value = s.height;
-          }
-        }}
-      />
-    </GestureDetector>
+    <View style={styles.viewerPage}>
+      <GestureDetector
+        // Exclusive so a double-tap zoom does not also fire the single tap and
+        // close the viewer mid-zoom.
+        gesture={Gesture.Simultaneous(
+          pinch,
+          pan,
+          dismissPan,
+          Gesture.Exclusive(doubleTap, singleTap),
+        )}
+      >
+        <Animated.Image
+          key={attempt}
+          source={{ uri }}
+          style={[styles.viewerMedia, imageStyle]}
+          resizeMode="contain"
+          accessibilityLabel={label || "Post image"}
+          onLoad={(e) => {
+            const s = e.nativeEvent.source;
+            if (s?.width && s?.height) {
+              natW.value = s.width;
+              natH.value = s.height;
+            }
+            setStatus("ready");
+          }}
+          onError={() => setStatus("error")}
+        />
+      </GestureDetector>
+
+      {status === "loading" ? (
+        <View style={styles.viewerState} pointerEvents="none">
+          <ActivityIndicator color="#fff" size="large" />
+        </View>
+      ) : null}
+
+      {status === "error" ? (
+        <View style={styles.viewerState} pointerEvents="box-none">
+          <Text style={styles.viewerStateText}>Couldn’t load this image</Text>
+          <Touchable
+            style={styles.viewerRetry}
+            hitSlop={8}
+            onPress={() => {
+              setStatus("loading");
+              setAttempt((n) => n + 1);
+            }}
+            accessibilityLabel="Retry loading image"
+          >
+            <Text style={styles.viewerRetryText}>Retry</Text>
+          </Touchable>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
+/**
+ * Full-screen viewer video. B-20: a live player exists ONLY for the page on
+ * screen (useVideoPlayer(null) elsewhere); every page holding its own decoder
+ * hits Android's MediaCodec limit and renders black. Other pages, and the
+ * current one until its first frame lands, show the still poster (same
+ * pattern as FeedVideo; see lib/video-poster).
+ */
 function ViewerVideo({ uri, active }: { uri: string; active: boolean }) {
-  const player = useVideoPlayer(uri);
+  const player = useVideoPlayer(active ? uri : null);
+  const poster = useVideoPoster(uri);
+  const [revealed, setRevealed] = useState(false);
+  const [failed, setFailed] = useState(false);
+
   useEffect(() => {
-    if (active) player.play();
-    else player.pause();
+    const subscriptions = [
+      player.addListener("playingChange", ({ isPlaying }) => {
+        if (isPlaying) setRevealed(true);
+      }),
+      player.addListener("statusChange", ({ status }) => {
+        if (status === "error") setFailed(true);
+        else if (status === "readyToPlay") setFailed(false);
+      }),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, [player]);
+
+  useEffect(() => {
+    if (active) {
+      player.play();
+    } else {
+      player.pause();
+      setRevealed(false);
+    }
   }, [active, player]);
+
+  const showPoster = !active || !revealed;
+
   return (
-    <VideoView
-      player={player}
-      style={styles.viewerMedia}
-      contentFit="contain"
-      nativeControls
-      allowsPictureInPicture
-      fullscreenOptions={{ enable: false }}
-    />
+    <View style={styles.viewerMedia}>
+      {active ? (
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          nativeControls
+          allowsPictureInPicture
+          fullscreenOptions={{ enable: false }}
+        />
+      ) : null}
+      {showPoster && poster ? (
+        <ExpoImage
+          source={poster}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          pointerEvents="none"
+        />
+      ) : null}
+      {active && !revealed && !failed ? (
+        <View style={styles.viewerState} pointerEvents="none">
+          <ActivityIndicator color="#fff" size="large" />
+        </View>
+      ) : null}
+      {failed ? (
+        <View style={styles.viewerState} pointerEvents="none">
+          <Text style={styles.viewerStateText}>Couldn’t play this video</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -939,19 +1161,38 @@ const styles = sheet({
     backgroundColor: "#fff",
     top: 4,
   },
-  docBadge: {
-    position: "absolute",
-    left: 12,
-    bottom: 12,
-    flexDirection: "row",
-    gap: 6,
+  docCard: {
+    width: "100%",
+    height: "100%",
+    minHeight: 180,
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.62)",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 12,
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    backgroundColor: "#16181C",
   },
-  docText: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  docIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  docName: { color: "#fff", fontWeight: "700", fontSize: 15, textAlign: "center" },
+  docExt: { color: "rgba(255,255,255,0.6)", fontWeight: "700", fontSize: 11, letterSpacing: 0.6 },
+  docOpen: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  docOpenText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  viewerDoc: { flex: 1, justifyContent: "center", paddingVertical: 120 },
   countPill: {
     position: "absolute",
     top: 10,
@@ -989,8 +1230,24 @@ const styles = sheet({
     borderRadius: 4,
     backgroundColor: "#fff",
   },
-  modal: { flex: 1, backgroundColor: "#000" },
+  modal: { flex: 1 },
+  viewerBackdrop: { backgroundColor: "#000" },
+  viewerPage: { flex: 1 },
   viewerMedia: { width: "100%", height: "100%" },
+  viewerState: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  viewerStateText: { color: "rgba(255,255,255,0.85)", fontSize: 14, fontWeight: "600" },
+  viewerRetry: {
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  viewerRetryText: { color: "#fff", fontSize: 14, fontWeight: "700" },
   viewerOverlay: {
     position: "absolute",
     left: 0,

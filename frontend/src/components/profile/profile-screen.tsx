@@ -6,26 +6,27 @@ import Link from "next/link";
 import type { LucideIcon } from "@/components/ui/icons";
 import {
   Award,
+  BadgeCheck,
   Building2,
   CheckCircle2,
   Clock,
   Download,
   Globe,
-  Handshake,
   Link as LinkIcon,
   Mail,
   MapPin,
   MessageSquare,
   GraduationCap,
+  Newspaper,
   PenLine,
   Phone,
   Play,
-  Rocket,
+  Ship,
   Share2,
   Sparkles,
-  Star,
   Users,
   X,
+  StarFilled,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
@@ -290,7 +291,7 @@ function Overview({
                 <span className="truncate">{business.name || "No primary business yet"}</span>
                 {business.name ? (
                   <Chip className="bg-brand/10 font-semibold text-brand">
-                    <Star className="size-3 fill-brand" /> Primary
+                    <StarFilled className="size-3 text-brand" /> Primary
                   </Chip>
                 ) : null}
                 {business.gst && <Verified className="size-3.5 shrink-0" />}
@@ -508,7 +509,7 @@ function AchievementsRow({
   const items: { icon: LucideIcon; label: string; sub: string; cls: string }[] = [];
   if (business.gst) {
     items.push({
-      icon: Award,
+      icon: BadgeCheck,
       label: "GST verified",
       sub: "Business tax identity on file",
       cls: "bg-brand/10 text-brand",
@@ -516,7 +517,7 @@ function AchievementsRow({
   }
   if (business.exporter) {
     items.push({
-      icon: Rocket,
+      icon: Ship,
       label: "Exporter",
       sub: "Export-ready on Uniklife",
       cls: "bg-events/10 text-events",
@@ -795,7 +796,7 @@ export function ProfileScreen() {
 
   const STATS = [
     { label: "Connections", value: String(connections), icon: Users },
-    { label: "Posts", value: String(allMine.length), icon: MessageSquare },
+    { label: "Posts", value: String(allMine.length), icon: Newspaper },
   ];
 
   return (

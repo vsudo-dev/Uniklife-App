@@ -32,6 +32,8 @@ import {
   ShieldCheck,
   Trophy,
   TrendingUp,
+  Wallet,
+  Diamonds,
   LogOut,
   ChevronRight,
   LayoutGrid,
@@ -533,7 +535,7 @@ export default function Profile() {
                 accessibilityLabel="Affiliate programme — earn commission on real sales"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softMint }]}>
-                  <TrendingUp size={18} color={colors.events} strokeWidth={2} />
+                  <Wallet size={18} color={colors.events} strokeWidth={2} />
                 </View>
                 <Text style={s.growthTitle}>Affiliate</Text>
                 <Text style={s.growthSub}>Earn on real sales</Text>
@@ -545,7 +547,7 @@ export default function Profile() {
                 accessibilityLabel="Membership — your level and how to upgrade"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
-                  <Trophy size={18} color={colors.gold} strokeWidth={2} />
+                  <Diamonds size={18} color={colors.gold} strokeWidth={2} />
                 </View>
                 <Text style={s.growthTitle}>Membership</Text>
                 <Text style={s.growthSub}>Your level</Text>

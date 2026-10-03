@@ -7,6 +7,81 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-03 — UX/UI audit batch 1: icons, feed, viewer, directory map (web + mobile)
+
+A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) of icons and UX across Feed, Learning, Directory/map, Explore, Profile and the sidebar. Only minimal fixes were approved. Not deployed; not yet tested on a device.
+
+### Fixed
+- **Web: 20 icons drew twice.** The icon generator misread glyph files that list the filled shape first, so chevrons, map pins, the Learning cap, the calendar, the spinner and others drew filled and outline stacked. The generator also pointed at a package folder that no longer exists. Both fixed and `icons.tsx` regenerated. Megaphone, rotate-left, read receipts, offline cloud, help buoy and QR code now map to the right glyphs.
+- **Saved, liked, wishlisted and starred states now fill** on web (new `*Filled` exports) and mobile (`AppIcon` honours `solid`/`fill`). Before, only the colour changed.
+- **Business category icons: one concept per category on both platforms.** Construction is a ruler (it was the Settings gear). Healthcare is a hospital, Finance a wallet, Hospitality an airplane, Chemicals a flask, Agriculture a leaf, Logistics a truck, Manufacturing a factory and Media a megaphone. "Car care" no longer counts as Health, and "digital marketing" goes to Media. Explore on web uses the same categories, so an empty category is no longer called Manufacturing.
+- **Web image viewer:** you can type 0, -, + and = and use the arrow keys in its comment box, and focus moves into the viewer and back out.
+- **Mobile feed:** posted documents show as an "Open" card, not a black image. Like counts are no longer overwritten by a capped count. The viewer's own reaction is fetched separately on web and mobile, so it no longer disappears on busy feeds.
+- **Mobile full-screen video** plays only the video on screen, with a poster (Android decoder limit).
+- **Map:**
+  - Pins use the category tile colours on both platforms.
+  - On mobile, a business with only one coordinate no longer gets a pin at longitude 0.
+  - On web, 0,0 or very rough GPS is no longer used as "your location".
+- **Learning:** "See all" on web filters to that category instead of jumping to the top. On mobile, the Learning tab hides when Learning is switched off.
+- **Errors look like errors:** Directory and Explore on both platforms show an error with Retry instead of "0 businesses".
+- **Sidebar:** Support goes to `/contact` instead of Settings. Unread counts are read out by screen readers.
+- **Web profiles** show certifications. Mobile profiles now map the trust level and response time (not displayed yet).
+
+### Changed
+- **Mobile icon consistency:**
+  - Directory is the storefront icon in the drawer, the tab bar and Explore.
+  - Affiliate is a wallet, and Membership a diamond (it was the Leaderboard trophy).
+  - Explore's hand-drawn section icons are replaced with the app's icon set.
+  - In Learning, Discover is a compass and Progress a trend line.
+  - Tracker is no longer the "message read" double tick.
+  - Wrong fallback mappings are fixed, e.g. LockKeyhole showed an open lock.
+- **Reactions:**
+  - Mobile shows vector icons instead of emoji, and the labels match web (Support and Interested).
+  - The mobile tray closes when you scroll, tap outside, pick a reaction or open another tray.
+  - The web tray works from the keyboard and shows labels on touch screens.
+- **Mobile full-screen image:**
+  - Swipe down closes it, with the background fading (Instagram/X style).
+  - It shows a loading spinner, and "Couldn't load" with Retry on failure.
+  - The buttons have larger tap targets.
+- **Mobile Directory map:**
+  - Near me uses a crosshair, so it no longer shares the Directions icon.
+  - The "Map" link is bigger and uses a map icon.
+  - The Closest sort uses a location pin.
+  - The buttons and category chips are bigger.
+  - The unused "satellite" mode is removed.
+- **Web:**
+  - Emoji and "✓" characters are replaced with icons, or removed, in Learning headings, tabs and toasts and in the player.
+  - WhatsApp uses its own chat icon.
+  - On profiles, GST uses a verified badge, Exporter a ship, and Posts a newspaper.
+  - The Directory tabs read "List / Map".
+  - Icon-only buttons have aria-labels.
+
+### Deferred (approved later or needs a decision)
+- Map tile host (OSM tiles without a Referer on mobile, the demo glyph server on web).
+- Visible zoom buttons in the web viewer, the map badge under the preview sheet, and the Discover vs Explore naming.
+- Making the reaction upsert fallback atomic.
+- A Channels tile on web Explore.
+- Swipe-to-close in the chat media viewer.
+
+### Notes
+- Ticket and both sidebar panel open/close icons changed shape on web after regeneration, because the installed icon package has newer glyphs. Check them visually.
+- Web lint did not run, because there is no `eslint.config.*`. Type checks pass on web and mobile.
+
+### Key files
+- Web:
+  - `frontend/scripts/generate-icons.mjs`, `frontend/src/components/ui/icons.tsx`
+  - `frontend/src/lib/{business-categories,geo,nav,profiles,reactions,store}.ts`
+  - `components/media/media-viewer.tsx`
+  - `components/feed/{post-card,reaction-picker,reaction-summary}.tsx`
+  - `components/learning/*`, `components/explore/explore-screen.tsx`, `components/directory/directory-screen.tsx`
+  - `components/maps/{map-view,map-canvas}.tsx`, `components/profile/*`, `components/layout/{sidebar,bottom-nav}.tsx`
+- Mobile:
+  - `mobile/components/ui/{app-icon,section-icons,explore-illustrations}.tsx`
+  - `mobile/lib/{business-categories,businesses,feed,reactions,profiles}.ts`
+  - `mobile/components/{post-media,post-card,reaction-icons,reaction-tray,home-menu-sheet,glass-tab-bar,learning-hub}.tsx`
+  - `mobile/app/(tabs)/{_layout,home,profile}.tsx`, `mobile/app/directory/index.tsx`
+- No migration.
+
 ## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
 
 ### Import: new memberships are created automatically
@@ -22,6 +97,43 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 `backend/supabase/functions/_shared/membership.ts` (`ensureTier`, `tierKeyOf`, `tierNameOk`), `admin-import/index.ts`, `frontend/src/components/admin/user-import.tsx`. Verified on the live project with throwaway data (17 new checks + the 48-check members suite, all passing, cleaned up to baseline).
 
 ---
+
+### Cloudflare releases research (documentation only)
+
+No code, database or edge-function change; nothing to deploy. A decision pack — nothing adopted.
+
+#### Added
+- **`docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md`** — everything Cloudflare shipped 15 Sep – 2 Oct 2026
+  (Birthday Week), scored for Uniklife, with status (GA/beta), pricing, limits, risks, market and DPDP
+  context, and a prioritised shortlist with open questions. Sourced from Cloudflare's blog/changelog and
+  third-party comparisons; benchmarks are Cloudflare's own and flagged as such.
+- Findings worth acting on if approved: Worker Previews (no CI/staging today), already-enabled web Worker
+  observability, `mcp-admin` pinned to `workers-oauth-provider` 0.10.3 vs the new v1, AI Gateway in front
+  of the existing `ai-gateway` function. K2, Basin and KV Instant are deferred (beta / not needed at ~4,900 members).
+
+#### Key files
+`docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md`, `CHANGELOG.md`.
+
+### Complete platform guide (documentation only)
+
+No code, database or edge-function change; nothing to deploy.
+
+#### Added
+- **`docs/UNIKLIFE_COMPLETE_GUIDE.md`** — one document covering every member web section, every
+  Android screen, every admin section, the backend functions and workers, the database domains,
+  levels and access, LMS, events, tracker, sales and affiliate, notifications, integrations and
+  security. Built from a fresh read of the code (five parallel surveys) plus the changelog since
+  2026-09-11, not from the older docs.
+- The guide has a closing section listing which older documents are now stale and the known gaps
+  (placeholder admin actions, non-scannable imported guests, unconfirmed FCM push, etc.).
+
+#### Why
+`PLATFORM_DOCUMENTATION.md` was verified on 2026-08-19 and still describes Free/Pro/Max plans, the
+pricing page, the marketplace and RFQs — all removed since. A reader needed one correct picture.
+No PDF was built.
+
+#### Key files
+`docs/UNIKLIFE_COMPLETE_GUIDE.md`, `CHANGELOG.md`.
 
 ### Admin panel UX: search, shortcuts, navigation, layout fixes
 

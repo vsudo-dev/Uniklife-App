@@ -13,29 +13,32 @@
  * before Construction ("Real Estate & Construction"), Health before
  * Hospitality ("hospital" is inside "hospitality", hence `hospital\b`),
  * Electrical before Retail ("Electronics & Electrical Trading"), Retail
- * before Media ("Network Marketing" is direct selling), and the broad
+ * before Media ("Network Marketing" is direct selling; "Digital Marketing"
+ * skips Technology to reach Media), "car care" skips Health's `care` to reach
+ * Automotive, and the broad
  * "service" catch-all last. The bucket set was widened on 2026-09-28 so every
  * category the bulk import produced lands somewhere sensible. Cards show the
  * business's own category text; the bucket only drives chips, colour, icon.
  */
 import {
+  Airplane,
   Briefcase,
+  Building2,
   Car,
-  Droplet,
   Factory,
+  Flask,
   Gem,
-  Globe,
   GraduationCap,
-  HeartPulse,
   Home,
-  Landmark,
+  Hospital,
   Laptop,
+  Leaf,
   Megaphone,
-  Package,
+  Ruler,
   Shirt,
-  ShoppingBasket,
   Store,
-  Wrench,
+  Truck,
+  Wallet,
   Zap,
   type LucideIcon,
 } from "@/components/ui/icons";
@@ -59,9 +62,9 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     key: "healthcare",
     label: "Health, Beauty & Wellness",
-    icon: HeartPulse,
+    icon: Hospital,
     color: "#DC2626",
-    match: /hospital\b|hospitals|pharmacy|clinic|health|wellness|beauty|salon|\bspa\b|cosmetic|dental|diagnostic|\bcare\b|ayurved|fitness|\bgym\b/,
+    match: /hospital\b|hospitals|pharmacy|clinic|health|wellness|beauty|salon|\bspa\b|cosmetic|dental|diagnostic|(?<!\bcar )\bcare\b|ayurved|fitness|\bgym\b/,
   },
   {
     key: "education",
@@ -73,7 +76,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     key: "finance",
     label: "Finance & Insurance",
-    icon: Landmark,
+    icon: Wallet,
     color: "#059669",
     match: /insurance|financ|invest|\bbank|\bloans?\b|\bcapital\b|\btax\b|audit|accountin|chartered/,
   },
@@ -96,7 +99,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
     label: "Technology & IT",
     icon: Laptop,
     color: "#4F46E5",
-    match: /software|\btech\b|information technology|\bit\b|computer|digital|cyber|\bsaas\b|app development|telecom|networking/,
+    match: /software|\btech\b|information technology|\bit\b|computer|digital(?! marketing)|cyber|\bsaas\b|app development|telecom|networking/,
   },
   {
     key: "jewellery",
@@ -122,35 +125,35 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     key: "chemicals",
     label: "Chemicals & Pharma",
-    icon: Droplet,
+    icon: Flask,
     color: "#7C3AED",
     match: /chem|pharmaceut|\bpharma\b|plastic|polymer|\bdrugs?\b|fertiliz/,
   },
   {
     key: "agriculture",
     label: "Agriculture & Food",
-    icon: ShoppingBasket,
+    icon: Leaf,
     color: "#16A34A",
     match: /agro|agri|farm|food|beverage|grain|fruit|spice|\btea\b|coffee|dairy|poultry|fisher|cold storage|bakery|sweets/,
   },
   {
     key: "construction",
     label: "Construction & Interiors",
-    icon: Wrench,
+    icon: Ruler,
     color: "#D97706",
     match: /construct|infrastructure|hardware|building material|cement|pipe|paint|tile|sanitary|plumb|civil|interior|furniture|architect/,
   },
   {
     key: "logistics",
     label: "Logistics & Warehousing",
-    icon: Package,
+    icon: Truck,
     color: "#78716C",
     match: /logistic|transport|freight|courier|cargo|warehouse|shipping|supply chain/,
   },
   {
     key: "hospitality",
     label: "Hospitality & Travel",
-    icon: Globe,
+    icon: Airplane,
     color: "#DB2777",
     match: /hotel|hospitality|touris|travel|\bvisa\b|restaurant|resort|catering/,
   },
@@ -180,7 +183,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
 export const OTHER_CATEGORY: BusinessCategory = {
   key: "other",
   label: "Other Businesses",
-  icon: Store,
+  icon: Building2,
   color: "#64748B",
   match: /(?:)/,
 };

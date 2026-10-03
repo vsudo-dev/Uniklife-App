@@ -74,7 +74,7 @@ export function ReactionButton({
   const current = post.liked
     ? (REACTION_UI.find((r) => r.id === (post.reaction ?? "like")) ?? REACTION_UI[0])
     : null;
-  const CurrentIcon = current?.icon ?? ThumbsUp;
+  const CurrentIcon = current?.activeIcon ?? current?.icon ?? ThumbsUp;
 
   useEffect(() => {
     setMounted(true);
@@ -103,6 +103,35 @@ export function ReactionButton({
   const openPicker = useCallback(() => {
     setOpen(true);
   }, []);
+
+  /** Keyboard: open the tray and move focus onto the active (or first) reaction. */
+  const focusTray = useRef(false);
+  const openPickerFromKeyboard = () => {
+    focusTray.current = true;
+    openPicker();
+  };
+
+  function onTrayKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      trayRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+    );
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const step = e.key === "ArrowRight" ? 1 : -1;
+      items[(at + step + items.length) % items.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (e.key === "Escape" || e.key === "Tab") {
+      if (e.key === "Escape") e.preventDefault();
+      closePicker();
+      btnRef.current?.focus();
+    }
+  }
 
   /** Place tray above the trigger, fully inside the viewport. */
   const placeTray = useCallback(() => {
@@ -140,7 +169,15 @@ export function ReactionButton({
     if (!open) return;
     placeTray();
     // Second frame: measure after tray paints at full size
-    const id = requestAnimationFrame(() => placeTray());
+    const id = requestAnimationFrame(() => {
+      placeTray();
+      if (focusTray.current) {
+        focusTray.current = false;
+        const items = trayRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+        const active = trayRef.current?.querySelector<HTMLButtonElement>('[data-active="true"]');
+        (active ?? items?.[0])?.focus();
+      }
+    });
     return () => cancelAnimationFrame(id);
   }, [open, placeTray]);
 
@@ -179,7 +216,10 @@ export function ReactionButton({
       closePicker();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closePicker();
+      if (e.key !== "Escape") return;
+      const inTray = trayRef.current?.contains(document.activeElement);
+      closePicker();
+      if (inTray) btnRef.current?.focus();
     }
     const t = window.setTimeout(() => {
       document.addEventListener("mousedown", onDoc, true);
@@ -261,11 +301,12 @@ export function ReactionButton({
             clearHoverTimer();
             hoverTimer.current = window.setTimeout(() => closePicker(), 140);
           }}
+          onKeyDown={onTrayKeyDown}
         >
           <div className="ub-rx-tray-inner">
             {REACTION_UI.map((r, i) => {
-              const Icon = r.icon;
               const active = post.liked && post.reaction === r.id;
+              const Icon = (active && r.activeIcon) || r.icon;
               return (
                 <button
                   key={r.id}
@@ -273,6 +314,7 @@ export function ReactionButton({
                   role="menuitem"
                   aria-label={r.label}
                   title={r.label}
+                  data-active={active ? "true" : undefined}
                   style={{ animationDelay: `${40 + i * 28}ms` }}
                   onClick={(e) => {
                     e.preventDefault();
@@ -294,12 +336,12 @@ export function ReactionButton({
                     className={cn(
                       "size-[18px] sm:size-4",
                       r.cls,
-                      active && r.fill,
                     )}
                     strokeWidth={2.35}
                   />
-                  {/* Tooltip label — desktop only */}
-                  <span className="pointer-events-none absolute -top-7 hidden rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-card opacity-0 transition group-hover:opacity-100 sm:block">
+                  {/* Label — tooltip on hover/focus for pointer devices; always shown
+                      under the icon on touch (no hover there to reveal it). */}
+                  <span className="pointer-events-none absolute -top-7 hidden rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-card opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 sm:block [@media(hover:none)]:-bottom-3 [@media(hover:none)]:top-auto [@media(hover:none)]:block [@media(hover:none)]:bg-transparent [@media(hover:none)]:px-0 [@media(hover:none)]:text-[9px] [@media(hover:none)]:text-ink-2 [@media(hover:none)]:opacity-100">
                     {r.label}
                   </span>
                 </button>
@@ -332,7 +374,14 @@ export function ReactionButton({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={current ? current.label : "Like"}
+        aria-keyshortcuts="ArrowUp Shift+Enter"
         onClick={onMainClick}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)) {
+            e.preventDefault();
+            openPickerFromKeyboard();
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           openPicker();
@@ -364,7 +413,7 @@ export function ReactionButton({
             makes Chromium rasterise it at 1x and it goes soft on hi-DPI. */}
         <span className="ub-react-icon">
           <CurrentIcon
-            className={cn("shrink-0", compact ? "size-3.5" : "size-4", current?.fill)}
+            className={cn("shrink-0", compact ? "size-3.5" : "size-4")}
           />
         </span>
         <span className="ub-react-particles" aria-hidden="true">

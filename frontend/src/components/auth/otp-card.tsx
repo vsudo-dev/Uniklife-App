@@ -39,7 +39,7 @@ export function OtpCard() {
 
   if (done) {
     return (
-      <AuthCard title="Verified ✓" sub="Taking you to your workspace…">
+      <AuthCard title="Verified" sub="Taking you to your workspace…">
         <div className="flex justify-center py-6">
           <CheckCircle2 className="animate-pop size-16 text-success" />
         </div>

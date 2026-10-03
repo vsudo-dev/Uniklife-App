@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Heart,
+  HeartFilled,
   Lightbulb,
   PartyPopper,
   Sparkles,
   ThumbsUp,
+  ThumbsUpFilled,
   type LucideIcon,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
@@ -29,7 +31,8 @@ export const REACTION_UI: {
   label: string;
   icon: LucideIcon;
   cls: string;
-  fill?: string;
+  /** Solid variant shown when this reaction is active (fill-* classes do nothing on these svgs). */
+  activeIcon?: LucideIcon;
   chip: string;
   soft: string;
 }[] = [
@@ -38,7 +41,7 @@ export const REACTION_UI: {
     label: "Like",
     icon: ThumbsUp,
     cls: "text-brand",
-    fill: "fill-brand",
+    activeIcon: ThumbsUpFilled,
     chip: "bg-brand text-white",
     soft: "bg-brand/12 text-brand",
   },
@@ -55,7 +58,7 @@ export const REACTION_UI: {
     label: "Support",
     icon: Heart,
     cls: "text-events",
-    fill: "fill-events",
+    activeIcon: HeartFilled,
     chip: "bg-events text-white",
     soft: "bg-events/12 text-events",
   },

@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, CheckCircle2, ExternalLink, Heart, Loader2, Ticket } from "@/components/ui/icons";
+import { Check, CheckCircle2, ExternalLink, Heart, HeartFilled, Loader2, Ticket } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { TicketCard, ticketWhenLabel } from "@/components/events/event-ticket-card";
 import {
@@ -380,7 +380,7 @@ export function EventRegisterCard({ event, className }: { event: EventItem; clas
             onClick={() => void setEventRsvp(event.id, interested ? null : "interested")}
             className={btn("ghost", "sm", "w-full")}
           >
-            <Heart className={cn("size-3.5", interested && "fill-events text-events")} />
+            {interested ? <HeartFilled className="size-3.5 text-events" /> : <Heart className="size-3.5" />}
             {interested ? "Interested — tap to remove" : "Interested"}
           </button>
         </div>

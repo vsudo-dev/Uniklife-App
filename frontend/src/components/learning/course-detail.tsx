@@ -14,7 +14,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
   Clock,
   Download,
   ExternalLink,
@@ -31,10 +30,10 @@ import {
   RotateCw,
   Share2,
   Sparkles,
-  Star,
-  Users,
   Award,
   Volume2,
+  HeartFilled,
+  StarFilled,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
@@ -642,7 +641,7 @@ export function CourseDetail({
     });
     awardLessonComplete(active.id);
     await claimWatchPct(100, active);
-    toast("Lesson completed ✓", "success");
+    toast("Lesson completed", "success");
 
     const nextDone = new Set(done).add(active.id);
     const allDone = lessonsFlat.every((l) => nextDone.has(l.id));
@@ -651,7 +650,7 @@ export function CourseDetail({
       await claimXpKinds(["course_complete"], tree.id);
       const issued = await ensureCertificate(authUser.id, tree.id);
       if (issued) setHasCertificate(true);
-      toast("Congratulations! You completed the course! 🎉", "success");
+      toast("Congratulations! You completed the course!", "success");
     }
     registerCourseCurriculum(
       authUser.id,
@@ -962,7 +961,7 @@ export function CourseDetail({
                   {tree.level || "All Levels"}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11.5px] font-extrabold text-amber-600 dark:text-amber-400">
-                  <Star className="size-3.5 fill-current" /> 4.9 Rating
+                  <StarFilled className="size-3.5" /> 4.9 Rating
                 </span>
               </div>
 
@@ -1339,7 +1338,7 @@ export function CourseDetail({
                         wishlisted && "border-rose-500 text-rose-500",
                       )}
                     >
-                      <Heart className={cn("size-4 mr-1.5", wishlisted && "fill-current")} />
+                      {wishlisted ? <HeartFilled className="size-4 mr-1.5" /> : <Heart className="size-4 mr-1.5" />}
                       {wishlisted ? "Saved" : "Save for Later"}
                     </button>
                     <button
@@ -1462,7 +1461,7 @@ export function CourseDetail({
               aria-label={wishlisted ? "Saved" : "Save course"}
               title={wishlisted ? "Saved" : "Save course"}
             >
-              <Heart className={cn("size-4", wishlisted && "fill-current")} />
+              {wishlisted ? <HeartFilled className="size-4" /> : <Heart className="size-4" />}
             </button>
 
             <button

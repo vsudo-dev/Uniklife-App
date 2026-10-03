@@ -54,13 +54,15 @@ function Item({
   const Icon = item.icon;
   const label = t(item.label);
   const count = badge ?? item.badge;
+  // Screen readers hear the count, not just a dot/number with no name.
+  const a11yLabel = count != null && count > 0 ? `${label}, ${count} unread` : label;
 
   if (collapsed) {
     return (
       <FastLink
         href={item.href}
         title={label}
-        aria-label={label}
+        aria-label={a11yLabel}
         aria-current={active ? "page" : undefined}
         onPointerEnter={() => prefetch(item.href)}
         className={cn(
@@ -85,6 +87,7 @@ function Item({
   return (
     <FastLink
       href={item.href}
+      aria-label={count != null && count > 0 ? a11yLabel : undefined}
       aria-current={active ? "page" : undefined}
       onPointerEnter={() => prefetch(item.href)}
       className={cn(

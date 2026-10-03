@@ -24,7 +24,7 @@ import { fileURLToPath as __toPath } from "node:url";
 process.chdir(__toPath(new URL("..", import.meta.url)));
 
 
-const ICON_DIR = 'node_modules/reicon/icons';
+const ICON_DIR = 'node_modules/reicon-react/icons';
 
 const kebab = (s) =>
   s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').toLowerCase();
@@ -34,8 +34,10 @@ const bank = new Map();
 for (const f of fs.readdirSync(ICON_DIR)) {
   if (!f.endsWith('.js')) continue;
   const src = fs.readFileSync(path.join(ICON_DIR, f), 'utf8');
-  const o = src.match(/O:\s*`([\s\S]*?)`\s*,\s*\n?\s*F:/);
-  const fm = src.match(/F:\s*`([\s\S]*?)`\s*\n?\}\)/);
+  // Each variant is its own template literal; some glyphs list F before O, so
+  // match each one on its own rather than relying on the order.
+  const o = src.match(/\bO:\s*`([^`]*)`/);
+  const fm = src.match(/\bF:\s*`([^`]*)`/);
   if (!o && !fm) continue;
   bank.set(kebab(f.replace(/\.js$/, '')), {
     O: (o ? o[1] : fm[1]).trim(),
@@ -48,8 +50,8 @@ for (const f of fs.readdirSync(ICON_DIR)) {
 const MAP = {
   ArrowLeftRight: 'arrow-swap-horizontal', ArrowUpDown: 'sort-down-up', BadgeCheck: 'verify',
   BarChart3: 'chart-bar', Blocks: 'grid', Bot: 'cpu', CalendarClock: 'calendar',
-  Captions: 'subtitles', Cast: 'screen-share', CheckCheck: 'verify', CheckCircle2: 'check-circle',
-  CircleCheck: 'check-circle', CircleHelp: 'help-circle', CloudOff: 'cloud',
+  Captions: 'subtitles', Cast: 'screen-share', CheckCheck: 'check-read', CheckCircle2: 'check-circle',
+  CircleCheck: 'check-circle', CircleHelp: 'help-circle', CloudOff: 'cloud-x',
   Contact: 'user', CornerDownLeft: 'undo', Crosshair: 'crosshairs', Ellipsis: 'more-h',
   ExternalLink: 'arrow-up-right-square', Factory: 'industry', FileArchive: 'file-zip',
   FileAudio: 'music-note', FileImage: 'image', FileSpreadsheet: 'file-text', FileType: 'file-text',
@@ -57,9 +59,9 @@ const MAP = {
   GitBranch: 'branch-down', GitMerge: 'branch-up', GripVertical: 'more-v-circle', Hash: 'hashtag',
   ImageIcon: 'image', IndianRupee: 'money', Infinity: 'infinite', Info: 'info-circle', KeyRound: 'key',
   Landmark: 'bank', Languages: 'translate', LayoutDashboard: 'layout', LayoutGrid: 'grid',
-  LayoutList: 'checklist', LayoutTemplate: 'layout', LifeBuoy: 'help-circle',   Loader2: 'loader', LogIn: 'login', LogOut: 'logout', Mail: 'envelope',
+  LayoutList: 'checklist', LayoutTemplate: 'layout', LifeBuoy: 'lifebuoy', Loader2: 'loader', LogIn: 'login', LogOut: 'logout', Mail: 'envelope',
   MailOpen: 'envelope-open', MailX: 'envelope', MapPin: 'location', MapPinned: 'map',
-  Megaphone: 'speaker',
+  Megaphone: 'bullhorn',
   MessageSquare: 'chat-dots', MessageCircle: 'chat-round-dots',
   MessageSquarePlus: 'chat-plus', MessageSquareWarning: 'chat-square',
   MessagesSquare: 'chat-square',
@@ -68,8 +70,8 @@ const MAP = {
   Move: 'expand', Navigation: 'compass', Newspaper: 'document-text',
   PanelRightClose: 'sidebar-right', PanelRightOpen: 'sidebar-left', PartyPopper: 'confetti',
   Pencil: 'edit', PencilLine: 'pen-line', PictureInPicture: 'picture-frame',
-  PictureInPicture2: 'picture-frame', PlugZap: 'plug', QrCode: 'barcode', RefreshCw: 'refresh',
-  RotateCcw: 'arrows-rotate', RotateCw: 'arrows-rotate', ScrollText: 'document-text',
+  PictureInPicture2: 'picture-frame', PlugZap: 'plug', QrCode: 'qr', RefreshCw: 'refresh',
+  RotateCcw: 'rotate-left', RotateCw: 'arrows-rotate', ScrollText: 'document-text',
   Share2: 'share', Shirt: 'tshirt', ShoppingBasket: 'basket-shopping', SkipForward: 'forward',
   Smartphone: 'mobile', Smile: 'emoji-happy', SquareDashed: 'object-scan', SunMoon: 'moon',
   ToggleLeft: 'toggle-off', ToggleRight: 'toggle-on', TrendingDown: 'trend-down',
@@ -93,12 +95,29 @@ const HAND_DRAWN = {
     '<path fill-rule="evenodd" clip-rule="evenodd" d="M12 3.75C7.44365 3.75 3.75 7.44365 3.75 12C3.75 16.5563 7.44365 20.25 12 20.25C16.5563 20.25 20.25 16.5563 20.25 12C20.25 7.44365 16.5563 3.75 12 3.75ZM2.25 12C2.25 6.61522 6.61522 2.25 12 2.25C17.3848 2.25 21.75 6.61522 21.75 12C21.75 17.3848 17.3848 21.75 12 21.75C6.61522 21.75 2.25 17.3848 2.25 12Z" fill="currentColor"/>',
 };
 
+/* Filled variants, deliberately limited to the toggled states that need them. */
+const FILLED = new Set(['HeartFilled', 'BookmarkFilled', 'ThumbsUpFilled', 'StarFilled']);
+
+/* Exports added beyond the names already in the web shim. */
+const EXTRA_WEB = ['Hospital', 'Flask', 'Leaf', 'Airplane', ...FILLED];
+
 export function resolveWeb(names) {
   const out = [];
   const missing = [];
   for (const n of names) {
     if (HAND_DRAWN[n]) {
       out.push([n, 'hand-drawn', { O: HAND_DRAWN[n], F: HAND_DRAWN[n] }]);
+      continue;
+    }
+    // `HeartFilled` and friends draw the base glyph's filled (F) variant, so a
+    // saved/liked state can actually fill — a fill-* class cannot, because
+    // every path sets its own fill.
+    if (FILLED.has(n)) {
+      const base = n.replace(/Filled$/, '');
+      const want = MAP[base] ?? kebab(base);
+      const hit = bank.get(want);
+      if (hit) out.push([n, want + ' (filled)', { O: hit.F, F: hit.F }]);
+      else missing.push(n);
       continue;
     }
     const want = MAP[n] ?? kebab(n);
@@ -214,4 +233,27 @@ export function toJsx(markup, iconName) {
   out = out.replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${slug}_${id})`);
 
   return out;
+}
+
+/* ── Writing the web shim ──────────────────────────────────────────────────
+   Run directly, this rewrites src/components/ui/icons.tsx: the hand-written
+   preamble (types and the `icon` wrapper) is kept as it is, and every export
+   below it is regenerated from the bank. The name list is the shim's own
+   current exports plus EXTRA_WEB, so a name can be added but never dropped. */
+const WEB_FILE = 'src/components/ui/icons.tsx';
+if (process.argv[1] && __toPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const current = fs.readFileSync(WEB_FILE, 'utf8');
+  const cut = current.search(/^export const \w+: LucideIcon = \(p\)/m);
+  if (cut < 0) throw new Error(`no generated exports found in ${WEB_FILE}`);
+  const preamble = current.slice(0, cut);
+  const names = new Set([...current.matchAll(/^export const (\w+): LucideIcon = \(p\)/gm)].map((m) => m[1]));
+  for (const n of EXTRA_WEB) names.add(n);
+  const { out, missing } = resolveWeb([...names].sort());
+  const lines = out.map(([n, , glyph]) => {
+    const jsx = toJsx(glyph.O, n).replace(/\s*\n\s*/g, ' ');
+    return `export const ${n}: LucideIcon = (p) => icon(p, <>${jsx}</>);`;
+  });
+  fs.writeFileSync(WEB_FILE, preamble + lines.join('\n') + '\n');
+  console.log(`${WEB_FILE}: ${out.length} icons`);
+  if (missing.length) console.log(`no glyph for: ${missing.join(', ')}`);
 }

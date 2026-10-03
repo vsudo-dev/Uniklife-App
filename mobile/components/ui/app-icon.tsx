@@ -11,6 +11,35 @@ import Svg, { Path } from "react-native-svg";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { REICON, hasReicon } from "./reicon-glyphs";
 import * as Lucide from "lucide-react-native";
+import {
+  Airplane as RcAirplane,
+  Diamonds as RcDiamonds,
+  Flask as RcFlask,
+  Hospital as RcHospital,
+  Industry as RcIndustry,
+  Leaf as RcLeaf,
+  Ruler as RcRuler,
+  Truck as RcTruck,
+  Tshirt as RcTshirt,
+} from "reicon-react-native";
+
+/**
+ * Reicon glyphs the generated reicon-glyphs.tsx doesn't carry, reached by a
+ * direct named import instead of hand-editing that generated file. AppIcon
+ * resolves `name="reicon:<key>"` here (used by the business-category
+ * table), so those icons stay in the same family as everything else.
+ */
+const REICON_DIRECT: Record<string, ComponentType<any>> = {
+  airplane: RcAirplane,
+  diamonds: RcDiamonds,
+  flask: RcFlask,
+  hospital: RcHospital,
+  industry: RcIndustry,
+  leaf: RcLeaf,
+  ruler: RcRuler,
+  truck: RcTruck,
+  tshirt: RcTshirt,
+};
 
 /** The installed Ionicons set, so an unknown name falls through instead of
  *  rendering an empty box. */
@@ -440,6 +469,17 @@ export function AppIcon({
   if (name) {
     const cleanName = name.toLowerCase().trim();
 
+    if (cleanName.startsWith("reicon:")) {
+      const Direct = REICON_DIRECT[cleanName.slice(7)];
+      if (Direct) {
+        return (
+          <View style={[styles.wrap, { width: numericSize, height: numericSize }, style]}>
+            <Direct size={numericSize} color={color} weight={isFilled ? "Filled" : "Outline"} />
+          </View>
+        );
+      }
+    }
+
     /*
      * Ionicons first. These names were ALREADY Ionicons vocabulary —
      * "school-outline", "chatbubbles", "person-outline" — they were just
@@ -540,7 +580,7 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
   Box: { base: "cube", outline: "cube-outline" },
   Briefcase: { base: "briefcase", outline: "briefcase-outline" },
   Building2: { base: "business", outline: "business-outline" },
-  Buildings: { base: "storefront", outline: "storefront-outline" },
+  Buildings: { base: "business", outline: "business-outline" },
   Bullhorn: { base: "megaphone", outline: "megaphone-outline" },
   Calendar: { base: "calendar", outline: "calendar-outline" },
   CalendarAdd: { base: "calendar-clear", outline: "calendar-clear-outline" },
@@ -601,7 +641,7 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
   Info: { base: "information-circle", outline: "information-circle-outline" },
   InfoCircle: { base: "information-circle", outline: "information-circle-outline" },
   Instagram: { base: "logo-instagram", outline: "logo-instagram" },
-  Judge: { base: "people-circle", outline: "people-circle-outline" },
+  Judge: { base: "hammer", outline: "hammer-outline" },
   Key: { base: "key", outline: "key-outline" },
   Laptop: { base: "laptop", outline: "laptop-outline" },
   Layers: { base: "layers", outline: "layers-outline" },
@@ -609,7 +649,7 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
   Lightbulb: { base: "bulb", outline: "bulb-outline" },
   Link2: { base: "link", outline: "link-outline" },
   Lock: { base: "lock-closed", outline: "lock-closed-outline" },
-  LockKeyhole: { base: "lock-open", outline: "lock-open-outline" },
+  LockKeyhole: { base: "lock-closed", outline: "lock-closed-outline" },
   LogOut: { base: "log-out", outline: "log-out-outline" },
   Logout: { base: "log-out", outline: "log-out-outline" },
   Mail: { base: "mail", outline: "mail-outline" },
@@ -640,8 +680,8 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
   RefreshCw: { base: "refresh", outline: "refresh-outline" },
   Rewind: { base: "play-back", outline: "play-back-outline" },
   Rocket: { base: "rocket", outline: "rocket-outline" },
-  RotateCcw: { base: "play-back-circle", outline: "play-back-circle-outline" },
-  RotateCw: { base: "play-forward-circle", outline: "play-forward-circle-outline" },
+  RotateCcw: { base: "arrow-undo", outline: "arrow-undo-outline" },
+  RotateCw: { base: "refresh", outline: "refresh-outline" },
   Scale: { base: "scale", outline: "scale-outline" },
   Search: { base: "search", outline: "search-outline" },
   Send: { base: "send", outline: "send-outline" },
@@ -650,7 +690,7 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
   Share: { base: "share-social", outline: "share-social-outline" },
   Share2: { base: "share-social", outline: "share-social-outline" },
   Share3: { base: "share", outline: "share-outline" },
-  ShareCircle: { base: "people-circle", outline: "people-circle-outline" },
+  ShareCircle: { base: "share-social", outline: "share-social-outline" },
   ShieldAlert: { base: "shield-half", outline: "shield-half-outline" },
   ShieldCheck: { base: "shield-checkmark", outline: "shield-checkmark-outline" },
   Shirt: { base: "shirt", outline: "shirt-outline" },
@@ -741,6 +781,16 @@ function ionic(key: string) {
     /* Reicon first. Ionicons remains only for the handful of names reicon has
        no equivalent for — a mixed row is better than an empty box, and the
        fallback list is short enough to read (see scripts/generate-icons.mjs). */
+    /* Solid callers (saved, liked, wishlisted) get the filled glyph: the
+       kebab "base" key in the generated map is the filled variant, while the
+       PascalCase key is the outline drawing. */
+    if (solid && hasReicon(entry.base)) {
+      return (
+        <View style={[styles.wrap, { width: px, height: px }, style]}>
+          <Glyph name={entry.base} size={px} color={color} />
+        </View>
+      );
+    }
     if (hasReicon(key)) {
       return (
         <View style={[styles.wrap, { width: px, height: px }, style]}>

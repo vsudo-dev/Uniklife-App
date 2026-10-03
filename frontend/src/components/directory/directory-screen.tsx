@@ -11,9 +11,9 @@ import {
   Map as MapIcon,
   MapPin,
   Search,
-  Star,
   Tag,
   X,
+  StarFilled,
 } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/business/business-card";
@@ -64,8 +64,8 @@ const SUBTITLE: Record<View, string> = {
 };
 
 const VIEWS = [
-  { id: "list" as const, label: "Directory", icon: LayoutGrid },
-  { id: "map" as const, label: "Maps", icon: MapIcon },
+  { id: "list" as const, label: "List", icon: LayoutGrid },
+  { id: "map" as const, label: "Map", icon: MapIcon },
 ];
 
 /* The two ways to browse, above the list. Search cuts across both. */
@@ -311,6 +311,9 @@ export function DirectoryScreen() {
             : res.rows.length >= DIRECTORY_PAGE_SIZE,
         );
       }
+    } catch (e) {
+      // A thrown fetch must read as an error with Retry, never as "0 businesses".
+      if (req === requestRef.current) setLoadError(e instanceof Error ? e.message : "Couldn’t load the directory");
     } finally {
       if (req === requestRef.current) {
         setLoading(false);
@@ -821,7 +824,7 @@ export function DirectoryScreen() {
               </p>
               {userBusiness.name ? (
                 <p className="inline-flex items-center gap-1 text-[11px] font-bold text-brand">
-                  <Star className="size-3 fill-brand" /> Your listing is pinned first
+                  <StarFilled className="size-3 text-brand" /> Your listing is pinned first
                 </p>
               ) : (
                 <Link href="/profile" className="text-[11px] font-bold text-brand hover:underline">
@@ -842,7 +845,7 @@ export function DirectoryScreen() {
               description="Check your connection and try again."
               action={
                 <button type="button" className={btn("outline", "sm")} onClick={() => void loadPage(0)}>
-                  Try again
+                  Retry
                 </button>
               }
             />

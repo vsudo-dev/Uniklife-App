@@ -47,6 +47,7 @@ export function BottomNav() {
       <FastLink
         key={t.href}
         href={t.href}
+        aria-label={isInbox && unread > 0 ? `${tr(t.label)}, ${unread} unread` : undefined}
         aria-current={active ? "page" : undefined}
         onPointerEnter={() => prefetch(t.href)}
         onTouchStart={() => prefetch(t.href)}

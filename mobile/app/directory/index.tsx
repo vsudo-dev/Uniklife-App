@@ -22,6 +22,7 @@ import {
   MapPin,
   X,
   Navigation,
+  Crosshair,
   ArrowRight,
   Phone,
   ChevronRight,
@@ -50,7 +51,6 @@ import {
   hasCoords,
   isOpenNow,
   kindOf,
-  KIND_META,
   mapPinsScript,
   searchDirectory,
   fetchCategoryCounts,
@@ -59,11 +59,10 @@ import {
   type FacetCount,
   type DirectoryBusiness,
   type MapPinLite,
-  type PinKind,
 } from "@/lib/businesses";
 import { bucketOf, categoryByKey, BUSINESS_CATEGORIES, OTHER_CATEGORY } from "@/lib/business-categories";
 import { ScreenEmpty } from "@/components/ui/layout";
-import { alpha, readableOn } from "@/lib/color";
+import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { haptic } from "@/lib/haptics";
@@ -87,7 +86,7 @@ type SortKey = "relevance" | "trusted" | "nearest" | "recent";
 const SORTS: { id: SortKey; label: string; icon: string }[] = [
   { id: "relevance", label: "Recommended", icon: "sparkles" },
   { id: "trusted", label: "Top Rated", icon: "shield-checkmark" },
-  { id: "nearest", label: "Closest", icon: "navigation" },
+  { id: "nearest", label: "Closest", icon: "location-outline" },
   { id: "recent", label: "Newest", icon: "time" },
 ];
 
@@ -155,11 +154,6 @@ function placeOf(b: { district?: string; city?: string }): string {
 export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } = {}) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
-  const kindTone = useCallback(
-    (kind?: PinKind | null) => readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg),
-    [colors.blue, colors.bg],
-  );
-
   const insets = useSafeAreaInsets();
   const miniInset = useMiniPlayerInset();
   /* The cache key must carry the viewer: fetchDirectoryIndex resolves
@@ -188,6 +182,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const {
     data: index = [],
     loading,
+    error: indexError,
     refresh: load,
   } = useCached(myId ? qkey("directory-index", myId) : null, () => fetchDirectoryIndex(), {
     ttl: 5 * 60_000,
@@ -203,7 +198,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
 
   // Map controls
   const webRef = useRef<WebView>(null);
-  const [mapMode, setMapMode] = useState<"standard" | "satellite" | "dark">("standard");
+  const [mapMode, setMapMode] = useState<"standard" | "dark">("standard");
   const [mapReady, setMapReady] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -503,7 +498,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
         lat: b.lat,
         lng: b.lng,
         kind,
-        color: kindTone(kind),
+        // B-1: pin colour = the category bucket colour (same as chips/tiles).
+        color: (categoryByKey(bucketById.get(b.id) ?? null) ?? bucketOf(b.category)).color,
         verified: b.gst || b.verified,
         open: null,
         logoUrl: b.logoUrl,
@@ -512,7 +508,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
       });
     }
     return out;
-  }, [index, indexById, hits, searching, category, bucketById, filter, kindTone]);
+  }, [index, indexById, hits, searching, category, bucketById, filter]);
 
   const selected = selectedId
     ? cardCache.get(selectedId) ?? hits.find((b) => b.id === selectedId) ?? indexById.get(selectedId) ?? null
@@ -591,6 +587,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
 
   const total = searching ? hits.length : browseIds.length;
   const listLoading = loading && !index.length && !searching;
+  /* M-22: the index fetch failed and nothing is cached — say so, with a retry,
+     instead of claiming there are "0 businesses". */
+  const indexFailed = !!indexError && !index.length && !loading && !searching;
 
   /* Which step is on screen: a tile grid (pick a district / a category) or a
      paged list. A typed search always goes straight to the list. */
@@ -776,7 +775,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                     onPress={() => handleCategorySelect(cat.key)}
                     style={[s.catChip, active && { backgroundColor: cat.color }]}
                   >
-                    <AppIcon name={cat.icon} size={13} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
+                    <AppIcon name={cat.icon} size={15} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
                     <Text style={[s.catChipText, active && s.catChipTextActive]}>
                       {cat.label} ({count})
                     </Text>
@@ -840,7 +839,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
       ) : null}
 
       {/* Results Counter */}
-      {step === "list" ? (
+      {step === "list" && !indexFailed ? (
         <View style={s.statusLine}>
           <Text style={s.statusText}>
             {searching
@@ -853,9 +852,11 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               setView("map");
             }}
             scaleTo={0.94}
+            hitSlop={12}
             style={s.mapLink}
+            accessibilityLabel="Show on map"
           >
-            <MapPin size={12} color={colors.blue} strokeWidth={2} />
+            <AppIcon name="map-outline" size={15} color={colors.blue} strokeWidth={2} />
             <Text style={s.mapLinkText}>Map</Text>
           </Touchable>
         </View>
@@ -918,7 +919,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                       onPress={() => handleCategorySelect(cat.key)}
                       style={[s.catChip, active && { backgroundColor: cat.color }]}
                     >
-                      <AppIcon name={cat.icon} size={13} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
+                      <AppIcon name={cat.icon} size={15} color={active ? "#fff" : cat.color} strokeWidth={2.2} />
                       <Text style={[s.catChipText, active && s.catChipTextActive]}>
                         {cat.label} ({count})
                       </Text>
@@ -981,6 +982,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                         setMapMode(m);
                       }}
                       scaleTo={0.94}
+                      hitSlop={8}
                       style={[s.modeBtn, mapMode === m && s.modeBtnOn]}
                     >
                       <Text style={[s.modeText, mapMode === m && s.modeTextOn]}>
@@ -994,9 +996,10 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   style={s.nearMeBtn}
                   onPress={recenterMe}
                   scaleTo={0.94}
+                  hitSlop={6}
                   accessibilityLabel="Centre map on me"
                 >
-                  <Navigation size={13} color={colors.blue} strokeWidth={2} />
+                  <Crosshair size={16} color={colors.blue} strokeWidth={2} />
                   <Text style={s.nearMeText}>Near me</Text>
                 </Touchable>
               </View>
@@ -1074,13 +1077,23 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
           Hidden, not unmounted, while the map shows — keeps its scroll spot. */}
         <Animated.FlatList
           style={view === "map" ? s.hiddenList : s.page}
-          data={busy ? [] : rows}
+          data={busy || indexFailed ? [] : rows}
           keyExtractor={(r: Row) => r.key}
           renderItem={renderRow}
           ListHeaderComponent={listHeader}
           ListEmptyComponent={
             busy ? (
               <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
+            ) : indexFailed ? (
+              <ScreenEmpty
+                title="Couldn’t load the directory"
+                body="Check your connection and try again."
+                cta="Retry"
+                onCta={() => {
+                  haptic("light");
+                  void load();
+                }}
+              />
             ) : (
               <ScreenEmpty
                 title="No businesses found"
@@ -1681,10 +1694,12 @@ const useStyles = createThemedStyles((colors) => ({
   mapLink: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
   },
   mapLinkText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: "700",
     color: colors.blue,
   },
@@ -1919,15 +1934,17 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 2,
   },
   modeBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 32,
+    justifyContent: "center",
     borderRadius: 8,
   },
   modeBtnOn: {
     backgroundColor: colors.card,
   },
   modeText: {
-    fontSize: 11,
+    fontSize: 12.5,
     fontWeight: "600",
     color: colors.muted,
   },
@@ -1938,16 +1955,17 @@ const useStyles = createThemedStyles((colors) => ({
   nearMeBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minHeight: 40,
     borderRadius: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   nearMeText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: "700",
     color: colors.blue,
   },

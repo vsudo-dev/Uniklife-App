@@ -7,18 +7,10 @@ import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowRight,
   Building2,
-  Code,
   Compass,
-  Factory,
-  HeartPulse,
-  Lamp,
-  Landmark,
   Loader2,
   Search,
-  Shirt,
-  ShoppingBasket,
   Sparkles,
-  Truck,
   Users,
   X,
 } from "@/components/ui/icons";
@@ -36,18 +28,6 @@ import { ScrollChips } from "@/components/ui/scroll-chips";
 import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
 import { BUSINESS_CATEGORIES, OTHER_CATEGORY, bucketOf } from "@/lib/business-categories";
 import { fetchCategoryCounts } from "@/lib/directory-data";
-
-/** Category chrome only — labels/icons. Counts come from live businesses. */
-const CATEGORY_META: { label: string; icon: LucideIcon; cls: string; match: RegExp }[] = [
-  { label: "Manufacturing", icon: Factory, cls: "bg-brand/10 text-brand", match: /manufact|engineer|precision|cnc|machine/i },
-  { label: "Textiles & Apparel", icon: Shirt, cls: "bg-events/10 text-events", match: /textile|apparel|fabric|garment|cotton/i },
-  { label: "Food & FMCG", icon: ShoppingBasket, cls: "bg-community/10 text-community", match: /food|fmcg|organic|agro|beverage/i },
-  { label: "IT & SaaS", icon: Code, cls: "bg-learn/10 text-learn", match: /it\b|saas|software|tech|digital/i },
-  { label: "Logistics", icon: Truck, cls: "bg-analytics/10 text-analytics", match: /logistic|freight|transport|warehouse|shipping/i },
-  { label: "Home & Decor", icon: Lamp, cls: "bg-gold/10 text-gold", match: /home|decor|furniture|ceramic|handicraft/i },
-  { label: "Healthcare", icon: HeartPulse, cls: "bg-danger/10 text-danger", match: /health|pharma|medical|clinic|hospital/i },
-  { label: "Finance", icon: Landmark, cls: "bg-ai/10 text-ai", match: /finance|fintech|banking|insurance|account/i },
-];
 
 const DESTINATIONS: {
   href: string;
@@ -72,29 +52,16 @@ function formatCount(n: number): string {
   return String(n);
 }
 
+/* One taxonomy: the Directory's buckets (lib/business-categories). Explore
+   used to keep its own 8-label CATEGORY_META, which disagreed with the
+   Directory and sent an empty category to "Manufacturing". */
 function matchesCategory(bizCategory: string, label: string): boolean {
-  const meta = CATEGORY_META.find((m) => m.label === label);
-  if (meta?.match.test(bizCategory)) return true;
-  const lc = bizCategory.toLowerCase();
-  const ll = label.toLowerCase();
-  return lc === ll || lc.includes(ll) || ll.includes(lc);
+  return bucketOf(bizCategory).label === label;
 }
 
-/**
- * The single canonical browse-category for a business. Every business maps to
- * exactly one bucket — a matching META label, else its own raw category.
- */
+/** The single canonical browse-category (bucket label) for a business. */
 function categoryOf(bizCategory: string | null | undefined): string {
-  const raw = (bizCategory ?? "").trim();
-  const meta = CATEGORY_META.find((m) => m.match.test(raw));
-  if (meta) return meta.label;
-  const lc = raw.toLowerCase();
-  const byLabel = CATEGORY_META.find((m) => {
-    const ll = m.label.toLowerCase();
-    return lc === ll || lc.includes(ll) || ll.includes(lc);
-  });
-  if (byLabel) return byLabel.label;
-  return raw || "Other";
+  return bucketOf(bizCategory).label;
 }
 
 function SectionTitle({
@@ -205,8 +172,12 @@ export function ExploreScreen() {
   const [industries, setIndustries] = useState<
     { key: string; label: string; icon: LucideIcon; color: string; count: number }[] | null
   >(null);
+  const [industriesError, setIndustriesError] = useState(false);
+  const [industriesAttempt, setIndustriesAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    setIndustries(null);
+    setIndustriesError(false);
     fetchCategoryCounts(null)
       .then((rows) => {
         if (!alive) return;
@@ -225,12 +196,15 @@ export function ExploreScreen() {
         );
       })
       .catch(() => {
-        if (alive) setIndustries([]);
+        // A failed fetch is not "no industries" — say so and offer Retry.
+        if (!alive) return;
+        setIndustries([]);
+        setIndustriesError(true);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [industriesAttempt]);
   const industryTotal = useMemo(() => (industries ?? []).reduce((n, c) => n + c.count, 0), [industries]);
 
   /* The stats strip used to count what the page had loaded ("60 Businesses ·
@@ -249,25 +223,6 @@ export function ExploreScreen() {
       alive = false;
     };
   }, []);
-
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const b of businesses) {
-      const label = categoryOf(b.category);
-      counts.set(label, (counts.get(label) ?? 0) + 1);
-    }
-    return [...counts.entries()]
-      .map(([label, count]) => {
-        const meta = CATEGORY_META.find((m) => m.label === label);
-        return {
-          label,
-          count,
-          icon: meta?.icon ?? Building2,
-          cls: meta?.cls ?? "bg-card-2 text-ink-2",
-        };
-      })
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [businesses]);
 
   const quickChips = useMemo(() => {
     const seen = new Set<string>();
@@ -489,7 +444,21 @@ export function ExploreScreen() {
           ) : null}
 
           {/* ── Industries ─────────────────────────────────────── */}
-          {industries === null || industries.length > 0 ? (
+          {industriesError ? (
+            <section>
+              <SectionTitle title="Browse by industry" href="/directory" />
+              <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4">
+                <p className="text-[13px] text-ink-2">Couldn&apos;t load industries. Check your connection and try again.</p>
+                <button
+                  type="button"
+                  onClick={() => setIndustriesAttempt((n) => n + 1)}
+                  className={btn("outline", "sm")}
+                >
+                  Retry
+                </button>
+              </div>
+            </section>
+          ) : industries === null || industries.length > 0 ? (
             <section>
               <SectionTitle
                 title="Browse by industry"

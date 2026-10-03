@@ -95,7 +95,7 @@ export function ForgotCard() {
 
   if (stage === "done") {
     return (
-      <AuthCard title="Password reset ✓" sub="Your account is secure again. You're already signed in on this device.">
+      <AuthCard title="Password reset" sub="Your account is secure again. You're already signed in on this device.">
         <div className="flex justify-center py-4"><CheckCircle2 className="animate-pop size-14 text-success" /></div>
         <button onClick={() => router.push("/")} className={btn("primary", "md", "w-full")}>Go to your workspace</button>
       </AuthCard>

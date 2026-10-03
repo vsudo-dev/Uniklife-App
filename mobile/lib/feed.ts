@@ -404,8 +404,8 @@ async function attachReactions(posts: FeedPost[]) {
     p.reaction_counts = r.counts;
     p.reactors = r.reactors;
     p.my_reaction = r.myReaction;
-    // Keep like_count in sync with live reaction total when available
-    if (r.total > 0) p.like_count = r.total;
+    // B-14: like_count stays the server column. The reaction list is capped,
+    // so its total undercounts busy posts and must not overwrite the real count.
   }
 }
 

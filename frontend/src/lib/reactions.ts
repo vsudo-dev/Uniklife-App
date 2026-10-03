@@ -158,6 +158,23 @@ export async function loadReactionsForPosts(
     out.set(pid, bucket);
   }
 
+  /* The list above is capped (.limit(800), newest first), so on busy posts the
+     viewer's own older reaction can fall outside it and the button would read
+     as un-reacted. Fetch the viewer's own reactions separately and let them win. */
+  if (userId) {
+    const mine = await supabase
+      .from("reactions")
+      .select("post_id, reaction")
+      .eq("user_id", userId)
+      .in("post_id", ids);
+    if (!mine.error && mine.data) {
+      for (const r of mine.data as { post_id: string; reaction: string }[]) {
+        const bucket = out.get(s(r.post_id));
+        if (bucket) bucket.myReaction = isReaction(r.reaction) ? r.reaction : "like";
+      }
+    }
+  }
+
   return out;
 }
 

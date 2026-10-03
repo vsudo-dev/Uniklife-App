@@ -148,13 +148,27 @@ export function businessPathSlug(b: Pick<DirectoryBusiness, "slug" | "name" | "i
   return b.slug || slugify(b.name) || b.id;
 }
 
-function numCoord(v: unknown): number {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  if (v != null && v !== "") {
-    const x = Number(v);
-    return Number.isFinite(x) ? x : 0;
+/** A finite number, or null for null / blank / non-numeric. */
+function coordOrNull(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (v == null || v === "") return null;
+  const x = Number(v);
+  return Number.isFinite(x) ? x : null;
+}
+
+/**
+ * B-11: a pin needs BOTH coordinates. Previously each side fell back to 0 on
+ * its own, so a row with a lat but a null lng became a pin on longitude 0 (off
+ * the coast of Africa). Now a half-missing or out-of-range pair collapses to
+ * 0,0, which hasCoords() treats as "no location".
+ */
+function coordPair(latRaw: unknown, lngRaw: unknown): { lat: number; lng: number } {
+  const lat = coordOrNull(latRaw);
+  const lng = coordOrNull(lngRaw);
+  if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return { lat: 0, lng: 0 };
   }
-  return 0;
+  return { lat, lng };
 }
 
 /** Map a cloud businesses row — always prefer live columns, never mock. */
@@ -178,8 +192,7 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     exporter: r.exporter === true,
     verified: r.verified === true || r.gst === true,
     blurb: s(r.blurb),
-    lat: numCoord(r.lat),
-    lng: numCoord(r.lng),
+    ...coordPair(r.lat, r.lng),
     logoUrl: s(r.logo_url) || undefined,
     coverUrl: s(r.cover_url) || undefined,
     address: s(r.address) || undefined,
@@ -205,6 +218,8 @@ export function hasCoords(b: DirectoryBusiness): boolean {
   return (
     Number.isFinite(b.lat) &&
     Number.isFinite(b.lng) &&
+    Math.abs(b.lat) <= 90 &&
+    Math.abs(b.lng) <= 180 &&
     !(b.lat === 0 && b.lng === 0)
   );
 }
@@ -307,6 +322,7 @@ export async function fetchDirectoryIndex(max = 20000): Promise<DirectoryBusines
     /* fall back to max */
   }
   const pages = Math.max(1, Math.ceil(total / PAGE));
+  let failed = 0;
   const results = await Promise.all(
     Array.from({ length: pages }, async (_, i) => {
       try {
@@ -317,12 +333,20 @@ export async function fetchDirectoryIndex(max = 20000): Promise<DirectoryBusines
           .order("updated_at", { ascending: false })
           .order("id", { ascending: true })
           .range(i * PAGE, i * PAGE + PAGE - 1);
-        return r.error ? [] : ((r.data ?? []) as unknown[]);
+        if (r.error) {
+          failed += 1;
+          return [] as unknown[];
+        }
+        return (r.data ?? []) as unknown[];
       } catch {
+        failed += 1;
         return [] as unknown[];
       }
     }),
   );
+  /* Every page failed: throw so the screen can show an error + Retry rather
+     than an empty directory (useCached keeps any cached copy on screen). */
+  if (failed === pages) throw new Error("Could not load the directory.");
   const seen = new Set<string>();
   const out: DirectoryBusiness[] = [];
   for (const page of results) {
@@ -577,7 +601,7 @@ export type MapPinLite = {
  */
 export function buildMapHtml(
   center: { lat: number; lng: number },
-  mode: "standard" | "satellite" | "dark",
+  mode: "standard" | "dark",
 ): string {
   return `<!DOCTYPE html>
 <html>

@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Clock,
   Crosshair,
-  Download,
   Globe,
   Loader2,
   Mail,
@@ -25,6 +24,7 @@ import {
   ShieldCheck,
   Sparkles,
   User,
+  BookmarkFilled,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustScore, Verified } from "@/components/ui/badge";
@@ -446,7 +446,7 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
               onClick={() => toggleEntityBookmark(bookKey)}
               className={btn(bookmarked ? "primary" : "soft", "sm")}
             >
-              <Bookmark className={cn("size-3.5", bookmarked && "fill-current")} />{" "}
+              {bookmarked ? <BookmarkFilled className="size-3.5" /> : <Bookmark className="size-3.5" />}{" "}
               {bookmarked ? "Saved" : "Save"}
             </button>
           </div>

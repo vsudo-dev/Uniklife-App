@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
@@ -33,7 +33,7 @@ import { PostPoll } from "@/components/post-poll";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
-import { ReactionTray } from "@/components/reaction-tray";
+import { ReactionTray, useReactionTrayDismiss } from "@/components/reaction-tray";
 import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
@@ -137,6 +137,8 @@ export const PostCard = memo(function PostCard({
   );
   const [reactors, setReactors] = useState<Reactor[]>(post.reactors ?? []);
   const [picker, setPicker] = useState(false);
+  const closePicker = useCallback(() => setPicker(false), []);
+  useReactionTrayDismiss(picker, closePicker);
   const [poll, setPoll] = useState<Poll | undefined>(post.poll);
   const [menuOpen, setMenuOpen] = useState(false);
   const [liveText, setLiveText] = useState(post.text);
@@ -615,8 +617,16 @@ export const PostCard = memo(function PostCard({
 
       {/*
         Action strip — modern Material thumb-up · compact 36px row
-        long-press → emoji reaction tray
+        long-press → reaction tray
       */}
+      {/* Tap anywhere else on the card closes the open reaction tray. */}
+      {picker ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closePicker}
+          accessibilityLabel="Close reactions"
+        />
+      ) : null}
       <View style={styles.actions}>
         <View style={styles.reactWrap}>
           <Touchable
@@ -633,7 +643,7 @@ export const PostCard = memo(function PostCard({
           >
             <Animated.View style={[styles.actionHit, anim]}>
               {burstOverlay}
-              <ReactGlyph kind={reaction} size={19} mutedColor={colors.muted} />
+              <ReactGlyph kind={reaction} size={18} mutedColor={colors.muted} />
               {reactionTotal > 0 ? (
                 <Text
                   style={[
@@ -663,7 +673,7 @@ export const PostCard = memo(function PostCard({
           accessibilityLabel="Comment"
         >
           <View style={styles.actionHit}>
-            <MessageCircle size={17} color={colors.muted} strokeWidth={2} />
+            <MessageCircle size={18} color={colors.muted} strokeWidth={2} />
             {comments > 0 ? (
               <Text style={styles.count}>{comments}</Text>
             ) : null}
@@ -699,7 +709,7 @@ export const PostCard = memo(function PostCard({
         >
           <View style={styles.actionHit}>
             <Bookmark
-              size={17}
+              size={18}
               color={saved ? colors.blue : colors.muted}
               fill={saved ? colors.blue : "none"}
               strokeWidth={2}
@@ -925,8 +935,17 @@ function ViewerActionBar({
 }) {
   const { colors } = useTheme();
   const [picker, setPicker] = useState(false);
+  const closePicker = useCallback(() => setPicker(false), []);
+  useReactionTrayDismiss(picker, closePicker);
   return (
     <View style={vb.wrap}>
+      {picker ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closePicker}
+          accessibilityLabel="Close reactions"
+        />
+      ) : null}
       {authorName || caption ? (
         <View style={vb.head}>
           <Avatar name={authorName} uri={avatarUrl ?? undefined} size={32} />
@@ -1154,9 +1173,9 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "500",
   },
   moreBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     marginLeft: 2,

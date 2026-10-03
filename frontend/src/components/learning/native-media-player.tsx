@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Loader2, X } from "@/components/ui/icons";
+import { Check, Loader2, X } from "@/components/ui/icons";
 import {
   FullscreenEnter,
   FullscreenExit,
@@ -1619,7 +1619,7 @@ export function NativeMediaPlayer({
                         )}
                       >
                         <span>{l.label}</span>
-                        {l.index === quality ? <span className="text-[10px] text-white/50">✓</span> : null}
+                        {l.index === quality ? <Check className="size-3 text-white/50" /> : null}
                       </button>
                     ))}
                   </div>
@@ -1654,7 +1654,7 @@ export function NativeMediaPlayer({
                       )}
                     >
                       <span>{s === 1 ? "Normal" : `${s}×`}</span>
-                      {s === rate ? <span className="text-[10px] text-white/50">✓</span> : null}
+                      {s === rate ? <Check className="size-3 text-white/50" /> : null}
                     </button>
                   ))}
                 </div>

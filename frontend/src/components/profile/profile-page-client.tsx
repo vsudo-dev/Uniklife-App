@@ -22,9 +22,8 @@ import {
   MessageSquare,
   Phone,
   Sparkles,
-  Star,
   TriangleAlert,
-  Users,
+  StarFilled,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
@@ -384,7 +383,7 @@ function PublicProfileView({
                 {primaryBiz.name}
               </Link>
               <Chip className="bg-brand/10 font-semibold text-brand">
-                <Star className="size-3 fill-brand" /> Primary
+                <StarFilled className="size-3 text-brand" /> Primary
               </Chip>
               {primaryBiz.verified && <Verified className="size-3.5" />}
             </p>
@@ -501,6 +500,20 @@ function PublicProfileView({
                 {(profile.skills ?? []).map((sk) => (
                   <Chip key={sk} className="bg-card-2 font-semibold text-ink-2">
                     {sk}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
+          {(profile.certifications?.length ?? 0) > 0 && (
+            <div className="mt-3.5 border-t border-line/60 pt-3.5">
+              <p className="mb-2 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
+                Certifications
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {profile.certifications.map((c) => (
+                  <Chip key={c} className="bg-card-2 font-semibold text-ink-2">
+                    {c}
                   </Chip>
                 ))}
               </div>
@@ -677,7 +690,7 @@ function PublicProfileView({
                       <span className="truncate">{b.name}</span>
                       {isPrimary && (
                         <Chip className="bg-brand/10 font-semibold text-brand">
-                          <Star className="size-3 fill-brand" /> Primary
+                          <StarFilled className="size-3 text-brand" /> Primary
                         </Chip>
                       )}
                       {b.verified && <Verified className="size-3.5" />}
