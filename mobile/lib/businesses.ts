@@ -618,6 +618,7 @@ export function buildMapHtml(
   .dot.sel{width:24px;height:24px;margin:-4px 0 0 -4px;border-width:3px}
   .me{width:18px;height:18px;border-radius:50%;background:#14406E;border:3px solid #fff;box-sizing:border-box;box-shadow:0 0 0 4px rgba(20,64,110,.28);position:relative}
   .me .ring{position:absolute;left:-11px;top:-11px;width:40px;height:40px;border-radius:50%;background:rgba(20,64,110,.2);animation:pulse 2s ease-out infinite}
+  .dark-mode .leaflet-tile{filter:invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%)}
   @keyframes pulse {
     0% { transform: scale(.4); opacity: .9; }
     100% { transform: scale(1.6); opacity: 0; }
@@ -644,14 +645,11 @@ export function buildMapHtml(
   var map = L.map('map', { zoomControl: false, attributionControl: true })
     .setView([${center.lat}, ${center.lng}], 5);
   map.attributionControl.setPrefix(false);
-  /* CARTO basemaps (OSM tiles refuse requests without a Referer). */
-  var TILE_URLS = {
-    standard: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-  };
-  var tile = L.tileLayer(TILE_URLS['${mode}'] || TILE_URLS.standard, {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  /* OSM tiles (the WebView baseUrl supplies the Referer OSM requires). CARTO
+     needs an API key now and watermarks keyless tiles, so dark is a CSS filter. */
+  var tile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
   /* Many failed tiles and no successes = tiles are unreachable; tell the app once. */
   var tileErrors = 0, tileOk = 0, tileFailSent = false;
@@ -754,7 +752,8 @@ export function buildMapHtml(
 
   window.__recenter = function(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 11, { duration: 0.5 }); };
   window.__setMode = function(newMode){
-    tile.setUrl(TILE_URLS[newMode] || TILE_URLS.standard);
+    if (newMode === 'dark') document.body.classList.add('dark-mode');
+    else document.body.classList.remove('dark-mode');
   };
   window.__select = function(id){ selectPin(id, true); };
   post({ type: 'ready' });
@@ -823,12 +822,13 @@ export function buildPinPickerHtml(
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   var TILES = {
-    standard: { url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png' },
-    dark: { url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' }
+    standard: { url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', filter:'' },
+    dark: { url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', filter:'invert(100%) hue-rotate(180deg) brightness(88%) contrast(90%)' }
   };
   var map = L.map('map', { zoomControl: false, attributionControl: false })
     .setView([${start.lat}, ${start.lng}], ${zoom});
   var tile = L.tileLayer(TILES['${mode}'].url, { maxZoom: 19 }).addTo(map);
+  tile.getContainer().style.filter = TILES['${mode}'].filter;
   var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
   var icon = L.divIcon({ className:'', iconSize:[34,34], iconAnchor:[17,34],
     html:'<div class="pin"><div class="dot"></div><div class="hole"></div></div>' });
@@ -860,7 +860,7 @@ export function buildPinPickerHtml(
     place(lat, lng, true);
     map.flyTo([lat, lng], zoomTo || Math.max(map.getZoom(), 15), { duration:.5 });
   };
-  window.__setMode = function(m){ tile.setUrl(TILES[m].url); };
+  window.__setMode = function(m){ tile.getContainer().style.filter = TILES[m].filter; };
   post({ type:'ready' });
 </script>
 </body>

@@ -57,7 +57,7 @@ A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) o
   - Icon-only buttons have aria-labels.
 
 ### Deferred items, now done (same day)
-- **Map tiles on both platforms come from CARTO** (Voyager for light, dark_all for dark) instead of tile.openstreetmap.org, whose policy blocks heavy app use. The mobile map WebView also gets a `baseUrl`, so requests carry a Referer. When tiles or the map library fail to load, both platforms show "Map tiles unavailable" with Retry instead of a blank map. Web no longer loads fonts from the demotiles demo server, since the map has no text layers. Web "Satellite" mode still shows street tiles (it was never real imagery).
+- **Map tiles stay on OpenStreetMap (open source only).** For a few hours the maps used CARTO basemaps, but CARTO now requires an API key and covered the map in "API KEY REQUIRED" watermarks. Both platforms are back on tile.openstreetmap.org, and dark mode is a colour filter again. The mobile Directory map WebView now has a `baseUrl`, so its tile requests carry the Referer OSM requires. The location pin picker no longer uses CARTO for dark mode either. When tiles or the map library fail to load, both platforms show "Map tiles unavailable" with Retry. Web no longer loads fonts from the demotiles server, since the map draws no text.
 - **Web image viewer** gets visible zoom out, reset (shows the %) and zoom in buttons.
 - **Web map:** the "active business pins" badge hides while a business is selected.
 - **Web bottom nav** reads "Explore", matching the sidebar.

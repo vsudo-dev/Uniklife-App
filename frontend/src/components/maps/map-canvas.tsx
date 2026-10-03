@@ -10,37 +10,41 @@ export type MapMode = "standard" | "satellite" | "dark";
 export type Focus = { lat: number; lng: number; zoom?: number } | null;
 
 /**
- * The tile host: CARTO basemaps (OpenStreetMap data). tile.openstreetmap.org's
- * usage policy does not allow heavy app traffic and throttles or refuses it,
- * which is how tiles went missing. CARTO serves the same data on four
- * subdomains.
+ * The tile host: tile.openstreetmap.org, one host, no mirrors (the .de/.fr
+ * mirrors refuse hotlinked tiles). CARTO basemaps were tried on 2026-10-03 and
+ * now watermark every tile "API KEY REQUIRED" without a key, so do not switch
+ * to them without a CARTO account.
  *
  * No glyphs: the map draws no text symbol layers (pins are icons, bubbles are
- * HTML), so the demotiles.maplibre.org font dependency is gone.
+ * HTML).
  */
-const cartoTiles = (style: string) =>
-  ["a", "b", "c", "d"].map((sub) => `https://${sub}.basemaps.cartocdn.com/rastertiles/${style}/{z}/{x}/{y}{r}.png`);
+const OSM_TILES = ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
 
-const ATTRIBUTION = "© OpenStreetMap contributors © CARTO";
+const ATTRIBUTION = "© OpenStreetMap contributors";
 
-const rasterStyle = (style: string): StyleSpecification => ({
+const rasterStyle = (paint?: Record<string, number>): StyleSpecification => ({
   version: 8,
   sources: {
     base: {
       type: "raster",
-      tiles: cartoTiles(style),
+      tiles: OSM_TILES,
       tileSize: 256,
-      maxzoom: 20,
+      maxzoom: 19,
       attribution: ATTRIBUTION,
     },
   },
-  layers: [{ id: "base", type: "raster", source: "base" }],
+  layers: [{ id: "base", type: "raster", source: "base", ...(paint ? { paint } : {}) }],
 });
 
 const STYLES: Record<MapMode, StyleSpecification> = {
-  standard: rasterStyle("voyager"),
-  satellite: rasterStyle("voyager"),
-  dark: rasterStyle("dark_all"),
+  standard: rasterStyle(),
+  satellite: rasterStyle(),
+  dark: rasterStyle({
+    "raster-saturation": -0.85,
+    "raster-contrast": 0.25,
+    "raster-brightness-max": 0.45,
+    "raster-brightness-min": 0.05,
+  }),
 };
 
 /** Tile failures before the "Map tiles unavailable" notice shows. */
