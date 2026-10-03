@@ -66,6 +66,9 @@ A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) o
 - **Mobile chat image viewer** gets swipe-down-to-close, the same as the feed viewer.
 - Key files: `frontend/src/components/{media/media-viewer,maps/map-canvas,maps/map-view,layout/bottom-nav,ui/section-icons,explore/explore-screen}.tsx`, `frontend/src/lib/store.ts`, `mobile/lib/businesses.ts`, `mobile/app/directory/index.tsx`, `mobile/components/chat-media-viewer.tsx`. Not tested on a device or in a browser.
 
+### Mobile build: Release 1.6.2 (217), local sideload APK only
+- Built locally (`assembleSideloadRelease`) with the batch-1 audit fixes, the deferred items and the OpenStreetMap map fix. **Not uploaded to R2, and the in-app update manifest was not changed**, so no member is offered it. Versions bumped in `mobile/app.json` and `mobile/android/app/build.gradle`, which had drifted (1.6.1/215 vs 1.6.1/216). Output: `mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` (~167 MB).
+
 ### Notes
 - Ticket and both sidebar panel open/close icons changed shape on web after regeneration, because the installed icon package has newer glyphs. Check them visually.
 - Web lint did not run, because there is no `eslint.config.*`. Type checks pass on web and mobile.
