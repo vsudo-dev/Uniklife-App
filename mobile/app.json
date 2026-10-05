@@ -4,7 +4,7 @@
     "slug": "uniklife",
     "owner": "uniklife01",
     "scheme": "uniklife",
-    "version": "1.6.2",
+    "version": "1.6.6",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "com.uniklife.app",
-      "versionCode": 217,
+      "versionCode": 221,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A1424"
@@ -155,7 +155,7 @@
       }
     },
     "icon": "./assets/icon.png",
-    "runtimeVersion": "1.6.0",
+    "runtimeVersion": "1.6.1",
     "updates": {
       "url": "https://u.expo.dev/909fbf05-fd99-4101-a0d6-3ea929c0b85b",
       "enabled": true,

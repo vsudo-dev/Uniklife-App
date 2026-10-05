@@ -84,6 +84,23 @@ import { supabase } from "@/lib/supabase";
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
+import {
+  BrandSurface,
+  ProfileAvatar,
+  ProfileCover,
+  ProfileSkeleton,
+  ProfileStatRow,
+  useCoverHeight,
+} from "@/components/profile/profile-premium";
+import { Settings as LucideSettings } from "lucide-react-native";
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { ProfileEditor } from "@/components/profile/profile-editor";
+
+/** Modern rounded gear for the header (replaces the old hexagon glyph). */
+function SettingsGlyph({ size = 22, color }: ReiconProps) {
+  return <LucideSettings size={size} color={color} strokeWidth={1.9} />;
+}
+
 type TabId =
   | "overview"
   | "business"
@@ -106,6 +123,7 @@ export default function Profile() {
   const miniInset = useMiniPlayerInset();
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
+  const coverH = useCoverHeight(headerH);
   const { session, patchMe } = useSession();
   const userId = session?.user?.id ?? null;
 
@@ -288,85 +306,30 @@ export default function Profile() {
         }}
       >
         {loading ? (
-          <ActivityIndicator color={colors.blue} style={{ marginTop: headerH + 48 }} />
+          <ProfileSkeleton coverHeight={coverH} />
         ) : (
           <>
-            {/* ── Hero card (matches web) ── */}
+            {/* ── Hero ──
+                The cover is a true 3:1 band (the profile_cover crop) plus the
+                header height, so the photo runs under the glass header with no
+                blank strip and nothing washed out over it. */}
             <View style={s.heroCard}>
-              {/* Taller by the header height so the image runs to the top of the
-                  screen and under the status bar, instead of starting below the
-                  header and leaving a gap. */}
-              <View style={[s.coverWrap, { height: 128 + headerH }]}>
-                {profile?.coverUrl ? (
-                  <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
-                ) : (
-                  <LinearGradient
-                    colors={
-                      isDark
-                        ? [colors.bg, colors.surface, colors.card2]
-                        : [colors.blue, colors.blue, colors.launch]
-                    }
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={s.cover}
-                  />
-                )}
-                <LinearGradient
-                  colors={["transparent", alpha(colors.card, 0.92)]}
-                  style={s.coverFade}
-                />
-              </View>
+              <ProfileCover uri={profile?.coverUrl} topInset={headerH} />
 
               <View style={s.heroBody}>
                 <View style={s.avatarRow}>
-                  <Touchable
-                    style={s.avatarRing}
+                  <ProfileAvatar
+                    name={name}
+                    uri={profile?.avatarUrl}
+                    size={92}
                     onPress={changeDp}
-                    scaleTo={0.95}
-                    accessibilityLabel="Change profile photo"
-                  >
-                    <Avatar name={name} uri={profile?.avatarUrl} size={88} />
-                    <View style={s.dpBadge}>
-                      <Camera size={14} color={onColor(colors.blue)} strokeWidth={2} />
-                    </View>
-                  </Touchable>
-                  <View style={s.heroActions}>
-                    <Touchable
-                      style={s.softBtn}
-                      onPress={shareProfile}
-                      scaleTo={0.95}
-                      accessibilityLabel="Share profile"
-                    >
-                      <ShareIcon kind="entity" size={16} color={colors.text as string} />
-                      <Text style={s.softBtnText}>Share</Text>
-                    </Touchable>
-                    <Touchable
-                      style={s.outlineBtn}
-                      onPress={() => router.push("/businesses" as never)}
-                      scaleTo={0.95}
-                      accessibilityLabel="Your businesses"
-                    >
-                      <Building2 size={16} color={colors.text} strokeWidth={2} />
-                      <Text style={s.softBtnText}>Businesses</Text>
-                    </Touchable>
-                    <Touchable
-                      style={s.primaryBtn}
-                      onPress={() => setEditOpen(true)}
-                      scaleTo={0.95}
-                      haptics="medium"
-                      accessibilityLabel="Edit profile"
-                    >
-                      <Edit3 size={16} color={onColor(colors.blue)} strokeWidth={2.2} />
-                      <Text style={s.primaryBtnText}>Edit</Text>
-                    </Touchable>
-                  </View>
+                  />
                 </View>
 
+                {/* Identity — name, handle + badges, headline, company, place */}
                 <View style={s.nameRow}>
-                  <Text style={s.name}>{name}</Text>
-                  {profile?.verified ? (
-                    <VerifiedBadge size={17} />
-                  ) : null}
+                  <Text style={s.name} numberOfLines={2}>{name}</Text>
+                  {profile?.verified ? <VerifiedBadge size={18} /> : null}
                 </View>
 
                 <View style={s.handleRow}>
@@ -384,19 +347,17 @@ export default function Profile() {
                     </Touchable>
                   )}
                   {showTrustRing ? (
-                    <>
-                      <View style={s.trustPill}>
-                        <Text style={s.trustText}>{trust.score}</Text>
-                      </View>
-                      <View style={s.levelPill}>
-                        <Text style={s.levelText}>L{trust.level}</Text>
-                      </View>
-                    </>
+                    <View style={s.trustPill}>
+                      <ShieldCheck size={11} color={colors.blue} strokeWidth={2.4} />
+                      <Text style={s.trustText}>
+                        {trust.score} · L{trust.level}
+                      </Text>
+                    </View>
                   ) : null}
                   {profile?.availableForWork ? (
                     <View style={s.availPill}>
-                      <CheckCircle2 size={12} color={colors.green} strokeWidth={2.2} />
-                      <Text style={s.availText}>Available</Text>
+                      <View style={s.availDot} />
+                      <Text style={s.availText}>Open to work</Text>
                     </View>
                   ) : null}
                 </View>
@@ -413,145 +374,193 @@ export default function Profile() {
                   <Touchable
                     style={s.primaryBizChip}
                     onPress={() => router.push("/businesses" as never)}
-                    scaleTo={0.96}
+                    scaleTo={0.97}
                     accessibilityLabel={`Primary business: ${primary.name}`}
                   >
-                    <Avatar name={primary.name} uri={primary.logoUrl} size={22} />
+                    <Avatar name={primary.name} uri={primary.logoUrl} size={22} rounded />
                     <Text style={s.primaryBizName} numberOfLines={1}>
                       {primary.name}
                     </Text>
-                    <View style={s.primaryTag}>
-                      <Text style={s.primaryTagText}>Primary</Text>
-                    </View>
                     {primary.gst ? (
                       <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />
                     ) : null}
+                    <Text style={s.primaryTagText}>Primary</Text>
+                    <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
                   </Touchable>
                 ) : null}
 
-                {/* Meta chips */}
-                <View style={s.metaChips}>
-                  {profile?.city ? (
-                    <Chip icon="location-outline" label={profile.city} />
-                  ) : null}
-                  {others.length > 0 ? (
-                    <Chip icon="business-outline" label={`+${others.length} more`} />
-                  ) : null}
-                  {profile?.website ? (
-                    <Chip
-                      icon="link-outline"
-                      label={profile.website.replace(/^https?:\/\//i, "")}
-                      brand
-                      onPress={() =>
-                        void Linking.openURL(
-                          /^https?:\/\//i.test(profile.website!)
-                            ? profile.website!
-                            : `https://${profile.website}`,
-                        )
-                      }
-                    />
-                  ) : null}
-                </View>
+                {/* Meta line */}
+                {profile?.city || others.length > 0 || profile?.website ? (
+                  <View style={s.metaChips}>
+                    {profile?.city ? (
+                      <Chip icon="location-outline" label={profile.city} />
+                    ) : null}
+                    {others.length > 0 ? (
+                      <Chip
+                        icon="business-outline"
+                        label={`+${others.length} more`}
+                        onPress={() => router.push("/businesses" as never)}
+                      />
+                    ) : null}
+                    {profile?.website ? (
+                      <Chip
+                        icon="link-outline"
+                        label={profile.website.replace(/^https?:\/\//i, "")}
+                        brand
+                        onPress={() =>
+                          void Linking.openURL(
+                            /^https?:\/\//i.test(profile.website!)
+                              ? profile.website!
+                              : `https://${profile.website}`,
+                          )
+                        }
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
 
-                {/* Stats rail — Connections · Posts */}
-                <View style={s.statsRail}>
-                  <StatTile label="Connections" value={String(connections)} />
-                  <StatTile label="Posts" value={String(posts.length)} />
+                {/* Stats — Connections · Posts · Trust/Profile */}
+                <ProfileStatRow
+                  items={[
+                    { label: "Connections", value: connections },
+                    { label: "Posts", value: posts.length, onPress: () => setTab("posts") },
+                    showTrustRing
+                      ? { label: `Trust · L${trust.level}`, value: trust.score }
+                      : { label: "Profile", value: `${completion}%` },
+                  ]}
+                />
+
+                {/* Actions — one aligned row, equal heights */}
+                <View style={s.actionRow}>
+                  <Touchable
+                    style={s.actionPrimaryWrap}
+                    onPress={() => setEditOpen(true)}
+                    scaleTo={0.97}
+                    haptics="medium"
+                    accessibilityLabel="Edit profile"
+                  >
+                    <BrandSurface style={s.actionPrimary}>
+                      <Edit3 size={16} color="#FFFFFF" strokeWidth={2.2} />
+                      <Text style={s.actionPrimaryText}>Edit profile</Text>
+                    </BrandSurface>
+                  </Touchable>
+                  <Touchable
+                    style={s.actionSecondary}
+                    onPress={shareProfile}
+                    scaleTo={0.97}
+                    accessibilityLabel="Share profile"
+                  >
+                    <ShareIcon kind="entity" size={16} color={colors.text as string} />
+                    <Text style={s.actionSecondaryText}>Share</Text>
+                  </Touchable>
+                  <Touchable
+                    style={s.actionIcon}
+                    onPress={() => router.push("/businesses" as never)}
+                    scaleTo={0.94}
+                    accessibilityLabel="Your businesses"
+                  >
+                    <Building2 size={18} color={colors.text} strokeWidth={2} />
+                  </Touchable>
                 </View>
               </View>
             </View>
 
-            {/* Profile strength */}
+            {/* Profile strength — title + percentage on one line, a single-colour
+                bar, then what's missing on its own row. No ring, no overlap. */}
             <View style={s.strengthCard}>
-              <View style={s.ring}>
-                <Text style={s.ringText}>{completion}%</Text>
+              <View style={s.strengthHead}>
+                <Text style={s.strengthTitle}>Profile strength</Text>
+                <Text style={s.strengthPct}>{completion}%</Text>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={s.strengthHead}>
-                  <Text style={s.strengthTitle}>Profile strength</Text>
-                  {completion >= 100 ? (
-                    <View style={s.completeChip}>
-                      <Text style={s.completeChipText}>Complete</Text>
-                    </View>
-                  ) : (
-                    <Touchable
-                      onPress={() => setEditOpen(true)}
-                      scaleTo={1}
-                      dimTo={0.5}
-                      hitSlop={10}
-                      accessibilityLabel="Improve profile completeness"
-                    >
-                      <Text style={s.improve}>Improve</Text>
-                    </Touchable>
-                  )}
-                </View>
-                <View style={s.progressTrack}>
-                  <LinearGradient
-                    // The platform's two colours, in the one place a gradient
-                    // earns its keep: a bar filling toward something.
-                    colors={[colors.blue, colors.gold]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[s.progressFill, { width: `${completion}%` }]}
-                  />
-                </View>
-                {completion < 100 ? (
+              <View style={s.progressTrack}>
+                <View
+                  style={[
+                    s.progressFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, completion))}%`,
+                      backgroundColor: completion >= 100 ? colors.green : colors.blue,
+                    },
+                  ]}
+                />
+              </View>
+              {completion < 100 ? (
+                <View style={s.strengthFoot}>
                   <View style={s.tipRow}>
                     {(profile?.about || "").length < 40 ? (
                       <View style={s.tipChip}>
-                        <Text style={s.tipText}>Longer about</Text>
+                        <Text style={s.tipText}>+ Longer about</Text>
                       </View>
                     ) : null}
                     {(profile?.certifications.length || 0) < 2 ? (
                       <View style={s.tipChip}>
-                        <Text style={s.tipText}>Certifications</Text>
+                        <Text style={s.tipText}>+ Certifications</Text>
                       </View>
                     ) : null}
                   </View>
-                ) : (
+                  <Touchable
+                    onPress={() => setEditOpen(true)}
+                    scaleTo={0.96}
+                    hitSlop={8}
+                    style={s.improveBtn}
+                    accessibilityLabel="Improve profile completeness"
+                  >
+                    <Text style={s.improve}>Improve</Text>
+                    <ChevronRight size={14} color={colors.blue} strokeWidth={2.4} />
+                  </Touchable>
+                </View>
+              ) : (
+                <View style={s.strengthFoot}>
+                  <View style={s.completeChip}>
+                    <CheckCircle2 size={12} color={colors.green} strokeWidth={2.4} />
+                    <Text style={s.completeChipText}>Complete</Text>
+                  </View>
                   <Text style={s.strengthDone}>You’re fully set for discovery.</Text>
-                )}
-              </View>
+                </View>
+              )}
             </View>
 
-            {/* Growth shortcuts — web nav parity */}
-            <View style={s.growthRow}>
-              <Touchable
-                style={s.growthCard}
-                onPress={() => router.push("/leaderboard" as never)}
-                scaleTo={0.96}
-                accessibilityLabel="Leaderboard — reputation rankings"
-              >
-                <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
-                  <Trophy size={18} color={colors.gold} strokeWidth={2} />
-                </View>
-                <Text style={s.growthTitle}>Leaderboard</Text>
-                <Text style={s.growthSub}>Reputation rankings</Text>
-              </Touchable>
-              <Touchable
-                style={s.growthCard}
-                onPress={() => router.push("/refer" as never)}
-                scaleTo={0.96}
-                accessibilityLabel="Affiliate programme — earn commission on real sales"
-              >
-                <View style={[s.growthIcon, { backgroundColor: colors.softMint }]}>
-                  <Wallet size={18} color={colors.events} strokeWidth={2} />
-                </View>
-                <Text style={s.growthTitle}>Affiliate</Text>
-                <Text style={s.growthSub}>Earn on real sales</Text>
-              </Touchable>
-              <Touchable
-                style={s.growthCard}
-                onPress={() => router.push("/membership" as never)}
-                scaleTo={0.96}
-                accessibilityLabel="Membership — your level and how to upgrade"
-              >
-                <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
-                  <Diamonds size={18} color={colors.gold} strokeWidth={2} />
-                </View>
-                <Text style={s.growthTitle}>Membership</Text>
-                <Text style={s.growthSub}>Your level</Text>
-              </Touchable>
+            {/* Growth shortcuts — one grouped list, web nav parity */}
+            <View style={s.growthList}>
+              {[
+                {
+                  icon: "trophy-outline",
+                  title: "Leaderboard",
+                  sub: "Reputation rankings",
+                  href: "/leaderboard",
+                  a11y: "Leaderboard — reputation rankings",
+                },
+                {
+                  icon: "wallet-outline",
+                  title: "Affiliate",
+                  sub: "Earn commission on real sales",
+                  href: "/refer",
+                  a11y: "Affiliate programme — earn commission on real sales",
+                },
+                {
+                  icon: "diamond-outline",
+                  title: "Membership",
+                  sub: "Your level and how to upgrade",
+                  href: "/membership",
+                  a11y: "Membership — your level and how to upgrade",
+                },
+              ].map((g, i) => (
+                <Touchable
+                  key={g.href}
+                  style={[s.growthItem, i > 0 && s.growthItemBorder]}
+                  onPress={() => router.push(g.href as never)}
+                  scaleTo={0.985}
+                  accessibilityLabel={g.a11y}
+                >
+                  <View style={s.growthIcon}>
+                    <AppIcon name={g.icon} size={18} color={colors.blue} strokeWidth={2} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.growthTitle}>{g.title}</Text>
+                    <Text style={s.growthSub} numberOfLines={1}>{g.sub}</Text>
+                  </View>
+                  <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
+                </Touchable>
+              ))}
             </View>
 
             {/* Tabs — seven of them, so the row always overflows. EdgeFadeRow adds
@@ -639,7 +648,7 @@ export default function Profile() {
            Settings, and the hamburger read as a navigation drawer that isn't there. */
         actions={
           <GlassHeaderAction
-            name="settings-outline"
+            icon={SettingsGlyph}
             onPress={() => router.push("/settings")}
             label="Settings"
           />
@@ -647,7 +656,7 @@ export default function Profile() {
       />
 
       {profile && userId ? (
-        <EditProfileModal
+        <ProfileEditor
           open={editOpen}
           profile={profile}
           userId={userId}
@@ -1082,7 +1091,9 @@ function EmptyPanel({
 
   return (
     <View style={s.emptyPanel}>
-      <AppIcon name={icon} size={32} color={colors.muted} strokeWidth={1.8} />
+      <View style={s.emptyHalo}>
+        <AppIcon name={icon} size={30} color={colors.blue} strokeWidth={1.8} />
+      </View>
       <Text style={s.emptyBizTitle}>{title}</Text>
       <Text style={s.emptyBizSub}>{sub}</Text>
       {cta && onCta ? (
@@ -1181,382 +1192,6 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/* ─── Edit profile modal ────────────────────────────────────────── */
-
-function EditProfileModal({
-  open,
-  profile,
-  userId,
-  emailFallback,
-  onClose,
-  onSaved,
-}: {
-  open: boolean;
-  profile: PublicProfile;
-  userId: string;
-  emailFallback: string;
-  onClose: () => void;
-  onSaved: (p: PublicProfile) => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const insets = useSafeAreaInsets();
-  const kb = useKeyboardInset();
-  const { patchMe } = useSession();
-
-  const [form, setForm] = useState(profile);
-  const [skillDraft, setSkillDraft] = useState("");
-  const [certDraft, setCertDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setForm({
-        ...profile,
-        email: profile.email || emailFallback,
-      });
-      setSkillDraft("");
-      setCertDraft("");
-    }
-  }, [open, profile, emailFallback]);
-
-  function setField<K extends keyof PublicProfile>(key: K, value: PublicProfile[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
-  }
-
-  function addTag(kind: "skills" | "certifications", raw: string) {
-    const t = raw.trim();
-    if (!t) return;
-    setForm((f) => {
-      const list = f[kind];
-      if (list.some((x) => x.toLowerCase() === t.toLowerCase())) return f;
-      return { ...f, [kind]: [...list, t] };
-    });
-    if (kind === "skills") setSkillDraft("");
-    else setCertDraft("");
-  }
-
-  function removeTag(kind: "skills" | "certifications", value: string) {
-    setForm((f) => ({ ...f, [kind]: f[kind].filter((x) => x !== value) }));
-  }
-
-  async function save() {
-    if (!form.name.trim()) {
-      toastWarn("Name required", "Enter your full name.");
-      return;
-    }
-    setSaving(true);
-    const res = await updateMyProfile(userId, {
-      name: form.name,
-      handle: form.handle,
-      role: form.role,
-      company: form.company,
-      city: form.city,
-      headline: form.headline,
-      about: form.about,
-      phone: form.phone,
-      email: form.email,
-      website: form.website,
-      skills: form.skills,
-      certifications: form.certifications,
-      availableForWork: !!form.availableForWork,
-      // Level fields are locked server-side (staff confirm a paid membership),
-      // so the profile save never sends them.
-    });
-    setSaving(false);
-    if (res.error) {
-      toastError("Could not save", res.error);
-      return;
-    }
-    // City feeds the communities Official slot (the member's district community),
-    // so the app-wide `me` has to carry the new value the moment it is saved —
-    // otherwise that screen keeps resolving the old city, or none, until a reload.
-    patchMe({
-      name: form.name.trim(),
-      avatarUrl: form.avatarUrl || undefined,
-      city: form.city.trim() || undefined,
-    });
-    onSaved({
-      ...form,
-      name: form.name.trim(),
-      handle: form.handle.trim().replace(/^@+/, "").toLowerCase(),
-    });
-  }
-
-  return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {/* Android gets no avoidance from KeyboardAvoidingView inside a Modal —
-          behavior was literally undefined there — so the sheet is lifted by the
-          measured keyboard height instead, on both platforms. */}
-      <View style={[s.editRoot, { paddingBottom: kb }]}>
-        <View style={[s.editTop, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
-          <Touchable
-            onPress={onClose}
-            hitSlop={12}
-            scaleTo={1}
-            dimTo={0.5}
-            accessibilityLabel="Cancel"
-          >
-            <Text style={s.editCancel}>Cancel</Text>
-          </Touchable>
-          <Text style={s.editTitle}>Edit profile</Text>
-          <Touchable
-            onPress={save}
-            disabled={saving}
-            hitSlop={12}
-            scaleTo={1}
-            dimTo={0.5}
-            haptics="success"
-            accessibilityLabel="Save profile"
-          >
-            <Text style={[s.editSave, saving && { opacity: 0.5 }]}>
-              {saving ? "Saving…" : "Save"}
-            </Text>
-          </Touchable>
-        </View>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.editBody} keyboardShouldPersistTaps="handled">
-          <Text style={s.editSub}>Personal details shown on your public profile</Text>
-
-          {/* Photos — crop + upload, exact web sizes (DP 512², cover 1500×500) */}
-          <View style={s.photoBlock}>
-            <PhotoField
-              slot="profile_cover"
-              kind="cover"
-              label="Cover photo"
-              url={form.coverUrl}
-              onChange={(url) => {
-                setField("coverUrl", url);
-                void updateMyProfile(userId, { coverUrl: url });
-              }}
-            />
-            <PhotoField
-              slot="profile_avatar"
-              kind="avatar-circle"
-              label="Profile photo"
-              url={form.avatarUrl}
-              name={form.name}
-              onChange={(url) => {
-                setField("avatarUrl", url);
-                patchMe({ avatarUrl: url });
-                void updateMyProfile(userId, { avatarUrl: url });
-              }}
-            />
-          </View>
-
-          <Field label="Full name">
-            <TextInput
-              style={s.input}
-              value={form.name}
-              onChangeText={(v) => setField("name", v)}
-            />
-          </Field>
-          <Field label="Username">
-            <TextInput
-              style={s.input}
-              autoCapitalize="none"
-              value={form.handle}
-              onChangeText={(v) => setField("handle", v.replace(/^@+/, ""))}
-              placeholder="handle"
-              placeholderTextColor={colors.muted}
-            />
-          </Field>
-          <View style={s.editRow2}>
-            <View style={{ flex: 1 }}>
-              <Field label="Role / title">
-                <TextInput
-                  style={s.input}
-                  value={form.role}
-                  onChangeText={(v) => setField("role", v)}
-                />
-              </Field>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Company">
-                <TextInput
-                  style={s.input}
-                  value={form.company}
-                  onChangeText={(v) => setField("company", v)}
-                />
-              </Field>
-            </View>
-          </View>
-          <Field label="City">
-            <TextInput
-              style={s.input}
-              value={form.city}
-              onChangeText={(v) => setField("city", v)}
-            />
-          </Field>
-          <Field label="Headline">
-            <TextInput
-              style={s.input}
-              value={form.headline}
-              onChangeText={(v) => setField("headline", v)}
-              placeholder="What you help businesses with"
-              placeholderTextColor={colors.muted}
-            />
-          </Field>
-          <Field label="About">
-            <TextInput
-              style={[s.input, s.inputArea]}
-              value={form.about}
-              onChangeText={(v) => setField("about", v)}
-              multiline
-              textAlignVertical="top"
-            />
-          </Field>
-          <View style={s.editRow2}>
-            <View style={{ flex: 1 }}>
-              <Field label="Phone">
-                <TextInput
-                  style={s.input}
-                  value={form.phone}
-                  onChangeText={(v) => setField("phone", v)}
-                  keyboardType="phone-pad"
-                />
-              </Field>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Field label="Email">
-                <TextInput
-                  style={s.input}
-                  value={form.email}
-                  onChangeText={(v) => setField("email", v)}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-              </Field>
-            </View>
-          </View>
-          <Field label="Website">
-            <TextInput
-              style={s.input}
-              value={form.website || ""}
-              onChangeText={(v) => setField("website", v)}
-              autoCapitalize="none"
-              placeholder="example.com"
-              placeholderTextColor={colors.muted}
-            />
-          </Field>
-
-          <View style={s.switchRow}>
-            <Text style={s.fieldLabel}>Available for work / partnerships</Text>
-            <Switch
-              value={!!form.availableForWork}
-              onValueChange={(v) => setField("availableForWork", v)}
-              trackColor={{ true: colors.blue, false: colors.hairline }}
-            />
-          </View>
-
-          {/* Member level — read-only; it changes only when our team confirms
-              a paid membership. The upgrade path lives on /membership. */}
-          <Field label="Member level">
-            {(() => {
-              const stage =
-                JOURNEY_STAGES.find((st) => st.key === (form.uniklifeJourney ?? "boss")) ?? JOURNEY_STAGES[0];
-              const tone = readableOn(stage.color, colors.bg);
-              return (
-                <View style={s.chipWrap}>
-                  <View style={[s.journeyChip, { backgroundColor: tone, borderColor: tone }]}>
-                    <JourneyIcon journey={stage.key} size={13} color="#FFFFFF" />
-                    <Text style={[s.journeyChipText, { color: "#FFFFFF" }]}>{stage.code}</Text>
-                  </View>
-                </View>
-              );
-            })()}
-            <Touchable
-              onPress={() => router.push("/membership" as never)}
-              accessibilityLabel="How to upgrade your member level"
-            >
-              <Text style={[s.journeyHint, { color: colors.blue, fontWeight: "700" }]}>How to upgrade →</Text>
-            </Touchable>
-          </Field>
-
-          <Field label="Skills">
-            <View style={s.chipWrap}>
-              {form.skills.map((sk) => (
-                <Touchable
-                  key={sk}
-                  onPress={() => removeTag("skills", sk)}
-                  style={s.skillChip}
-                  scaleTo={0.9}
-                  accessibilityLabel={`Remove skill ${sk}`}
-                >
-                  <Text style={s.skillChipText}>{sk} ×</Text>
-                </Touchable>
-              ))}
-            </View>
-            <View style={s.tagAdd}>
-              <TextInput
-                style={[s.input, { flex: 1 }]}
-                value={skillDraft}
-                onChangeText={setSkillDraft}
-                placeholder="Add skill"
-                placeholderTextColor={colors.muted}
-                onSubmitEditing={() => addTag("skills", skillDraft)}
-              />
-              <Touchable
-                style={s.tagAddBtn}
-                onPress={() => addTag("skills", skillDraft)}
-                scaleTo={0.94}
-                accessibilityLabel="Add skill"
-              >
-                <Text style={s.tagAddBtnText}>Add</Text>
-              </Touchable>
-            </View>
-          </Field>
-
-          <Field label="Certifications">
-            <View style={s.chipWrap}>
-              {form.certifications.map((c) => (
-                <Touchable
-                  key={c}
-                  onPress={() => removeTag("certifications", c)}
-                  style={s.certChip}
-                  scaleTo={0.9}
-                  accessibilityLabel={`Remove certification ${c}`}
-                >
-                  <Text style={s.certChipText}>{c} ×</Text>
-                </Touchable>
-              ))}
-            </View>
-            <View style={s.tagAdd}>
-              <TextInput
-                style={[s.input, { flex: 1 }]}
-                value={certDraft}
-                onChangeText={setCertDraft}
-                placeholder="Add certification"
-                placeholderTextColor={colors.muted}
-                onSubmitEditing={() => addTag("certifications", certDraft)}
-              />
-              <Touchable
-                style={s.tagAddBtn}
-                onPress={() => addTag("certifications", certDraft)}
-                scaleTo={0.94}
-                accessibilityLabel="Add certification"
-              >
-                <Text style={s.tagAddBtnText}>Add</Text>
-              </Touchable>
-            </View>
-          </Field>
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  return (
-    <View style={s.field}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      {children}
-    </View>
-  );
-}
-
 /* ─── Styles ────────────────────────────────────────────────────── */
 
 const useStyles = createThemedStyles((colors) => ({
@@ -1564,90 +1199,26 @@ const useStyles = createThemedStyles((colors) => ({
 
   heroCard: {
     backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     overflow: "hidden",
   },
-  coverWrap: { height: 128, backgroundColor: colors.softBlue },
-  cover: { width: "100%", height: "100%" },
-  coverFade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 48,
-  },
   heroBody: { paddingHorizontal: 16, paddingBottom: 16 },
-  avatarRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    marginTop: -44,
-  },
-  avatarRing: {
-    borderRadius: 50,
-    borderWidth: 3,
-    borderColor: colors.card,
-    backgroundColor: colors.card,
-  },
-  dpBadge: {
-    position: "absolute",
-    right: 0,
-    bottom: 2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.blue,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.card,
-  },
-  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4, maxWidth: "62%", justifyContent: "flex-end" },
-  softBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.bg,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  outlineBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-  },
-  softBtnText: { fontSize: 12, fontWeight: "700", color: colors.text },
-  primaryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.blue,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  primaryBtnText: { fontSize: 12, fontWeight: "800", color: "#fff" },
+  /* 100px avatar (92 + 4px ring) rides half over the cover. */
+  avatarRow: { marginTop: -50, flexDirection: "row", alignItems: "flex-end" },
 
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: 12,
+    marginTop: 10,
     minWidth: 0,
   },
   name: {
-    fontSize: 22,
-    fontWeight: "900",
+    fontSize: 24,
+    fontWeight: "800",
     color: colors.text,
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1655,48 +1226,42 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 6,
-    marginTop: 6,
+    gap: 8,
+    marginTop: 4,
   },
-  handle: { fontSize: 14, fontWeight: "700", color: colors.blue },
+  handle: { fontSize: 14, fontWeight: "600", color: colors.muted },
   addHandle: {
     fontSize: 14,
     fontWeight: "600",
-    color: colors.muted,
-    textDecorationLine: "underline",
+    color: colors.blue,
   },
   trustPill: {
-    backgroundColor: colors.softBlue,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.blueSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
   trustText: { fontSize: 11, fontWeight: "800", color: colors.blue },
-  levelPill: {
-    backgroundColor: colors.bg,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-  },
-  levelText: { fontSize: 11, fontWeight: "800", color: colors.muted },
   availPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 5,
     backgroundColor: colors.softMint,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
+  availDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green },
   availText: { fontSize: 11, fontWeight: "800", color: colors.green },
   headline: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 19,
-    fontWeight: "600",
-    color: colors.muted,
+    marginTop: 10,
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: "500",
+    color: colors.text,
   },
 
   primaryBizChip: {
@@ -1704,31 +1269,35 @@ const useStyles = createThemedStyles((colors) => ({
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-    backgroundColor: colors.bg,
-    borderRadius: 999,
-    paddingVertical: 5,
-    paddingLeft: 5,
-    paddingRight: 10,
+    gap: 8,
     maxWidth: "100%",
+    paddingVertical: 2,
   },
   primaryBizName: {
-    fontSize: 12,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "700",
     color: colors.text,
-    maxWidth: 140,
+    flexShrink: 1,
   },
+  primaryTagText: { fontSize: 12, fontWeight: "600", color: colors.muted },
   primaryTag: {
     backgroundColor: colors.blueSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
   },
-  primaryTagText: { fontSize: 11, fontWeight: "800", color: colors.blue },
+  primaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.blueSoft,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  primaryBtnText: { fontSize: 13, fontWeight: "800", color: colors.blue },
 
-  metaChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
+  metaChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -1737,20 +1306,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    maxWidth: "48%",
+    maxWidth: "60%",
   },
   chipBrand: { backgroundColor: colors.blueSoft },
-  chipText: { fontSize: 11, fontWeight: "600", color: colors.muted },
+  chipText: { fontSize: 12, fontWeight: "600", color: colors.muted },
 
-  statsRail: {
-    marginTop: 14,
-    flexDirection: "row",
-    backgroundColor: colors.bg,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-    padding: 6,
-  },
   statTile: {
     flex: 1,
     alignItems: "center",
@@ -1769,89 +1329,137 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.muted,
   },
 
-  strengthCard: {
-    marginTop: 8,
-    backgroundColor: colors.card,
+  actionRow: { flexDirection: "row", gap: 8, marginTop: 14, alignItems: "center" },
+  actionPrimaryWrap: { flex: 1.4, borderRadius: 12, overflow: "hidden" },
+  actionPrimary: {
+    height: 40,
     flexDirection: "row",
-    gap: 14,
-    alignItems: "center",
-    padding: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  ring: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 4,
-    borderColor: colors.blue,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.blueSoft,
+    gap: 6,
   },
-  ringText: { fontSize: 12, fontWeight: "900", color: colors.blue },
-  strengthHead: {
+  actionPrimaryText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
+  actionSecondary: {
+    flex: 1,
+    height: 40,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.card,
+  },
+  actionSecondaryText: { fontSize: 14, fontWeight: "700", color: colors.text },
+  actionIcon: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.card,
+  },
+
+  strengthCard: {
+    marginTop: 12,
+    marginHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    padding: 16,
+  },
+  strengthHead: {
+    flexDirection: "row",
+    alignItems: "baseline",
     justifyContent: "space-between",
+    gap: 12,
   },
-  strengthTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
-  improve: { fontSize: 12, fontWeight: "800", color: colors.blue },
-  completeChip: {
-    backgroundColor: colors.softMint,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
+  strengthTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+  strengthPct: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: colors.blue,
+    fontVariant: ["tabular-nums"],
   },
-  completeChipText: { fontSize: 11, fontWeight: "800", color: colors.green },
   progressTrack: {
-    marginTop: 8,
+    marginTop: 10,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.bg,
     overflow: "hidden",
   },
   progressFill: { height: "100%", borderRadius: 3 },
-  tipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  strengthFoot: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  tipRow: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", gap: 6 },
   tipChip: {
     backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  tipText: { fontSize: 12, fontWeight: "600", color: colors.muted },
+  improveBtn: { flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 },
+  improve: { fontSize: 13, fontWeight: "700", color: colors.blue },
+  completeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.softMint,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  tipText: { fontSize: 11, fontWeight: "700", color: colors.muted },
-  strengthDone: { marginTop: 6, fontSize: 11, fontWeight: "500", color: colors.muted },
+  completeChipText: { fontSize: 11, fontWeight: "800", color: colors.green },
+  strengthDone: { flex: 1, fontSize: 12, fontWeight: "500", color: colors.muted },
 
-  growthRow: {
-    flexDirection: "row" as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: colors.bg,
-  },
-  growthCard: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 16,
+  growthList: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    marginBottom: 12,
+    borderRadius: 20,
     backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    gap: 6,
+    overflow: "hidden" as const,
+  },
+  growthItem: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  growthItemBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
   },
   growthIcon: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 2,
+    backgroundColor: colors.blueSoft,
   },
   growthTitle: {
-    fontSize: 14,
-    fontWeight: "800" as const,
+    fontSize: 15,
+    fontWeight: "700" as const,
     color: colors.text,
   },
   growthSub: {
+    marginTop: 1,
     fontSize: 12,
     fontWeight: "500" as const,
     color: colors.muted,
@@ -1871,8 +1479,9 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
     backgroundColor: colors.bg,
   },
+  // Active tab: soft brand tint, not a solid navy slab.
   tabOn: { backgroundColor: colors.blueSoft },
-  tabText: { fontSize: 12, fontWeight: "700", color: colors.muted },
+  tabText: { fontSize: 13, fontWeight: "700", color: colors.muted },
   tabTextOn: { color: colors.blue },
 
   panelStack: { gap: 8, paddingTop: 8 },
@@ -2110,11 +1719,23 @@ const useStyles = createThemedStyles((colors) => ({
 
   emptyPanel: {
     marginHorizontal: 12,
+    marginTop: 8,
     backgroundColor: colors.card,
-    borderRadius: 16,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     padding: 28,
     alignItems: "center",
-    gap: 8,
+    gap: 10,
+  },
+  emptyHalo: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: colors.blueSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
   },
 
   logout: {

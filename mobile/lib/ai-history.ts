@@ -124,11 +124,18 @@ export function historyBucket(iso: string): string {
   return "Previous 30 days";
 }
 
+/** No token for this long and the answer is treated as stalled. */
+export const AI_STREAM_IDLE_MS = 30_000;
+
 /**
  * Ask Unik AI and receive the answer as it is written.
  *
- * Rejects if the stream never starts, so the caller can fall back to the
- * buffered `askUnikAi` — a provider that cannot stream must still answer.
+ * Rejects only if the stream never produced any text, so the caller can fall
+ * back to the buffered `askUnikAi` — a provider that cannot stream must still
+ * answer. Once text has arrived, EVERY ending resolves with what was written:
+ * the `done` event, the body closing without one, a network error, a gateway
+ * `error` event, the caller's abort, or 30 s with no token. `interrupted` is
+ * true for every ending except a proper `done`, so the UI can offer Retry.
  */
 export async function streamAiAnswer(opts: {
   prompt: string;
@@ -136,7 +143,10 @@ export async function streamAiAnswer(opts: {
   /** Key of the named agent answering, or null for the house assistant. */
   agent?: string | null;
   onDelta: (text: string) => void;
-}): Promise<{ text: string; threadId: string | null; refs: AiRef[] }> {
+  /** Abort mid-answer (the composer's stop button). */
+  signal?: AbortSignal;
+  idleMs?: number;
+}): Promise<{ text: string; threadId: string | null; refs: AiRef[]; interrupted: boolean }> {
   if (!supabase) throw new Error("offline");
   const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
   const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -146,69 +156,123 @@ export async function streamAiAnswer(opts: {
   const token = sess.session?.access_token;
   if (!token) throw new Error("not signed in");
 
-  const res = await expoFetch(`${base}/functions/v1/ai-gateway`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: opts.prompt,
-      thread_id: opts.threadId,
-      agent: opts.agent ?? null,
-      stream: true,
-      source: "unik-ai-mobile",
-    }),
-  });
+  const idleMs = opts.idleMs ?? AI_STREAM_IDLE_MS;
+  /* Our own controller, linked to the caller's: the idle watchdog has to be
+     able to cancel the request too, including before the headers arrive. */
+  const ctrl = new AbortController();
+  const onOuterAbort = () => ctrl.abort();
+  if (opts.signal?.aborted) ctrl.abort();
+  opts.signal?.addEventListener("abort", onOuterAbort);
 
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!res.ok || !res.body || !contentType.includes("text/event-stream")) {
-    throw new Error(`stream unavailable (${res.status})`);
-  }
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleReject: ((e: Error) => void) | null = null;
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      ctrl.abort();
+      idleReject?.(new Error("stream idle"));
+    }, idleMs);
+  };
+  /** Any await below can hang on a dead socket; this one cannot. */
+  const guarded = <T,>(p: Promise<T>): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      idleReject = reject;
+      armIdle();
+      p.then(resolve, reject);
+    });
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let full = "";
   let threadId = opts.threadId;
   let refs: AiRef[] = [];
+  let gotDone = false;
+  let cancelReader: (() => void) | null = null;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const raw of lines) {
+  try {
+    const res = await guarded(
+      expoFetch(`${base}/functions/v1/ai-gateway`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt: opts.prompt,
+          thread_id: opts.threadId,
+          agent: opts.agent ?? null,
+          stream: true,
+          source: "unik-ai-mobile",
+        }),
+        signal: ctrl.signal,
+      }),
+    );
+
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok || !res.body || !contentType.includes("text/event-stream")) {
+      throw new Error(`stream unavailable (${res.status})`);
+    }
+
+    const reader = res.body.getReader();
+    cancelReader = () => void reader.cancel().catch(() => {});
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    const handle = (raw: string) => {
       const line = raw.trim();
-      if (!line.startsWith("data:")) continue;
+      if (!line.startsWith("data:")) return;
       const payload = line.slice(5).trim();
-      if (!payload) continue;
+      if (!payload) return;
+      let evt: {
+        delta?: string;
+        done?: boolean;
+        thread_id?: string | null;
+        refs?: AiRef[];
+        error?: string;
+      };
       try {
-        const evt = JSON.parse(payload) as {
-          delta?: string;
-          done?: boolean;
-          thread_id?: string | null;
-          refs?: AiRef[];
-          error?: string;
-        };
-        if (evt.delta) {
-          full += evt.delta;
-          opts.onDelta(evt.delta);
-        }
-        if (evt.error && !full) throw new Error(evt.error);
-        if (evt.done) {
-          if (evt.thread_id) threadId = evt.thread_id;
-          if (Array.isArray(evt.refs)) refs = evt.refs;
-          if (evt.thread_id && evt.thread_id !== opts.threadId) invalidateAiHistory();
-        }
-      } catch (e) {
-        if (!full) throw e;
+        evt = JSON.parse(payload);
+      } catch {
+        return; // a malformed frame is skipped, never fatal
       }
+      if (evt.delta) {
+        full += evt.delta;
+        opts.onDelta(evt.delta);
+      }
+      if (evt.error && !full) throw new Error(evt.error);
+      if (evt.done) {
+        gotDone = true;
+        if (evt.thread_id) threadId = evt.thread_id;
+        if (Array.isArray(evt.refs)) refs = evt.refs;
+        if (evt.thread_id && evt.thread_id !== opts.threadId) invalidateAiHistory();
+      }
+    };
+
+    while (!gotDone) {
+      const { done, value } = await guarded(reader.read());
+      if (done) {
+        buffer += decoder.decode();
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const l of lines) handle(l);
+    }
+    // A final frame without a trailing newline still counts.
+    if (buffer) handle(buffer);
+  } catch (e) {
+    if (!full.trim()) throw e;
+    // Text already on screen: keep it and report the answer as interrupted.
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
+    opts.signal?.removeEventListener("abort", onOuterAbort);
+    if (!gotDone) {
+      ctrl.abort();
+      (cancelReader as (() => void) | null)?.();
     }
   }
 
   if (!full.trim()) throw new Error("empty stream");
-  return { text: full, threadId, refs };
+  if (!gotDone && threadId !== opts.threadId) invalidateAiHistory();
+  return { text: full, threadId, refs, interrupted: !gotDone };
 }

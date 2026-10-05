@@ -15,6 +15,7 @@
  * same grey smudge.
  */
 import { View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   Bullhorn,
   CalendarDays,
@@ -25,7 +26,7 @@ import {
   Wallet,
 } from "reicon-react-native";
 import { AppIcon } from "@/components/ui/app-icon";
-import { alpha, onColor, readableOn } from "@/lib/color";
+import { alpha, mix, onColor, readableOn } from "@/lib/color";
 import { useTheme } from "@/providers/theme-provider";
 
 export type SectionIconId =
@@ -148,6 +149,7 @@ export function SectionIconTile({
   size = 38,
   radius,
   pressed = false,
+  variant = "soft",
 }: {
   id: SectionIconId;
   size?: number;
@@ -155,11 +157,36 @@ export function SectionIconTile({
   radius?: number;
   /** Solid fill + white glyph. Drive this from press-in. */
   pressed?: boolean;
+  /** "soft" (default): glyph on a quiet tint. "gradient": white glyph on a
+      two-stop gradient of the section hue — the premium Explore tile look. */
+  variant?: "soft" | "gradient";
 }) {
   const { colors, isDark } = useTheme();
   const hue = exploreHue(id, colors.card, isDark);
   const Icon = SECTION_ICONS[id];
   const r = radius ?? Math.round(size * 0.32);
+  if (variant === "gradient") {
+    const raw = isDark ? HUES[id].dark : HUES[id].light;
+    const deep = mix(raw, isDark ? "#000000" : "#0B1626", 0.28);
+    return (
+      <LinearGradient
+        colors={pressed ? [deep, raw] : [raw, deep]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: r,
+          borderCurve: "continuous",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: `0 6px 14px ${alpha(raw, isDark ? 0.28 : 0.32)}`,
+        }}
+      >
+        <Icon size={Math.round(size * 0.5)} color="#FFFFFF" />
+      </LinearGradient>
+    );
+  }
   return (
     <View
       style={{

@@ -43,6 +43,7 @@
  *    cost and is gone.
  */
 import { useCallback, useEffect, useMemo } from "react";
+import { gradientFor } from "@/lib/color";
 import { StyleSheet, Text, View, Platform } from "react-native";
 import { Image } from "expo-image";
 import { BlurView } from "expo-blur";
@@ -228,7 +229,7 @@ export function LmsMiniPlayer() {
               {activeLesson.posterUrl ? (
                 <Image source={{ uri: activeLesson.posterUrl }} style={styles.thumb} contentFit="cover" />
               ) : (
-                <LinearGradient colors={[colors.launch, colors.blue]} style={styles.thumbFallback}>
+                <LinearGradient colors={gradientFor(colors.blue)} style={styles.thumbFallback}>
                   <GraduationCap size={16} color="#fff" strokeWidth={2} />
                 </LinearGradient>
               )}

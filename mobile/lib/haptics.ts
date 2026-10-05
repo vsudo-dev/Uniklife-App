@@ -33,7 +33,7 @@
  * Requires the VIBRATE permission, which is present in AndroidManifest.xml.
  * Web is a no-op.
  */
-import { Platform, Vibration } from "react-native";
+import { AppState, Platform, Vibration } from "react-native";
 import * as Haptics from "expo-haptics";
 
 /**
@@ -164,6 +164,10 @@ async function fire(kind: HapticKind): Promise<void> {
  */
 export function haptic(kind: HapticKind = "light") {
   if (!isNative || !enabled) return;
+  // Never buzz from the background. Async work (an XP claim resolving, a
+  // timer, an audio-only lesson still playing) can land after the app was
+  // put away; a vibration with nothing on screen reads as a phantom alert.
+  if (AppState.currentState !== "active") return;
   // Page / segment / notifications: allow slightly closer repeats than selection spam.
   const gap =
     kind === "selection" || kind === "light" || kind === "soft" ? 40 : 80;

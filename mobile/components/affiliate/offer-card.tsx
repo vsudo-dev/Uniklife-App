@@ -7,12 +7,13 @@
  * they stand — not joined, waiting on the programme, waiting on this offer,
  * or cleared to promote — and only one is ever on screen.
  */
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { AppIcon, ArrowRight, Clock, Copy, Send, XCircle } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
+import { AccentChip, GradientIcon, type Vivid } from "@/components/ui/premium";
 import { EarningsDial, Pill } from "@/components/affiliate/kit";
 import {
   commissionLabel,
@@ -41,6 +42,14 @@ const KIND_ICON: Record<OfferWithStanding["kind"], string> = {
   membership: "ribbon-outline",
   programme: "rocket-outline",
   platform: "sparkles-outline",
+};
+
+const KIND_TONE: Record<OfferWithStanding["kind"], Vivid> = {
+  course: "blue",
+  event: "coral",
+  membership: "amber",
+  programme: "violet",
+  platform: "mint",
 };
 
 /** Accent per offer kind, taken from the feature palette — never a literal. */
@@ -107,12 +116,18 @@ export function OfferCard({
       style={s.card}
     >
       <View style={s.head}>
-        <View style={[s.kindChip, { backgroundColor: alpha(accent, 0.13) }]}>
-          <AppIcon name={KIND_ICON[offer.kind]} size={13} color={accent} />
-          <Text style={[s.kindText, { color: accent }]}>{KIND_LABEL[offer.kind]}</Text>
+        <GradientIcon
+          name={KIND_ICON[offer.kind] as ComponentProps<typeof GradientIcon>["name"]}
+          tone={KIND_TONE[offer.kind]}
+          size={44}
+        />
+        <View style={{ flex: 1, gap: 5 }}>
+          <View style={s.headChips}>
+            <Text style={[s.kindText, { color: accent }]}>{KIND_LABEL[offer.kind].toUpperCase()}</Text>
+            {offer.badgeLabel ? <Pill label={offer.badgeLabel} tone={colors.gold} /> : null}
+          </View>
+          <AccentChip label={`Earn ${commissionLabel(offer)}`} tone="mint" icon="cash-outline" />
         </View>
-        {offer.badgeLabel ? <Pill label={offer.badgeLabel} tone={colors.gold} /> : null}
-        <View style={{ flex: 1 }} />
         {offer.priceInr > 0 ? (
           <Text style={s.price}>{formatInr(offer.priceInr)}</Text>
         ) : null}
@@ -278,7 +293,8 @@ const useStyles = createThemedStyles((c) => ({
     padding: 16,
     marginBottom: 14,
   },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 },
+  headChips: { flexDirection: "row", alignItems: "center", gap: 6 },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",

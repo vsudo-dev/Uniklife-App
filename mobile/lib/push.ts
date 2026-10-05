@@ -133,6 +133,12 @@ export async function presentNoticeLocally(notice: LiveNotice): Promise<void> {
         // Carried through to the tap handler so it can route to the right screen.
         data: {
           noticeId: notice.id,
+          // type + actor travel too: without them the tap handler rebuilt the
+          // notice as type "system", so anything not resolved by entity alone
+          // (connection, follow without handle, ai) landed on Home.
+          type: notice.type,
+          actorId: notice.actorId ?? null,
+          actorHandle: notice.actorHandle ?? null,
           entityType: notice.entityType ?? null,
           entityId: notice.entityId ?? null,
         },

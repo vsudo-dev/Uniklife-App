@@ -19,6 +19,15 @@ import {
 } from "react-native";
 import { shareIconFor, ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
+import { useBrandGradient } from "@/components/ui/premium";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import {
+  ProfileAvatar,
+  ProfileCover,
+  ProfileSkeleton,
+  ProfileStatRow,
+  useCoverHeight,
+} from "@/components/profile/profile-premium";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
@@ -96,6 +105,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function PublicProfileScreen() {
   const { colors, isDark } = useTheme();
   const s = useStyles();
+  const brandStops = useBrandGradient();
   const { key } = useLocalSearchParams<{ key: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
@@ -107,6 +117,7 @@ export default function PublicProfileScreen() {
     },
   });
   const H = glassHeaderHeight(insets.top);
+  const coverH = useCoverHeight(H);
 
   /**
    * The whole public profile behind one cache key.
@@ -301,9 +312,8 @@ export default function PublicProfileScreen() {
   if (loading && !profile) {
     return (
       <View style={s.page}>
-        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <ActivityIndicator color={colors.blue} size="large" />
-          <Text style={s.loadingCopy}>Opening profile…</Text>
+        <View accessibilityLabel="Opening profile…" style={{ flex: 1 }}>
+          <ProfileSkeleton coverHeight={coverH} />
         </View>
         <GlassHeader title="Profile" />
       </View>
@@ -370,45 +380,34 @@ export default function PublicProfileScreen() {
         }
       >
         {/* ── Cover hero ── */}
-        <View style={[s.coverWrap, { height: 168 + H }]}>
-          {profile.coverUrl ? (
-            <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
-          ) : (
-            <LinearGradient
-              colors={
-                // Was navy → aubergine → bottle green on dark, and navy → sky
-                // on light. Both now stay inside the palette they start in.
-                isDark
-                  ? [colors.bg, colors.surface, colors.card2]
-                  : [colors.blue, colors.blue, colors.launch]
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={s.cover}
-            />
-          )}
-          <LinearGradient
-            colors={["rgba(0,0,0,0.28)", "transparent", "transparent"]}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
+        <ProfileCover uri={profile.coverUrl} topInset={H} />
 
         {/* ── Identity card ── */}
         <View style={s.identityCard}>
           <View style={s.avatarRow}>
             <View style={s.avatarRing}>
-              <Avatar name={profile.name} uri={profile.avatarUrl} size={92} />
+              <ProfileAvatar name={profile.name} uri={profile.avatarUrl} size={92} />
             </View>
             <View style={s.ctaCompact}>
               <Touchable
                 onPress={onConnect}
                 disabled={connBusy}
+                haptics="medium"
+                accessibilityLabel={connectLabel}
                 style={[
                   s.connectBtn,
                   conn === "connected" && s.connectBtnOn,
                   conn === "requested" && s.connectBtnPending,
                 ]}
               >
+                {conn === "none" || conn === "incoming" ? (
+                  <LinearGradient
+                    colors={brandStops}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
                 {connBusy ? (
                   <ActivityIndicator color={conn === "none" || conn === "incoming" ? "#fff" : colors.blue} size="small" />
                 ) : (
@@ -472,7 +471,7 @@ export default function PublicProfileScreen() {
           <View style={s.nameRow}>
             <Text style={s.name}>{profile.name}</Text>
             {profile.verified ? (
-              <CheckCircle2 size={20} color={colors.blue} strokeWidth={2.2} />
+              <VerifiedBadge size={18} />
             ) : null}
           </View>
 
@@ -556,7 +555,15 @@ export default function PublicProfileScreen() {
               style={s.msgBtn}
               onPress={() => void onMessage()}
               disabled={msgBusy}
+              haptics="medium"
+              accessibilityLabel="Message"
             >
+              <LinearGradient
+                colors={brandStops}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               {msgBusy ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
@@ -566,7 +573,7 @@ export default function PublicProfileScreen() {
                 </>
               )}
             </Touchable>
-            <Touchable style={s.shareBtn} onPress={() => void shareProfile()}>
+            <Touchable style={s.shareBtn} onPress={() => void shareProfile()} accessibilityLabel="Share profile">
               <ShareIcon kind="entity" size={16} color={colors.blue as string} />
               <Text style={s.shareBtnText}>Share</Text>
             </Touchable>
@@ -586,9 +593,16 @@ export default function PublicProfileScreen() {
 
         {/* ── Stats ── */}
         <View style={s.statsGrid}>
-          <StatCard value={String(connectionCount)} label="Connections" />
-          <StatCard value={String(businesses.length)} label="Businesses" />
-          <StatCard value={String(trust.score)} label="Trust" />
+          <View style={{ flex: 1 }}>
+            <ProfileStatRow
+              surface="card"
+              items={[
+                { label: "Connections", value: connectionCount },
+                { label: "Businesses", value: businesses.length },
+                { label: "Trust", value: trust.score },
+              ]}
+            />
+          </View>
         </View>
 
         {/* ── Uniklife journey ── */}
@@ -625,6 +639,10 @@ export default function PublicProfileScreen() {
               <Touchable
                 key={t.id}
                 onPress={() => setTab(t.id)}
+                haptics={on ? null : "selection"}
+                accessibilityRole="tab"
+                accessibilityLabel={t.label}
+                selected={on}
                 style={[s.tab, on && s.tabOn]}
               >
                 <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
@@ -1023,7 +1041,9 @@ function EmptyBlock({
   const s = useStyles();
   return (
     <View style={s.emptyBlock}>
-      <AppIcon name={icon} size={32} color={colors.muted3} strokeWidth={1.8} />
+      <View style={s.emptyHalo}>
+        <AppIcon name={icon} size={28} color={colors.blue} strokeWidth={1.8} />
+      </View>
       <Text style={s.emptyBlockTitle}>{title}</Text>
       <Text style={s.muted}>{sub}</Text>
     </View>
@@ -1095,11 +1115,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 10,
   },
   avatarRing: {
-    borderRadius: 52,
-    borderWidth: 4,
-    borderColor: c.card,
-    backgroundColor: c.card,
-    boxShadow: shadow(0, 3, 8, "#000", 0.12),
+    borderRadius: 60,
   },
   ctaCompact: {
     flexDirection: "row" as const,
@@ -1115,6 +1131,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 999,
+    overflow: "hidden" as const,
     minWidth: 108,
     justifyContent: "center" as const,
   },
@@ -1301,7 +1318,8 @@ const useStyles = createThemedStyles((c) => ({
     gap: 6,
     backgroundColor: c.blue,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 999,
+    overflow: "hidden" as const,
     minHeight: 46,
   },
   msgBtnText: { color: "#fff", fontWeight: "800" as const, fontSize: 14 },
@@ -1313,7 +1331,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 6,
     backgroundColor: c.blueSoft,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 999,
   },
   shareBtnText: { color: c.blue, fontWeight: "800" as const, fontSize: 14 },
   iconAction: {
@@ -1696,7 +1714,15 @@ const useStyles = createThemedStyles((c) => ({
   emptyBlock: {
     alignItems: "center" as const,
     paddingVertical: 28,
-    gap: 8,
+    gap: 10,
+  },
+  emptyHalo: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: c.blueSoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   emptyBlockTitle: {
     fontSize: 14,

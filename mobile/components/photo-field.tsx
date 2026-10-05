@@ -9,7 +9,7 @@ import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { ImageIcon, Camera } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/avatar";
-import { pickCropUpload, type ImageSlot } from "@/lib/image-upload";
+import { pickCropUpload, slotAspect, slotSizeHint, type ImageSlot } from "@/lib/image-upload";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { haptic } from "@/lib/haptics";
@@ -57,13 +57,14 @@ export function PhotoField({
   const radius = kind === "avatar-circle" ? 999 : wide ? 16 : 18;
 
   return (
-    <View style={wide ? undefined : s.tileWrap}>
+    <View style={wide ? s.coverWrap : s.tileWrap}>
       {label ? <Text style={s.label}>{label}</Text> : null}
       <Touchable
         onPress={pick}
         disabled={busy}
         style={[
           wide ? s.cover : s.tile,
+          wide ? { aspectRatio: slotAspect(slot) } : null,
           { borderRadius: radius },
         ]}
         accessibilityRole="button"
@@ -80,21 +81,24 @@ export function PhotoField({
           <Avatar name={name || "?"} size={80} />
         )}
 
-        {/* Camera badge / spinner */}
-        <View style={[s.badge, wide ? s.badgeWide : s.badgeCorner]}>
-          {busy ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : (
-            <Camera size={wide ? 16 : 14} color="#fff" strokeWidth={2.4} />
-          )}
-        </View>
       </Touchable>
+      {/* Camera badge / spinner — a sibling of the clipped tile, not a child,
+          so overflow:hidden and the round radius can never cut it off. */}
+      <View pointerEvents="none" style={[s.badge, wide ? s.badgeWide : s.badgeCorner]}>
+        {busy ? (
+          <ActivityIndicator color="#fff" size="small" />
+        ) : (
+          <Camera size={wide ? 16 : 14} color="#fff" strokeWidth={2.4} />
+        )}
+      </View>
+      {wide ? <Text style={s.hint}>{`Recommended ${slotSizeHint(slot)} · saved as WebP`}</Text> : null}
     </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
-  tileWrap: { alignItems: "flex-start" as const, gap: 6 },
+  tileWrap: { alignItems: "flex-start" as const, gap: 6, alignSelf: "flex-start" as const },
+  coverWrap: { position: "relative" as const },
   label: { fontSize: 12, fontWeight: "700" as const, color: c.muted },
   tile: {
     width: 84,
@@ -116,6 +120,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
+  hint: { marginTop: 6, fontSize: 11, fontWeight: "600" as const, color: c.muted },
   coverEmpty: { alignItems: "center" as const, gap: 4 },
   coverEmptyText: { fontSize: 12, fontWeight: "700" as const, color: c.muted },
   badge: {
@@ -127,7 +132,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.card,
   },
   badgeCorner: {
-    right: -2,
+    right: -4,
     bottom: -2,
     width: 30,
     height: 30,
@@ -135,7 +140,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   badgeWide: {
     right: 10,
-    bottom: 10,
+    bottom: 32,
     width: 34,
     height: 34,
     borderRadius: 17,

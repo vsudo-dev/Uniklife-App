@@ -68,7 +68,7 @@ import {
   type ExploreIllustrationId,
 } from "@/components/ui/explore-illustrations";
 import { SpringPress } from "@/components/ui/tint-icon";
-import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
+import { SectionIconTile, exploreHue, type SectionIconId } from "@/components/ui/section-icons";
 import { router } from "expo-router";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { FONT, GAP, LIST, TEXT, TYPE } from "@/lib/design";
@@ -690,7 +690,10 @@ function SectionHeader({
   const { colors } = useTheme();
   return (
     <View style={s.sectionHead}>
-      <Text style={s.sectionTitle}>{title}</Text>
+      <View style={s.sectionTitleRow}>
+        <View style={[s.sectionAccent, { backgroundColor: colors.blue }]} />
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
       {actionLabel && onAction ? (
         <Touchable
           onPress={onAction}
@@ -728,6 +731,7 @@ function CategoryTile({
   onPress: () => void;
 }) {
   const s = useStyles();
+  const { colors, isDark } = useTheme();
   const reduced = useReducedMotion();
   const [held, setHeld] = useState(false);
   const scale = useSharedValue(1);
@@ -754,7 +758,8 @@ function CategoryTile({
       style={{ width, height }}
     >
       <Animated.View style={[s.tile, { width, height }, motion]}>
-        <SectionIconTile id={tile.iconId} size={50} radius={16} pressed={held} />
+        <View pointerEvents="none" style={[s.tileWash, { backgroundColor: exploreHue(tile.iconId, colors.card, isDark).well }]} />
+        <SectionIconTile id={tile.iconId} size={52} radius={17} pressed={held} variant="gradient" />
         <Text style={s.tileLabel} numberOfLines={1}>
           {tile.title}
         </Text>
@@ -1230,11 +1235,31 @@ const useStyles = createThemedStyles((c) => ({
     flexWrap: "wrap" as const,
     gap: GRID_GAP,
   },
+  tileWash: {
+    position: "absolute" as const,
+    top: -30,
+    right: -30,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+  },
+  sectionTitleRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    flexShrink: 1,
+  },
+  sectionAccent: {
+    width: 4,
+    height: 16,
+    borderRadius: 2,
+  },
   tile: {
-    paddingTop: 13,
+    paddingTop: 14,
     paddingBottom: 11,
     paddingHorizontal: 4,
-    borderRadius: 20,
+    overflow: "hidden" as const,
+    borderRadius: 22,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     alignItems: "center" as const,
@@ -1246,7 +1271,7 @@ const useStyles = createThemedStyles((c) => ({
   tileLabel: {
     fontSize: 12.5,
     lineHeight: 16,
-    fontFamily: FONT.medium,
+    fontFamily: FONT.semibold,
     color: c.text,
     letterSpacing: -0.1,
     textAlign: "center" as const,

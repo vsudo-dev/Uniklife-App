@@ -164,7 +164,7 @@ export function CommandPalette() {
       { key: "c-update", label: "New post", sub: "Share a business update", group: "Create", icon: PenLine, cls: "bg-brand/10 text-brand", run: create("update") },
       ...(surfaces.requirements ? [{ key: "c-rfq", label: "New requirement", sub: "Say what you need", group: "Create", icon: ClipboardList, cls: "bg-market/10 text-market", run: create("requirement") }] : []),
       ...(surfaces.productCreate ? [{ key: "c-product", label: "New product", sub: "Add to your catalogue", group: "Create", icon: Package, cls: "bg-market/10 text-market", run: create("product") }] : []),
-      { key: "c-event", label: "New event", sub: "Host a meetup or webinar", group: "Create", icon: CalendarPlus, cls: "bg-events/10 text-events", run: create("event") },
+      { key: "c-event", label: "New event", sub: "Host a conference, expo or workshop", group: "Create", icon: CalendarPlus, cls: "bg-events/10 text-events", run: create("event") },
       { key: "c-poll", label: "New poll", sub: "Take the market's pulse", group: "Create", icon: Vote, cls: "bg-analytics/10 text-analytics", run: create("poll") },
       ...(surfaces.communities ? [{ key: "c-community", label: "New community", sub: "Start a trusted group", group: "Create", icon: Users, cls: "bg-community/10 text-community", run: create("community") }] : []),
 

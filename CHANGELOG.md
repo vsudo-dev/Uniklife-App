@@ -11,6 +11,135 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 **Status: built and checked locally, NOT live.** Migrations `0280` and `0281` are **not applied**. The edge functions are **not deployed**. No gateway secrets are set. Paid event registration on web now routes to the new enrol flow, so **do not deploy the web app before the backend**.
 
+### Release 1.6.6 (221) — local sideload APK, NOT published
+Fourth test build of the day: Unik AI fixes from testing 1.6.5. Not uploaded to R2, manifest untouched, `runtimeVersion` still 1.6.0.
+
+### Fixed: Unik AI (mobile, feedback on 1.6.5)
+- **Answers froze mid-sentence with Stop stuck on screen.** The stream reader had no timeout, so a stalled upstream (socket open, no data) waited forever; a mid-answer network error also discarded the partial text. `streamAiAnswer` now has a 30 s inactivity watchdog and every ending (done, close, error, malformed frame, timeout, Stop) keeps what was written and resets the composer; cut-off answers show "Answer interrupted · Retry".
+- **"Talk to …" persona pill rendered as a huge grey capsule** — a nested horizontal ScrollView inherited flex-grow inside the bottom-anchored empty state. Now a wrapping row of compact pills.
+- **History drawer stopped ~200 px short** with its retention note over the composer — it now uses an explicit full screen height with the note inside the drawer. Row pencil/trash icons replaced by tap-to-open plus long-press / ⋯ menu (Rename, Delete); the open chat is highlighted.
+- Suggestion cards show up to three lines instead of truncating.
+- Key files: `mobile/app/ai/index.tsx`, `mobile/components/ai-history-sheet.tsx`, `mobile/lib/ai-history.ts`
+
+### Deployed (late 2026-10-05) — backend + web live; payments waiting on keys
+- **Database:** `0280_special_programmes.sql` and `0281_enrol_payments.sql` **applied and pushed**; ledger repaired, `db push --dry-run` reports up to date. 0280 went in during a begin/rollback rehearsal — its own `begin…commit` ended the outer transaction, so it committed for real (atomically, and it was about to be applied anyway). Lesson: rehearse migrations that carry their own transaction control separately. New tables `access_groups`, `access_group_members`, `payment_settings`, `payment_events`, `buyer_referrals` all have RLS on and no anon select. `boss_owned_by_default` stays **false** (owner decision: existing members pay unless given access).
+- **Edge functions deployed:** enrol-checkout, enrol-verify, enrol-payment-webhook, events-payment-webhook, admin-ops, admin-import.
+- **Web deployed** to Cloudflare Workers (version `7e508faa-e9d6-4cd4-b41c-7bbb6f1720a1`); unikbiz.com returns 200.
+- **Paid enrolment and paid event registration fail until gateway secrets are set** (Razorpay / Cashfree / Instamojo), webhook URLs are registered and a sandbox payment is run — owner to add keys. Mobile app changes are NOT shipped (no OTA, no APK publish).
+
+### Release 1.6.5 (220) — local sideload APK, NOT published
+Third on-device test build of the day. Not uploaded to R2, update manifest untouched, `runtimeVersion` still 1.6.0 (bump before public release). No new native dependencies.
+
+### Changed: Unik AI is now a chat-first assistant (mobile)
+Modelled on ChatGPT / Gemini / Claude / Grok mobile, focused on business. The navy hero + module grid dashboard is gone: a greeting with the member's first name, four business suggestion cards and "Talk to {persona}" pills sit above a composer pinned at the bottom. The six modules and four agents moved into a "+" Tools sheet (choosing one sets a chip and pre-fills the prompt instead of sending immediately). History is a left drawer with search, date groups, rename (in-app prompt) and delete. Answers gain a Share action.
+- **Stop now works** — `streamAiAnswer` takes an abort signal; Stop keeps what was written so far, and new chat / opening another thread cancels an in-flight answer so a late reply can't land in the wrong chat.
+- **Regenerate kept the persona's voice only sometimes** — it skipped streaming and answered as plain Unik AI mid-persona; it now uses the same path as a normal send.
+- Earlier keyboard and scroll stability fixes kept.
+- Key files: `mobile/app/ai/index.tsx`, `mobile/components/ai-history-sheet.tsx`, `mobile/lib/ai-history.ts`
+
+### Fixed: mobile (feedback on 1.6.4)
+- **Grey box inside the "You're in" event registration card.** The card kept the base card's Android `elevation` while the registered style made its fill almost transparent; Android draws elevation shadows through translucent fills. Registered state now has no shadow.
+- **Pale ghost strip behind the status bar when scrolling** (event page and every `GlassHeader` screen). The header slid its whole height away, exposing the translucent status-bar band; it now slides only its row and keeps the band covered.
+- **"Could not enroll — this is a paid course" on the Learning page.** The hub's Enrol buttons never checked price and attempted a free enrolment, which the database refused. Paid courses now open the course page with the Enrol sheet (`?enrol=1`); a `purchase_required` result is caught as a backstop. The featured button showed "Bonus" for paid courses — it now shows the real price.
+- User-facing "Enroll" standardised to "Enrol".
+- Key files: `mobile/app/event/[slug].tsx`, `mobile/components/glass-header.tsx`, `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/lib/lms-enroll.ts`, `mobile/lib/lms.ts`
+
+### Release 1.6.4 (219) — local sideload APK, NOT published
+Second on-device test build of the day, carrying the device-feedback round below. Not uploaded to R2, update manifest untouched, `runtimeVersion` still 1.6.0 (bump before any public release — the expo-video PiP patch is native). No new native dependencies in this round.
+
+### Changed: device-feedback round on 1.6.3 (mobile)
+- **One brand fill.** Some surfaces were a heavy navy→dark gradient, others flat navy. Now one treatment everywhere — brand colour with a light sheen (`gradientFor` in `lib/color.ts`, `BrandFill` / `useBrandGradient` in `components/ui/premium.tsx`) — driving primary buttons, chat bubbles/composer, auth, heroes; hand-rolled navy gradients removed. The `vivid*` accents were desaturated (violet now a muted indigo). Note: white on the dark-mode brand blue #1D9BF0 is only ~3:1 — a brand decision, left as is.
+- **LMS colours** moved off loud violet onto the brand blue; amber kept only for XP/streak. **Certificates** are now credential-style cards (seal, issued date, copyable credential ID, Share, View) with an "On the way" group for in-progress courses; no Download because nothing generates a certificate file. **LMS leaderboard**: your-rank card, 2·1·3 podium, clean list.
+- **Profile** rebuilt (research: LinkedIn/Instagram/Threads patterns): 3:1 cover, unclipped avatar badge, one aligned action row, quiet stat row, profile-strength card without the broken ring, shortcuts as one list card, modern settings gear. Other members' profiles share the same pieces.
+- **Edit profile** redesigned (new `components/profile/profile-editor.tsx`): live cover/avatar preview, grouped inset cards, labelled inputs with counts, sticky Save, unsaved-changes guard. Same fields and save payload. Profile cover is now 3:1 so the size hint matches what is shown.
+- **Post composer shows formatting as you type** — bold looks bold, italic looks italic, lists show bullets — with no `**`/`*` markers on screen; the stored text is still the same Markdown the feed renders. Built in JS on a nested-Text input (`lib/rich-compose.ts`, `components/composer/rich-input.tsx`): `react-native-enriched` was the best native option but does not yet support RN 0.86, and Expensify live-markdown cannot hide markers. Limits: bold+italic together not supported (the feed renderer can't nest them), Android may draw italic upright, the counter counts Markdown characters.
+- **Photo picking is now minimal:** picking no longer opens the full-screen editor (crop / zoom / filters / frame styles); media shows as a row of thumbnails with × and a "+" tile, tap to preview. `components/composer/media-editor.tsx` is now unused.
+- **New in-app dialogs** replace native `Alert.alert` and the old confirm sheet everywhere (`components/ui/confirm-dialog.tsx`: confirm / alert / choose / prompt), same on Android and iOS; the ~50 existing `confirm()`/`dialog()` callers inherit it.
+
+### Fixed: mobile
+- **White patch behind "… more" in the feed.** `post-translate.tsx` hard-coded `colors.card` (white) while feed rows sit on `colors.bg`; it now fades into the actual surface.
+- **Grey box behind the active bottom tab** — the translucent "active pill" added earlier; removed.
+- **Renaming an AI conversation did nothing on Android** — it used `Alert.prompt`, which is iOS-only. Now an in-app text prompt on both platforms.
+- Key files: `mobile/lib/theme.ts`, `mobile/lib/color.ts`, `mobile/components/ui/premium.tsx`, `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/components/glass-tab-bar.tsx`, `mobile/components/post-translate.tsx`, `mobile/components/post-card.tsx`, `mobile/app/(tabs)/profile.tsx`, `mobile/app/profile/[key].tsx`, `mobile/components/profile/*`, `mobile/components/photo-field.tsx`, `mobile/app/create/post.tsx`, `mobile/components/composer/format-bar.tsx`, `mobile/components/composer/rich-input.tsx` (new), `mobile/lib/rich-compose.ts` (new), `mobile/components/ui/confirm-dialog.tsx` (new), `mobile/providers/feedback-provider.tsx`, `mobile/components/ai-history-sheet.tsx`
+
+### Fixed: Android back did not close the lesson player settings panel
+- **Cause:** the panel is drawn inside the player, not as a Modal, so nothing routed the back button to it. Inline, back left the lesson; in full screen the player sits in a Modal whose `onRequestClose` took back first and exited full screen.
+- **Fix:** new `mobile/lib/player-back.ts` interceptor stack. The settings panel registers itself while open; both the screen-level back handler and the full-screen Modal ask it first, so back now closes settings and only then falls through.
+- Key files: `mobile/lib/player-back.ts` (new), `mobile/components/player/native-cinema.tsx`, `mobile/components/lesson-player.tsx`
+
+### Added: Cloudflare releases + Supabase/Cloudflare architecture & cost research (docs only)
+- `docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md` now has one scored table of Cloudflare releases **1 Sep – 5 Oct 2026**, each with its concrete use (or not) for Uniklife and a cost note. New highlights: Workers Cache `invalidate()` (makes edge caching safe), search-yes / AI-training-no content signal, 30-day analytics retention, `hash_in_range()` for percentage rollouts. Gap: early-September non-Workers changelog entries may be missing.
+- New `docs/CLOUDFLARE_SUPABASE_ARCHITECTURE_COST_2026-10.md`: keep Postgres, Auth, RLS, edge functions and Realtime in Supabase; use Cloudflare for edge-caching public lists/pages, Analytics Engine for charts, Queues and image resizing later. At 5,000 members both options cost ~US$35–45/month — Cloudflare buys speed and lower DB load, not savings, until ~25k members (~US$110 hybrid vs ~165–213 Supabase-only). Biggest found cost/load driver: `frontend/src/lib/supabase/live.ts` reloads ~25 queries on every window focus.
+- Nothing implemented. Estimates, not measurements — egress and peak realtime connections should be checked on the Supabase Usage page.
+
+### Release 1.6.3 (218) — local sideload APK, NOT published
+Built locally with `assembleSideloadRelease` for on-device testing of everything in today's mobile entries. **Not uploaded to R2, update manifest untouched.** `runtimeVersion` left at 1.6.0 — bump it before any public release, because the expo-video PiP patch is native (an OTA must not reach a 1.6.0 shell expecting it, and vice versa). Version bumped in `android/app/build.gradle` (on disk only, gitignored) and `app.json`.
+
+### Changed: post composer (mobile) + Meetup/Webinar removed (mobile + web)
+- **Formatting toolbar:** the B / I / • / 1. / # letters are now stroke icons in a floating pill with grouped dividers and a lit-up state for formats applied at the cursor; it rides the keyboard frame by frame. Formatting output (`lib/text-format.ts`) unchanged.
+- **Post button** is a gradient with press feedback; the character limit is a filling ring (orange near, red at the limit).
+- **Photo / Video / Poll chips** now sit at the top of the sheet, right after "Posting as" and the audience selector (still also in the bottom bar).
+- **"Meetup" and "Webinar" event categories removed for users** on mobile and web create flows (they were offered to everyone with no staff check). Existing events with those categories still display; the staff admin event manager keeps them.
+- Key files: `mobile/components/composer/format-bar.tsx`, `mobile/app/create/post.tsx`, `mobile/lib/composer.ts`, `frontend/src/components/create/create-sheets.tsx`, `frontend/src/components/layout/command-palette.tsx`
+
+### Changed: mobile redesign, round 2 — leaderboard, affiliate tracker, notifications, enrol, event covers
+**Status: `tsc` clean in mobile/ and frontend/, NOT seen on a device, nothing committed or deployed. No migration needed.**
+- **Leaderboard:** gold hero with counting totals, top-3 podium (gold/silver/bronze rings, trophy), your-rank card plus a sticky rank pill on scroll, top-10 badges. No movement arrows or week/month filters — the data has no previous rank or period.
+- **Affiliate Earnings tab — real progress tracker** (new `components/affiliate/progress-tracker.tsx`): lifetime total with cleared/holding/paid split, this month vs last, "N× course worth" line from the cheapest real course; progress to the real ₹1,000 payout minimum and "clearing soon" dates; round-number milestones (labelled as goals, there are no tiers); 30-day / 6-month earnings chart; clicks → sales → holding → cleared → paid funnel with rates; offers ranked by earnings. **Needs backend for:** signups per link, clicks over time, and history beyond the newest 100 sales (screen says when capped).
+- **Channels unread counts (app):** real per-room badges (99+ cap), bold unread titles, "N unread" in the header, live updates. Uses the existing `conversation_participants.unread_count` that the message trigger already maintains — the web Channels screen already showed it. Falls back to the activity dot if unreadable.
+- **One event cover for desktop and mobile:** 16:9, recommended 1920×1080, everywhere. Mobile had shown 4:3 and both platforms' upload presets cropped event covers to 3:1, so one image looked different on each. Admin uploads are centre-cropped to 1920×1080.
+- **WebP for image uploads:** web converts every raster upload to WebP (it used to keep the original JPG/PNG when WebP wasn't smaller); mobile now tries WebP on iOS too, falling back to JPEG if the iOS encoder refuses. GIF, SVG, video and documents are never converted. The storage gateway already accepted `image/webp` — no deploy needed beyond the normal web/app release.
+- **In-app notifications:** new floating banner (sender avatar + type badge, swipe up to dismiss, auto-dismiss with progress, up to three stacked, one haptic) replaces the plain toast; notifications screen grouped Today / Yesterday / This week / Earlier, All/Unread toggle, tinted unread rows, swipe to clear, skeleton and empty states.
+- **Enrol:** one bottom sheet for course enrol, event registration and membership levels — summary and "What you get", in-button loading, plain-language block reasons (level, access ended, pending payment with cancel, signed out), in-sheet errors with retry, success tick with the next step. Paid items hand over to the same checkout; the payment-return screen got a success animation. Previously one tap acted instantly and every outcome was a disappearing toast. **The web course page still has that old behaviour** (not changed).
+
+### Fixed: mobile notifications
+- **Message notifications opened the sender's profile instead of the chat.** The trigger writes them as entity `chat`, which the router had no case for, so it fell back to the profile.
+- **Tapping a notification in the system tray lost its type and sender**, so many landed on Home. The push payload now carries both.
+- **Tapping a tray notification that launched the app went nowhere** — it arrived before the listener existed. The launch tap is now picked up.
+- Leftover quote notices from the removed marketplace were tappable dead ends; now hidden. Opening a notice from the banner or tray now marks it read.
+
+### Key files (round 2)
+- `mobile/app/leaderboard/index.tsx`, `mobile/app/refer/index.tsx`, `mobile/components/affiliate/progress-tracker.tsx` (new)
+- `mobile/lib/rooms.ts`, `mobile/app/channels.tsx`
+- `mobile/app/event/[slug].tsx`, `mobile/app/events/index.tsx`, `mobile/lib/image-upload.ts`, `mobile/lib/image-compress.ts`, `mobile/lib/tracker.tsx`, `mobile/components/photo-field.tsx`, `frontend/src/lib/image-presets.ts`, `frontend/src/lib/image-compress.ts`, `frontend/src/components/admin/event-manager.tsx`
+- `mobile/components/notice-banner.tsx` (new), `mobile/providers/notifications-provider.tsx`, `mobile/lib/notifications.ts`, `mobile/lib/push.ts`, `mobile/app/notifications.tsx`
+- `mobile/components/enrol/enrol-sheet.tsx` (new), `mobile/app/course/[slug].tsx`, `mobile/app/membership.tsx`, `mobile/app/enrol-return.tsx`
+
+### Changed: mobile premium UI/UX redesign (Android + iOS)
+**Status: type-checks clean (`tsc` 0 errors), NOT yet seen on a device, nothing committed.** JS changes can ship by OTA; the PiP fix below needs a new native build.
+
+The colour theme is unchanged; a set of supporting **engagement accents** (`vivid*` blue/violet/coral/mint/amber pairs, tuned per light/dark) was added for heroes, stats, chips and icons, plus shared premium blocks (gradient hero, gradient icon, stat tile, accent chip, section header, card). Same features and data everywhere — presentation only, unless listed under Fixed.
+- **Profiles (own + others):** gradient cover, gradient-ringed avatar, three stat tiles, gradient Edit/Message/Connect pills, skeleton loading. Tapping the Posts stat on your own profile opens the Posts tab.
+- **Settings:** gradient account card with security score, colourful per-section icons, quick-jump chips, new **Danger zone** at the bottom holding Sign out and Delete account (Delete moved out of "Privacy & data").
+- **Events:** featured "Up next / Live now" card, date-badge rows, Live/Today/Free/Going chips; event overview with date badge, countdown, green registered state, coral Register bar; tickets wallet summary and status chips.
+- **Explore / feed / icons:** gradient Explore tiles, refined post cards (pill action buttons, filled active states), feed rail headers, active-tab pill.
+- **Feed motion:** first-appearance fade/rise for posts, optimistic bookmark with spring pop, rolling like/comment counts, "N new posts" pill, smoother hide-on-scroll top bar; all off under reduce-motion.
+- **LMS:** "Continue learning" hero, Streak/XP/Lessons/Courses tiles that count up, course level/completed chips, per-lesson done/locked/current icons; "+N XP" float, completion sparks and streak-rise flame while learning.
+- **Unik AI:** gradient welcome, full-width answers, Copy/Regenerate, composer pinned above the keyboard. **Channels:** your level pinned on top, gradient room avatars, last-activity times (true unread counts need a DB change — rooms have no per-user unread state).
+- **Affiliate:** earnings hero with copyable code, stat tiles, step timeline, offer cards with "Earn …" chip, credit ledger as a timeline.
+- **Directory:** clearer category/district switcher and tiles with counts, richer result cards. Map unchanged (OpenStreetMap).
+- **Business icons:** one shared avatar — the logo when present, otherwise a fixed per-category gradient + icon.
+- **Business page:** premium profile layout — cover, identity card with logo ring, Message/Follow/Call, stat tiles (incl. follower count, fetched before but never shown), then tabs; skeleton load and pull-to-refresh.
+
+### Fixed: mobile
+- **Unik AI screen jumped.** Cause: on edge-to-edge Android the keyboard event arrives only after the keyboard finishes, so the composer snapped up late; padding also swapped at the same moment; every streamed token triggered an animated scroll (and dragged readers back down); the streaming and finished answer used different layouts. Now the composer follows the keyboard frame by frame, auto-scroll only while you're at the bottom, and one stable answer layout.
+- **LMS vibration kept buzzing during lessons.** Cause: the XP card's haptic effect re-ran on every video progress tick (new inline `onDone` each render), re-vibrating and never dismissing. Also: simultaneous awards replaced each other (stale state), haptics could fire with the app in the background, and 25/50/75 % milestones vibrated as hard as finishing a course. Each award now vibrates once, awards queue, haptics only fire while the app is active, milestones are a light tick.
+- **Lesson player chevron opened full screen instead of the mini player.** It was wired to the full-screen toggle; it now minimises to the mini player (still exits full screen when in full screen).
+- **No play/pause in the Android picture-in-picture window.** Cause: expo-video enters PiP with no RemoteActions, and many OEM skins don't derive buttons from the media session. Added rewind 10 s / play-pause / forward 10 s actions via a patch-package patch. **expo-video was linked as a prebuilt AAR, which silently ignores source patches — `expo.autolinking.android.buildFromSource: ["^expo-video$"]` was added to `mobile/package.json` and must stay while the patch exists.** Needs a new native build; iOS shows these controls natively.
+- **Directory:** switching category/district views lost your selection; the map ignored the chosen district; "Open Now" disagreed between list and map; "Near Me" without location measured from the centre of India; Android back left the screen instead of stepping back; the empty-state button cleared the wrong thing.
+- **Business page:** tabs sat above the business's own name; every refocus blanked the page to a spinner.
+
+### Key files
+- `mobile/lib/theme.ts`, `mobile/components/ui/premium.tsx` (new), `mobile/components/ui/feed-motion.tsx` (new), `mobile/components/profile/profile-premium.tsx` (new), `mobile/components/business/business-avatar.tsx` (new)
+- `mobile/app/(tabs)/profile.tsx`, `mobile/app/profile/[key].tsx`, `mobile/app/settings.tsx`, `mobile/components/settings/primitives.tsx`
+- `mobile/app/events/index.tsx`, `mobile/app/event/[slug].tsx`, `mobile/app/tickets/index.tsx`
+- `mobile/app/(tabs)/home.tsx`, `mobile/components/post-card.tsx`, `feed-rails.tsx`, `explore-panel.tsx`, `glass-tab-bar.tsx`, `x-top-bar.tsx`, `ui/section-icons.tsx`
+- `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/components/xp-burst.tsx`, `mobile/lib/haptics.ts`, `mobile/components/lesson-player.tsx`, `mobile/components/player/native-cinema.tsx`, `player-chrome.tsx`
+- `mobile/app/ai/index.tsx`, `ai-history-sheet.tsx`, `ai-markdown.tsx`, `mobile/app/channels.tsx`
+- `mobile/app/refer/index.tsx`, `mobile/components/affiliate/offer-card.tsx`, `ledger.tsx`
+- `mobile/app/directory/index.tsx`, `mobile/app/business/[slug].tsx`, `mobile/app/businesses/index.tsx`
+- `mobile/patches/expo-video+57.0.5.patch` (new), `mobile/package.json` (postinstall patch-package, buildFromSource), `mobile/package-lock.json`
+
 ### Added: special programmes (restricted LMS courses)
 - Staff create a **special programme** (People → Batches & plans → Special programmes) and add people three ways:
   - search and pick them;

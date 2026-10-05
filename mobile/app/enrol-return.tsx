@@ -20,6 +20,11 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { markEnrolReturnScreen, useEnrolRefresh } from "@/lib/use-enrol";
 import { invalidate } from "@/lib/query-cache";
 import { useTheme } from "@/providers/theme-provider";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, { ZoomIn, useReducedMotion } from "react-native-reanimated";
+import { useVivid } from "@/components/ui/premium";
+import { haptic } from "@/lib/haptics";
 
 type Phase = "checking" | "confirmed" | "pending" | "failed" | "none";
 
@@ -35,6 +40,12 @@ export default function EnrolReturnScreen() {
   const [attempt, setAttempt] = useState(0);
 
   markEnrolReturnScreen();
+  const reduce = useReducedMotion();
+  const mint = useVivid("mint");
+  useEffect(() => {
+    if (phase === "confirmed") haptic("success");
+    else if (phase === "failed") haptic("error");
+  }, [phase]);
 
   useEffect(() => {
     let alive = true;
@@ -97,6 +108,11 @@ export default function EnrolReturnScreen() {
             </>
           ) : phase === "confirmed" ? (
             <>
+              <Animated.View entering={reduce ? undefined : ZoomIn.springify().damping(12)}>
+                <LinearGradient colors={mint} style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name="checkmark" size={34} color="#FFFFFF" />
+                </LinearGradient>
+              </Animated.View>
               <Pill label={ticket ? "Ticket confirmed" : "Enrolment confirmed"} tone={colors.events} icon="checkmark-circle-outline" />
               <Text style={s.title}>You&apos;re in</Text>
               <Text style={s.body}>Your access to {what} is ready.</Text>

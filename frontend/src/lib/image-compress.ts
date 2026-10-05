@@ -11,8 +11,9 @@
    Safety rules:
    • Never touch SVG (vector — rasterizing destroys it) or animated GIF
      (canvas keeps only the first frame).
-   • Never INFLATE: if the WebP isn't smaller and we didn't downscale, keep the
-     original file.
+   • Never re-inflate a WebP: if the source is already WebP and re-encoding
+     isn't smaller (and we didn't downscale), keep it. Other formats always
+     come out as WebP.
    • Fail-safe: any decode/encode error returns the original file untouched, so
      an upload never breaks because compression failed.
 --------------------------------------------------------------------------- */
@@ -150,7 +151,9 @@ export async function compressImageToWebp(file: File, opts: CompressOptions = {}
   // smaller (already-optimized small image), keep the working file. For HEIC
   // `work` is the decoded JPEG — never the original HEIC (browsers can't show
   // it), so an iPhone photo always comes out viewable.
-  if (!downscaled && blob.size >= work.size) return work;
+  // Only applies to files that are already WebP — every upload ends up WebP.
+  const alreadyWebp = (work.type || "").toLowerCase() === "image/webp";
+  if (alreadyWebp && !downscaled && blob.size >= work.size) return work;
 
   const baseName = work.name.replace(/\.[^./\\]+$/, "") || "image";
   return new File([blob], `${baseName}.webp`, {
@@ -163,4 +166,52 @@ export async function compressImageToWebp(file: File, opts: CompressOptions = {}
     Convenience for upload paths that also carry videos/docs. */
 export async function maybeCompressImage(file: File, opts?: CompressOptions): Promise<File> {
   return isCompressibleImage(file) ? compressImageToWebp(file, opts) : file;
+}
+
+/**
+ * Center-crop an image to exactly outW × outH (cover-fit, centered — the same
+ * crop `object-cover` shows) and encode it as WebP. Used for fixed-ratio slots
+ * like the 16:9 event banner so one upload looks identical on web and mobile.
+ * Returns null on failure (SVG/GIF, decode error) so the caller can fall back.
+ */
+export async function cropToWebp(file: File, outW: number, outH: number, quality = 0.85): Promise<File | null> {
+  if (typeof document === "undefined" || !isCompressibleImage(file)) return null;
+  let work = file;
+  if (isHeic(file)) {
+    const jpg = await heicToJpegFile(file);
+    if (!jpg) return null;
+    work = jpg;
+  }
+  const source = await decode(work);
+  if (!source) return null;
+  const sw = "naturalWidth" in source ? source.naturalWidth : source.width;
+  const sh = "naturalHeight" in source ? source.naturalHeight : source.height;
+  if (!sw || !sh) {
+    if ("close" in source) source.close();
+    return null;
+  }
+  const target = outW / outH;
+  let cw = sw;
+  let ch = sh;
+  if (sw / sh > target) cw = Math.round(sh * target);
+  else ch = Math.round(sw / target);
+  const sx = Math.round((sw - cw) / 2);
+  const sy = Math.round((sh - ch) / 2);
+  // Never upscale: a smaller source keeps its own (cropped) size.
+  const scale = Math.min(1, outW / cw);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(cw * scale));
+  canvas.height = Math.max(1, Math.round(ch * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    if ("close" in source) source.close();
+    return null;
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source as CanvasImageSource, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+  if ("close" in source) source.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+  if (!blob || blob.size === 0 || blob.type !== "image/webp") return null;
+  const base = work.name.replace(/\.[^./\\]+$/, "") || "image";
+  return new File([blob], `${base}.webp`, { type: "image/webp", lastModified: Date.now() });
 }

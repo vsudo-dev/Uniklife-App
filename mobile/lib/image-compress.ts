@@ -1,10 +1,9 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Platform } from "react-native";
 
 /* ---------------------------------------------------------------------------
    Mobile image compression — downscale oversized photos + re-encode for upload.
 
-   WebP on Android (native encode support); JPEG on iOS (iOS can't encode WebP).
+   WebP on every platform; JPEG only if the native encoder refuses WebP.
    Either way the file is high-quality and much smaller than a raw camera photo.
    Returns null on any failure so the caller uploads the original untouched.
 --------------------------------------------------------------------------- */
@@ -30,16 +29,16 @@ export async function compressImageAsync(
       else ctx.resize({ height: MAX_EDGE });
     }
     const rendered = await ctx.renderAsync();
-    const useWebp = Platform.OS === "android";
-    const result = await rendered.saveAsync({
-      compress: QUALITY,
-      format: useWebp ? SaveFormat.WEBP : SaveFormat.JPEG,
-    });
-    return {
-      uri: result.uri,
-      mime: useWebp ? "image/webp" : "image/jpeg",
-      ext: useWebp ? "webp" : "jpg",
-    };
+    // WebP everywhere (every image upload is WebP). If a platform encoder
+    // refuses it, fall back to JPEG — the mime/ext always follow what was
+    // actually written so the gateway labels the R2 object correctly.
+    try {
+      const result = await rendered.saveAsync({ compress: QUALITY, format: SaveFormat.WEBP });
+      return { uri: result.uri, mime: "image/webp", ext: "webp" };
+    } catch {
+      const result = await rendered.saveAsync({ compress: QUALITY, format: SaveFormat.JPEG });
+      return { uri: result.uri, mime: "image/jpeg", ext: "jpg" };
+    }
   } catch {
     return null;
   }

@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/app-icon";
 import { Stack, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar } from "@/components/avatar";
+import { BusinessAvatar } from "@/components/business/business-avatar";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -157,7 +157,7 @@ export default function BusinessesManage() {
                       )
                     }
                   >
-                    <Avatar name={b.name} uri={b.logoUrl || undefined} size={52} />
+                    <BusinessAvatar name={b.name} logoUrl={b.logoUrl} category={b.category} size={52} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <View style={s.nameRow}>
                         <Text style={s.name} numberOfLines={1}>

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { gradientFor } from "@/lib/color";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -141,7 +142,7 @@ export function AuthShell({
         >
           <AnimatedView style={[styles.brandMotion, brandStyle]}>
             <LinearGradient
-              colors={[colors.blue, colors.launchMid]}
+              colors={gradientFor(colors.blue)}
               style={styles.brandMark}
             >
               <Text style={styles.brandMarkText}>U</Text>

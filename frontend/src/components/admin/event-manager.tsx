@@ -54,6 +54,7 @@ import { handleRichPaste } from "@/lib/rich-paste";
 import type { EventGalleryItem, EventOrgPartner } from "@/lib/mock";
 import { confirmDialog } from "@/lib/confirm";
 import { uploadCmsImage } from "@/lib/cms";
+import { cropToWebp } from "@/lib/image-compress";
 import { eventPath } from "@/lib/events";
 import {
   GST_RATES,
@@ -168,7 +169,10 @@ const blankTicket = (sort: number): DraftTicket => ({
   gstInclusive: true,
 });
 
-const BANNER = { ideal: "1600 × 900", minWidth: 1200, minHeight: 630, ratio: "16:9", maxMb: 4 };
+/* One banner, one ratio: 16:9 everywhere (web hero + cards, mobile event page
+   + featured card). Uploads are center-cropped to 16:9 and saved as WebP, so
+   the stored file is exactly what every surface shows. */
+const BANNER = { ideal: "1920 × 1080", outW: 1920, outH: 1080, minWidth: 1200, minHeight: 630, ratio: "16:9", maxMb: 4 };
 
 async function readImageSize(file: File): Promise<{ w: number; h: number }> {
   return new Promise((resolve) => {
@@ -667,7 +671,7 @@ export function EventManager({
       </Block>
 
       <Block icon={ImagePlus} title="Pictures" desc="The banner is the event's face everywhere; photos and videos show people what the room is like.">
-        <Field label="Banner" hint={`${BANNER.ideal} (${BANNER.ratio}) works best. At least ${BANNER.minWidth}×${BANNER.minHeight}, under ${BANNER.maxMb} MB.`}>
+        <Field label="Banner" hint={`${BANNER.ideal} (${BANNER.ratio}) works best. At least ${BANNER.minWidth}×${BANNER.minHeight}. Other shapes are center-cropped to ${BANNER.ratio} and saved as WebP — the preview below is exactly what the event page shows.`}>
           <div className="space-y-2">
             {form.coverUrl ? (
               <div className="relative overflow-hidden rounded-xl border border-line">
@@ -683,7 +687,7 @@ export function EventManager({
                   <>
                     <Plus className="size-5 text-ink-3" />
                     <span className="text-xs font-bold text-ink">Upload a banner</span>
-                    <span className="text-[11px] text-ink-3">{BANNER.ideal} · JPG or PNG</span>
+                    <span className="text-[11px] text-ink-3">{BANNER.ideal} · 16:9 · saved as WebP</span>
                   </>
                 )}
                 <input
@@ -700,7 +704,8 @@ export function EventManager({
                       return;
                     }
                     setUploading(true);
-                    const { url, error } = await uploadCmsImage(file);
+                    const cropped = await cropToWebp(file, BANNER.outW, BANNER.outH, 0.85);
+                    const { url, error } = await uploadCmsImage(cropped ?? file);
                     setUploading(false);
                     if (error || !url) return toast(error || "Upload failed", "danger");
                     set("coverUrl", url);

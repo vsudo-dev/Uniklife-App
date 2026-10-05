@@ -25,6 +25,8 @@ import { useTheme } from "@/providers/theme-provider";
 import { useSession } from "@/providers/session-provider";
 import { fetchMyTickets, type EventTicket } from "@/lib/event-tickets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import { AccentChip, GradientHero, GradientIcon, useVivid } from "@/components/ui/premium";
 
 function whenLabel(iso: string | null): string {
   if (!iso) return "Date to be announced";
@@ -68,7 +70,7 @@ export default function MyTicketsScreen() {
       >
         {tickets === null ? null : tickets.length === 0 ? (
           <View style={s.empty}>
-            <Ticket size={28} color={colors.muted} strokeWidth={1.8} />
+            <GradientIcon name="ticket" tone="coral" size={64} />
             <Text style={s.emptyTitle}>No tickets yet</Text>
             <Text style={s.emptyBody}>
               When you register for an event, your ticket appears here — ready to be
@@ -76,11 +78,23 @@ export default function MyTicketsScreen() {
             </Text>
           </View>
         ) : (
-          tickets.map((t, i) => (
+          <>
+          <GradientHero tone="coral" style={s.hero}>
+            <View style={s.heroRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.heroCount}>{tickets.length}</Text>
+                <Text style={s.heroLabel}>{tickets.length === 1 ? "ticket in your wallet" : "tickets in your wallet"}</Text>
+              </View>
+              <Ticket size={34} color="#FFFFFF" strokeWidth={1.8} />
+            </View>
+            <Text style={s.heroHint}>Turn up your screen brightness at the door for a first-time scan.</Text>
+          </GradientHero>
+          {tickets.map((t, i) => (
             <Animated.View key={t.ticketId} entering={FadeInUp.delay(i * 60).duration(320)}>
               <TicketCard ticket={t} />
             </Animated.View>
-          ))
+          ))}
+          </>
         )}
       </ScrollView>
 
@@ -98,14 +112,42 @@ function TicketCard({ ticket }: { ticket: EventTicket }) {
 
   const used = ticket.state === "checked_in";
   const dead = ticket.state === "void" || ticket.occurrenceStatus === "cancelled";
+  const coral = useVivid("coral");
+  const start = ticket.startsAt ? new Date(ticket.startsAt) : null;
+  const parts =
+    start && !Number.isNaN(start.getTime())
+      ? { day: String(start.getDate()).padStart(2, "0"), month: start.toLocaleString("en-US", { month: "short" }) }
+      : null;
 
   return (
     <View style={[s.card, dead && s.cardDead]}>
-      {ticket.coverUrl ? (
-        <Image source={{ uri: ticket.coverUrl }} style={s.cover} contentFit="cover" />
-      ) : (
-        <View style={[s.cover, s.coverFallback]} />
-      )}
+      <View style={s.cover}>
+        {ticket.coverUrl ? (
+          <Image source={{ uri: ticket.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        )}
+        <LinearGradient
+          pointerEvents="none"
+          colors={["rgba(0,0,0,0.3)", "rgba(0,0,0,0)"]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={s.coverTop}>
+          {dead ? (
+            <AccentChip label={ticket.occurrenceStatus === "cancelled" ? "Cancelled" : "Not valid"} tone="coral" solid />
+          ) : used ? (
+            <AccentChip label="Checked in" tone="mint" icon="checkmark-circle" solid />
+          ) : (
+            <AccentChip label="Valid ticket" tone="violet" icon="ticket" solid />
+          )}
+          {parts ? (
+            <View style={s.dateBadge}>
+              <Text style={s.dateBadgeDay}>{parts.day}</Text>
+              <Text style={s.dateBadgeMonth}>{parts.month}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
 
       <View style={s.cardBody}>
         <Text style={s.eventTitle} numberOfLines={2}>
@@ -214,19 +256,29 @@ const useStyles = createThemedStyles((colors) => ({
   emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.text, marginTop: 4 },
   emptyBody: { fontSize: 13, lineHeight: 20, color: colors.muted, textAlign: "center" },
 
+  hero: { marginBottom: 2 },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  heroCount: { color: "#FFFFFF", fontSize: 34, lineHeight: 38, fontWeight: "900", letterSpacing: -1 },
+  heroLabel: { color: "rgba(255,255,255,0.9)", fontSize: 13.5, fontWeight: "700" },
+  heroHint: { color: "rgba(255,255,255,0.85)", fontSize: 12, lineHeight: 16, marginTop: 10, fontWeight: "600" },
+
   card: {
     backgroundColor: colors.card,
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
+    elevation: 3,
   },
   cardDead: { opacity: 0.62 },
 
   /* 16:9, matching what the composer asks admins to upload (1600×900). A fixed
      height here would crop the banner differently from every other surface. */
-  cover: { width: "100%", aspectRatio: 16 / 9 },
-  coverFallback: { backgroundColor: colors.card2 },
+  cover: { width: "100%", aspectRatio: 16 / 9, padding: 12 },
+  coverTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  dateBadge: { width: 52, paddingVertical: 5, borderRadius: 14, alignItems: "center", backgroundColor: "rgba(255,255,255,0.95)" },
+  dateBadgeDay: { color: "#0B1626", fontSize: 20, lineHeight: 22, fontWeight: "900" },
+  dateBadgeMonth: { color: "#F43F5E", fontSize: 9.5, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },
 
   cardBody: { padding: 14, gap: 5 },
   eventTitle: { fontSize: 17, fontWeight: "900", color: colors.text, lineHeight: 22 },

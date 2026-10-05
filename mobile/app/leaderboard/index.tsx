@@ -9,20 +9,38 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
+  type TextStyle,
 } from "react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
   FadeInUp,
+  interpolate,
+  Extrapolation,
   useAnimatedScrollHandler,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  runOnJS,
+  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  AccentChip,
+  GradientHero,
+  GradientIcon,
+  PremiumCard,
+  SectionHeader,
+  useVivid,
+  type Vivid,
+} from "@/components/ui/premium";
 import {
   AppIcon,
   Search,
   X,
   Trophy,
-  Sparkles,
 } from "@/components/ui/app-icon";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -153,7 +171,25 @@ export default function LeaderboardScreen() {
     [allRanked, leaders],
   );
 
+  const chipStops = useVivid("blue");
   const scrollY = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+  /* Sticky "your rank" pill: fades in once the You card has scrolled under
+     the header, so your standing stays one glance away down a long board. */
+  const [stickyOn, setStickyOn] = useState(false);
+  useAnimatedReaction(
+    () => scrollY.value > 300,
+    (on, prev) => {
+      if (on !== prev) runOnJS(setStickyOn)(on);
+    },
+  );
+  const stickyStyle = useAnimatedStyle(() => {
+    const p = interpolate(scrollY.value, [260, 320], [0, 1], Extrapolation.CLAMP);
+    return {
+      opacity: p,
+      transform: [{ translateY: reduceMotion ? 0 : (1 - p) * 16 }],
+    };
+  });
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       scrollY.value = event.contentOffset.y;
@@ -190,19 +226,30 @@ export default function LeaderboardScreen() {
           />
         }
       >
-        <View style={s.statsRow}>
-          <StatChip label="Ranked" value={loading && !leaders.length ? null : stats.total} />
-          <StatChip label="Verified" value={loading && !leaders.length ? null : stats.verified} />
-          <StatChip label="Top score" value={loading && !leaders.length ? null : stats.topRep} />
-        </View>
+        <GradientHero tone="amber" style={s.hero}>
+          <View style={s.heroTop}>
+            <View style={s.heroBadge}>
+              <Trophy size={22} color="#FFFFFF" strokeWidth={2.2} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.heroKicker}>LIVE RANKINGS</Text>
+              <Text style={s.heroTitle}>Community leaderboard</Text>
+            </View>
+          </View>
+          <View style={s.heroStats}>
+            <StatChip label="Ranked" value={loading && !leaders.length ? null : stats.total} />
+            <View style={s.heroDivider} />
+            <StatChip label="Verified" value={loading && !leaders.length ? null : stats.verified} />
+            <View style={s.heroDivider} />
+            <StatChip label="Top score" value={loading && !leaders.length ? null : stats.topRep} />
+          </View>
+        </GradientHero>
 
         {you ? (
           <YouCard leader={you} myId={myId} />
         ) : !loading ? (
           <View style={s.climbCard}>
-            <View style={s.climbIcon}>
-              <Trophy size={18} color={colors.muted} strokeWidth={2} />
-            </View>
+            <GradientIcon name="trending-up" tone="mint" size={40} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.climbTitle}>Climb the board</Text>
               <Text style={s.climbCopy}>
@@ -254,6 +301,14 @@ export default function LeaderboardScreen() {
                 selected={selected}
                 accessibilityLabel={`Show ${item.label} leaderboard`}
               >
+                {selected ? (
+                  <LinearGradient
+                    colors={chipStops}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
                 <Text style={[s.chipText, selected && s.chipTextOn]}>
                   {item.label}
                 </Text>
@@ -297,16 +352,15 @@ export default function LeaderboardScreen() {
               <Podium
                 top={[ranked[0], ranked[1], ranked[2]]}
                 myId={myId}
+                reduceMotion={reduceMotion}
               />
             ) : null}
 
             {list.length > 0 ? (
               <View style={s.listBlock}>
-                {showPodium ? (
-                  <Text style={s.listLabel}>
-                    {fullList.length} more
-                  </Text>
-                ) : null}
+                <SectionHeader
+                  title={showPodium ? `Rankings · ${fullList.length} more` : "Rankings"}
+                />
                 <View style={s.rankList}>
                   {list.map((leader, index) => (
                     <StandingRow
@@ -315,6 +369,7 @@ export default function LeaderboardScreen() {
                       index={index}
                       isYou={leader.id === myId}
                       myId={myId}
+                      reduceMotion={reduceMotion}
                     />
                   ))}
                 </View>
@@ -356,6 +411,40 @@ export default function LeaderboardScreen() {
         }
       />
 
+      {you ? (
+        <Animated.View
+          pointerEvents={stickyOn ? "box-none" : "none"}
+          style={[
+            s.sticky,
+            { bottom: Math.max(insets.bottom, 12) + 8 },
+            stickyStyle,
+          ]}
+        >
+          <Touchable
+            style={s.stickyInner}
+            onPress={() =>
+              router.push(
+                profilePath({ id: you.id, handle: you.handle, selfId: myId }) as never,
+              )
+            }
+            haptics="selection"
+            scaleTo={0.97}
+            accessibilityLabel={`Your rank ${you.rank}, ${you.reputation} reputation`}
+          >
+            <LinearGradient
+              colors={chipStops}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={s.stickyRank}>#{you.rank}</Text>
+            <Avatar name={you.name} uri={you.avatarUrl} size={28} />
+            <Text style={s.stickyLabel} numberOfLines={1}>Your rank</Text>
+            <Text style={s.stickyRep}>{you.reputation.toLocaleString("en-IN")} rep</Text>
+          </Touchable>
+        </Animated.View>
+      ) : null}
+
       <PointsGuideSheet
         visible={guideOpen}
         onClose={() => setGuideOpen(false)}
@@ -364,16 +453,47 @@ export default function LeaderboardScreen() {
   );
 }
 
+/** Counter that counts up from 0 on mount (Counter alone starts at its value);
+ *  lands straight on the number when the OS asks for reduced motion. */
+function CountUp({
+  value,
+  style,
+  delay = 0,
+}: {
+  value: number;
+  style?: StyleProp<TextStyle>;
+  delay?: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const [target, setTarget] = useState(reduceMotion ? value : 0);
+  useEffect(() => {
+    if (reduceMotion || delay === 0) {
+      setTarget(value);
+      return;
+    }
+    const id = setTimeout(() => setTarget(value), delay);
+    return () => clearTimeout(id);
+  }, [value, delay, reduceMotion]);
+  return (
+    <Counter
+      value={target}
+      duration={reduceMotion ? 1 : 800}
+      format={(n) => n.toLocaleString("en-IN")}
+      style={style}
+    />
+  );
+}
+
 function StatChip({ label, value }: { label: string; value: number | null }) {
   const s = useStyles();
   return (
     <View style={s.statChip}>
-      <Text style={s.statLabel}>{label}</Text>
       {value == null ? (
         <Text style={s.statValue}>—</Text>
       ) : (
-        <Counter value={value} style={s.statValue} />
+        <CountUp value={value} style={s.statValue} />
       )}
+      <Text style={s.statLabel}>{label}</Text>
     </View>
   );
 }
@@ -389,10 +509,11 @@ function YouCard({
   const s = useStyles();
   const level = fanLevel(leader.fans);
   const milestone = nextMilestone(leader.fans);
+  const youStops = useVivid("violet");
 
   return (
     <Touchable
-      style={s.youCard}
+      style={s.youWrap}
       onPress={() =>
         router.push(
           profilePath({
@@ -406,11 +527,17 @@ function YouCard({
       scaleTo={0.985}
       accessibilityLabel={`Your standing, rank ${leader.rank}, ${leader.reputation} reputation`}
     >
+     <PremiumCard style={s.youCard}>
       <View style={s.youTop}>
-        <View style={s.youRankCol}>
+        <LinearGradient
+          colors={youStops}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={s.youRankCol}
+        >
           <Text style={s.youKicker}>You</Text>
           <Text style={s.youRank}>#{leader.rank}</Text>
-        </View>
+        </LinearGradient>
         <Avatar name={leader.name} uri={leader.avatarUrl} size={44} />
         <View style={s.youCopy}>
           <View style={s.youNameRow}>
@@ -425,14 +552,8 @@ function YouCard({
               "Uniklife member"}
           </Text>
           <View style={s.youPills}>
-            <View style={[s.pill, { backgroundColor: colors.blueSoft }]}>
-              <Text style={[s.pillText, { color: colors.blue }]}>{level.name}</Text>
-            </View>
-            <View style={[s.pill, { backgroundColor: colors.softGold }]}>
-              <Text style={[s.pillText, { color: colors.gold }]}>
-                {leader.reputation} rep
-              </Text>
-            </View>
+            <AccentChip label={level.name} tone="violet" icon="ribbon" />
+            <AccentChip label={`${leader.reputation.toLocaleString("en-IN")} rep`} tone="amber" icon="flash" />
           </View>
         </View>
       </View>
@@ -448,7 +569,7 @@ function YouCard({
           <Meter
             pct={milestone.progress}
             height={6}
-            color={colors.blue}
+            color={youStops[0]}
             trackColor={colors.card2}
             delay={180}
           />
@@ -456,6 +577,7 @@ function YouCard({
       ) : (
         <Text style={s.youTopLevel}>Top level reached</Text>
       )}
+     </PremiumCard>
     </Touchable>
   );
 }
@@ -463,20 +585,33 @@ function YouCard({
 function Podium({
   top,
   myId,
+  reduceMotion,
 }: {
   top: [RankedLeader, RankedLeader, RankedLeader];
   myId: string | null;
+  reduceMotion: boolean;
 }) {
   const s = useStyles();
   const [first, second, third] = top;
   return (
-    <Animated.View entering={FadeInUp.duration(360)} style={s.podium}>
-      <PodiumCol leader={second} place={2} myId={myId} />
-      <PodiumCol leader={first} place={1} myId={myId} champion />
-      <PodiumCol leader={third} place={3} myId={myId} />
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeInUp.duration(360)}
+      style={s.podiumWrap}
+    >
+      <PremiumCard style={s.podium}>
+        <PodiumCol leader={second} place={2} myId={myId} />
+        <PodiumCol leader={first} place={1} myId={myId} champion />
+        <PodiumCol leader={third} place={3} myId={myId} />
+      </PremiumCard>
     </Animated.View>
   );
 }
+
+/* Medal gradients: gold (amber), silver (neutral), bronze (coral). Silver is a
+   fixed pair because the theme has no grey vivid accent. */
+const SILVER: [string, string] = ["#CBD5E1", "#64748B"];
+const PLACE_TONE: Record<1 | 3, Vivid> = { 1: "amber", 3: "coral" };
+const PLACE_HEIGHT: Record<1 | 2 | 3, number> = { 1: 64, 2: 44, 3: 32 };
 
 function PodiumCol({
   leader,
@@ -489,10 +624,9 @@ function PodiumCol({
   myId: string | null;
   champion?: boolean;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
-  const medal =
-    place === 1 ? colors.gold : place === 2 ? colors.muted : colors.orange;
+  const vivid = useVivid(place === 2 ? "blue" : PLACE_TONE[place]);
+  const stops = place === 2 ? SILVER : vivid;
   const isYou = leader.id === myId;
 
   return (
@@ -511,29 +645,50 @@ function PodiumCol({
       haptics="selection"
       accessibilityLabel={`${leader.name}, rank ${place}`}
     >
-      <View
-        style={[
-          s.podiumRing,
-          { borderColor: medal, backgroundColor: alpha(medal, 0.12) },
-        ]}
+      {champion ? (
+        <Ionicons name="trophy" size={22} color={stops[0]} style={s.crown} />
+      ) : null}
+      <LinearGradient
+        colors={stops}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={s.podiumRing}
       >
-        <Avatar
-          name={leader.name}
-          uri={leader.avatarUrl}
-          size={champion ? 64 : 48}
-        />
-        <View style={[s.placeBadge, { backgroundColor: medal }]}>
-          <Text style={[s.placeBadgeText, { color: onColor(medal) }]}>
-            {place}
-          </Text>
+        <View style={s.podiumRingInner}>
+          <Avatar
+            name={leader.name}
+            uri={leader.avatarUrl}
+            size={champion ? 68 : 50}
+          />
         </View>
+        <LinearGradient
+          colors={stops}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={s.placeBadge}
+        >
+          <Text style={s.placeBadgeText}>{place}</Text>
+        </LinearGradient>
+      </LinearGradient>
+      <View style={s.podiumNameRow}>
+        <Text style={[s.podiumName, champion && s.podiumNameChamp]} numberOfLines={1}>
+          {isYou ? "You" : leader.name}
+        </Text>
+        {leader.verified ? <VerifiedBadge size={11} /> : null}
       </View>
-      <Text style={[s.podiumName, champion && s.podiumNameChamp]} numberOfLines={1}>
-        {isYou ? "You" : leader.name}
-      </Text>
-      <Text style={s.podiumRep} numberOfLines={1}>
-        {leader.reputation} rep
-      </Text>
+      <CountUp
+        value={leader.reputation}
+        delay={200 + place * 80}
+        style={[s.podiumRep, { color: stops[0] }]}
+      />
+      <LinearGradient
+        colors={[alpha(stops[0], 0.28), alpha(stops[1], 0.06)]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[s.podiumBase, { height: PLACE_HEIGHT[place] }]}
+      >
+        <Text style={[s.podiumBaseText, { color: stops[0] }]}>{place}</Text>
+      </LinearGradient>
     </Touchable>
   );
 }
@@ -543,19 +698,25 @@ function StandingRow({
   index,
   isYou,
   myId,
+  reduceMotion,
 }: {
   leader: RankedLeader;
   index: number;
   isYou: boolean;
   myId: string | null;
+  reduceMotion: boolean;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
   const topTen = leader.rank <= 10;
+  const topStops = useVivid("amber");
 
   return (
     <Animated.View
-      entering={FadeInDown.delay(Math.min(index * 24, 240)).duration(240)}
+      entering={
+        reduceMotion
+          ? undefined
+          : FadeInDown.delay(Math.min(index * 24, 240)).duration(240)
+      }
     >
       <Touchable
         style={[s.rankRow, isYou && s.rankRowYou]}
@@ -572,16 +733,20 @@ function StandingRow({
         haptics="selection"
         accessibilityLabel={`${leader.name}, rank ${leader.rank}`}
       >
-        <View
-          style={[
-            s.rankBadge,
-            topTen && { backgroundColor: alpha(colors.gold, 0.14) },
-          ]}
-        >
-          <Text style={[s.rankNumber, topTen && { color: colors.gold }]}>
-            {leader.rank}
-          </Text>
-        </View>
+        {topTen ? (
+          <LinearGradient
+            colors={topStops}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={s.rankBadge}
+          >
+            <Text style={[s.rankNumber, { color: "#FFFFFF" }]}>{leader.rank}</Text>
+          </LinearGradient>
+        ) : (
+          <View style={s.rankBadge}>
+            <Text style={s.rankNumber}>{leader.rank}</Text>
+          </View>
+        )}
         <Avatar name={leader.name} uri={leader.avatarUrl} size={40} />
         <View style={s.rankCopy}>
           <View style={s.rankNameRow}>
@@ -596,7 +761,9 @@ function StandingRow({
           </Text>
         </View>
         <View style={s.rankScore}>
-          <Text style={s.rankScoreValue}>{leader.reputation}</Text>
+          <Text style={s.rankScoreValue}>
+            {leader.reputation.toLocaleString("en-IN")}
+          </Text>
           <Text style={s.rankScoreLabel}>REP</Text>
         </View>
       </Touchable>
@@ -685,9 +852,7 @@ function PointsGuideSheet({
         >
           <View style={s.sheetGrabber} />
           <View style={s.sheetHeader}>
-            <View style={s.sheetIcon}>
-              <Sparkles size={20} color={colors.gold} strokeWidth={2.2} />
-            </View>
+            <GradientIcon name="sparkles" tone="amber" size={40} />
             <View style={s.sheetHeaderCopy}>
               <Text style={s.sheetTitle}>How your score grows</Text>
               <Text style={s.sheetSubtitle}>
@@ -747,41 +912,66 @@ function PointsGuideSheet({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  statsRow: {
-    marginHorizontal: 14,
+  hero: { marginHorizontal: 14, padding: 18 },
+  heroTop: {
     flexDirection: "row" as const,
-    gap: 8,
+    alignItems: "center" as const,
+    gap: 12,
+  },
+  heroBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  heroKicker: {
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 10,
+    fontWeight: "800" as const,
+    letterSpacing: 1,
+  },
+  heroTitle: {
+    marginTop: 2,
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "800" as const,
+  },
+  heroStats: {
+    marginTop: 16,
+    paddingVertical: 10,
+    borderRadius: 16,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  heroDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: "stretch" as const,
+    backgroundColor: "rgba(255,255,255,0.35)",
   },
   statChip: {
     flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    alignItems: "center" as const,
   },
   statLabel: {
-    color: c.muted,
+    marginTop: 1,
+    color: "rgba(255,255,255,0.85)",
     fontSize: 11,
     fontWeight: "600" as const,
   },
   statValue: {
-    marginTop: 2,
-    color: c.text,
-    fontSize: 18,
+    color: "#FFFFFF",
+    fontSize: 20,
     fontWeight: "800" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
+  youWrap: { marginHorizontal: 14, marginTop: 12 },
   youCard: {
-    marginHorizontal: 14,
-    marginTop: 12,
     padding: 14,
-    borderRadius: 20,
     borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.blue, 0.28),
+    borderColor: alpha(c.vividViolet, 0.35),
   },
   youTop: {
     flexDirection: "row" as const,
@@ -789,21 +979,22 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
   },
   youRankCol: {
-    width: 44,
+    width: 52,
+    paddingVertical: 8,
+    borderRadius: 14,
     alignItems: "center" as const,
-    paddingTop: 2,
   },
   youKicker: {
-    color: c.blue,
+    color: "rgba(255,255,255,0.85)",
     fontSize: 10,
     fontWeight: "800" as const,
     letterSpacing: 0.6,
     textTransform: "uppercase" as const,
   },
   youRank: {
-    marginTop: 2,
-    color: c.text,
-    fontSize: 22,
+    marginTop: 1,
+    color: "#FFFFFF",
+    fontSize: 18,
     fontWeight: "800" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -936,6 +1127,7 @@ const useStyles = createThemedStyles((c) => ({
     minHeight: 34,
     paddingHorizontal: 14,
     borderRadius: 999,
+    overflow: "hidden" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     backgroundColor: c.card,
@@ -943,8 +1135,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   chipOn: {
-    backgroundColor: c.text,
-    borderColor: c.text,
+    borderColor: "transparent",
   },
   chipText: {
     color: c.muted,
@@ -952,18 +1143,15 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "700" as const,
   },
   chipTextOn: {
-    color: c.bg,
+    color: "#FFFFFF",
   },
+  podiumWrap: { marginHorizontal: 14, marginTop: 14 },
   podium: {
-    marginHorizontal: 14,
-    marginTop: 14,
     paddingHorizontal: 8,
     paddingTop: 18,
-    paddingBottom: 14,
-    borderRadius: 22,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    paddingBottom: 0,
+    borderRadius: 24,
+    overflow: "hidden" as const,
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
     justifyContent: "space-around" as const,
@@ -972,15 +1160,38 @@ const useStyles = createThemedStyles((c) => ({
     flex: 1,
     alignItems: "center" as const,
     minWidth: 0,
-    paddingBottom: 4,
+    paddingHorizontal: 4,
   },
-  podiumColChamp: {
-    paddingBottom: 12,
-  },
+  podiumColChamp: {},
+  crown: { marginBottom: 4 },
   podiumRing: {
     padding: 3,
     borderRadius: 999,
-    borderWidth: 2,
+  },
+  podiumRingInner: {
+    padding: 2,
+    borderRadius: 999,
+    backgroundColor: c.card,
+  },
+  podiumNameRow: {
+    marginTop: 10,
+    maxWidth: "100%",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 3,
+  },
+  podiumBase: {
+    marginTop: 8,
+    alignSelf: "stretch" as const,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  podiumBaseText: {
+    fontSize: 18,
+    fontWeight: "900" as const,
+    opacity: 0.7,
   },
   placeBadge: {
     position: "absolute" as const,
@@ -994,13 +1205,15 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
     borderWidth: 2,
     borderColor: c.card,
+    overflow: "hidden" as const,
   },
   placeBadgeText: {
+    color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "800" as const,
   },
   podiumName: {
-    marginTop: 10,
+    flexShrink: 1,
     color: c.text,
     fontSize: 12,
     fontWeight: "700" as const,
@@ -1013,11 +1226,44 @@ const useStyles = createThemedStyles((c) => ({
   },
   podiumRep: {
     marginTop: 2,
-    color: c.muted,
-    fontSize: 11,
-    fontWeight: "600" as const,
+    fontSize: 13,
+    fontWeight: "800" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
-  listBlock: { marginTop: 16 },
+  listBlock: { marginTop: 20 },
+  sticky: {
+    position: "absolute" as const,
+    left: 14,
+    right: 14,
+    alignItems: "center" as const,
+  },
+  stickyInner: {
+    minHeight: 46,
+    paddingLeft: 14,
+    paddingRight: 16,
+    borderRadius: 999,
+    overflow: "hidden" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    boxShadow: shadow(0, 8, 20, "#000", 0.22),
+  },
+  stickyRank: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  stickyLabel: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 13,
+    fontWeight: "700" as const,
+  },
+  stickyRep: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "800" as const,
+  },
   listLabel: {
     marginHorizontal: 18,
     marginBottom: 8,
@@ -1042,13 +1288,14 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   rankRowYou: {
-    backgroundColor: c.blueSoft,
-    borderColor: alpha(c.blue, 0.32),
+    backgroundColor: alpha(c.vividViolet, 0.1),
+    borderColor: alpha(c.vividViolet, 0.4),
   },
   rankBadge: {
     width: 32,
     height: 32,
     borderRadius: 10,
+    overflow: "hidden" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     backgroundColor: c.card2,

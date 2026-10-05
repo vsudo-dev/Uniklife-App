@@ -79,6 +79,7 @@ function buildConfig(client: SupabaseClient, colors: Record<string, string>): Tr
         compress: async (file) => {
           if (typeof file !== "object" || !("uri" in file)) return file;
           if (!file.type?.startsWith("image/")) return file;
+          if (/gif|svg/i.test(file.type)) return file; // animated / vector: never re-encode
           const out = await compressImageAsync(file.uri);
           return out ? { uri: out.uri, type: out.mime, name: file.name.replace(/\.[^.]+$/, `.${out.ext}`) } : file;
         },

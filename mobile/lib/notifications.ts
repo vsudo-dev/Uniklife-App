@@ -164,6 +164,86 @@ export async function markAllNoticesRead(
   return error ? { error: error.message } : {};
 }
 
+/* ------------------------------ presentation ----------------------------- */
+
+export type NoticeTone = "blue" | "violet" | "coral" | "mint" | "amber";
+
+/** Icon, gradient tone and a fallback title per notice - one map for the banner and the list. */
+export function noticeMeta(n: Pick<LiveNotice, "type" | "entityType">): {
+  icon: string;
+  tone: NoticeTone;
+  label: string;
+} {
+  const et = (n.entityType || "").toLowerCase();
+  if (et === "chat" || et === "message" || et === "conversation")
+    return { icon: "chatbubble-ellipses", tone: "blue", label: "New message" };
+  if (et === "post") return { icon: "heart", tone: "coral", label: "Your post" };
+  switch (n.type) {
+    case "connection":
+      return { icon: "person-add", tone: "blue", label: "New connection" };
+    case "business":
+      return { icon: "briefcase", tone: "amber", label: "Business" };
+    case "event":
+      return { icon: "calendar", tone: "coral", label: "Events" };
+    case "community":
+      return { icon: "people", tone: "mint", label: "Community" };
+    case "security":
+      return { icon: "shield-half", tone: "coral", label: "Security alert" };
+    case "payment":
+      return { icon: "card", tone: "mint", label: "Payments" };
+    case "learning":
+      return { icon: "school", tone: "violet", label: "Learning" };
+    case "ai":
+      return { icon: "sparkles", tone: "violet", label: "AI assistant" };
+    default:
+      return { icon: "notifications", tone: "blue", label: "Uniklife" };
+  }
+}
+
+/** Relative time, recomputed at render so a banner or an old list does not freeze at "just now". */
+export function noticeAgo(iso: string): string {
+  return relTime(iso);
+}
+
+/**
+ * Fill in the actor on a realtime notice.
+ *
+ * The realtime payload is the bare row, so a live banner could only ever say
+ * "New connection" rather than who did it. One small profile read fixes that.
+ */
+export async function hydrateNoticeActor(n: LiveNotice): Promise<LiveNotice> {
+  const sb = supabase;
+  if (!sb || !n.actorId || n.actor) return n;
+  try {
+    const { data } = await sb
+      .from("profiles")
+      .select("name, handle, avatar_url")
+      .eq("id", n.actorId)
+      .maybeSingle();
+    if (!data) return n;
+    const r = data as Row;
+    return {
+      ...n,
+      actor: s(r.name) || undefined,
+      actorHandle: s(r.handle) || undefined,
+      actorAvatar: s(r.avatar_url) || undefined,
+    };
+  } catch {
+    return n;
+  }
+}
+
+/** Mark one notice read (banner tap / tray tap) so the badge stays honest. */
+export async function markNoticeRead(userId: string, id: string): Promise<void> {
+  const sb = supabase;
+  if (!sb || !userId || !/^[0-9a-f-]{36}$/i.test(id)) return;
+  try {
+    await sb.from("notifications").update({ read: true }).eq("id", id).eq("user_id", userId);
+  } catch {
+    /* offline */
+  }
+}
+
 function actorProfileHref(n: Pick<LiveNotice, "actorId" | "actorHandle">): string {
   return profilePath({
     id: n.actorId,
@@ -190,9 +270,18 @@ export function noticeHref(n: LiveNotice): string {
           return `/course/${encodeURIComponent(eid)}`;
         case "post":
           return `/post/${encodeURIComponent(eid)}`;
-        case "enquiry":
+        /* Every message notice is written by trg_notify_message with
+           entity_type = chat and the conversation id. This case was missing, so
+           the switch fell through to the TYPE fallback - and message notices are
+           type connection - which opened the SENDER profile instead of the
+           conversation. */
+        case "chat":
         case "message":
         case "conversation":
+          return /^[0-9a-f-]{36}$/i.test(eid)
+            ? `/chat/${encodeURIComponent(eid)}`
+            : "/messages";
+        case "enquiry":
           return "/messages";
         case "profile":
         case "user":

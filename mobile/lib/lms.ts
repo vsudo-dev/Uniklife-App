@@ -644,7 +644,7 @@ export async function fetchCoursesProgress(
  * ENROLL_TIMEOUT_MS, so a caller's "Enrolling…" flag always clears.
  */
 export async function enrollInCourseResult(userId: string, courseId: string): Promise<EnrollResult> {
-  if (!supabase || !userId || !courseId) return { ok: false, error: "Sign in to enroll." };
+  if (!supabase || !userId || !courseId) return { ok: false, error: "Sign in to enrol." };
   const sb = supabase;
   const timedOut = { data: null, error: { code: "timeout", message: "" } };
   try {
@@ -661,7 +661,7 @@ export async function enrollInCourseResult(userId: string, courseId: string): Pr
     );
     return enrollResultFromError(error);
   } catch (e) {
-    return { ok: false, error: e instanceof Error && e.message ? e.message : "Could not enroll. Try again in a moment." };
+    return { ok: false, error: e instanceof Error && e.message ? e.message : "Could not enrol. Try again in a moment." };
   }
 }
 
@@ -826,7 +826,7 @@ export function lessonLockCopy(
     now?: Date;
   },
 ): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
-  if (!opts.enrolled && !lesson.isPreview) return { label: "Enroll to unlock", kind: "enroll" };
+  if (!opts.enrolled && !lesson.isPreview) return { label: "Enrol to unlock", kind: "enroll" };
   if (!lesson.locked) return null;
   if (lesson.lockReason === "scheduled" && lesson.availableAt) {
     if (cohortNotStarted(opts.cohortStartAt, opts.now)) {

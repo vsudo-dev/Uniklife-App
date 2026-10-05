@@ -22,7 +22,8 @@
     "eas:ship": "eas build --platform all --profile production --auto-submit",
     "eas:preview": "eas build --platform all --profile preview",
     "eas:dev": "eas build --platform all --profile development",
-    "submit:ios": "eas submit --platform ios --profile production --latest"
+    "submit:ios": "eas submit --platform ios --profile production --latest",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -88,6 +89,16 @@
     "babel-preset-expo": "^57.0.3",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.2",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "^expo-video$"
+        ]
+      }
+    }
   }
 }

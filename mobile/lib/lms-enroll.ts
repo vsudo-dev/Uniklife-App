@@ -9,7 +9,10 @@
    database (level gate, paid gate) read as "check your connection".
 --------------------------------------------------------------------------- */
 
-export type EnrollResult = { ok: true; already: boolean } | { ok: false; error: string };
+export type EnrollResult =
+  | { ok: true; already: boolean }
+  /** reason "purchase_required": a paid course — send the member to the Enrol sheet, never toast. */
+  | { ok: false; error: string; reason?: "purchase_required" };
 
 type DbError = { code?: string | null; message?: string | null; hint?: string | null } | null | undefined;
 
@@ -33,18 +36,18 @@ export function enrollResultFromError(error: DbError): EnrollResult {
     return { ok: false, error: "Your access to this special programme has ended." };
   }
   if (hint === "purchase_required" || /purchased/i.test(message)) {
-    return { ok: false, error: "This is a paid course. Tap Enrol to complete your enrolment." };
+    return { ok: false, error: "This is a paid course. Tap Enrol to complete your enrolment.", reason: "purchase_required" };
   }
   if (hint === "level_required" || /not open to/i.test(message)) {
     return { ok: false, error: message || "This course is not open to your member level." };
   }
   if (error.code === "42501") {
-    return { ok: false, error: "You are not allowed to enroll in this course." };
+    return { ok: false, error: "You are not allowed to enrol in this course." };
   }
   if (error.code === "timeout") {
     return { ok: false, error: "The request timed out. Check your connection and try again." };
   }
-  return { ok: false, error: message || "Could not enroll. Try again in a moment." };
+  return { ok: false, error: message || "Could not enrol. Try again in a moment." };
 }
 
 /** Resolve with `fallback` if `p` has not settled within `ms`. */

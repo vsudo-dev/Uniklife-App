@@ -196,3 +196,42 @@ export async function unpin(messageId: string): Promise<{ error: string | null }
   const { error } = await supabase.from("messages").update({ pinned_at: null }).eq("id", messageId);
   return { error: error?.message ?? null };
 }
+
+/* --------------------------------- unread --------------------------------- */
+
+/**
+ * The viewer's unread count per room they are in.
+ *
+ * Nothing new is stored for this: rooms are conversations, and the chat spine
+ * already keeps a per-member counter — `conversation_participants.unread_count`
+ * is bumped by the message trigger (0181, skipping the sender and system
+ * lines) and zeroed by `markConversationRead` when the thread is open. A
+ * second read-marker table for rooms would be a second count to drift.
+ *
+ * Reading only `user_id = me` rows keeps it to the caller's own counters; RLS
+ * (`can_access_conversation`) already limits the rest. Returns null on any
+ * error so the caller can fall back to the activity dot.
+ */
+export async function fetchRoomUnread(ids: string[]): Promise<Record<string, number> | null> {
+  if (!supabase || ids.length === 0) return ids.length === 0 ? {} : null;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth?.user?.id;
+  if (!uid) return null;
+  const { data, error } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id, unread_count")
+    .eq("user_id", uid)
+    .is("left_at", null)
+    .in("conversation_id", ids);
+  if (error) return null;
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { conversation_id: string; unread_count: number | null }[]) {
+    out[r.conversation_id] = Math.max(0, Number(r.unread_count ?? 0));
+  }
+  return out;
+}
+
+/** "99+" past ninety-nine, so a busy room never widens the badge. */
+export function unreadLabel(n: number): string {
+  return n > 99 ? "99+" : String(n);
+}

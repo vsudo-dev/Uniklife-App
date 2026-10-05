@@ -30,7 +30,6 @@ import { Touchable } from "@/components/ui/press";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { MapPin, Search, Users, Video, X } from "@/components/ui/app-icon";
-import { alpha, onColor } from "@/lib/color";
 import {
   eventDateParts,
   eventPath,
@@ -48,6 +47,20 @@ import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { useMiniPlayerInset } from "@/components/lms-mini-player";
+import { LinearGradient } from "expo-linear-gradient";
+import { AccentChip, useVivid } from "@/components/ui/premium";
+
+function isFreeEvent(e: UbEvent): boolean {
+  const p = (e.price || "").trim().toLowerCase();
+  return !p || p === "free" || p === "0" || p === "₹0";
+}
+
+function isTodayEvent(e: UbEvent, now: number): boolean {
+  if (!e.startsAt) return false;
+  const d = new Date(e.startsAt);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.toDateString() === new Date(now).toDateString();
+}
 
 type Tab = "upcoming" | "past";
 type Filter = "all" | "going" | "online" | "in-person";
@@ -67,6 +80,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 export default function EventsScreen() {
   const { colors } = useTheme();
   const s = useStyles();
+  const coral = useVivid("coral");
   const insets = useSafeAreaInsets();
   const miniInset = useMiniPlayerInset();
   const headerHeight = glassHeaderHeight(insets.top, { tabs: true });
@@ -129,6 +143,12 @@ export default function EventsScreen() {
   }
 
   const narrowing = filter !== "all" || query.trim().length > 0;
+  // Featured: the very next upcoming event (prefer one with a cover), only on the unfiltered list.
+  const featured = useMemo(() => {
+    if (tab !== "upcoming" || narrowing) return null;
+    const first = groups[0]?.items ?? [];
+    return first.find((e) => !!e.coverUrl) ?? first[0] ?? null;
+  }, [groups, tab, narrowing]);
 
   return (
     <View style={s.page}>
@@ -183,6 +203,14 @@ export default function EventsScreen() {
                   accessibilityRole="tab"
                   accessibilityLabel={`${f.label} events`}
                 >
+                  {on ? (
+                    <LinearGradient
+                      colors={coral}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[StyleSheet.absoluteFill, { borderRadius: 16 }]}
+                    />
+                  ) : null}
                   <Text style={[s.filterText, on && s.filterTextOn]}>{f.label}</Text>
                 </Touchable>
               );
@@ -214,10 +242,13 @@ export default function EventsScreen() {
           />
         ) : (
           <View style={s.timeline}>
+            {featured ? (
+              <FeaturedEvent event={featured} going={rsvp[featured.id] === "going"} now={now} />
+            ) : null}
             {groups.map((g, gi) => (
               <Animated.View key={g.key} entering={FadeInDown.delay(Math.min(gi, 6) * 40).duration(320)} style={s.day}>
                 <View style={s.dayHead}>
-                  <View style={s.dayDot} />
+                  <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.dayDot} />
                   <Text style={s.dayLabel}>{g.label}</Text>
                   {g.sub ? <Text style={s.daySub}>{g.sub}</Text> : null}
                 </View>
@@ -255,6 +286,7 @@ function EventRow({ event, going, now }: { event: UbEvent; going: boolean; now: 
   const countdown = getEventCountdown(event.startsAt, now);
   const parts = eventDateParts(event);
   const goingCount = event.attendeeCount ?? 0;
+  const coral = useVivid("coral");
 
   return (
     <Touchable
@@ -292,29 +324,83 @@ function EventRow({ event, going, now }: { event: UbEvent; going: boolean; now: 
               <Text style={s.rowGoing}>{goingCount.toLocaleString("en-IN")} going</Text>
             </View>
           ) : null}
-          {countdown.status === "live" ? (
-            <View style={[s.chip, s.chipLive]}>
-              <Text style={[s.chipText, s.chipLiveText]}>Live</Text>
-            </View>
+          {countdown.status === "live" ? <AccentChip label="Live" tone="coral" icon="radio" solid /> : null}
+          {countdown.status !== "live" && isTodayEvent(event, now) ? (
+            <AccentChip label="Today" tone="amber" icon="flash" />
           ) : null}
-          {going ? (
-            <View style={s.chip}>
-              <Text style={s.chipText}>Going</Text>
-            </View>
-          ) : null}
+          {isFreeEvent(event) ? <AccentChip label="Free" tone="mint" /> : null}
+          {going ? <AccentChip label="Going" tone="violet" icon="checkmark-circle" /> : null}
         </View>
       </View>
       <View style={s.thumb}>
         {event.coverUrl ? (
-          <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <>
+            <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <View style={s.dateBadge}>
+              <Text style={s.dateBadgeDay}>{parts.day}</Text>
+              <Text style={s.dateBadgeMonth}>{parts.month}</Text>
+            </View>
+          </>
         ) : (
-          <View style={s.thumbFallback}>
+          <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.thumbFallback}>
             <Text style={s.thumbDay}>{parts.day}</Text>
             <Text style={s.thumbMonth}>{parts.month}</Text>
-          </View>
+          </LinearGradient>
         )}
       </View>
     </Touchable>
+  );
+}
+
+function FeaturedEvent({ event, going, now }: { event: UbEvent; going: boolean; now: number }) {
+  const s = useStyles();
+  const coral = useVivid("coral");
+  const parts = eventDateParts(event);
+  const countdown = getEventCountdown(event.startsAt, now);
+  const online = event.mode === "Online";
+  const place = online ? "Online" : [event.venue, event.city].filter(Boolean).join(", ") || "In person";
+  const goingCount = event.attendeeCount ?? 0;
+  return (
+    <Animated.View entering={FadeInDown.duration(360)}>
+      <Touchable
+        onPress={() => router.push(eventPath(event) as never)}
+        style={s.feat}
+        scaleTo={0.985}
+        haptics="light"
+        accessibilityLabel={`Featured: open ${event.title}`}
+      >
+        {event.coverUrl ? (
+          <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        )}
+        <LinearGradient
+          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.85)"]}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={s.featTop}>
+          <AccentChip label={countdown.status === "live" ? "Live now" : "Up next"} tone="coral" icon="sparkles" solid />
+          <View style={s.featBadge}>
+            <Text style={s.featBadgeDay}>{parts.day}</Text>
+            <Text style={s.featBadgeMonth}>{parts.month}</Text>
+          </View>
+        </View>
+        <View style={s.featBottom}>
+          <Text style={s.featTitle} numberOfLines={2}>
+            {event.title}
+          </Text>
+          <Text style={s.featMeta} numberOfLines={1}>
+            {[event.time, place].filter(Boolean).join("  ·  ")}
+          </Text>
+          <View style={s.featChips}>
+            {isFreeEvent(event) ? <AccentChip label="Free" tone="mint" solid /> : null}
+            {going ? <AccentChip label="You're going" tone="violet" icon="checkmark-circle" solid /> : null}
+            {goingCount > 0 ? <Text style={s.featGoing}>{goingCount.toLocaleString("en-IN")} going</Text> : null}
+          </View>
+        </View>
+      </Touchable>
+    </Animated.View>
   );
 }
 
@@ -342,14 +428,14 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     backgroundColor: c.card,
   },
-  filterOn: { backgroundColor: c.events, borderColor: c.events },
+  filterOn: { borderColor: "transparent", overflow: "hidden" as const },
   filterText: { color: c.muted, fontSize: 12.5, fontWeight: "800" as const },
-  filterTextOn: { color: onColor(c.events) },
+  filterTextOn: { color: "#FFFFFF" },
   skeleton: { paddingHorizontal: 16, paddingTop: 16 },
   timeline: { paddingHorizontal: 16, paddingTop: 18, gap: 22 },
   day: { gap: 10 },
   dayHead: { flexDirection: "row" as const, alignItems: "baseline" as const, gap: 8 },
-  dayDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.events, alignSelf: "center" as const },
+  dayDot: { width: 10, height: 10, borderRadius: 5, alignSelf: "center" as const },
   dayLabel: { color: c.text, fontSize: 15, fontWeight: "900" as const, letterSpacing: -0.2 },
   daySub: { color: c.muted3, fontSize: 12, fontWeight: "600" as const },
   dayBody: {
@@ -368,6 +454,11 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
+    shadowColor: "#0B1626",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 2,
   },
   rowBody: { flex: 1, minWidth: 0, gap: 4 },
   rowTime: { color: c.muted3, fontSize: 12, fontWeight: "700" as const },
@@ -377,12 +468,46 @@ const useStyles = createThemedStyles((c) => ({
   rowPlace: { flex: 1, color: c.muted3, fontSize: 12.5, fontWeight: "600" as const },
   rowChips: { flexDirection: "row" as const, alignItems: "center" as const, flexWrap: "wrap" as const, gap: 8, marginTop: 2 },
   rowGoing: { color: c.muted, fontSize: 12, fontWeight: "700" as const },
-  chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: alpha(c.events, 0.12) },
-  chipText: { color: c.events, fontSize: 10.5, fontWeight: "800" as const },
-  chipLive: { backgroundColor: alpha(c.green, 0.14) },
-  chipLiveText: { color: c.green },
-  thumb: { width: 84, height: 84, borderRadius: 14, overflow: "hidden" as const, backgroundColor: c.card2 },
-  thumbFallback: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.1) },
-  thumbDay: { color: c.events, fontSize: 22, fontWeight: "900" as const, letterSpacing: -0.5 },
-  thumbMonth: { color: c.events, fontSize: 10, fontWeight: "800" as const, letterSpacing: 1, textTransform: "uppercase" as const },
+  thumb: { width: 92, height: 108, borderRadius: 16, overflow: "hidden" as const, backgroundColor: c.card2 },
+  thumbFallback: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const },
+  thumbDay: { color: "#FFFFFF", fontSize: 30, fontWeight: "900" as const, letterSpacing: -0.8 },
+  thumbMonth: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" as const, letterSpacing: 1, textTransform: "uppercase" as const },
+  dateBadge: {
+    position: "absolute" as const,
+    top: 6,
+    left: 6,
+    minWidth: 38,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: "center" as const,
+    backgroundColor: c.card,
+  },
+  dateBadgeDay: { color: c.text, fontSize: 15, lineHeight: 17, fontWeight: "900" as const },
+  dateBadgeMonth: { color: c.muted, fontSize: 9, fontWeight: "800" as const, letterSpacing: 0.8, textTransform: "uppercase" as const },
+  feat: {
+    aspectRatio: 16 / 9, // same crop as the event page + web cards
+    minHeight: 200,
+    borderRadius: 24,
+    borderCurve: "continuous" as const,
+    overflow: "hidden" as const,
+    padding: 16,
+    justifyContent: "space-between" as const,
+    backgroundColor: c.card2,
+  },
+  featTop: { flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "flex-start" as const },
+  featBadge: {
+    width: 54,
+    paddingVertical: 6,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    backgroundColor: "rgba(255,255,255,0.94)",
+  },
+  featBadgeDay: { color: "#0B1626", fontSize: 22, lineHeight: 24, fontWeight: "900" as const },
+  featBadgeMonth: { color: "#F43F5E", fontSize: 10, fontWeight: "900" as const, letterSpacing: 1, textTransform: "uppercase" as const },
+  featBottom: { gap: 6 },
+  featTitle: { color: "#FFFFFF", fontSize: 22, lineHeight: 27, fontWeight: "900" as const, letterSpacing: -0.4 },
+  featMeta: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "700" as const },
+  featChips: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, flexWrap: "wrap" as const },
+  featGoing: { color: "rgba(255,255,255,0.9)", fontSize: 12, fontWeight: "800" as const },
 }));

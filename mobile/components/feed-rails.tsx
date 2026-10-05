@@ -51,7 +51,7 @@ function RailShell({
       <View style={s.head}>
         <View style={s.headLeft}>
           <View style={s.headIcon}>
-            <AppIcon name={icon} size={16} color={colors.muted} strokeWidth={2} />
+            <AppIcon name={icon} size={17} color={colors.blue} weight="filled" strokeWidth={2} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.title}>{title}</Text>
@@ -59,7 +59,9 @@ function RailShell({
           </View>
         </View>
         <Touchable hitSlop={8} onPress={onSeeAll}>
-          <Text style={s.seeAll}>See all</Text>
+          <View style={s.seeAllPill}>
+            <Text style={s.seeAll}>See all</Text>
+          </View>
         </Touchable>
       </View>
       {children}
@@ -273,9 +275,15 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.bg,
+    backgroundColor: colors.softBlue,
   },
-  title: { color: colors.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
+  seeAllPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: colors.softBlue,
+  },
+  title: { color: colors.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.3 },
   sub: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: "500" },
   seeAll: { color: colors.blue, fontSize: 12, fontWeight: "800" },
 

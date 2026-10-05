@@ -8,9 +8,20 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  Easing,
+  FadeOut,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withTiming,
+  type EntryAnimationsValues,
+  type SharedValue,
 } from "react-native-reanimated";
+import { ArrowUp } from "@/components/ui/app-icon";
 import {
   Calendar,
   Image as Image2,
@@ -479,6 +490,44 @@ export default function Home() {
     [pane, barHidden, prevY, scrollY, sysScrollY, feedY, exploreY, activePane],
   );
 
+  /**
+   * "New posts" pill. A background refresh (focus, TTL) can land posts the
+   * reader has not seen while they are deep in the feed; instead of yanking the
+   * list, a pill slides in under the header and jumps to the top on tap — the
+   * X / Threads pattern. Seeded silently on the first payload; hides itself once
+   * the reader is back near the top.
+   */
+  const listRef = useAnimatedRef<Animated.FlatList<FeedPost>>();
+  const knownIds = useRef<Set<string> | null>(null);
+  const [newCount, setNewCount] = useState(0);
+  useEffect(() => {
+    if (!posts.length) return;
+    if (!knownIds.current) {
+      knownIds.current = new Set(posts.map((p) => p.id));
+      return;
+    }
+    let fresh = 0;
+    for (const p of posts) {
+      if (!knownIds.current.has(p.id)) {
+        knownIds.current.add(p.id);
+        fresh += 1;
+      }
+    }
+    if (fresh > 0 && feedY.value > 600) setNewCount((n) => n + fresh);
+  }, [posts, feedY]);
+  useAnimatedReaction(
+    () => feedY.value < 120,
+    (nearTop, was) => {
+      if (nearTop && was === false) runOnJS(setNewCount)(0);
+    },
+  );
+  const jumpToTop = useCallback(() => {
+    haptic("light");
+    setNewCount(0);
+    barHidden.value = 0;
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [barHidden, listRef]);
+
   return (
     <View style={styles.page}>
       <PanePager
@@ -496,6 +545,7 @@ export default function Home() {
         }}
       >
       <Animated.FlatList
+        ref={listRef}
         style={styles.paneFill}
         data={filtered}
         extraData={`${pane}:${filter}:${activePostId ?? "none"}`}
@@ -613,6 +663,7 @@ export default function Home() {
               refreshing={refreshing}
               onRefresh={async () => {
                 haptic("light");
+                setNewCount(0);
                 setRefreshing(true);
                 setShuffleSeed(Math.floor(Math.random() * 1e9));
                 await refreshFeed();
@@ -681,6 +732,16 @@ export default function Home() {
         paneProgress={paneProgress}
       />
 
+      {newCount > 0 && pane === "feed" ? (
+        <NewPostsPill
+          count={newCount}
+          top={headerH + 10}
+          lift={headerH - insets.top}
+          hidden={barHidden}
+          onPress={jumpToTop}
+        />
+      ) : null}
+
       <FeedFilterSheet
         visible={filtersOpen}
         active={filter}
@@ -697,6 +758,86 @@ export default function Home() {
     </View>
   );
 }
+
+const pillIn = (_v: EntryAnimationsValues) => {
+  "worklet";
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: -18 }, { scale: 0.92 }] },
+    animations: {
+      opacity: withTiming(1, { duration: 180 }),
+      transform: [
+        { translateY: withTiming(0, { duration: 340, easing: Easing.bezier(0.2, 0.9, 0.25, 1.15) }) },
+        { scale: withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }) },
+      ],
+    },
+  };
+};
+
+/** Floating "N new posts" pill — follows the header as it slides away. */
+function NewPostsPill({
+  count,
+  top,
+  lift,
+  hidden,
+  onPress,
+}: {
+  count: number;
+  top: number;
+  lift: number;
+  hidden: SharedValue<number>;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const reduce = useReducedMotion();
+  const follow = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: withTiming(hidden.value ? -lift : 0, {
+          duration: reduce ? 0 : 260,
+          easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+        }),
+      },
+    ],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[pillStyles.wrap, { top }, follow]}
+      entering={reduce ? undefined : pillIn}
+      exiting={reduce ? undefined : FadeOut.duration(160)}
+    >
+      <Touchable
+        onPress={onPress}
+        scaleTo={0.94}
+        style={[pillStyles.pill, { backgroundColor: colors.blue }]}
+        accessibilityLabel={`${count} new post${count === 1 ? "" : "s"}. Jump to top.`}
+      >
+        <ArrowUp size={15} color="#fff" strokeWidth={2.4} />
+        <Text style={pillStyles.label}>
+          {count > 9 ? "9+" : count} new post{count === 1 ? "" : "s"}
+        </Text>
+      </Touchable>
+    </Animated.View>
+  );
+}
+
+const pillStyles = StyleSheet.create({
+  wrap: { position: "absolute", left: 0, right: 0, alignItems: "center", zIndex: 20 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  label: { color: "#fff", fontSize: 13, fontWeight: "700" },
+});
 
 function ComposerAction({
   icon: Icon,

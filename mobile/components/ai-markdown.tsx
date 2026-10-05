@@ -83,7 +83,7 @@ function Block({ b, tags }: { b: MdBlock; tags?: boolean }) {
         <View style={s.list}>
           {b.items.map((it, i) => (
             <View key={i} style={s.listRow}>
-              <Text style={[s.marker, { color: colors.ai }]}>
+              <Text style={[s.marker, { color: colors.blue }]}>
                 {b.ordered ? `${i + 1}.` : "•"}
               </Text>
               <Text style={[s.body, s.listText]}>
@@ -124,7 +124,7 @@ function Block({ b, tags }: { b: MdBlock; tags?: boolean }) {
       );
     case "quote":
       return (
-        <View style={[s.quote, { borderLeftColor: colors.ai }]}>
+        <View style={[s.quote, { borderLeftColor: colors.blue }]}>
           <Text style={[s.body, s.quoteText]}>
             <Spans spans={b.spans} tags={tags} />
           </Text>
@@ -152,10 +152,10 @@ export function AiMarkdown({ text, hashtags = false }: { text: string; hashtags?
 
 const useStyles = createThemedStyles((colors) => ({
   wrap: { gap: 8 },
-  body: { color: colors.text, fontSize: 14, lineHeight: 21 },
-  h1: { fontSize: 17, fontWeight: "900", letterSpacing: -0.3, marginTop: 4 },
-  h2: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2, marginTop: 4 },
-  h3: { fontSize: 13.5, fontWeight: "800", marginTop: 2 },
+  body: { color: colors.text, fontSize: 15, lineHeight: 23 },
+  h1: { fontSize: 19, fontWeight: "900", letterSpacing: -0.3, marginTop: 4 },
+  h2: { fontSize: 16.5, fontWeight: "800", letterSpacing: -0.2, marginTop: 4 },
+  h3: { fontSize: 15, fontWeight: "800", marginTop: 2 },
   bold: { fontWeight: "800", color: colors.text },
   italic: { fontStyle: "italic" },
   code: {

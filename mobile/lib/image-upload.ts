@@ -42,7 +42,7 @@ const PRESETS: Record<ImageSlot, Preset> = {
   community_avatar: { aspect: [1, 1], outW: 512, outH: 512, service: "communities", quality: 0.9 },
   community_cover: { aspect: [3, 1], outW: 1500, outH: 500, service: "communities", quality: 0.88 },
   event_logo: { aspect: [1, 1], outW: 512, outH: 512, service: "logos", quality: 0.9 },
-  event_cover: { aspect: [3, 1], outW: 1500, outH: 500, service: "covers", quality: 0.88 },
+  event_cover: { aspect: [16, 9], outW: 1920, outH: 1080, service: "covers", quality: 0.85 },
   product_photo: { aspect: [1, 1], outW: 1200, outH: 1200, service: "products", quality: 0.9 },
   /* A catalogue photograph — square, like a WhatsApp Business catalogue tile. */
   catalogue_item: { aspect: [1, 1], outW: 1200, outH: 1200, service: "catalogue", quality: 0.9 },
@@ -53,6 +53,12 @@ export type PickUploadResult = { url?: string; error?: string; canceled?: boolea
 export function slotAspect(slot: ImageSlot): number {
   const p = PRESETS[slot];
   return p.outW / p.outH;
+}
+
+/** Recommended upload size, e.g. "1920 × 1080 · 16:9" — shown beside the picker. */
+export function slotSizeHint(slot: ImageSlot): string {
+  const p = PRESETS[slot];
+  return `${p.outW} × ${p.outH} · ${p.aspect[0]}:${p.aspect[1]}`;
 }
 
 export async function pickCropUpload(slot: ImageSlot): Promise<PickUploadResult> {

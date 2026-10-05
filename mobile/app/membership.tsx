@@ -1,12 +1,17 @@
 /**
  * Membership — the member's level and how to move up. Mirrors web /membership.
  *
- * Levels are bought offline: the member asks here, our team contacts them with
- * payment details, and staff confirm the payment — only then is the level
- * granted. A member can never change their own level (the database refuses),
- * so this screen only ever asks.
+ * Levels form a ladder (BOSS → UBM → MSGB → SIP → VKM): only the next level
+ * above the member's own can be enrolled in, at its full price. "Enrol" opens
+ * web checkout in the system browser (no gateway SDK in the app — Play policy);
+ * the level is granted server-side when the payment is confirmed, and this
+ * screen refreshes on return and whenever the app comes back to the front.
+ * Older offline requests ("pending") still show here and can be cancelled.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { findOfferSlug } from "@/lib/enrol";
+import { useEnrolCheckout, useOnAppForeground } from "@/lib/use-enrol";
+import { EnrolSheet, type EnrolOutcome } from "@/components/enrol/enrol-sheet";
 import { ActivityIndicator, RefreshControl, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +28,6 @@ import {
   cancelPurchase,
   fetchCatalog,
   myPurchases,
-  requestPurchase,
   type PurchaseCatalog,
   type PurchaseRequest,
   type PurchaseStatus,
@@ -61,7 +65,6 @@ export default function MembershipScreen() {
   const [catalog, setCatalog] = useState<PurchaseCatalog | null>(null);
   const [purchases, setPurchases] = useState<PurchaseRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [justSent, setJustSent] = useState<JourneyKey | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -73,36 +76,45 @@ export default function MembershipScreen() {
   useEffect(() => {
     void load();
   }, [load, signedIn]);
+  useOnAppForeground(() => void load());
+  const { enrol, opening } = useEnrolCheckout(load);
 
   const pendingByLevel = useMemo(() => {
     const m = new Map<string, PurchaseRequest>();
-    for (const p of purchases) if (p.kind === "level" && p.status === "pending" && p.level) m.set(p.level, p);
+    for (const p of purchases)
+      if (p.kind === "level" && (p.status === "pending" || p.status === "awaiting_payment") && p.level && !m.has(p.level))
+        m.set(p.level, p);
     return m;
   }, [purchases]);
 
-  async function onBuy(level: JourneyKey) {
+  /* `quiet`: called from the enrol sheet, which shows the outcome itself. */
+  async function onEnrol(level: JourneyKey, quiet = false): Promise<EnrolOutcome> {
     if (!signedIn) {
-      toastWarn("Sign in required", "Sign in to get a membership level.");
-      return;
+      if (!quiet) toastWarn("Sign in required", "Sign in to enrol in a membership level.");
+      return { kind: "error", message: "Sign in to enrol in a membership level." };
     }
     setBusy(level);
     try {
-      const res = await requestPurchase({ kind: "level", level });
-      if (res.ok) {
-        setJustSent(level);
-        await load();
-      } else toastError("Could not send your request", res.error || "Try again in a moment.");
+      const slug = await findOfferSlug({ level });
+      if (!slug) {
+        if (!quiet) toastError("Not open for enrolment", "This level is not open for enrolment right now.");
+        return { kind: "error", message: "This level is not open for enrolment right now." };
+      }
+      await enrol(slug);
+      return { kind: "handoff" };
     } finally {
       setBusy(null);
     }
   }
+  const [sheetLevel, setSheetLevel] = useState<JourneyKey | null>(null);
+  const sheetStage = sheetLevel ? JOURNEY_STAGES.find((st) => st.key === sheetLevel) : undefined;
+  const sheetOffer = sheetLevel ? catalog?.levels.find((l) => l.level === sheetLevel && l.active) : undefined;
 
   async function onCancel(req: PurchaseRequest) {
     setBusy(req.id);
     try {
       const res = await cancelPurchase(req.id);
       if (res.ok) {
-        if (justSent === req.level) setJustSent(null);
         toastInfo("Request cancelled", "You can ask again any time.");
         await load();
       } else toastError("Could not cancel", res.error || "Try again in a moment.");
@@ -112,8 +124,11 @@ export default function MembershipScreen() {
   }
 
   const statusMeta: Record<PurchaseStatus, { label: string; tone: string }> = {
-    pending: { label: "Payment pending", tone: colors.orange },
-    paid: { label: "Confirmed", tone: colors.events },
+    pending: { label: "Enrolment pending", tone: colors.orange },
+    awaiting_payment: { label: "Enrolment pending", tone: colors.orange },
+    paid: { label: "Enrolment confirmed", tone: colors.events },
+    confirmed: { label: "Enrolment confirmed", tone: colors.events },
+    failed: { label: "Payment not completed", tone: colors.muted },
     cancelled: { label: "Cancelled", tone: colors.muted },
     rejected: { label: "Not approved", tone: colors.danger },
     refunded: { label: "Refunded", tone: colors.muted },
@@ -160,8 +175,8 @@ export default function MembershipScreen() {
           </View>
         </View>
         <Text style={s.intro}>
-          Levels go BOSS → UBM → MSGB → SIP → VKM. Ask for a level below, our team will contact you
-          with payment details, and you&apos;re upgraded as soon as your payment is confirmed.
+          Levels go BOSS → UBM → MSGB → SIP → VKM, one step at a time. Enrol in the next level
+          below; you&apos;re upgraded as soon as your payment is confirmed.
         </Text>
 
         {!catalog ? (
@@ -171,7 +186,10 @@ export default function MembershipScreen() {
         {JOURNEY_STAGES.map((stage) => {
           const offer = catalog?.levels.find((l) => l.level === stage.key && l.active);
           const isCurrent = stage.key === current;
-          const below = journeyRank(stage.key) < journeyRank(current);
+          const rank = journeyRank(stage.key);
+          const below = rank < journeyRank(current);
+          const isNext = rank === journeyRank(current) + 1;
+          const prev = JOURNEY_STAGES.find((st) => journeyRank(st.key) === rank - 1);
           const pending = pendingByLevel.get(stage.key);
           const tone = readableOn(stage.color, colors.bg);
           return (
@@ -190,44 +208,45 @@ export default function MembershipScreen() {
               <Text style={s.unlock}>{unlockCopy(stage.key)}</Text>
 
               {isCurrent ? (
-                <Pill label="Your level" tone={colors.events} icon="checkmark-circle-outline" />
+                <Pill label="✓ Your level" tone={colors.events} icon="checkmark-circle-outline" />
               ) : below ? (
-                <Text style={s.muted}>Included in your level</Text>
-              ) : pending ? (
-                <View style={{ gap: 8 }}>
-                  {justSent === stage.key ? (
-                    <Text style={s.sent}>
-                      Request sent — our team will confirm your payment. You&apos;ll be upgraded once
-                      it&apos;s confirmed. Our team will contact you with payment details.
-                    </Text>
-                  ) : null}
-                  <View style={s.pendingRow}>
-                    <Pill label="Payment pending" tone={colors.orange} icon="time-outline" />
-                    <Touchable
-                      onPress={() => void onCancel(pending)}
-                      disabled={busy === pending.id}
-                      accessibilityLabel={`Cancel ${stage.code} request`}
-                    >
-                      <Text style={s.cancel}>Cancel</Text>
-                    </Touchable>
-                  </View>
+                <Pill label="✓ Included in your level" tone={colors.events} icon="checkmark-circle-outline" />
+              ) : !isNext ? (
+                <View style={s.pendingRow}>
+                  <Pill label={`Unlocks after ${prev?.code ?? "the previous level"}`} tone={colors.muted} icon="lock-closed-outline" />
+                </View>
+              ) : pending?.status === "pending" ? (
+                <View style={s.pendingRow}>
+                  <Pill label="Enrolment pending" tone={colors.orange} icon="time-outline" />
+                  <Touchable
+                    onPress={() => void onCancel(pending)}
+                    disabled={busy === pending.id}
+                    accessibilityLabel={`Cancel ${stage.code} request`}
+                  >
+                    <Text style={s.cancel}>Cancel</Text>
+                  </Touchable>
                 </View>
               ) : offer ? (
-                <BigButton
-                  label={`Get ${stage.code}`}
-                  busy={busy === stage.key}
-                  disabled={!!busy}
-                  onPress={() => onBuy(stage.key)}
-                />
+                <View style={{ gap: 8 }}>
+                  {pending?.status === "awaiting_payment" ? (
+                    <Pill label="Enrolment pending" tone={colors.orange} icon="time-outline" />
+                  ) : null}
+                  <BigButton
+                    label={`Enrol · ${inr(offer.priceInr)}`}
+                    busy={busy === stage.key}
+                    disabled={!!busy || opening}
+                    onPress={() => setSheetLevel(stage.key)}
+                  />
+                </View>
               ) : null}
             </Card>
           );
         })}
 
         <View style={{ height: 8 }} />
-        <SectionHead title="My purchases" />
+        <SectionHead title="My enrolments" />
         {purchases.length === 0 ? (
-          <Text style={s.muted}>Nothing yet. Requests you make show up here.</Text>
+          <Text style={s.muted}>Nothing yet. Enrolments you make show up here.</Text>
         ) : (
           <Card>
             {purchases.map((p, i) => {
@@ -258,6 +277,31 @@ export default function MembershipScreen() {
         )}
       </Animated.ScrollView>
 
+      <EnrolSheet
+        visible={!!sheetLevel}
+        onClose={() => setSheetLevel(null)}
+        item={
+          sheetStage && sheetOffer
+            ? {
+                title: `${sheetStage.code} membership`,
+                eyebrow: "Membership level",
+                icon: "ribbon",
+                tone: "amber",
+                priceLabel: inr(sheetOffer.priceInr),
+                meta: `Next step after ${currentStage.code}`,
+                perks: [
+                  { icon: "lock-open", label: unlockCopy(sheetStage.key) },
+                  { icon: "flash", label: "Upgraded as soon as your payment is confirmed" },
+                ],
+              }
+            : null
+        }
+        ctaLabel={sheetOffer ? `Continue to payment · ${inr(sheetOffer.priceInr)}` : "Continue"}
+        paid
+        run={() => (sheetLevel ? onEnrol(sheetLevel, true) : Promise.resolve({ kind: "handoff" } as const))}
+        blocked={!signedIn ? { title: "Sign in required", body: "Sign in to enrol in a membership level.", icon: "person-circle" } : null}
+        success={{ title: "You're upgraded!", body: "Your new level is active.", ctaLabel: "See my membership", onCta: () => void load() }}
+      />
       <GlassHeader title="Membership" subtitle="Your level and how to upgrade" scrollY={scrollY} />
     </View>
   );
@@ -290,7 +334,6 @@ const useStyles = createThemedStyles((c) => ({
   price: { fontSize: 14, fontWeight: "800" as const, color: c.text },
   unlock: { fontSize: 13, lineHeight: 18, color: c.muted },
   muted: { fontSize: 12, color: c.muted },
-  sent: { fontSize: 13, lineHeight: 18, color: c.text },
   pendingRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12 },
   cancel: { fontSize: 13, fontWeight: "700" as const, color: c.danger, paddingVertical: 4 },
   purchaseRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, paddingVertical: 10 },

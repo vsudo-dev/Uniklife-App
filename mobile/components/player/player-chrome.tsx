@@ -68,6 +68,8 @@ export type ChromeProps = {
   onPrev?: () => void;
   onNext?: () => void;
   onToggleFullscreen: () => void;
+  /** Collapse to the mini player. Without it the chevron only toggles full screen. */
+  onMinimize?: () => void;
   onOpenSettings: () => void;
   onToggleCaptions: () => void;
   onPip: () => void;
@@ -117,11 +119,11 @@ export const PlayerChrome = memo(function PlayerChrome(p: ChromeProps) {
       {/* ── Top: identity and the two controls that belong up here ── */}
       <View style={[s.top, { paddingTop: p.padTop }]} pointerEvents="box-none">
         <Touchable
-          onPress={p.onToggleFullscreen}
+          onPress={p.fullscreen || !p.onMinimize ? p.onToggleFullscreen : p.onMinimize}
           style={s.iconBtn}
           hitSlop={12}
           scaleTo={0.88}
-          accessibilityLabel={p.fullscreen ? "Exit full screen" : "Full screen"}
+          accessibilityLabel={p.fullscreen ? "Exit full screen" : p.onMinimize ? "Minimise to mini player" : "Full screen"}
         >
           <ChevronDown size={22} color="#fff" strokeWidth={2.3} />
         </Touchable>

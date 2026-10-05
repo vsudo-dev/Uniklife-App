@@ -1,4 +1,5 @@
 import { StreamLimitOverlay } from "@/components/stream-limit-overlay";
+import { consumePlayerBack } from "@/lib/player-back";
 import {
   useCallback,
   useEffect,
@@ -124,6 +125,8 @@ async function exitLandscapeFullscreen() {
 
 export type LessonPlayerProps = {
   url: string;
+  /** Chevron in the player chrome collapses to the mini player. */
+  onMinimize?: () => void;
   provider?: VideoProvider | null;
   title?: string;
   subtitle?: string;
@@ -323,6 +326,7 @@ function CinemaWithPlayer(props: ShellProps) {
       }
       fullscreen={fullscreen}
       onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
+      onMinimize={props.onMinimize}
     />
   );
 
@@ -340,7 +344,9 @@ function CinemaWithPlayer(props: ShellProps) {
         supportedOrientations={["landscape", "landscape-left", "landscape-right"]}
         statusBarTranslucent
         navigationBarTranslucent
-        onRequestClose={closeFullscreen}
+        onRequestClose={() => {
+          if (!consumePlayerBack()) closeFullscreen();
+        }}
       >
         <StatusBar hidden />
         <GestureHandlerRootView style={styles.fsRootFill}>
@@ -419,7 +425,9 @@ function CinemaWithEmbed(props: ShellProps) {
         supportedOrientations={["landscape", "landscape-left", "landscape-right"]}
         statusBarTranslucent
         navigationBarTranslucent
-        onRequestClose={closeFullscreen}
+        onRequestClose={() => {
+          if (!consumePlayerBack()) closeFullscreen();
+        }}
       >
         <StatusBar hidden />
         <GestureHandlerRootView style={styles.fsRootFill}>

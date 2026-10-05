@@ -1,21 +1,29 @@
+import { SpecialProgrammeBadge } from "@/components/learning/programme-access";
+import { gradientFor } from "@/lib/color";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { AccentChip, BrandFill, GradientHero, GradientIcon, StatTile } from "@/components/ui/premium";
 import { toastError, toastInfo } from "@/lib/feedback";
 import Animated, {
   FadeIn,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -35,6 +43,8 @@ import {
   Heart,
   Users,
   Award,
+  Lock,
+  Share2,
   Compass,
   TrendingUp,
   Copy,
@@ -311,13 +321,27 @@ export function LearningHub({
     }
     // Press tick is owned by the Touchable that invoked this; the success tick
     // below is the completion confirm.
+    /* Paid courses are never self-enrolled (DB-enforced). Hand off to the
+       course screen, which opens the Enrol sheet with checkout — the old code
+       attempted a free insert here and toasted the purchase_required error. */
+    const openEnrolSheet = () => {
+      const routeKey = course?.slug || courseId;
+      router.push(`/course/${routeKey}?enrol=1` as never);
+    };
+    if (course && !course.isFree && course.price > 0) {
+      openEnrolSheet();
+      return;
+    }
     if (enrolling) return;
     setEnrolling(courseId);
     let ok = false;
     try {
       const res = await enrollInCourseResult(userId, courseId);
       ok = res.ok;
-      if (!res.ok) toastError("Could not enroll", res.error);
+      if (!res.ok) {
+        if (res.reason === "purchase_required") openEnrolSheet();
+        else toastError("Could not enrol", res.error);
+      }
     } finally {
       setEnrolling(null);
     }
@@ -491,6 +515,14 @@ export function LearningHub({
 
           {tab === "catalog" && !query.trim() && category === "All" && (
             <View style={{ gap: 24, paddingVertical: 10 }}>
+              {continuing[0] && (
+                <ContinueHero
+                  course={continuing[0]}
+                  pct={progressMap[continuing[0].id]?.pct ?? 0}
+                  progress={progressMap[continuing[0].id] ?? null}
+                  onPress={() => router.push(`/course/${continuing[0].slug || continuing[0].id}?watch=1` as never)}
+                />
+              )}
               {featured && (
                 <FeaturedHero
                   course={featured}
@@ -608,7 +640,7 @@ export function LearningHub({
               sub={
                 mine.length
                   ? `${mine.length} courses · pick up where you left off`
-                  : "Enroll to build your library"
+                  : "Enrol to build your library"
               }
             >
               {mine.length > 0 && (
@@ -721,12 +753,12 @@ export function LearningHub({
           {tab === "certificates" && (
             <Section
               title="Certificates"
-              sub={certificates.length ? `${certificates.length} earned` : "Complete a course to earn one"}
+              sub={certificates.length ? `${certificates.length} earned${continuing.length ? ` · ${continuing.length} in progress` : ""}` : "Complete a course to earn one"}
             >
-              {certificates.length === 0 ? (
+              {certificates.length === 0 && continuing.length === 0 ? (
                 <Empty
-                  title="No certificates yet"
-                  copy="Finish every lesson in a course to unlock its completion certificate."
+                  title="Your first certificate is a course away"
+                  copy="Finish every lesson in a course to unlock a verifiable completion certificate you can share."
                   cta="Go to my courses"
                   onCta={() => setTab("mine")}
                 />
@@ -742,6 +774,15 @@ export function LearningHub({
                       }
                     />
                   ))}
+                  {continuing.length ? <Text style={s.certGroup}>On the way</Text> : null}
+                  {continuing.map((c) => (
+                    <LockedCertificate
+                      key={c.id}
+                      title={c.title}
+                      pct={progressMap[c.id]?.pct ?? 0}
+                      onOpen={() => router.push(`/course/${c.slug || c.id}?watch=1` as never)}
+                    />
+                  ))}
                 </View>
               )}
             </Section>
@@ -753,43 +794,54 @@ export function LearningHub({
               title="Learning leaders"
               sub="Ranked by LMS points — separate from global reputation"
             >
-              <View style={s.youCard}>
-                <Text style={s.youLabel}>You</Text>
-                <Text style={s.youScore}>
-                  {leaders.find((r) => r.userId === userId)
-                    ? `#${leaders.find((r) => r.userId === userId)!.rank}`
-                    : "—"}{" "}
-                  · {shown.points} pts
-                </Text>
-                <View style={s.youMeta}>
-                  <Flame size={14} color={colors.blue} strokeWidth={2} />
-                  <Text style={s.youMetaText}>{shown.streak}d streak</Text>
-                  <Text style={s.youMetaDot}>·</Text>
-                  <Text style={s.youMetaText}>
-                    {shown.lessonsCompleted} lessons · {shown.coursesCompleted} courses
-                  </Text>
-                </View>
-                <Text style={s.ptsHint}>+4 pts / lesson · +30 pts / course</Text>
-              </View>
-              {leaders.map((row) => (
-                <View
-                  key={row.userId}
-                  style={[s.leaderRow, row.userId === userId && s.leaderMe]}
-                >
-                  <Text style={s.rank}>#{row.rank}</Text>
-                  <Avatar name={row.name} uri={row.avatarUrl || undefined} size={40} />
-                  <View style={s.leaderInfo}>
-                    <Text style={s.leaderName} numberOfLines={1}>
-                      {row.name}
+              {(() => {
+                const me = leaders.find((r) => r.userId === userId);
+                return (
+                  <BrandFill radius={20} style={s.youCard}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                      <View style={s.youRank}>
+                        <Text style={s.youRankText}>{me ? `#${me.rank}` : "—"}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.youLabel}>Your rank</Text>
+                        <Text style={s.youScore}>{shown.points.toLocaleString("en-IN")} pts</Text>
+                      </View>
+                      <View style={s.youStreak}>
+                        <Flame size={13} color={colors.gold} strokeWidth={2.2} />
+                        <Text style={s.youStreakText}>{shown.streak}d</Text>
+                      </View>
+                    </View>
+                    <Text style={s.youMetaText}>
+                      {shown.lessonsCompleted} lessons · {shown.coursesCompleted} courses · +4 pts / lesson · +30 pts / course
                     </Text>
-                    <Text style={s.leaderMeta}>
-                      {row.lessonsCompleted} lessons · {row.streak}d streak
-                    </Text>
+                  </BrandFill>
+                );
+              })()}
+              {leaders.length >= 3 ? <Podium rows={leaders.slice(0, 3)} meId={userId} /> : null}
+              {leaders.length ? (
+                leaders.length > 3 || leaders.length < 3 ? (
+                  <View style={s.leaderList}>
+                    {(leaders.length >= 3 ? leaders.slice(3) : leaders).map((row, i, arr) => (
+                      <View
+                        key={row.userId}
+                        style={[s.leaderRow, i === arr.length - 1 && { borderBottomWidth: 0 }, row.userId === userId && s.leaderMe]}
+                      >
+                        <Text style={s.rank}>{row.rank}</Text>
+                        <Avatar name={row.name} uri={row.avatarUrl || undefined} size={38} />
+                        <View style={s.leaderInfo}>
+                          <Text style={s.leaderName} numberOfLines={1}>
+                            {row.name}{row.userId === userId ? " (you)" : ""}
+                          </Text>
+                          <Text style={s.leaderMeta}>
+                            {row.lessonsCompleted} lessons · {row.streak}d streak
+                          </Text>
+                        </View>
+                        <Text style={s.leaderPts}>{row.points} pts</Text>
+                      </View>
+                    ))}
                   </View>
-                  <Text style={s.leaderPts}>{row.points} pts</Text>
-                </View>
-              ))}
-              {!leaders.length && (
+                ) : null
+              ) : (
                 <Empty
                   title="Leaderboard warming up"
                   copy="Complete lessons to earn points and appear here."
@@ -810,9 +862,65 @@ export function LearningHub({
   );
 }
 
-/** Duolingo-style streak pill living in the top bar. */
+/**
+ * Number that counts up from where it last was to `value` (JS rAF, same
+ * approach as ui/motion Counter, which only renders its own <Text> and so
+ * can’t feed premium StatTile’s string value). Reduce-motion snaps.
+ */
+function useCountUp(value: number, duration = 700): number {
+  const reduceMotion = useReducedMotion();
+  const [shown, setShown] = useState(reduceMotion ? value : 0);
+  const from = useRef(reduceMotion ? value : 0);
+  useEffect(() => {
+    const start = from.current;
+    const delta = value - start;
+    if (reduceMotion || delta === 0) {
+      from.current = value;
+      setShown(value);
+      return;
+    }
+    const t0 = Date.now();
+    let raf: number | null = null;
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - t0) / duration);
+      setShown(Math.round(start + delta * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      if (raf != null) cancelAnimationFrame(raf);
+      from.current = value;
+    };
+  }, [value, duration, reduceMotion]);
+  return shown;
+}
+
+/** Last streak this session has shown, so a rise can be celebrated once. */
+let lastSeenStreak: number | null = null;
+
+/** Duolingo-style streak pill living in the top bar. Pops when the streak rises. */
 function StreakPill({ streak, points }: { streak: number; points: number }) {
   const { colors } = useTheme();
+  const reduceMotion = useReducedMotion();
+  const pop = useSharedValue(1);
+  const glow = useSharedValue(0);
+  const shownStreak = useCountUp(streak, 500);
+  const shownPoints = useCountUp(points);
+  useEffect(() => {
+    const prev = lastSeenStreak;
+    lastSeenStreak = streak;
+    if (prev == null || streak <= prev) return;
+    /* One haptic per rise; module-level memo means re-renders, refetches and
+       remounts never re-buzz the same streak. */
+    haptic("success");
+    if (reduceMotion) return;
+    pop.value = withSequence(withTiming(1.35, { duration: 160 }), withSpring(1, { damping: 9, stiffness: 200 }));
+    glow.value = withSequence(withTiming(1, { duration: 180 }), withTiming(0, { duration: 900 }));
+  }, [streak, reduceMotion, pop, glow]);
+  const flameStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }, { rotate: `${(pop.value - 1) * 30}deg` }],
+  }));
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
   return (
     <View
       style={{
@@ -826,14 +934,23 @@ function StreakPill({ streak, points }: { streak: number; points: number }) {
       }}
       accessibilityLabel={`${streak} day streak, ${points} points`}
     >
-      <Flame size={14} color={colors.orange} strokeWidth={2.2} />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: 1.5, borderColor: colors.vividCoralEnd },
+          glowStyle,
+        ]}
+      />
+      <Animated.View style={flameStyle}>
+        <Flame size={14} color={colors.orange} strokeWidth={2.2} />
+      </Animated.View>
       <Text style={{ color: colors.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-        {streak}
+        {shownStreak}
       </Text>
       <Text style={{ color: colors.muted3, fontSize: 12, fontWeight: "700" }}>·</Text>
       <Zap size={13} color={colors.gold} strokeWidth={2.2} />
       <Text style={{ color: colors.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-        {points >= 1000 ? `${(points / 1000).toFixed(1)}k` : points}
+        {shownPoints >= 1000 ? `${(shownPoints / 1000).toFixed(1)}k` : shownPoints}
       </Text>
     </View>
   );
@@ -887,36 +1004,75 @@ function ProgressCard({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const items: { icon: string; label: string; value: number }[] = [
-    { icon: "flame", label: "Streak", value: shown.streak },
-    { icon: "flash", label: "Points", value: shown.points },
-    { icon: "checkmark-circle", label: "Lessons", value: shown.lessonsCompleted },
-    { icon: "school", label: "Courses", value: shown.coursesCompleted },
-  ];
+  const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const streak = useCountUp(shown.streak, 500);
+  const points = useCountUp(shown.points);
+  const lessons = useCountUp(shown.lessonsCompleted, 600);
+  const courses = useCountUp(shown.coursesCompleted, 500);
   return (
-    <Animated.View entering={FadeIn.duration(160)}>
-      <Touchable onPress={onPress} style={s.progressCard}>
-        <View style={s.progressHead}>
-          <Text style={s.progressLabel}>YOUR PROGRESS</Text>
-          <View style={s.progressLink}>
-            <Text style={s.progressLinkText}>Leaderboard</Text>
-            <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
-          </View>
-        </View>
-        <View style={s.progressRow}>
-          {items.map((it) => (
-            <View key={it.label} style={s.progressStat}>
-              <View style={s.progressIcon}>
-                <AppIcon name={it.icon} size={15} color={colors.blue} strokeWidth={2} />
-              </View>
-              <Text style={s.progressValue}>
-                {it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.value}
-                {it.label === "Streak" ? "d" : ""}
+    <Animated.View entering={FadeIn.duration(160)} style={{ gap: 10 }}>
+      <View style={s.progressHead}>
+        <Text style={s.progressLabel}>YOUR PROGRESS</Text>
+        <Touchable onPress={onPress} haptics="selection" hitSlop={8} accessibilityLabel="Open leaderboard" style={s.progressLink}>
+          <Text style={s.progressLinkText}>Leaderboard</Text>
+          <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
+        </Touchable>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <StatTile value={`${fmt(streak)}d`} label="Streak" tone="coral" onPress={onPress} />
+        <StatTile value={fmt(points)} label="XP" tone="amber" onPress={onPress} />
+        <StatTile value={fmt(lessons)} label="Lessons" tone="blue" onPress={onPress} />
+        <StatTile value={fmt(courses)} label="Courses" tone="mint" onPress={onPress} />
+      </View>
+    </Animated.View>
+  );
+}
+
+/** Percent badge for the continue hero — a glassy disc, identical on both OSes. */
+function ProgressRing({ pct, size = 64 }: { pct: number; size?: number }) {
+  const p = Math.min(100, Math.max(0, Math.round(pct)));
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 3, borderColor: "rgba(255,255,255,0.9)", backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{p}%</Text>
+    </View>
+  );
+}
+
+/** "Continue learning" hero — the one lesson the learner should resume next. */
+function ContinueHero({
+  course,
+  pct,
+  progress,
+  onPress,
+}: {
+  course: LmsCourseShell;
+  pct: number;
+  progress: CourseProgress | null;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Animated.View entering={FadeIn.duration(180)}>
+      <Touchable onPress={onPress} haptics="light" scaleTo={0.98} accessibilityLabel={`Continue ${course.title}`}>
+        <GradientHero tone="blue" radius={24} style={{ padding: 18 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <ProgressRing pct={pct} />
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: "800", letterSpacing: 0.8 }}>CONTINUE LEARNING</Text>
+              <Text style={{ color: "#fff", fontSize: 18, fontWeight: "800", lineHeight: 23 }} numberOfLines={2}>{course.title}</Text>
+              <Text style={{ color: "rgba(255,255,255,0.78)", fontSize: 12.5, fontWeight: "600" }} numberOfLines={1}>
+                {progress ? `${progress.completed} of ${progress.total} lessons done` : course.mentorName}
               </Text>
-              <Text style={s.progressStatLabel}>{it.label}</Text>
             </View>
-          ))}
-        </View>
+          </View>
+          <View style={{ height: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.22)", marginTop: 14, overflow: "hidden" }}>
+            <View style={{ height: "100%", width: `${Math.min(100, Math.max(0, pct))}%`, backgroundColor: "#fff", borderRadius: 999 }} />
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14, alignSelf: "flex-start", backgroundColor: "#fff", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 }}>
+            <Play size={14} color={colors.blue} strokeWidth={2.4} fill={colors.blue} />
+            <Text style={{ color: colors.blue, fontSize: 14, fontWeight: "800" }}>Resume lesson</Text>
+          </View>
+        </GradientHero>
       </Touchable>
     </Animated.View>
   );
@@ -956,7 +1112,7 @@ function FeaturedHero({
           <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <LinearGradient
-            colors={isDark ? ["#1E3A5F", "#0F2440"] : [colors.launch, colors.blue]}
+            colors={gradientFor(colors.blue)}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -1006,8 +1162,8 @@ function FeaturedHero({
               </Text>
             </View>
             {!enrolled ? (
-              <Touchable onPress={onEnroll} style={s.billboardGhost} disabled={enrolling} accessibilityLabel="Enroll free">
-                <Text style={s.billboardGhostText}>{enrolling ? "…" : "Enroll free"}</Text>
+              <Touchable onPress={onEnroll} style={s.billboardGhost} disabled={enrolling} accessibilityLabel={course.isFree || !course.price ? "Enrol in bonus course" : "Enrol in course"}>
+                <Text style={s.billboardGhostText}>{enrolling ? "…" : `Enrol · ${formatPrice(course)}`}</Text>
               </Touchable>
             ) : null}
             <Touchable
@@ -1166,8 +1322,8 @@ function CourseCard({
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
         ) : (
-          <LinearGradient colors={[colors.blueSoft, colors.card2]} style={[s.cardCover, s.cardCoverFallback]}>
-            <GraduationCap size={28} color={colors.blue} strokeWidth={2} />
+          <LinearGradient colors={gradientFor(colors.blue)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.cardCover, s.cardCoverFallback]}>
+            <GradientIcon name="school" tone="blue" size={48} />
           </LinearGradient>
         )}
         {enrolled && (
@@ -1209,6 +1365,13 @@ function CourseCard({
       </View>
 
       <View style={s.cardBody}>
+        {course.level || pct >= 100 || course.audienceGroups?.length ? (
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            {course.level ? <AccentChip label={course.level} tone="blue" icon="bar-chart" /> : null}
+            {pct >= 100 ? <AccentChip label="Completed" tone="mint" icon="checkmark-circle" /> : null}
+            {course.audienceGroups?.length ? <SpecialProgrammeBadge compact /> : null}
+          </View>
+        ) : null}
         <Text style={s.cardTitle} numberOfLines={2}>
           {course.title}
         </Text>
@@ -1250,7 +1413,7 @@ function CourseCard({
               disabled={enrolling}
             >
               <Text style={[s.cardBtnText, { color: colors.blue }]}>
-                {enrolling ? "…" : "Enroll"}
+                {enrolling ? "…" : "Enrol"}
               </Text>
             </Touchable>
           )}
@@ -1280,42 +1443,102 @@ function CertificateCard({
   async function copyCode() {
     await Clipboard.setStringAsync(cert.verifyCode);
     haptic("success");
+    toastInfo("Credential ID copied");
+  }
+  function share() {
+    haptic("selection");
+    void Share.share({
+      message: `I earned a certificate for "${cert.courseTitle}" on Unikbiz. Credential ID: ${cert.verifyCode}`,
+    }).catch(() => {});
   }
 
   return (
-    <Touchable onPress={onOpen} style={s.cert}>
-      <View style={s.certCoverWrap}>
+    <Touchable onPress={onOpen} style={s.cert} accessibilityLabel={`Certificate: ${cert.courseTitle}`}>
+      {/* Certificate face: brand fill (or the course art under a deep scrim)
+          with a fine inner frame, like a printed credential. */}
+      <View style={s.certFace}>
         {cert.coverUrl ? (
-          <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <>
+            <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <LinearGradient colors={["rgba(8,20,40,0.55)", "rgba(8,20,40,0.88)"]} style={StyleSheet.absoluteFill} />
+          </>
         ) : (
-          <LinearGradient colors={[colors.blue, colors.launchMid]} style={StyleSheet.absoluteFill} />
+          <BrandFill radius={0} style={StyleSheet.absoluteFill} />
         )}
-        <LinearGradient
-          colors={["transparent", "rgba(0,0,0,0.65)"]}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={s.certBadge}>
-          <Award size={12} color="#fff" strokeWidth={2} />
-          <Text style={s.certBadgeText}>Certificate</Text>
+        <View style={s.certFrame} pointerEvents="none" />
+        <View style={s.certSeal}>
+          <Award size={18} color={colors.gold} strokeWidth={2} />
         </View>
-      </View>
-      <View style={s.certBody}>
+        <Text style={s.certKicker}>CERTIFICATE OF COMPLETION</Text>
         <Text style={s.certTitle} numberOfLines={2}>
           {cert.courseTitle}
         </Text>
-        <Text style={s.certIssued}>Issued {issued}</Text>
-        <View style={s.certFooter}>
-          <Touchable onPress={copyCode} style={s.certCode} hitSlop={6}>
-            <Copy size={12} color={colors.blue} strokeWidth={2} />
-            <Text style={s.certCodeText}>{cert.verifyCode}</Text>
-          </Touchable>
-          <View style={s.certOpen}>
-            <Text style={s.certOpenText}>Open course</Text>
-            <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
-          </View>
+        {issued ? <Text style={s.certIssued}>Issued {issued}</Text> : null}
+      </View>
+      <View style={s.certFooter}>
+        <Touchable onPress={copyCode} style={s.certCode} hitSlop={6} accessibilityLabel="Copy credential ID">
+          <Copy size={12} color={colors.muted} strokeWidth={2} />
+          <Text style={s.certCodeText} numberOfLines={1}>{cert.verifyCode}</Text>
+        </Touchable>
+        <Touchable onPress={share} style={s.certAction} hitSlop={6} accessibilityLabel="Share certificate">
+          <Share2 size={15} color={colors.blue} strokeWidth={2} />
+        </Touchable>
+        <View style={s.certOpen}>
+          <Text style={s.certOpenText}>View</Text>
+          <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
         </View>
       </View>
     </Touchable>
+  );
+}
+
+/** A certificate still being earned: muted face, a lock and progress toward it. */
+function LockedCertificate({ title, pct, onOpen }: { title: string; pct: number; onOpen: () => void }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const v = Math.round(Math.min(100, Math.max(0, pct)));
+  return (
+    <Touchable onPress={onOpen} style={s.certLocked} accessibilityLabel={`${title}, ${v}% toward certificate`}>
+      <View style={s.certLockIcon}>
+        <Lock size={16} color={colors.muted} strokeWidth={2} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+        <Text style={s.certLockedTitle} numberOfLines={1}>{title}</Text>
+        <View style={s.certTrack}>
+          <View style={[s.certTrackFill, { width: `${v}%` }]} />
+        </View>
+        <Text style={s.certLockedMeta}>{v}% done · {100 - v}% to your certificate</Text>
+      </View>
+      <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
+    </Touchable>
+  );
+}
+
+type BoardRow = Awaited<ReturnType<typeof fetchLearningLeaderboard>>[number];
+
+/** Top three on a podium (2 · 1 · 3): leader raised on the brand fill, medals in muted metal tones. */
+function Podium({ rows, meId }: { rows: BoardRow[]; meId?: string | null }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const order = [rows[1], rows[0], rows[2]];
+  const medal = ["#A7B0BC", colors.gold, "#B98A62"];
+  const heights = [64, 88, 52];
+  return (
+    <View style={s.podium}>
+      {order.map((r, i) => (
+        <View key={r.userId} style={s.podiumCol}>
+          <View style={[s.podiumAvatar, { borderColor: medal[i] }]}>
+            <Avatar name={r.name} uri={r.avatarUrl || undefined} size={i === 1 ? 58 : 48} />
+          </View>
+          <Text style={s.podiumName} numberOfLines={1}>{r.userId === meId ? "You" : r.name}</Text>
+          <Text style={s.podiumPts}>{r.points} pts</Text>
+          <View style={[s.podiumBlock, { height: heights[i] }]}>
+            {i === 1 ? <BrandFill radius={0} style={StyleSheet.absoluteFill} /> : null}
+            <Text style={[s.podiumRank, i === 1 && { color: "#fff" }]}>{r.rank}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -1857,105 +2080,168 @@ const useStyles = createThemedStyles((colors) => ({
   /* Certificate cards */
   cert: {
     backgroundColor: colors.card,
-    borderRadius: 18,
+    borderRadius: 20,
     borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  certCoverWrap: { height: 108, width: "100%", backgroundColor: colors.blueSoft },
-  certBadge: {
+  certFace: { minHeight: 150, padding: 20, justifyContent: "flex-end", overflow: "hidden" },
+  certFrame: {
     position: "absolute",
-    top: 10,
-    left: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.gold,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
+    top: 8,
+    left: 8,
+    right: 8,
+    bottom: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
   },
-  certBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-  certBody: { padding: 14 },
+  certSeal: {
+    position: "absolute",
+    top: 18,
+    right: 18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  certKicker: { color: "rgba(255,255,255,0.72)", fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
   certTitle: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: colors.text,
-    letterSpacing: -0.2,
-    lineHeight: 20,
-  },
-  certIssued: { marginTop: 4, fontSize: 12, color: colors.muted, fontWeight: "600" },
-  certFooter: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  certCode: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.blueSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
-  },
-  certCodeText: {
-    fontSize: 12,
+    marginTop: 6,
+    fontSize: 18,
     fontWeight: "800",
-    color: colors.blue,
+    color: "#fff",
+    letterSpacing: -0.3,
+    lineHeight: 23,
+  },
+  certIssued: { marginTop: 4, fontSize: 12, color: "rgba(255,255,255,0.75)", fontWeight: "600" },
+  certFooter: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  certCode: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
+  certCodeText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.muted,
     fontVariant: ["tabular-nums"],
+    letterSpacing: 0.4,
+  },
+  certAction: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.blueSoft,
   },
   certOpen: { flexDirection: "row", alignItems: "center", gap: 2 },
-  certOpenText: { fontSize: 12, fontWeight: "800", color: colors.blue },
-
-  /* Leaderboard */
-  youCard: {
-    backgroundColor: colors.card,
+  certOpenText: { fontSize: 13, fontWeight: "800", color: colors.blue },
+  certGroup: { marginTop: 6, fontSize: 12, fontWeight: "800", color: colors.muted, letterSpacing: 0.6, textTransform: "uppercase" },
+  certLocked: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
     borderRadius: 16,
     borderCurve: "continuous",
-    padding: 14,
-    marginBottom: 10,
+    backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  certLockIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.card2,
+  },
+  certLockedTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
+  certTrack: { height: 5, borderRadius: 999, backgroundColor: colors.card2, overflow: "hidden" },
+  certTrackFill: { height: "100%", borderRadius: 999, backgroundColor: colors.blue },
+  certLockedMeta: { fontSize: 11.5, fontWeight: "600", color: colors.muted },
+
+  /* Leaderboard */
+  youCard: { padding: 16, gap: 10, marginBottom: 6 },
+  youRank: {
+    minWidth: 52,
+    height: 52,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.14)",
+  },
+  youRankText: { color: "#fff", fontSize: 18, fontWeight: "900", fontVariant: ["tabular-nums"] },
   youLabel: {
     fontSize: 11,
     fontWeight: "800",
-    color: colors.muted,
+    color: "rgba(255,255,255,0.75)",
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
-  youScore: {
-    marginTop: 4,
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.text,
-    letterSpacing: -0.3,
+  youScore: { marginTop: 2, fontSize: 20, fontWeight: "900", color: "#fff", letterSpacing: -0.3 },
+  youStreak: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.14)",
   },
-  youMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, flexWrap: "wrap" },
-  youMetaText: { fontSize: 12, fontWeight: "600", color: colors.muted },
-  youMetaDot: { color: colors.hairline },
-  ptsHint: { marginTop: 8, fontSize: 11, fontWeight: "600", color: colors.blue },
+  youStreakText: { color: "#fff", fontSize: 12.5, fontWeight: "800" },
+  youMetaText: { fontSize: 11.5, fontWeight: "600", color: "rgba(255,255,255,0.78)" },
 
+  podium: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 8 },
+  podiumCol: { flex: 1, alignItems: "center", minWidth: 0 },
+  podiumAvatar: { borderWidth: 2.5, borderRadius: 999, padding: 2 },
+  podiumName: { marginTop: 6, fontSize: 13, fontWeight: "800", color: colors.text, maxWidth: "100%" },
+  podiumPts: { fontSize: 11.5, fontWeight: "700", color: colors.muted, marginBottom: 8 },
+  podiumBlock: {
+    width: "100%",
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    alignItems: "center",
+    paddingTop: 8,
+    overflow: "hidden",
+    backgroundColor: colors.card2,
+  },
+  podiumRank: { fontSize: 20, fontWeight: "900", color: colors.muted },
+
+  leaderList: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   leaderRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.card,
     paddingVertical: 12,
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
   leaderMe: { backgroundColor: colors.blueSoft },
-  rank: { width: 32, fontSize: 14, fontWeight: "800", color: colors.muted },
+  rank: { width: 26, fontSize: 14, fontWeight: "800", color: colors.muted, textAlign: "center", fontVariant: ["tabular-nums"] },
   leaderInfo: { flex: 1, minWidth: 0 },
   leaderName: { fontSize: 14, fontWeight: "800", color: colors.text },
   leaderMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
-  leaderPts: { fontSize: 14, fontWeight: "800", color: colors.blue },
+  leaderPts: { fontSize: 14, fontWeight: "800", color: colors.text, fontVariant: ["tabular-nums"] },
 
   empty: {
     alignItems: "center",

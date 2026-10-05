@@ -258,6 +258,8 @@ function TabItem({
       style={styles.item}
     >
       <Animated.View style={[styles.itemInner, anim]}>
+        {/* No active pill: on the translucent bar it read as a grey box.
+            Filled glyph + brand label + underline carry the selection. */}
         <View style={styles.iconFrame}>
           {avatar ? (
             /*
@@ -359,8 +361,10 @@ const styles = sheet({
     justifyContent: "center",
   },
   iconFrame: {
-    width: 36,
+    width: 52,
     height: 30,
+    borderRadius: 15,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },

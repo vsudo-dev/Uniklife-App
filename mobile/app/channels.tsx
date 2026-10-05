@@ -20,9 +20,9 @@
  * explanation when the answer is "read only". Joining goes through `join_room`,
  * where the level and policy checks live, not here.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Stack, router } from "expo-router";
+import { Stack, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
@@ -32,7 +32,8 @@ import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { Touchable } from "@/components/ui/press";
 import { alpha } from "@/lib/color";
 import { key } from "@/lib/query-cache";
-import { browseRooms, joinRoom, type Room } from "@/lib/rooms";
+import { browseRooms, fetchRoomUnread, joinRoom, unreadLabel, type Room } from "@/lib/rooms";
+import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { JOURNEY_STAGES, describeAudience, type JourneyKey } from "@/lib/uniklife";
@@ -77,6 +78,37 @@ export default function ChannelsScreen() {
 
   const rooms = useMemo(() => data ?? [], [data]);
 
+  /* Real per-viewer unread, from the chat spine's own counter
+     (conversation_participants.unread_count). null = could not read it, and
+     the rows fall back to the 24-hour activity dot. Refetched on focus — coming
+     back from a room is when its count has just been zeroed — and live off the
+     viewer's own participant rows, which the message trigger bumps. */
+  const [unread, setUnread] = useState<Record<string, number> | null>(null);
+  const memberIds = useMemo(() => rooms.filter((r) => r.isMember).map((r) => r.id).join(","), [rooms]);
+  const loadUnread = useCallback(async () => {
+    const ids = memberIds ? memberIds.split(",") : [];
+    setUnread(await fetchRoomUnread(ids));
+  }, [memberIds]);
+  useFocusEffect(useCallback(() => { void loadUnread(); }, [loadUnread]));
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !myId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void loadUnread(), 250);
+    };
+    const ch = client
+      .channel(`rooms-unread-${myId}-${Date.now()}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversation_participants", filter: `user_id=eq.${myId}` }, schedule)
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(ch);
+    };
+  }, [myId, loadUnread]);
+  const unreadTotal = useMemo(() => (unread ? Object.values(unread).reduce((a, b) => a + b, 0) : 0), [unread]);
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rooms.filter((r) => {
@@ -101,8 +133,12 @@ export default function ChannelsScreen() {
       rooms: (byLevel.get(st.key) ?? []).sort((a, b) => (a.kind === "channel" ? -1 : 1) - (b.kind === "channel" ? -1 : 1)),
     }));
     if (byLevel.has("other")) ordered.push({ key: "other", code: "More rooms", color: colors.blue, rooms: byLevel.get("other") ?? [] });
+    /* Pinned: the viewer's own level floats to the top — it is the block they
+       open every day. The rest keep journey order beneath it. */
+    const mine = ordered.findIndex((b) => b.key === myLevel);
+    if (mine > 0) ordered.unshift(...ordered.splice(mine, 1));
     return ordered;
-  }, [shown, colors.blue]);
+  }, [shown, colors.blue, myLevel]);
 
   const discoverCount = useMemo(() => rooms.filter((r) => !r.isMember).length, [rooms]);
 
@@ -120,7 +156,7 @@ export default function ChannelsScreen() {
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ headerShown: false }} />
-      <GlassHeader title="Channels" subtitle="Your level, your rooms" />
+      <GlassHeader title="Channels" subtitle={unreadTotal > 0 ? `${unreadLabel(unreadTotal)} unread` : "Your level, your rooms"} />
 
       <ScrollView
         contentContainerStyle={{ paddingTop: glassHeaderHeight(insets.top) + 8, paddingBottom: insets.bottom + 28, paddingHorizontal: 16, gap: 14 }}
@@ -163,11 +199,22 @@ export default function ChannelsScreen() {
           </View>
         ) : (
           blocks.map((b, bi) => (
-            <Animated.View key={b.key} entering={reduced ? undefined : FadeInDown.delay(Math.min(bi, 5) * 40).duration(240)} style={s.block}>
+            <View key={b.key} style={{ gap: 8 }}>
+            {bi === 0 && myLevel === (b.key as JourneyKey) ? (
+              <View style={s.sectionLabel}>
+                <AppIcon name="pin" size={12} color={colors.muted3} />
+                <Text style={s.sectionLabelText}>PINNED · YOUR LEVEL</Text>
+              </View>
+            ) : (bi === 1 && myLevel === (blocks[0].key as JourneyKey)) ? (
+              <View style={s.sectionLabel}>
+                <Text style={s.sectionLabelText}>ALL LEVELS</Text>
+              </View>
+            ) : null}
+            <Animated.View entering={reduced ? undefined : FadeInDown.delay(Math.min(bi, 5) * 40).duration(240)} style={s.block}>
               <LinearGradient colors={[b.color, alpha(b.color, 0.72)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.blockHead}>
                 <View style={{ position: "absolute", top: -50, right: -30, width: 140, height: 140, borderRadius: 70, backgroundColor: "rgba(255,255,255,0.12)" }} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.blockEyebrow}>{b.key === "other" ? "Rooms" : "Member level"}</Text>
+                  <Text style={s.blockEyebrow}>{b.key === "other" ? "Rooms" : "Member level"} · {b.rooms.length} {b.rooms.length === 1 ? "room" : "rooms"}</Text>
                   <Text style={s.blockTitle}>{b.code}</Text>
                 </View>
                 {myLevel === (b.key as JourneyKey) ? (
@@ -191,6 +238,7 @@ export default function ChannelsScreen() {
                     color={b.color}
                     last={i === b.rooms.length - 1}
                     busy={joining === room.id}
+                    unread={unread ? (unread[room.id] ?? 0) : null}
                     onPress={() => {
                       if (room.isMember) {
                         router.push(`/chat/${room.id}` as never);
@@ -206,6 +254,7 @@ export default function ChannelsScreen() {
                 ))}
               </View>
             </Animated.View>
+            </View>
           ))
         )}
 
@@ -215,36 +264,56 @@ export default function ChannelsScreen() {
   );
 }
 
-function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: string; last: boolean; busy: boolean; onPress: () => void | Promise<unknown> }) {
+function RoomRow({ room, color, last, busy, unread, onPress }: { room: Room; color: string; last: boolean; busy: boolean; unread: number | null; onPress: () => void | Promise<unknown> }) {
   const { colors } = useTheme();
   const s = useStyles();
   const channel = room.kind === "channel";
   /* Posting follows the room's actual rule (admins can change it), not its kind. */
   const adminsOnly = room.postPolicy === "admins";
+  /* The real unread count when it could be read; otherwise the old, honest
+     fallback — there was activity in the last day. */
+  const when = room.lastMessageAt ? ago(room.lastMessageAt) : null;
+  const count = room.isMember && unread !== null ? unread : 0;
+  const fresh = unread !== null
+    ? count > 0
+    : !!room.lastMessageAt && Date.now() - new Date(room.lastMessageAt).getTime() < 86_400_000;
   return (
     <Touchable
       onPress={onPress}
       style={[s.row, !last && s.rowBorder]}
-      accessibilityLabel={`${
+      accessibilityLabel={`${count > 0 ? `${unreadLabel(count)} unread, ` : ""}${
         room.isMember ? "Open" : room.canJoin ? "Join" : "Locked —"
       } ${room.title}`}
     >
-      <View style={[s.roomIcon, { backgroundColor: alpha(color, 0.14) }]}>
-        {/* The icon set in admin → Groups & channels → Edit; the level glyph otherwise. */}
+      <View>
+        {/* The icon set in admin → Groups & channels → Edit; a gradient level
+            glyph otherwise, so a room without artwork still looks finished. */}
         {room.avatarUrl ? (
-          <Image source={{ uri: room.avatarUrl }} style={s.roomIconImg} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+          <View style={[s.roomIcon, { backgroundColor: alpha(color, 0.14) }]}>
+            <Image source={{ uri: room.avatarUrl }} style={s.roomIconImg} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+          </View>
         ) : (
-          <AppIcon name={channel ? "megaphone" : "people"} size={20} color={color} />
+          <LinearGradient colors={[color, alpha(color, 0.65)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.roomIcon}>
+            <AppIcon name={channel ? "megaphone" : "people"} size={20} color="#fff" />
+          </LinearGradient>
         )}
+        {fresh && unread === null ? <View style={[s.freshDot, { backgroundColor: color, borderColor: colors.card }]} /> : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text style={s.roomTitle} numberOfLines={1}>{room.title}</Text>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <View style={s.titleRow}>
+          <Text style={[s.roomTitle, fresh && room.isMember && { fontWeight: "800" }]} numberOfLines={1}>{room.title}</Text>
+          {when && room.isMember ? <Text style={[s.when, fresh && { color }]}>{when}</Text> : null}
+        </View>
         <Text style={s.roomMeta} numberOfLines={1}>
-          {channel ? "Announcements" : "Group"} · {adminsOnly ? "admins post" : "everyone can post"} · {room.memberCount}
+          {channel ? "Announcements" : "Group"} · {adminsOnly ? "admins post" : "everyone can post"} · {room.memberCount} {room.memberCount === 1 ? "member" : "members"}
           {room.audience.all === false ? ` · ${describeAudience(room.audience)}` : ""}
         </Text>
       </View>
-      {room.isMember ? (
+      {room.isMember && count > 0 ? (
+        <View style={[s.badge, { backgroundColor: color }]}>
+          <Text style={s.badgeText}>{unreadLabel(count)}</Text>
+        </View>
+      ) : room.isMember ? (
         <AppIcon name="chevron-forward" size={16} color={colors.muted3} />
       ) : busy ? (
         <ActivityIndicator color={color} />
@@ -260,7 +329,7 @@ function RoomRow({ room, color, last, busy, onPress }: { room: Room; color: stri
 const useStyles = createThemedStyles((c) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: c.bg },
-    searchBar: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.inputBg },
+    searchBar: { minHeight: 46, borderWidth: StyleSheet.hairlineWidth, borderColor: c.hairline, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.inputBg },
     searchInput: { flex: 1, paddingVertical: 10, color: c.text, fontSize: 14.5, fontWeight: "500" },
     chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: c.card2 },
     chipText: { color: c.muted, fontSize: 13, fontWeight: "700" },
@@ -271,13 +340,20 @@ const useStyles = createThemedStyles((c) =>
     blockTitle: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
     youPill: { backgroundColor: "rgba(255,255,255,0.22)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
     youText: { color: "#fff", fontSize: 10.5, fontWeight: "800", letterSpacing: 0.8 },
-    blockBody: { paddingHorizontal: 12 },
-    row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+    blockBody: { paddingHorizontal: 14 },
+    row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 68, paddingVertical: 12 },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+    when: { color: c.muted3, fontSize: 11.5, fontWeight: "600", marginLeft: "auto" },
+    freshDot: { position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
+    sectionLabel: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 4, marginTop: 2 },
+    sectionLabelText: { color: c.muted3, fontSize: 11, fontWeight: "800", letterSpacing: 1 },
     rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.hairline },
-    roomIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    roomIcon: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center", overflow: "hidden" },
     roomIconImg: { width: "100%", height: "100%" },
-    roomTitle: { color: c.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.2 },
+    roomTitle: { color: c.text, fontSize: 15, fontWeight: "700", letterSpacing: -0.2, flexShrink: 1 },
     roomMeta: { color: c.muted3, fontSize: 12, fontWeight: "500" },
+    badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+    badgeText: { color: "#fff", fontSize: 11.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
     join: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
     joinText: { fontSize: 12.5, fontWeight: "800" },
     empty: { alignItems: "center", gap: 6, paddingVertical: 44, paddingHorizontal: 24 },
@@ -286,3 +362,17 @@ const useStyles = createThemedStyles((c) =>
     foot: { color: c.muted3, fontSize: 12, lineHeight: 17, textAlign: "center", paddingHorizontal: 12, paddingTop: 4 },
   }),
 );
+
+/** Compact "5m" / "3h" / "2d" / date for a room's last activity. */
+function ago(iso: string): string {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.round(h / 24);
+  if (d < 7) return `${d}d`;
+  return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}

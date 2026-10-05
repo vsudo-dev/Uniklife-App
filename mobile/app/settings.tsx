@@ -24,6 +24,7 @@ import {
   Text,
   TextInput,
   View,
+  ScrollView as RNScrollView,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
@@ -36,6 +37,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Logout, SettingsGlyph } from "@/components/settings/icon-map";
 import { Avatar } from "@/components/avatar";
+import { AccentChip, type Vivid } from "@/components/ui/premium";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   ChoiceChip,
@@ -152,6 +154,15 @@ export default function SettingsScreen() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const scrollY = useSharedValue(0);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const scrollRef = useRef<any>(null);
+  const contentY = useRef(0);
+  const sectionY = useRef<Record<string, number>>({});
+  const jumpTo = (key: string) => {
+      const y = sectionY.current[key];
+      if (y == null) return;
+      scrollRef.current?.scrollTo?.({ y: Math.max(0, contentY.current + y - headerH - 8), animated: true });
+  };
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       scrollY.value = e.contentOffset.y;
@@ -333,6 +344,7 @@ export default function SettingsScreen() {
   return (
     <View style={s.page}>
       <Animated.ScrollView
+        ref={scrollRef}
         contentInsetAdjustmentBehavior="never"
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -352,7 +364,27 @@ export default function SettingsScreen() {
           onPressProfile={() => router.push("/(tabs)/profile" as never)}
         />
 
-        <View style={s.content}>
+        {settings && !loading ? (
+          <RNScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.jumpRow}
+          >
+            {JUMPS.map((j) => (
+              <Touchable
+                key={j.key}
+                onPress={() => jumpTo(j.key)}
+                haptics="selection"
+                scaleTo={0.94}
+                accessibilityLabel={`Jump to ${j.label}`}
+              >
+                <AccentChip label={j.label} tone={j.tone} icon={j.icon} />
+              </Touchable>
+            ))}
+          </RNScrollView>
+        ) : null}
+
+        <View style={s.content} onLayout={(e) => { contentY.current = e.nativeEvent.layout.y; }}>
           {loading || !settings ? (
             <View style={s.loadingBlock}>
               <ActivityIndicator color={colors.blue} size="large" />
@@ -376,6 +408,7 @@ export default function SettingsScreen() {
               activeLocale={appLocale}
               activeNative={appNative}
               userId={myId}
+              onSectionLayout={(k, y) => { sectionY.current[k] = y; }}
             />
           )}
         </View>
@@ -395,6 +428,18 @@ export default function SettingsScreen() {
     </View>
   );
 }
+
+/* Quick-jump chips under the hero: one tap scrolls to a section. */
+const JUMPS: { key: string; label: string; tone: Vivid; icon: "person" | "shield-checkmark" | "phone-portrait" | "color-palette" | "language" | "cloud-download" | "document-text" | "warning" }[] = [
+  { key: "account", label: "Account", tone: "blue", icon: "person" },
+  { key: "security", label: "Security", tone: "mint", icon: "shield-checkmark" },
+  { key: "devices", label: "Devices", tone: "mint", icon: "phone-portrait" },
+  { key: "appearance", label: "Appearance", tone: "violet", icon: "color-palette" },
+  { key: "language", label: "Language", tone: "violet", icon: "language" },
+  { key: "updates", label: "Updates", tone: "blue", icon: "cloud-download" },
+  { key: "legal", label: "Help & legal", tone: "amber", icon: "document-text" },
+  { key: "danger", label: "Sign out", tone: "coral", icon: "warning" },
+];
 
 function langLabel(id: LocaleId | NativeLangId): string {
   return APP_LANGUAGES.find((l) => l.id === id)?.en ?? "English";
@@ -547,6 +592,7 @@ function SettingsPanel({
   activeLocale,
   activeNative,
   userId,
+  onSectionLayout,
 }: {
   settings: UserSettings;
   saving: string | null;
@@ -564,8 +610,11 @@ function SettingsPanel({
   activeLocale: LocaleId;
   activeNative: NativeLangId;
   userId: string;
+  onSectionLayout?: (key: string, y: number) => void;
 }) {
   const { colors } = useTheme();
+  const mark = (key: string) => (e: { nativeEvent: { layout: { y: number } } }) =>
+    onSectionLayout?.(key, e.nativeEvent.layout.y);
   const t = useT();
   const s = useStyles();
   const locale = activeLocale || settings.locale;
@@ -712,6 +761,7 @@ function SettingsPanel({
   return (
     <View style={s.stack}>
       {/* ── ACCOUNT ── */}
+      <View onLayout={mark("account")}>
       <SettingsGroup title={t("Account")} accent="brand">
         <SettingsNavRow
           icon="person-outline"
@@ -746,8 +796,10 @@ function SettingsPanel({
           last
         />
       </SettingsGroup>
+      </View>
 
       {/* ── SECURITY ── */}
+      <View onLayout={mark("security")}>
       <SettingsGroup title="Security" hint="Login & password" accent="green">
         <SettingsToggleRow
           icon="notifications-outline"
@@ -760,8 +812,10 @@ function SettingsPanel({
         />
         <PasswordChange email={email} />
       </SettingsGroup>
+      </View>
 
       {/* Devices */}
+      <View onLayout={mark("devices")}>
       {authLoading ? (
         <View style={s.loadingBlock}>
           <ActivityIndicator color={colors.green} />
@@ -888,8 +942,10 @@ function SettingsPanel({
           </Text>
         </SettingsGroup>
       )}
+      </View>
 
       {/* ── PREFERENCES ── */}
+      <View onLayout={mark("appearance")}>
       <SettingsGroup title={t("Appearance & Theme")} hint="Instant switch" accent="brand">
         <View style={s.themePick}>
           <ThemeCard mode="light" active={mode === "light"} label={t("Light")} onPress={() => setMode("light")} />
@@ -901,8 +957,10 @@ function SettingsPanel({
             : "Porcelain Slate · Clean light wash with royal blue accents"}
         </Text>
       </SettingsGroup>
+      </View>
 
       {/* Language */}
+      <View onLayout={mark("language")}>
       <SettingsGroup title={t("App Language")} hint="English · తెలుగు" accent="learn">
         <View style={s.chipGrid}>
           {APP_LANGUAGES.map((l) => (
@@ -917,6 +975,7 @@ function SettingsPanel({
           ))}
         </View>
       </SettingsGroup>
+      </View>
 
       {/* Translate target — the language the Translate button on posts turns text into. */}
       <SettingsGroup title="Translate posts into" accent="learn">
@@ -935,14 +994,40 @@ function SettingsPanel({
       </SettingsGroup>
 
       {/* App & Updates */}
+      <View onLayout={mark("updates")}>
       <AppUpdateGroup />
+      </View>
 
       {/* ── PRIVACY & DATA ── */}
+      <View onLayout={mark("legal")}>
       <SettingsGroup title="Privacy & data" hint={t("Legal & Policies")} accent="muted">
         <SettingsNavRow icon="help-circle-outline" label="FAQ & Help" onPress={() => router.push("/legal/faq" as never)} />
         <SettingsNavRow icon="document-text-outline" label={t("Terms of Service")} onPress={() => router.push("/legal/terms" as never)} />
         <SettingsNavRow icon="shield-checkmark-outline" label={t("Privacy Policy")} onPress={() => router.push("/legal/privacy" as never)} />
-        <SettingsNavRow icon="cash-outline" label={t("Refund Policy")} onPress={() => router.push("/legal/refund" as never)} />
+        <SettingsNavRow icon="cash-outline" label={t("Refund Policy")} onPress={() => router.push("/legal/refund" as never)} last />
+      </SettingsGroup>
+      </View>
+
+      {/* ── DANGER ZONE — session + account removal, kept apart at the bottom ── */}
+      <View onLayout={mark("danger")}>
+      <SettingsGroup title="Danger zone" hint="Careful" accent="danger">
+      {/* Sign Out */}
+      <Touchable
+        style={s.signOut}
+        onPress={doSignOut}
+        haptics="warning"
+        scaleTo={1}
+        dimTo={0.6}
+        accessibilityLabel={t("Sign out")}
+      >
+        <View style={s.signOutIcon}>
+          <Logout size={18} color={colors.danger as string} weight="Outline" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.signOutLabel}>{t("Sign out")}</Text>
+          <Text style={s.signOutSub}>Ends your active session on this device</Text>
+        </View>
+      </Touchable>
         <View style={s.pwBlock}>
           <Text style={s.dangerCopy}>
             Deleting your account removes your profile, content, and data within 30 days, as described in our
@@ -965,17 +1050,7 @@ function SettingsPanel({
           </Touchable>
         </View>
       </SettingsGroup>
-
-      {/* Sign Out */}
-      <Touchable style={s.signOut} onPress={doSignOut}>
-        <View style={s.signOutIcon}>
-          <Logout size={18} color={colors.danger as string} weight="Outline" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.signOutLabel}>{t("Sign out")}</Text>
-          <Text style={s.signOutSub}>Ends your active session on this device</Text>
-        </View>
-      </Touchable>
+      </View>
 
       {settings.updatedAt ? (
         <Text style={s.footerMeta}>
@@ -1210,8 +1285,9 @@ const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
   centered: { alignItems: "center" as const, justifyContent: "center" as const, padding: 32, gap: 10 },
   gate: { flex: 1 },
-  content: { paddingHorizontal: 14, paddingTop: 18, gap: 18 },
-  stack: { gap: 18 },
+  content: { paddingHorizontal: 14, paddingTop: 14, gap: 22 },
+  stack: { gap: 22 },
+  jumpRow: { gap: 8, paddingHorizontal: 14, paddingTop: 14 },
   loadingBlock: { alignItems: "center" as const, paddingVertical: 48, gap: 10 },
   loadingCopy: { fontSize: 14, fontWeight: "600" as const, color: c.muted },
   gateIcon: {
@@ -1280,10 +1356,8 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 14,
     padding: 14,
-    borderRadius: 18,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.softRed,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
   },
   signOutIcon: {
     width: 42,

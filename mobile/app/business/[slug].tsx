@@ -4,6 +4,7 @@ import * as Contacts from "expo-contacts";
 import {
   ActivityIndicator,
   Linking,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -24,10 +25,15 @@ import {
   Sparkles,
   ChevronRight,
   Navigation,
+  MapPin,
 } from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/avatar";
+import { BusinessAvatar, categoryLook } from "@/components/business/business-avatar";
+import { StatTile, useVivid, type Vivid } from "@/components/ui/premium";
+import { AvatarGlow, ProfileSkeleton, StatStrip } from "@/components/profile/profile-premium";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   GlassHeader,
@@ -110,6 +116,9 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "catalogue", label: "Catalogue" },
   { id: "contact", label: "Contact" },
 ];
+
+/** Cover height below the glass header. */
+const COVER = 150;
 
 export default function BusinessProfileScreen() {
   const { colors } = useTheme();
@@ -205,7 +214,14 @@ export default function BusinessProfileScreen() {
       scrollY.value = e.contentOffset.y;
     },
   });
-  const H = glassHeaderHeight(insets.top, { tabs: true });
+  /* Tabs live on the page now (below the identity), not in the header. */
+  const H = glassHeaderHeight(insets.top);
+  const brandStops = useVivid("blue");
+  const [refreshing, setRefreshing] = useState(false);
+  const look = useMemo(
+    () => categoryLook(detail?.business?.category || detail?.business?.industry),
+    [detail?.business?.category, detail?.business?.industry],
+  );
 
   /* Catalogue goes with the platform switch rather than sitting there empty. */
   const surfaces = useSurfaces();
@@ -237,12 +253,13 @@ export default function BusinessProfileScreen() {
     ].filter(Boolean);
   }, [business]);
 
-  if (loading) {
+  /* Skeleton only on a cold load — with a cached record on screen the
+     revalidation (every focus, ttl 0) runs silently behind it instead of
+     blanking the page to a spinner each time. */
+  if (loading && !business) {
     return (
       <View style={s.page}>
-        <View style={[s.center, { flex: 1, paddingTop: H }]}>
-          <ActivityIndicator color={colors.blue} size="large" />
-        </View>
+        <ProfileSkeleton coverHeight={COVER + H} />
         <GlassHeader title="Business" back />
       </View>
     );
@@ -252,9 +269,12 @@ export default function BusinessProfileScreen() {
     return (
       <View style={s.page}>
         <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
-          <Text style={s.missing}>Business not found</Text>
-          <Touchable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
-            <Text style={s.btnPrimaryText}>Back to directory</Text>
+          <BusinessAvatar size={72} />
+          <Text style={[s.missing, { marginTop: 14 }]}>Business not found</Text>
+          <Text style={s.missingBody}>It may have been removed or hidden from the directory.</Text>
+          <Touchable onPress={() => router.replace("/directory")} style={s.gradBtn} accessibilityLabel="Back to directory">
+            <LinearGradient colors={brandStops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Text style={s.gradBtnText}>Back to directory</Text>
           </Touchable>
         </View>
         <GlassHeader title="Business" back />
@@ -262,21 +282,23 @@ export default function BusinessProfileScreen() {
     );
   }
 
-  /**
-   * Only the facts we actually have.
-   *
-   * This used to emit "—" for anything unknown, so a business with no recorded
-   * years and no response time still spent two thirds of the stat row saying so
-   * twice. A dash is not a value; it is the absence of one, and it does not need
-   * a third of the width to be communicated.
-   */
+  /* Only the facts we actually have — a dash is not a value. */
   const stats = [
-    business.years > 0 ? { label: "In business", value: `${business.years} yrs` } : null,
-    business.response && business.response !== "—"
-      ? { label: "Responds", value: business.response }
+    followState
+      ? { label: followerCount === 1 ? "Follower" : "Followers", value: String(followerCount), tone: "blue" as Vivid }
       : null,
-    business.city && business.city !== "—" ? { label: "City", value: business.city } : null,
-  ].filter(Boolean) as { label: string; value: string }[];
+    business.years > 0 ? { label: "In business", value: `${business.years} yrs`, tone: "violet" as Vivid } : null,
+    business.response && business.response !== "—"
+      ? { label: "Responds", value: business.response, tone: "mint" as Vivid }
+      : null,
+    trust > 0 ? { label: "Trust", value: String(trust), tone: "amber" as Vivid } : null,
+  ]
+    .filter(Boolean)
+    .slice(0, 3) as { label: string; value: string; tone: Vivid }[];
+
+  const place =
+    business.city && business.city !== "—" ? business.city : business.district || "";
+  const bucket = look.bucket;
 
   async function openUrl(url: string) {
     try {
@@ -285,6 +307,7 @@ export default function BusinessProfileScreen() {
       toastError("Could not open link");
     }
   }
+  const tel = business.phone ? `tel:${business.phone.replace(/[^\d+]/g, "")}` : null;
 
   return (
     <View style={s.page}>
@@ -293,117 +316,90 @@ export default function BusinessProfileScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        /**
-         * Pad by the full header, exactly as glassHeaderHeight documents.
-         *
-         * This deliberately did NOT, on the reasoning that the cover would
-         * absorb the offset and content passing under glass is the point. That
-         * holds only while the cover is taller than the header, and it is not:
-         * the cover is 110pt while this header carries a tabs row, making it
-         * topInset + 54 + 44 — about 138 on a modern phone. So the entire
-         * cover sat behind the header, and so did the top of the card: the
-         * logo showed as a sliver under the tabs and the name was the first
-         * thing visible. The hero is an inset card (12pt side margins, rounded,
-         * bordered), so page background above it reads as the gap beside it
-         * rather than as a band. Scrolling still passes it under the glass.
-         */
-        contentContainerStyle={{
-          // +12 to match the card's own side margin, so the gap above it reads
-          // as the same gap that is already beside it.
-          paddingTop: H + 12,
-          paddingBottom: 48 + insets.bottom,
-        }}
+        /* The cover runs full-bleed UNDER the glass header (it is COVER + H
+           tall), so the identity card is the first real content and nothing —
+           not even the tab row, which used to sit in the header above the
+           business's own name — comes before it. */
+        contentContainerStyle={{ paddingBottom: 48 + insets.bottom }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              try {
+                await load();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+            tintColor={colors.blue}
+            colors={[colors.blue]}
+            progressBackgroundColor={colors.surface}
+            progressViewOffset={H}
+          />
+        }
       >
-        <View style={s.hero}>
-          <View style={s.coverWrap}>
-            {business.coverUrl ? (
-              <Image
-                source={{ uri: business.coverUrl }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-              />
-            ) : (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.softBlue }]} />
-            )}
-            <View style={s.coverDim} />
+        {/* ── Cover ── */}
+        <View style={[s.coverWrap, { height: COVER + H }]}>
+          {business.coverUrl ? (
+            <Image source={{ uri: business.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : (
+            <LinearGradient
+              colors={[look.stops[0], look.stops[1], brandStops[1]]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <LinearGradient
+            colors={["rgba(0,0,0,0.32)", "transparent", "transparent"]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+
+        {/* ── Identity ── */}
+        <View style={s.identityCard}>
+          <View style={s.avatarRow}>
+            <View style={s.avatarLift}>
+              <AvatarGlow radius={30}>
+                <BusinessAvatar
+                  name={business.name}
+                  logoUrl={business.logoUrl}
+                  category={business.category || business.industry}
+                  size={88}
+                />
+              </AvatarGlow>
+            </View>
+            {isOwn ? (
+              <View style={s.ownChip}>
+                <Text style={s.ownChipText}>Your business</Text>
+              </View>
+            ) : null}
           </View>
 
-          <View style={s.heroCard}>
-            <View style={s.avatarRow}>
-              <Avatar name={business.name} uri={business.logoUrl} size={64} />
-              <View style={s.heroCtas}>
-                {isOwn ? (
-                  <Touchable
-                    onPress={() =>
-                      router.push(
-                        `/businesses/${encodeURIComponent(business.slug || business.id)}/settings` as never,
-                      )
-                    }
-                    style={[s.btn, s.btnPrimary]}
-                  >
-                    <Edit3 size={14} color={onColor(colors.blue)} strokeWidth={2} />
-                    <Text style={s.btnPrimaryText}>Edit page</Text>
-                  </Touchable>
-                ) : (
-                  <>
-                    {business.phone ? (
-                      <Touchable
-                        onPress={() => void openUrl(`tel:${business.phone!.replace(/[^\d+]/g, "")}`)}
-                        style={[s.btn, s.btnPrimary]}
-                      >
-                        <Phone size={14} color={onColor(colors.blue)} strokeWidth={2} />
-                        <Text style={s.btnPrimaryText}>Call</Text>
-                      </Touchable>
-                    ) : null}
-                    {/* Opens (or reopens) a conversation owned by the business, so
-                        any of its managers can answer — not a DM to whoever happens
-                        to be the owner today. This used to navigate to the messages
-                        tab without creating anything. */}
-                    <Touchable
-                      onPress={onChatBusiness}
-                      style={[s.btn, s.btnSoft]}
-                      scaleTo={0.97}
-                      haptics="medium"
-                      accessibilityLabel={`Message ${business.name}`}
-                    >
-                      <MessageSquare size={14} color={colors.text} strokeWidth={2} />
-                      <Text style={s.btnSoftText}>Chat</Text>
-                    </Touchable>
-                    <Touchable
-                      onPress={() => void onToggleFollow()}
-                      disabled={followBusy}
-                      style={[s.btn, s.btnSoft, followBusy && { opacity: 0.6 }]}
-                      scaleTo={0.97}
-                      haptics="selection"
-                      selected={following}
-                      accessibilityLabel={
-                        following
-                          ? `Following ${business.name}. Tap to unfollow.`
-                          : `Follow ${business.name}`
-                      }
-                    >
-                      <UserPlus size={14} color={following ? colors.blue : colors.text} strokeWidth={2} />
-                      <Text style={[s.btnSoftText, following && { color: colors.blue }]}>
-                        {following ? "Following" : "Follow"}
-                      </Text>
-                    </Touchable>
-                  </>
-                )}
-              </View>
-            </View>
+          <View style={s.nameRow}>
+            <Text style={s.name}>{business.name}</Text>
+            {business.gst || business.verified ? <VerifiedBadge size={19} /> : null}
+          </View>
 
-            <View style={s.nameRow}>
-              <Text style={s.name}>{business.name}</Text>
-              {(business.gst || business.verified) && (
-                <VerifiedBadge size={19} />
-              )}
+          <View style={s.metaRow}>
+            <View style={[s.catPill, { backgroundColor: alpha(bucket.color, 0.13) }]}>
+              <AppIcon name={bucket.icon} size={12} color={bucket.color} strokeWidth={2.2} />
+              <Text style={[s.catPillText, { color: bucket.color }]} numberOfLines={1}>
+                {business.category || business.industry || bucket.label}
+              </Text>
             </View>
-            <Text style={s.subline}>
-              {[business.category || business.industry || "Business", business.city && business.city !== "—" ? business.city : business.district]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-            
+            {place ? (
+              <View style={s.placeRow}>
+                <MapPin size={12} color={colors.muted} strokeWidth={2.2} />
+                <Text style={s.placeText} numberOfLines={1}>
+                  {place}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {badges.length > 0 ? (
             <View style={s.badgeRow}>
               {badges.map((b) => (
                 <View key={b} style={s.badge}>
@@ -412,89 +408,142 @@ export default function BusinessProfileScreen() {
                 </View>
               ))}
             </View>
+          ) : null}
 
-            {/* Quick actions */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
-              {business.phone ? (
-                <Quick
-                  icon="call-outline"
-                  label="Call"
-                  onPress={() => void openUrl(`tel:${business.phone!.replace(/[^\d+]/g, "")}`)}
-                />
-              ) : null}
-              {/* `91${digits.slice(-10)}` was right for a bare Indian mobile
-                  and wrong for everything else — a number already stored as
-                  +91… became 91 plus its own last ten digits. The shared
-                  helper resolves the prefixes and returns null when the number
-                  cannot be trusted, so no button appears rather than one that
-                  opens WhatsApp on a contact that does not exist. */}
-              {waHref ? (
-                <Quick
-                  icon="logo-whatsapp"
-                  label="WhatsApp"
-                  onPress={() => void openUrl(waHref)}
-                />
-              ) : null}
-              {business.email ? (
-                <Quick
-                  icon="mail-outline"
-                  label="Email"
-                  onPress={() => void openUrl(`mailto:${business.email}`)}
-                />
-              ) : null}
-              {business.website ? (
-                <Quick
-                  icon="globe-outline"
-                  label="Website"
-                  onPress={() =>
-                    void openUrl(
-                      business.website!.startsWith("http")
-                        ? business.website!
-                        : `https://${business.website}`,
-                    )
+          {/* Primary actions — gradient pill first, soft pills after. */}
+          <View style={s.ctaRow}>
+            {isOwn ? (
+              <Touchable
+                onPress={() =>
+                  router.push(
+                    `/businesses/${encodeURIComponent(business.slug || business.id)}/settings` as never,
+                  )
+                }
+                style={[s.gradBtn, { flex: 1 }]}
+                haptics="medium"
+                accessibilityLabel="Edit business page"
+              >
+                <LinearGradient colors={brandStops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                <Edit3 size={15} color="#fff" strokeWidth={2} />
+                <Text style={s.gradBtnText}>Edit page</Text>
+              </Touchable>
+            ) : (
+              <>
+                {/* Opens (or reopens) a conversation owned by the business, so
+                    any of its managers can answer — not a DM to the owner. */}
+                <Touchable
+                  onPress={onChatBusiness}
+                  style={[s.gradBtn, { flex: 1 }]}
+                  haptics="medium"
+                  accessibilityLabel={`Message ${business.name}`}
+                >
+                  <LinearGradient colors={brandStops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                  <MessageSquare size={15} color="#fff" strokeWidth={2} />
+                  <Text style={s.gradBtnText}>Message</Text>
+                </Touchable>
+                <Touchable
+                  onPress={() => void onToggleFollow()}
+                  disabled={followBusy}
+                  style={[s.softBtn, { flex: 1 }, following && s.softBtnOn, followBusy && { opacity: 0.6 }]}
+                  scaleTo={0.97}
+                  haptics="selection"
+                  selected={following}
+                  accessibilityLabel={
+                    following ? `Following ${business.name}. Tap to unfollow.` : `Follow ${business.name}`
                   }
-                />
-              ) : null}
-              {hasCoords(business) || (business.city && business.city !== "—") ? (
-                <Quick
-                  icon="navigate-outline"
-                  label="Directions"
-                  onPress={() => void openUrl(directionsUrl(business))}
-                />
-              ) : null}
-              <Quick
-                icon={saved ? "bookmark" : "bookmark-outline"}
-                label={saved ? "Saved" : "Save"}
-                onPress={() => setSaved((v) => !v)}
-              />
-            </ScrollView>
-
-            {stats.length > 0 ? (
-            <View style={s.stats}>
-              {stats.map((st) => (
-                <View key={st.label} style={s.stat}>
-                  <Text style={s.statVal} numberOfLines={1}>
-                    {st.value}
-                  </Text>
-                  <Text style={s.statLab}>{st.label}</Text>
-                </View>
-              ))}
-            </View>
-            ) : null}
+                >
+                  {followBusy ? (
+                    <ActivityIndicator size="small" color={colors.blue} />
+                  ) : (
+                    <>
+                      <UserPlus size={15} color={colors.blue} strokeWidth={2} />
+                      <Text style={s.softBtnText}>{following ? "Following" : "Follow"}</Text>
+                    </>
+                  )}
+                </Touchable>
+                {tel ? (
+                  <Touchable
+                    onPress={() => void openUrl(tel)}
+                    style={s.iconBtn}
+                    accessibilityLabel={`Call ${formatPhone(business.phone)}`}
+                  >
+                    <Phone size={17} color={colors.blue} strokeWidth={2} />
+                  </Touchable>
+                ) : null}
+              </>
+            )}
           </View>
+
+          {/* Quick contact actions */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
+            {tel && isOwn ? <Quick icon="call-outline" label="Call" onPress={() => void openUrl(tel)} /> : null}
+            {/* The shared helper resolves +91 prefixes and returns null when
+                the number cannot be trusted, so no dead WhatsApp button. */}
+            {waHref ? <Quick icon="logo-whatsapp" label="WhatsApp" onPress={() => void openUrl(waHref)} /> : null}
+            {business.email ? (
+              <Quick icon="mail-outline" label="Email" onPress={() => void openUrl(`mailto:${business.email}`)} />
+            ) : null}
+            {business.website ? (
+              <Quick
+                icon="globe-outline"
+                label="Website"
+                onPress={() =>
+                  void openUrl(
+                    business.website!.startsWith("http") ? business.website! : `https://${business.website}`,
+                  )
+                }
+              />
+            ) : null}
+            {hasCoords(business) || place ? (
+              <Quick icon="navigate-outline" label="Directions" onPress={() => void openUrl(directionsUrl(business))} />
+            ) : null}
+            <Quick
+              icon={saved ? "bookmark" : "bookmark-outline"}
+              label={saved ? "Saved" : "Save"}
+              onPress={() => setSaved((v) => !v)}
+            />
+          </ScrollView>
+        </View>
+
+        {/* ── Stats ── */}
+        {stats.length > 0 ? (
+          <View style={s.statsWrap}>
+            <StatStrip>
+              {stats.map((st) => (
+                <StatTile key={st.label} value={st.value} label={st.label} tone={st.tone} />
+              ))}
+            </StatStrip>
+          </View>
+        ) : null}
+
+        {/* ── Tabs ── below the identity, on the page. */}
+        <View style={s.tabsWrap}>
+          {headerTabs.map((t) => {
+            const on = tab === t.id;
+            return (
+              <Touchable
+                key={t.id}
+                onPress={() => setTab(t.id)}
+                haptics={on ? null : "selection"}
+                accessibilityRole="tab"
+                accessibilityLabel={t.label}
+                selected={on}
+                style={s.tabBtn}
+              >
+                {on ? (
+                  <LinearGradient colors={brandStops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                ) : null}
+                <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
+              </Touchable>
+            );
+          })}
         </View>
 
         <View style={s.tabBody}>
           {tab === "about" && (
-            <AboutTab
-              business={business}
-              trust={trust}
-              onOpenInsights={() => setInsightsOpen(true)}
-            />
+            <AboutTab business={business} trust={trust} onOpenInsights={() => setInsightsOpen(true)} />
           )}
-          {tab === "catalogue" && surfaces.products && (
-            <BusinessCatalogue businessId={business.id} />
-          )}
+          {tab === "catalogue" && surfaces.products && <BusinessCatalogue businessId={business.id} />}
           {tab === "contact" && (
             <ContactTab
               business={business}
@@ -508,11 +557,9 @@ export default function BusinessProfileScreen() {
 
       <GlassHeader
         title={business.name}
+        subtitle={business.category || undefined}
         back
         scrollY={scrollY}
-        tabs={headerTabs}
-        activeTab={tab}
-        onTabChange={setTab}
         actions={
           <GlassHeaderAction
             icon={shareIconFor("entity")}
@@ -1025,7 +1072,96 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 17,
     fontStyle: "italic",
   },
-  missing: { color: colors.text, fontWeight: "800", fontSize: 16, marginBottom: 14 },
+  missing: { color: colors.text, fontWeight: "800", fontSize: 16, marginBottom: 6 },
+  missingBody: { color: colors.muted, fontSize: 13, textAlign: "center", marginBottom: 16, maxWidth: 280 },
+  identityCard: {
+    backgroundColor: colors.card,
+    marginTop: -28,
+    marginHorizontal: 12,
+    borderRadius: 22,
+    borderCurve: "continuous",
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    shadowColor: "#0B1626",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    elevation: 3,
+  },
+  avatarLift: { marginTop: -52 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" },
+  catPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    maxWidth: "70%",
+  },
+  catPillText: { fontSize: 12, fontWeight: "700", flexShrink: 1 },
+  placeRow: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
+  placeText: { color: colors.muted, fontSize: 13, fontWeight: "600", flexShrink: 1 },
+  ctaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  gradBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  gradBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  softBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: alpha(colors.blue, 0.08),
+    borderWidth: 1,
+    borderColor: alpha(colors.blue, 0.22),
+  },
+  softBtnOn: { backgroundColor: alpha(colors.blue, 0.16), borderColor: colors.blue },
+  softBtnText: { color: colors.blue, fontWeight: "800", fontSize: 14 },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: alpha(colors.blue, 0.08),
+    borderWidth: 1,
+    borderColor: alpha(colors.blue, 0.22),
+  },
+  statsWrap: { paddingHorizontal: 12 },
+  tabsWrap: {
+    flexDirection: "row",
+    marginHorizontal: 12,
+    marginTop: 16,
+    padding: 4,
+    gap: 4,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  tabBtn: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  tabText: { color: colors.muted, fontSize: 14, fontWeight: "700" },
+  tabTextOn: { color: "#fff", fontWeight: "800" },
   hero: {
     marginHorizontal: 12,
     backgroundColor: colors.surface,
@@ -1035,7 +1171,7 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: "hidden",
   },
   cover: { height: 110, width: "100%" },
-  coverWrap: { height: 110, width: "100%", overflow: "hidden" },
+  coverWrap: { width: "100%", overflow: "hidden", backgroundColor: colors.softBlue },
   coverDim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.15)" },
   coverFallback: { backgroundColor: colors.softBlue },
   heroBody: { padding: 14 },
@@ -1044,7 +1180,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "flex-end",
     justifyContent: "space-between",
-    marginTop: -40,
+    marginTop: 0,
     marginBottom: 10,
   },
   avatarRing: {
@@ -1084,7 +1220,6 @@ const useStyles = createThemedStyles((colors) => ({
   ownChipText: { color: colors.blue, fontWeight: "800", fontSize: 11 },
   subline: { color: colors.muted, marginTop: 4, fontSize: 14, fontWeight: "600" },
   updatedLine: { color: colors.blue, fontSize: 11, fontWeight: "700", marginTop: 4 },
-  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },

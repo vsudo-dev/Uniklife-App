@@ -1,87 +1,91 @@
 /**
- * Bold / Italic / lists / # above the post body — the native side of the web
- * composer's FormatToolbar. The edit itself is lib/text-format.ts, shared with
- * the web, so a post formatted here renders the same through lib/markdown.ts.
+ * Bold / Italic / lists / # for the post body — the native side of the web
+ * composer's FormatToolbar.
  *
- * The icon set has no bold or italic glyph, so the buttons are typographic
- * labels (B, I, •, 1., #), which read as what they do.
+ * Rendered as a floating pill docked above the keyboard: stroke icons in
+ * three groups (inline · lists · tag), with the formats already applied at the
+ * caret lit in the brand accent.
  *
- * The caller tracks the selection with `onSelectionChange` and hands it in;
- * after an edit the new selection goes back through `inputRef.setSelection`.
+ * The edit itself is done by the caller (components/composer/rich-input.tsx,
+ * WYSIWYG): this bar only shows the active formats and reports taps.
  */
-import type { RefObject } from "react";
-import { Text, View, type TextInput } from "react-native";
+import { Fragment } from "react";
+import { View } from "react-native";
+import { Bold, Hash, Italic, List, ListOrdered, type LucideIcon } from "lucide-react-native";
 import { Touchable } from "@/components/ui/press";
-import { haptic } from "@/lib/haptics";
-import { applyFormat, type FormatAction } from "@/lib/text-format";
+import type { FormatAction } from "@/lib/text-format";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
-const ACTIONS: { action: FormatAction; label: string; a11y: string }[] = [
-  { action: "bold", label: "B", a11y: "Bold" },
-  { action: "italic", label: "I", a11y: "Italic" },
-  { action: "bullet", label: "•", a11y: "Bulleted list" },
-  { action: "numbered", label: "1.", a11y: "Numbered list" },
-  { action: "hashtag", label: "#", a11y: "Hashtag" },
+const GROUPS: { action: FormatAction; Icon: LucideIcon; a11y: string }[][] = [
+  [
+    { action: "bold", Icon: Bold, a11y: "Bold" },
+    { action: "italic", Icon: Italic, a11y: "Italic" },
+  ],
+  [
+    { action: "bullet", Icon: List, a11y: "Bulleted list" },
+    { action: "numbered", Icon: ListOrdered, a11y: "Numbered list" },
+  ],
+  [{ action: "hashtag", Icon: Hash, a11y: "Hashtag" }],
 ];
 
 export function FormatBar({
-  inputRef,
-  value,
-  setValue,
-  selection,
+  active,
+  onAction,
 }: {
-  inputRef: RefObject<TextInput | null>;
-  value: string;
-  setValue: (v: string) => void;
-  selection: { start: number; end: number };
+  active: Set<FormatAction>;
+  onAction: (action: FormatAction) => void;
 }) {
   const s = useStyles();
+  const { colors } = useTheme();
   return (
-    <View style={s.row} accessibilityRole="toolbar">
-      {ACTIONS.map(({ action, label, a11y }) => (
-        <Touchable
-          key={action}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel={a11y}
-          style={s.btn}
-          onPress={() => {
-            const r = applyFormat(value, selection.start, selection.end, action);
-            haptic("light");
-            setValue(r.value);
-            // After the new value has reached the native input.
-            requestAnimationFrame(() => {
-              inputRef.current?.focus();
-              inputRef.current?.setSelection(r.start, r.end);
-            });
-          }}
-        >
-          <Text
-            style={[
-              s.label,
-              action === "bold" && s.bold,
-              action === "italic" && s.italic,
-            ]}
-          >
-            {label}
-          </Text>
-        </Touchable>
+    <View style={s.pill} accessibilityRole="toolbar">
+      {GROUPS.map((group, gi) => (
+        <Fragment key={gi}>
+          {gi > 0 ? <View style={s.sep} /> : null}
+          {group.map(({ action, Icon, a11y }) => {
+            const on = active.has(action);
+            return (
+              <Touchable
+                key={action}
+                hitSlop={4}
+                scaleTo={0.88}
+                haptics="selection"
+                accessibilityRole="button"
+                accessibilityLabel={a11y}
+                selected={on}
+                style={[s.btn, on && s.btnOn]}
+                onPress={() => onAction(action)}
+              >
+                <Icon size={18} strokeWidth={on ? 2.6 : 2.1} color={on ? colors.blue : colors.muted} />
+              </Touchable>
+            );
+          })}
+        </Fragment>
       ))}
     </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
-  row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 2, marginBottom: 4 },
+  pill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    alignSelf: "flex-start" as const,
+    gap: 2,
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: c.card,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
   btn: {
-    minWidth: 34,
-    height: 30,
-    paddingHorizontal: 8,
-    borderRadius: 8,
+    width: 36,
+    height: 32,
+    borderRadius: 999,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  label: { color: c.muted, fontSize: 15, fontWeight: "700" as const },
-  bold: { fontWeight: "900" as const },
-  italic: { fontStyle: "italic" as const },
+  btnOn: { backgroundColor: c.blueSoft },
+  sep: { width: 1, height: 16, marginHorizontal: 4, backgroundColor: c.border },
 }));

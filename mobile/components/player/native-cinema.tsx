@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BackHandler,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -36,6 +37,7 @@ import { haptic } from "@/lib/haptics";
 import { sheet } from "@/lib/sheet";
 import { onColor } from "@/lib/color";
 import { toastInfo } from "@/lib/feedback";
+import { consumePlayerBack, pushPlayerBack } from "@/lib/player-back";
 import { useTheme } from "@/providers/theme-provider";
 import {
   CheckCircle2,
@@ -87,6 +89,7 @@ export type NativeCinemaProps = {
   onShare?: () => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
+  onMinimize?: () => void;
   player: VideoPlayer;
   /** Encrypted lesson: draws this text (the viewer's email) over the video and turns off picture-in-picture. */
   watermark?: string;
@@ -106,6 +109,7 @@ export function NativeCinema({
   onShare,
   fullscreen,
   onToggleFullscreen,
+  onMinimize,
   player,
   watermark,
 }: NativeCinemaProps) {
@@ -153,6 +157,16 @@ export function NativeCinema({
   const [locked, setLocked] = useState(false);
   const [lockPill, setLockPill] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Android back closes the settings panel instead of leaving the lesson. */
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const pop = pushPlayerBack(() => setSettingsOpen(false));
+    const sub = BackHandler.addEventListener("hardwareBackPress", consumePlayerBack);
+    return () => {
+      sub.remove();
+      pop();
+    };
+  }, [settingsOpen]);
   const [contentFit, setContentFit] = useState<VideoContentFit>("contain");
   const [captionsOn, setCaptionsOn] = useState(false);
   const [pipActive, setPipActive] = useState(false);
@@ -620,6 +634,7 @@ export function NativeCinema({
           onPrev={onPrev}
           onNext={onNext}
           onToggleFullscreen={onToggleFullscreen}
+          onMinimize={onMinimize}
           onOpenSettings={() => {
             setSettingsOpen(true);
             setChromeOn(true);

@@ -13,9 +13,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  FadeIn,
-} from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import { AnimatedCount, cardEntering, usePop } from "@/components/ui/feed-motion";
 import { Image } from "expo-image";
 import { MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Box, MoreHorizontal, CalendarDays, Users } from "@/components/ui/app-icon";
 import { router } from "expo-router";
@@ -153,6 +152,10 @@ export const PostCard = memo(function PostCard({
   const [deleting, setDeleting] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveStyle, popSave] = usePop();
+  const reduceMotion = useReducedMotion();
+  // Decided once per mount: only a post id never seen before gets the entrance.
+  const [entering] = useState(() => cardEntering(post.id, index ?? 0, reduceMotion));
   const [comments, setComments] = useState(post.comment_count ?? 0);
 
   /**
@@ -342,9 +345,13 @@ export const PostCard = memo(function PostCard({
     : `Post by ${author.name} on Uniklife`;
 
   async function onSave() {
-    // Haptic fires on press in the Touchable; this only owns the state flip.
+    // Haptic fires on press in the Touchable. Optimistic: the icon flips and
+    // pops immediately, then settles on whatever the server reports.
+    const optimistic = !saved;
+    setSaved(optimistic);
+    if (optimistic) popSave();
     const next = await toggleSavedPost(post.id);
-    setSaved(next);
+    if (next !== optimistic) setSaved(next);
   }
 
   async function submitComment() {
@@ -377,7 +384,7 @@ export const PostCard = memo(function PostCard({
 
   return (
     <Animated.View
-      entering={FadeIn.delay(Math.min(index * 28, 200)).duration(220)}
+      entering={entering}
       style={[styles.root, isFeed ? styles.feedRow : styles.card]}
     >
       {/* Header — tappable author → profile */}
@@ -388,7 +395,9 @@ export const PostCard = memo(function PostCard({
           scaleTo={0.92}
           accessibilityLabel={biz ? `${bylineName} business page` : `${bylineName} profile`}
         >
-          <Avatar name={bylineName} uri={bylineAvatar} size={36} rounded={!!biz} />
+          <View style={styles.avatarRing}>
+            <Avatar name={bylineName} uri={bylineAvatar} size={38} rounded={!!biz} />
+          </View>
         </Touchable>
         <Touchable
           style={styles.author}
@@ -464,6 +473,7 @@ export const PostCard = memo(function PostCard({
           collapsible={hasMedia || !!poll}
           /* styles.body's paddingHorizontal — where the text's right edge is. */
           insetX={11}
+          surface={isFeed ? colors.bg : colors.card}
         />
       ) : null}
 
@@ -641,20 +651,27 @@ export const PostCard = memo(function PostCard({
             accessibilityLabel="React"
             accessibilityHint="Long press for more reactions"
           >
-            <Animated.View style={[styles.actionHit, anim]}>
+            <Animated.View
+              style={[
+                styles.actionHit,
+                reaction
+                  ? [styles.actionHitOn, { backgroundColor: alphaHex(reactionColor(reaction, colors.blue as string), 0.12) }]
+                  : null,
+                anim,
+              ]}
+            >
               {burstOverlay}
               <ReactGlyph kind={reaction} size={18} mutedColor={colors.muted} />
               {reactionTotal > 0 ? (
-                <Text
+                <AnimatedCount
+                  value={reactionTotal}
                   style={[
                     styles.count,
                     reaction
                       ? { color: reactionColor(reaction, colors.muted) }
                       : null,
                   ]}
-                >
-                  {reactionTotal}
-                </Text>
+                />
               ) : null}
             </Animated.View>
           </Touchable>
@@ -675,7 +692,7 @@ export const PostCard = memo(function PostCard({
           <View style={styles.actionHit}>
             <MessageCircle size={18} color={colors.muted} strokeWidth={2} />
             {comments > 0 ? (
-              <Text style={styles.count}>{comments}</Text>
+              <AnimatedCount value={comments} style={styles.count} />
             ) : null}
           </View>
         </Touchable>
@@ -707,14 +724,14 @@ export const PostCard = memo(function PostCard({
           selected={saved}
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
-          <View style={styles.actionHit}>
+          <Animated.View style={[styles.actionHit, saved ? [styles.actionHitOn, { backgroundColor: colors.softBlue }] : null, saveStyle]}>
             <Bookmark
               size={18}
               color={saved ? colors.blue : colors.muted}
               fill={saved ? colors.blue : "none"}
               strokeWidth={2}
             />
-          </View>
+          </Animated.View>
         </Touchable>
       </View>
 
@@ -1110,6 +1127,14 @@ const vb = StyleSheet.create({
   },
 });
 
+/** #RRGGBB + alpha → rgba(); anything else passes through untouched. */
+function alphaHex(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
 const useStyles = createThemedStyles((colors) => ({
   root: {
     backgroundColor: colors.bg,
@@ -1117,8 +1142,8 @@ const useStyles = createThemedStyles((colors) => ({
   /* Full-bleed on the canvas. A 1px rule (not a hairline) so posts don't run
      into each other — hairlineWidth vanished on some Android densities. */
   feedRow: {
-    paddingTop: 14,
-    paddingBottom: 12,
+    paddingTop: 16,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -1138,6 +1163,12 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 11,
     gap: 0,
   },
+  avatarRing: {
+    padding: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.softBlue,
+  },
   author: { flex: 1, marginLeft: 10, minWidth: 0, justifyContent: "center" },
   nameRow: {
     flexDirection: "row",
@@ -1149,8 +1180,8 @@ const useStyles = createThemedStyles((colors) => ({
   name: {
     color: colors.text,
     fontWeight: "800",
-    fontSize: 14,
-    letterSpacing: -0.2,
+    fontSize: 14.5,
+    letterSpacing: -0.25,
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1273,18 +1304,20 @@ const useStyles = createThemedStyles((colors) => ({
   /* Full-bleed media — edge-to-edge, no side gaps */
   mediaBleed: {
     marginTop: 10,
-    marginHorizontal: 2,
+    marginHorizontal: 11,
     alignSelf: "stretch",
     overflow: "hidden" as const,
-    borderRadius: 6,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   mediaInset: {
     marginTop: 10,
-    marginHorizontal: 2,
+    marginHorizontal: 11,
     overflow: "hidden" as const,
-    borderRadius: 6,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
@@ -1359,8 +1392,14 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 5,
-    minHeight: 22,
+    gap: 6,
+    minHeight: 30,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  /* Filled active state: a soft pill in the action colour behind the glyph. */
+  actionHitOn: {
+    borderCurve: "continuous" as const,
   },
   count: {
     color: colors.muted,

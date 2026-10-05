@@ -8,15 +8,12 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
-  ActivityIndicator,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { ScreenEmpty } from "@/components/ui/layout";
 import { AppIcon, X } from "@/components/ui/app-icon";
 import { router, useFocusEffect } from "expo-router";
 import { clearNotificationBadge } from "@/lib/push";
@@ -24,8 +21,14 @@ import { useNotifications } from "@/providers/notifications-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
+import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import { GradientIcon, useVivid } from "@/components/ui/premium";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -37,9 +40,10 @@ import {
   loadMyNotifications,
   subscribeMyNotifications,
   markAllNoticesRead,
+  noticeAgo,
   noticeHref,
+  noticeMeta,
   type LiveNotice,
-  type NoticeType,
 } from "@/lib/notifications";
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces, type Surfaces } from "@/lib/surfaces";
@@ -47,37 +51,6 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo } from "@/lib/feedback";
 import { useMiniPlayerInset } from "@/components/lms-mini-player";
-
-/* Keyed by string, not by `NoticeType`: rows can still arrive carrying a type
-   whose surface has been retired (marketplace), and both maps are read through
-   a fallback rather than promising an entry for every member. */
-const ICON: Record<
-  string,
-  { name: string; colorKey: "blue" | "market" | "events" | "green" | "ai" | "danger" | "orange" | "muted" }
-> = {
-  connection: { name: "person-add-outline", colorKey: "blue" },
-  business: { name: "briefcase-outline", colorKey: "orange" },
-  event: { name: "calendar-outline", colorKey: "events" },
-  community: { name: "people-outline", colorKey: "green" },
-  system: { name: "shield-checkmark-outline", colorKey: "muted" },
-  security: { name: "warning-outline", colorKey: "danger" },
-  payment: { name: "card-outline", colorKey: "blue" },
-  learning: { name: "school-outline", colorKey: "ai" },
-  ai: { name: "sparkles-outline", colorKey: "ai" },
-};
-
-/** Bold first line when the notice has no human actor (reference shows a name). */
-const TYPE_LABEL: Record<string, string> = {
-  connection: "New connection",
-  business: "Business",
-  event: "Events",
-  community: "Community",
-  system: "Uniklife",
-  security: "Security alert",
-  payment: "Payments",
-  learning: "Learning",
-  ai: "AI assistant",
-};
 
 type Filter = "all" | "unread";
 
@@ -110,7 +83,14 @@ function noticeLeadsSomewhere(n: LiveNotice, surfaces: Surfaces): boolean {
   }
   /* Product and requirement pages are gone, so their notifications have
      nowhere to open. Hidden outright rather than gated on a switch. */
-  if (entity === "product" || entity === "rfq" || entity === "requirement") {
+  if (
+    entity === "product" ||
+    entity === "rfq" ||
+    entity === "requirement" ||
+    /* trg_notify_quote writes entity_type quote; that page went with the
+       marketplace too, and noticeHref has no case for it. */
+    entity === "quote"
+  ) {
     return false;
   }
   return true;
@@ -119,6 +99,7 @@ function noticeLeadsSomewhere(n: LiveNotice, surfaces: Surfaces): boolean {
 export default function Notifications() {
   const { colors } = useTheme();
   const s = useStyles();
+  const vivid = useVivid("blue");
   const insets = useSafeAreaInsets();
   const miniInset = useMiniPlayerInset();
   const { session } = useSession();
@@ -270,68 +251,94 @@ export default function Notifications() {
     toastInfo("All caught up", "Marked all as read");
   }
 
-  function iconFor(type: NoticeType) {
-    const meta = ICON[type] ?? ICON.system;
-    const colorMap: Record<string, string> = {
-      blue: colors.blue,
-      market: colors.market,
-      events: colors.events,
-      green: colors.green,
-      ai: colors.ai,
-      danger: colors.danger,
-      orange: colors.orange,
-      muted: colors.muted,
-    };
-    return {
-      name: meta.name,
-      color: colorMap[meta.colorKey] || colors.blue,
-      bg:
-        meta.colorKey === "muted"
-          ? colors.card2
-          : meta.colorKey === "danger"
-            ? colors.softRed
-            : meta.colorKey === "ai"
-              ? colors.softPurple
-              : colors.blueSoft,
-    };
-  }
+  /* Flatten into section headers + rows so the list stays one virtualised
+     Animated.FlatList (the glass header reads its scroll). */
+  const rows = useMemo<Row[]>(() => {
+    const out: Row[] = [];
+    let last: Group | null = null;
+    for (const n of shown) {
+      const g = groupOf(n.createdAt);
+      if (g !== last) {
+        out.push({ kind: "header", id: `h-${g}`, label: GROUP_LABEL[g] });
+        last = g;
+      }
+      out.push({ kind: "notice", id: n.id, notice: n });
+    }
+    return out;
+  }, [shown]);
 
   const filterRow = (
-    <View style={s.filters}>
-      {(
-        [
-          { id: "all" as const, label: "All" },
-          { id: "unread" as const, label: "Unread" },
-        ] as const
-      ).map((f) => {
-        const on = filter === f.id;
-        return (
-          <Touchable
-            key={f.id}
-            onPress={() => setFilter(f.id)}
-            style={[s.chip, on && s.chipOn]}
-          >
-            <Text style={[s.chipText, on && s.chipTextOn]}>
-              {f.label}
-              {f.id === "unread" && unread > 0 ? ` ${unread}` : ""}
-            </Text>
-          </Touchable>
-        );
-      })}
+    <View style={s.topBar}>
+      <View style={s.segment}>
+        {(
+          [
+            { id: "all" as const, label: "All" },
+            { id: "unread" as const, label: "Unread" },
+          ] as const
+        ).map((f) => {
+          const on = filter === f.id;
+          return (
+            <Touchable
+              key={f.id}
+              haptics="segment"
+              onPress={() => setFilter(f.id)}
+              style={[s.segBtn, on && s.segBtnOn]}
+              accessibilityRole="tab"
+            >
+              <Text style={[s.segText, on && s.segTextOn]}>{f.label}</Text>
+              {f.id === "unread" && unread > 0 ? (
+                <View style={[s.countPill, { backgroundColor: vivid[0] }]}>
+                  <Text style={s.countText}>{unread > 99 ? "99+" : unread}</Text>
+                </View>
+              ) : null}
+            </Touchable>
+          );
+        })}
+      </View>
+      {unreadAll > 0 ? (
+        <Touchable onPress={() => void markAll()} style={s.markAll} accessibilityLabel="Mark all as read">
+          <AppIcon name="checkmark-done-outline" size={15} color={colors.blue} strokeWidth={2.2} />
+          <Text style={s.markAllText}>Mark all read</Text>
+        </Touchable>
+      ) : null}
+    </View>
+  );
+
+  const empty = (
+    <View style={s.emptyWrap}>
+      <View style={s.emptyRing}>
+        <View style={s.emptyRingInner}>
+          <GradientIcon name={filter === "unread" ? "checkmark-done" : "notifications"} tone="blue" size={64} />
+        </View>
+      </View>
+      <Text style={s.emptyTitle}>
+        {filter === "unread" ? "No unread notifications" : "You’re all caught up"}
+      </Text>
+      <Text style={s.emptySub}>
+        {error
+          ? "We couldn’t load your notifications. Pull down to try again."
+          : "Messages, connections, events and learning updates will show up here. Alerts older than 15 days are cleared automatically."}
+      </Text>
+      {filter === "unread" && visibleItems.length > 0 ? (
+        <Touchable onPress={() => setFilter("all")} style={s.emptyCta}>
+          <Text style={s.emptyCtaText}>Show all</Text>
+        </Touchable>
+      ) : null}
     </View>
   );
 
   return (
     <View style={s.page}>
-      {loading ? (
-        <View style={[s.center, { paddingTop: H }]}>
-          <ActivityIndicator color={colors.blue} />
+      {loading && items.length === 0 ? (
+        <View style={{ paddingTop: H }}>
+          {filterRow}
+          <NoticeSkeleton />
         </View>
       ) : (
         <Animated.FlatList
           contentInsetAdjustmentBehavior="never"
-          data={shown}
-          keyExtractor={(n) => n.id}
+          data={rows}
+          keyExtractor={(r) => r.id}
           onScroll={onScroll}
           scrollEventThrottle={16}
           contentContainerStyle={{
@@ -354,54 +361,20 @@ export default function Notifications() {
               progressViewOffset={H}
             />
           }
-          ListEmptyComponent={
-            <ScreenEmpty
-              title="You’re all caught up"
-              body="Tap a notification to open it. Alerts older than 15 days are removed automatically."
-            />
+          ListEmptyComponent={empty}
+          renderItem={({ item: r }) =>
+            r.kind === "header" ? (
+              <Text style={s.groupLabel} accessibilityRole="header">
+                {r.label}
+              </Text>
+            ) : (
+              <NoticeRow
+                n={r.notice}
+                onOpen={() => void openNotice(r.notice)}
+                onRemove={() => void removeNotice(r.notice)}
+              />
+            )
           }
-          renderItem={({ item: n }) => {
-            const ic = iconFor(n.type in ICON ? n.type : "system");
-            const title = n.actor || TYPE_LABEL[n.type] || "Uniklife";
-            return (
-              <Touchable
-                style={[s.card, !n.read && s.cardUnread]}
-                onPress={() => void openNotice(n)}
-              >
-                {/* Avatar (actor) or tinted type icon, with unread status dot */}
-                <View style={s.avatarWrap}>
-                  {n.actor ? (
-                    <Avatar name={n.actor} uri={n.actorAvatar} size={46} />
-                  ) : (
-                    <View style={[s.iconCircle, { backgroundColor: ic.bg }]}>
-                      <AppIcon name={ic.name} size={19} color={ic.color} strokeWidth={2} />
-                    </View>
-                  )}
-                  {!n.read ? <View style={s.statusDot} /> : null}
-                </View>
-
-                <View style={s.body}>
-                  <Text style={s.name} numberOfLines={1}>
-                    {title}
-                  </Text>
-                  <Text style={[s.text, !n.read && s.textUnread]} numberOfLines={2}>
-                    {n.text || "Notification"}
-                  </Text>
-                </View>
-
-                <View style={s.trailing}>
-                  <Text style={s.time}>{n.time ? `${n.time} ago` : ""}</Text>
-                  <Touchable
-                    onPress={() => void removeNotice(n)}
-                    hitSlop={10}
-                    style={s.dismiss}
-                  >
-                    <X size={17} color={colors.muted3} strokeWidth={2.4} />
-                  </Touchable>
-                </View>
-              </Touchable>
-            );
-          }}
         />
       )}
 
@@ -422,143 +395,301 @@ export default function Notifications() {
   );
 }
 
+/* ------------------------------- grouping -------------------------------- */
+
+type Group = "today" | "yesterday" | "week" | "earlier";
+const GROUP_LABEL: Record<Group, string> = {
+  today: "Today",
+  yesterday: "Yesterday",
+  week: "This week",
+  earlier: "Earlier",
+};
+type Row =
+  | { kind: "header"; id: string; label: string }
+  | { kind: "notice"; id: string; notice: LiveNotice };
+
+function groupOf(iso: string): Group {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return "earlier";
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const day = 86_400_000;
+  if (t >= start.getTime()) return "today";
+  if (t >= start.getTime() - day) return "yesterday";
+  if (t >= start.getTime() - 6 * day) return "week";
+  return "earlier";
+}
+
+/* --------------------------------- row ----------------------------------- */
+
+function NoticeRow({
+  n,
+  onOpen,
+  onRemove,
+}: {
+  n: LiveNotice;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const meta = noticeMeta(n);
+  const tone = useVivid(meta.tone);
+  const title = n.actor || meta.label;
+  const ago = noticeAgo(n.createdAt);
+
+  return (
+    <View style={s.rowWrap}>
+      <Swipeable
+        friction={1.6}
+        rightThreshold={56}
+        overshootRight={false}
+        onSwipeableOpen={() => onRemove()}
+        renderRightActions={() => (
+          <View style={s.swipeDelete}>
+            <AppIcon name="trash-outline" size={20} color="#fff" strokeWidth={2.2} />
+            <Text style={s.swipeDeleteText}>Clear</Text>
+          </View>
+        )}
+      >
+        <Touchable
+          style={[s.card, !n.read && { backgroundColor: tone[0] + "12", borderColor: tone[0] + "33" }]}
+          onPress={onOpen}
+          accessibilityLabel={`${n.read ? "" : "Unread. "}${title}. ${n.text}. ${ago}`}
+        >
+          <View>
+            {n.actor ? (
+              <>
+                <Avatar name={n.actor} uri={n.actorAvatar} size={48} />
+                <View style={s.typeBadge}>
+                  <GradientIcon name={meta.icon as never} tone={meta.tone} size={22} />
+                </View>
+              </>
+            ) : (
+              <GradientIcon name={meta.icon as never} tone={meta.tone} size={48} />
+            )}
+          </View>
+
+          <View style={s.body}>
+            <View style={s.headLine}>
+              <Text style={[s.name, !n.read && s.nameUnread]} numberOfLines={1}>
+                {title}
+              </Text>
+              <Text style={[s.time, !n.read && { color: tone[0] }]}>{ago}</Text>
+            </View>
+            <Text style={[s.text, !n.read && s.textUnread]} numberOfLines={2}>
+              {n.text || "Notification"}
+            </Text>
+          </View>
+
+          {!n.read ? (
+            <View style={[s.unreadDot, { backgroundColor: tone[0] }]} />
+          ) : (
+            <Touchable
+              onPress={onRemove}
+              hitSlop={10}
+              style={s.dismiss}
+              accessibilityLabel="Clear notification"
+            >
+              <X size={15} color={colors.muted3} strokeWidth={2.4} />
+            </Touchable>
+          )}
+        </Touchable>
+      </Swipeable>
+    </View>
+  );
+}
+
+/* ------------------------------- skeleton -------------------------------- */
+
+function NoticeSkeleton() {
+  const s = useStyles();
+  const reduce = useReducedMotion();
+  const pulse = useSharedValue(0.55);
+  useEffect(() => {
+    if (reduce) return;
+    pulse.value = withRepeat(withTiming(1, { duration: 750 }), -1, true);
+  }, [reduce]);
+  const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return (
+    <Animated.View style={style} accessibilityLabel="Loading notifications">
+      <View style={[s.skelBar, { width: 70, marginLeft: 20, marginTop: 14, marginBottom: 10 }]} />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <View key={i} style={s.rowWrap}>
+          <View style={s.card}>
+            <View style={[s.skelBar, { width: 48, height: 48, borderRadius: 24 }]} />
+            <View style={{ flex: 1, gap: 8 }}>
+              <View style={[s.skelBar, { width: "45%" }]} />
+              <View style={[s.skelBar, { width: i % 2 ? "85%" : "70%" }]} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  filters: {
+  topBar: {
     flexDirection: "row" as const,
-    gap: 8,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    // Sits on the page inside the scroller — a surface fill here would read as
-    // a seam between the glass bar and the content.
+    paddingTop: 10,
+    paddingBottom: 4,
   },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  segment: {
+    flexDirection: "row" as const,
+    padding: 3,
     borderRadius: 999,
     backgroundColor: c.card2,
   },
-  chipOn: {
-    backgroundColor: c.blue,
+  segBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
   },
-  chipText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: c.muted,
+  segBtnOn: {
+    backgroundColor: c.card,
+    boxShadow: shadow(0, 1, 4, "#0F172A", 0.12),
   },
-  chipTextOn: {
-    color: "#fff",
-  },
-  center: {
-    flex: 1,
+  segText: { fontSize: 13, fontWeight: "700" as const, color: c.muted },
+  segTextOn: { color: c.text },
+  countPill: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  emptyWrap: {
+  countText: { color: "#fff", fontSize: 10.5, fontWeight: "800" as const },
+  markAll: {
+    flexDirection: "row" as const,
     alignItems: "center" as const,
-    paddingHorizontal: 32,
-    paddingTop: 72,
-    gap: 8,
-  },
-  emptyOrb: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
     backgroundColor: c.blueSoft,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 4,
   },
-  emptyTitle: {
-    fontSize: 16,
+  markAllText: { fontSize: 12.5, fontWeight: "700" as const, color: c.blue },
+  groupLabel: {
+    fontSize: 12.5,
     fontWeight: "800" as const,
-    color: c.text,
-    textAlign: "center" as const,
-  },
-  emptySub: {
-    fontSize: 14,
-    fontWeight: "500" as const,
     color: c.muted,
-    textAlign: "center" as const,
-    lineHeight: 19,
-    maxWidth: 280,
+    letterSpacing: 0.4,
+    textTransform: "uppercase" as const,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 8,
   },
-  /* Floating rounded card per notice (reference style) */
+  rowWrap: { marginHorizontal: 14, marginBottom: 8 },
   card: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 12,
-    marginHorizontal: 14,
-    marginBottom: 10,
     paddingHorizontal: 14,
     paddingVertical: 13,
     borderRadius: 20,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    boxShadow: shadow(0, 3, 10, "#0F172A", 0.05),
   },
-  cardUnread: {
-    borderColor: c.blue + "44",
-    backgroundColor: c.card,
-  },
-  avatarWrap: {
-    position: "relative" as const,
-  },
-  iconCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  /* Green presence-style dot on the avatar for unread (reference) */
-  statusDot: {
+  typeBadge: {
     position: "absolute" as const,
-    top: 0,
-    left: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: c.green,
+    right: -4,
+    bottom: -4,
+    borderRadius: 9,
     borderWidth: 2,
     borderColor: c.card,
   },
   body: { flex: 1, minWidth: 0 },
+  headLine: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
   name: {
-    fontSize: 14,
-    fontWeight: "800" as const,
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: "700" as const,
     color: c.text,
     letterSpacing: -0.25,
   },
+  nameUnread: { fontWeight: "800" as const },
   text: {
     marginTop: 2,
     fontSize: 14,
-    lineHeight: 18,
+    lineHeight: 19,
     fontWeight: "500" as const,
     color: c.muted,
     letterSpacing: -0.1,
   },
-  textUnread: {
-    color: c.text,
-    fontWeight: "600" as const,
-  },
-  time: {
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted3,
-  },
-  trailing: {
-    alignItems: "flex-end" as const,
-    justifyContent: "space-between" as const,
-    alignSelf: "stretch" as const,
-    paddingVertical: 2,
-    gap: 6,
-  },
+  textUnread: { color: c.text },
+  time: { fontSize: 11.5, fontWeight: "700" as const, color: c.muted3 },
+  unreadDot: { width: 9, height: 9, borderRadius: 5 },
   dismiss: {
-    width: 26,
-    height: 26,
+    width: 24,
+    height: 24,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
+  swipeDelete: {
+    width: 96,
+    marginLeft: 8,
+    borderRadius: 20,
+    backgroundColor: c.danger,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 3,
+  },
+  swipeDeleteText: { color: "#fff", fontSize: 12, fontWeight: "800" as const },
+  emptyWrap: {
+    alignItems: "center" as const,
+    paddingHorizontal: 32,
+    paddingTop: 64,
+    gap: 10,
+  },
+  emptyRing: {
+    width: 128,
+    height: 128,
+    borderRadius: 64,
+    backgroundColor: c.blueSoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  emptyRingInner: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "800" as const,
+    color: c.text,
+    textAlign: "center" as const,
+    letterSpacing: -0.3,
+  },
+  emptySub: {
+    fontSize: 14,
+    fontWeight: "500" as const,
+    color: c.muted,
+    textAlign: "center" as const,
+    lineHeight: 20,
+    maxWidth: 300,
+  },
+  emptyCta: {
+    marginTop: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: c.blue,
+  },
+  emptyCtaText: { color: "#fff", fontSize: 13.5, fontWeight: "800" as const },
+  skelBar: { height: 12, borderRadius: 6, backgroundColor: c.card2 },
 }));

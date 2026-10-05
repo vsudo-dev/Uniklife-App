@@ -18,7 +18,6 @@ import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import {
   ActivityIndicator,
-  Alert,
   BackHandler,
   Keyboard,
   ScrollView,
@@ -34,7 +33,12 @@ import Animated, {
   FadeOut,
   Layout,
   SlideInDown,
+  useAnimatedKeyboard,
+  useAnimatedStyle,
 } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle } from "react-native-svg";
+import { useVivid } from "@/components/ui/premium";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -45,7 +49,6 @@ import {
   ChevronUp,
   Check,
   Building2,
-  Sliders,
   Trash2,
   Plus,
   PlusCircle,
@@ -62,13 +65,15 @@ import { Avatar } from "@/components/avatar";
 import { canEditBusiness, listMyBusinesses } from "@/lib/business-profiles";
 import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
-import { MediaEditor } from "@/components/composer/media-editor";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { ChatMediaViewer } from "@/components/chat-media-viewer";
+import { RichInput, type RichInputHandle } from "@/components/composer/rich-input";
+import type { FormatAction } from "@/lib/text-format";
 import { FormatBar } from "@/components/composer/format-bar";
 import {
   CREATE_TYPES,
   ctaLabel,
   EVENT_CATEGORIES,
-  FRAME_STYLES,
   GIF_PACK,
   newMediaId,
   placeholderFor,
@@ -256,9 +261,20 @@ export default function Create() {
    *  read it as false before the next render lands. */
   const publishingRef = useRef(false);
   /* Body input + its selection, for the Bold / Italic / list / # bar. */
-  const bodyRef = useRef<TextInput>(null);
-  const [bodySel, setBodySel] = useState({ start: 0, end: 0 });
+  const bodyRef = useRef<RichInputHandle>(null);
+  const [activeFormats, setActiveFormats] = useState<Set<FormatAction>>(() => new Set());
   const kb = useKeyboardInset();
+  /* Dock rides the keyboard frame-by-frame (same pattern as app/ai): the page
+     pads by the keyboard height and the dock's safe-area padding melts away. */
+  const keyboard = useAnimatedKeyboard({
+    isStatusBarTranslucentAndroid: true,
+    isNavigationBarTranslucentAndroid: true,
+  });
+  const kbLift = useAnimatedStyle(() => ({ paddingBottom: keyboard.height.value }));
+  const dockPad = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(8, insets.bottom + 8 - keyboard.height.value),
+  }));
+  const [gradA, gradB] = useVivid("blue");
 
   /**
    * "Post as" — you, or one of your businesses.
@@ -296,8 +312,9 @@ export default function Create() {
   const [mode, setMode] = useState<"Online" | "In-person">("In-person");
   const [venue, setVenue] = useState("");
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const editing = media.find((m) => m.id === editingId) ?? null;
+  /** Picked photo opened full-screen for a look (no editing). */
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewing = media.find((m) => m.id === previewId) ?? null;
 
   // ── Auto-save drafts ─────────────────────────────────────────────────────
   // Restore any saved draft on first open (a deep-link kind/media intent wins).
@@ -479,8 +496,6 @@ export default function Create() {
     });
     setMedia((prev) => [...prev, ...next].slice(0, 10));
     setShowGif(false);
-    const firstImage = next.find((m) => m.kind === "image");
-    if (firstImage) setEditingId(firstImage.id);
   }, []);
 
   /** Apply kind + media intent from home shortcuts (poll / video / RFQ / photo). */
@@ -936,7 +951,7 @@ export default function Create() {
     setTime("");
     setMode("In-person");
     setVenue("");
-    setEditingId(null);
+    setPreviewId(null);
     setPostAsBusinessId(null);
     setShowMore(false);
     setShowVis(false);
@@ -946,17 +961,17 @@ export default function Create() {
   }
 
   function discardDraft() {
-    Alert.alert("Discard this post?", "Your text and attachments will be cleared.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: () => {
-          resetDraft();
-          toastInfo("Draft cleared", "Start fresh whenever you're ready.");
-        },
-      },
-    ]);
+    void confirmDialog({
+      title: "Discard this post?",
+      message: "Your text and attachments will be cleared.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+      tone: "destructive",
+    }).then((ok) => {
+      if (!ok) return;
+      resetDraft();
+      toastInfo("Draft cleared", "Start fresh whenever you're ready.");
+    });
   }
 
   /**
@@ -968,18 +983,24 @@ export default function Create() {
     if (isEdit) {
       const back = () => (router.canGoBack() ? router.back() : router.navigate("/(tabs)/home"));
       if (!editChanges?.any) return back();
-      Alert.alert("Discard changes?", "Your edits to this post won't be saved.", [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: back },
-      ]);
+      void confirmDialog({
+        title: "Discard changes?",
+        message: "Your edits to this post won't be saved.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        tone: "destructive",
+      }).then((ok) => ok && back());
       return;
     }
     const leave = () => router.navigate("/(tabs)/home");
     if (!media.length) return leave();
-    Alert.alert("Leave this post?", "Your text is saved as a draft, but attached photos and videos will be removed.", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Leave", style: "destructive", onPress: leave },
-    ]);
+    void confirmDialog({
+      title: "Leave this post?",
+      message: "Your text is saved as a draft, but attached photos and videos will be removed.",
+      confirmLabel: "Leave",
+      cancelLabel: "Keep editing",
+      tone: "destructive",
+    }).then((ok) => ok && leave());
   }
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -994,7 +1015,6 @@ export default function Create() {
   );
 
   const vis = visOptions.find((v) => v.id === visibility) ?? visOptions[0];
-  const singleMedia = media.length === 1;
   const showMedia = supportsMedia && media.length > 0;
   const hasBelowContent = showMedia || showGif || kind !== "update";
   const bodyMinHeight = hasBelowContent ? 90 : kb > 0 ? 90 : 160;
@@ -1004,7 +1024,7 @@ export default function Create() {
 
   return (
     <Animated.View
-      style={styles.page}
+      style={[styles.page, kbLift]}
       entering={SlideInDown.springify().damping(22).mass(0.55)}
     >
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}>
@@ -1024,10 +1044,17 @@ export default function Create() {
         <Touchable
           disabled={saving || !canPublish}
           haptics="medium"
+          scaleTo={0.94}
           onPress={publish}
-          style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
+          style={[styles.postBtn, !canPublish && !saving && styles.postBtnOff]}
           accessibilityLabel={isEdit ? "Save" : ctaLabel(kind)}
         >
+          <LinearGradient
+            colors={[gradA, gradB]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           {saving ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
@@ -1223,6 +1250,40 @@ export default function Create() {
               </Animated.View>
             ) : null}
 
+              {/* Attach row — right under "Posting as" and the audience, so
+                  photo / video / poll are visible before you start typing. */}
+              {supportsMedia || !(focusedKind || isEdit) ? (
+                <View style={styles.attachRow}>
+                  {supportsMedia ? (
+                    <>
+                      <AttachChip
+                        icon="image-outline"
+                        label="Photo"
+                        tint={colors.vividMint}
+                        active={media.some((m) => m.kind === "image")}
+                        onPress={() => pickMedia("image")}
+                      />
+                      <AttachChip
+                        icon="videocam-outline"
+                        label="Video"
+                        tint={colors.vividCoral}
+                        active={media.some((m) => m.kind === "video")}
+                        onPress={() => pickMedia("video")}
+                      />
+                    </>
+                  ) : null}
+                  {focusedKind || isEdit ? null : (
+                    <AttachChip
+                      icon="stats-chart-outline"
+                      label="Poll"
+                      tint={colors.vividViolet}
+                      active={kind === "poll"}
+                      onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
+                    />
+                  )}
+                </View>
+              ) : null}
+
               {/* Headlines for structured types */}
               {kind === "achievement" && (
                 <TextInput
@@ -1244,86 +1305,77 @@ export default function Create() {
               )}
 
               {/* Main body — fills the card so it never looks empty. */}
-              <FormatBar inputRef={bodyRef} value={text} setValue={setText} selection={bodySel} />
-              <TextInput
+              {/* WYSIWYG: bold looks bold, no ** on screen; stored as Markdown. */}
+              <RichInput
                 ref={bodyRef}
-                onSelectionChange={(e) => setBodySel(e.nativeEvent.selection)}
-                multiline
                 value={text}
-                onChangeText={setText}
+                onChangeValue={setText}
+                onActiveChange={setActiveFormats}
                 placeholder={isEdit && kind === "poll" ? "Add some context (optional)" : placeholderFor(kind)}
                 placeholderTextColor={colors.muted3}
                 style={[styles.body, { minHeight: bodyMinHeight }]}
-                textAlignVertical="top"
                 maxLength={charLimit}
                 autoFocus
               />
 
-              {/* Media — reference-style 2-up grid inside the card */}
+              {/* Media — one row of rounded thumbnails: tap to preview, x to
+                  remove, + tile to add more. No edit/filter step: the photo
+                  is posted as picked. */}
               {showMedia && (
-                <View style={styles.mediaGrid}>
-                  {media.map((m) => {
-                    const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
-                    return (
-                      <Animated.View
-                        key={m.id}
-                        entering={FadeIn.duration(160)}
-                        layout={Layout.springify()}
-                        style={[
-                          styles.mediaCell,
-                          singleMedia && styles.mediaCellSolo,
-                          { borderRadius: Math.min(16, frame.radius || 16) },
-                        ]}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.mediaRow}
+                >
+                  {media.map((m) => (
+                    <Animated.View
+                      key={m.id}
+                      entering={FadeIn.duration(160)}
+                      layout={Layout.springify()}
+                      style={styles.mediaThumb}
+                    >
+                      <Touchable
+                        onPress={() => setPreviewId(m.id)}
+                        disabled={m.kind !== "image"}
+                        scaleTo={0.97}
+                        style={styles.mediaThumbPress}
+                        accessibilityLabel={m.kind === "image" ? "Preview photo" : m.kind === "video" ? "Video" : "GIF"}
                       >
-                        <Image
-                          source={{ uri: m.uri }}
-                          style={styles.mediaImg}
-                          contentFit="cover"
-                        />
-                        {m.kind === "video" && (
-                          <View style={styles.mediaBadge}>
-                            <Play size={12} color="#fff" fill="#fff" />
-                            <Text style={styles.mediaBadgeText}>Video</Text>
-                          </View>
-                        )}
-                        {m.kind === "gif" && (
-                          <View style={[styles.mediaBadge, styles.gifTag]}>
-                            <Text style={styles.mediaBadgeText}>GIF</Text>
-                          </View>
-                        )}
-                        {m.kind === "image" && (
-                          <Touchable
-                            onPress={() => setEditingId(m.id)}
-                            style={styles.mediaEdit}
-                            hitSlop={8}
-                            accessibilityLabel="Edit photo"
-                          >
-                            <Sliders size={17} color="#fff" strokeWidth={2} />
-                            <Text style={styles.mediaEditText}>Edit</Text>
-                          </Touchable>
-                        )}
-                        <Touchable
-                          onPress={() => removeMedia(m.id)}
-                          haptics="warning"
-                          scaleTo={0.85}
-                          style={styles.mediaRemove}
-                          hitSlop={10}
-                          accessibilityLabel="Remove media"
-                        >
-                          <X size={16} color="#fff" strokeWidth={2.4} />
-                        </Touchable>
-                      </Animated.View>
-                    );
-                  })}
-                </View>
-              )}
-
-              {/* "Add more image/video" outline pill (reference) */}
-              {showMedia && media.length < 10 && (
-                <Touchable onPress={() => pickMedia("mixed")} style={styles.addMoreBtn}>
-                  <Text style={styles.addMoreText}>Add more image/video</Text>
-                  <Plus size={17} color={colors.blue} strokeWidth={2.4} />
-                </Touchable>
+                        <Image source={{ uri: m.uri }} style={styles.mediaImg} contentFit="cover" />
+                      </Touchable>
+                      {m.kind === "video" && (
+                        <View style={styles.mediaBadge} pointerEvents="none">
+                          <Play size={11} color="#fff" fill="#fff" />
+                        </View>
+                      )}
+                      {m.kind === "gif" && (
+                        <View style={styles.mediaBadge} pointerEvents="none">
+                          <Text style={styles.mediaBadgeText}>GIF</Text>
+                        </View>
+                      )}
+                      <Touchable
+                        onPress={() => removeMedia(m.id)}
+                        haptics="warning"
+                        scaleTo={0.85}
+                        style={styles.mediaRemove}
+                        hitSlop={10}
+                        accessibilityLabel="Remove media"
+                      >
+                        <X size={14} color="#fff" strokeWidth={2.6} />
+                      </Touchable>
+                    </Animated.View>
+                  ))}
+                  {media.length < 10 && (
+                    <Touchable
+                      onPress={() => pickMedia("mixed")}
+                      style={styles.mediaAdd}
+                      accessibilityLabel="Add photo or video"
+                    >
+                      <Plus size={22} color={colors.muted} strokeWidth={2.2} />
+                    </Touchable>
+                  )}
+                </ScrollView>
               )}
 
           {/* Poll — edit mode: editable until the first vote, then read-only. */}
@@ -1604,7 +1656,11 @@ export default function Create() {
         ) : null}
 
         {/* Bottom bar */}
-        <View style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}>
+        <Animated.View style={[styles.dock, dockPad]}>
+          <View style={styles.dockFormat}>
+            <FormatBar active={activeFormats} onAction={(a) => bodyRef.current?.apply(a)} />
+          </View>
+          <View style={styles.dockRow}>
           <View style={styles.dockTools}>
             {supportsMedia && (
               <>
@@ -1645,17 +1701,20 @@ export default function Create() {
           </View>
 
           <View style={styles.dockRight}>
-            {charLen > 0 && charLimit - charLen < 80 ? (
-              <Text
-                style={[
+            {charLen > 0 ? (
+              <CharRing
+                used={charLen}
+                limit={charLimit}
+                track={colors.border}
+                color={charLen >= charLimit ? colors.danger : charWarn ? colors.orange : colors.blue}
+                textStyle={[
                   styles.charCount,
                   charWarn && { color: colors.orange },
                   charLen >= charLimit && { color: colors.danger },
                 ]}
-              >
-                {charLimit - charLen}
-              </Text>
-            ) : draftSaved && !isEdit ? (
+              />
+            ) : null}
+            {charLen > 0 && charLimit - charLen < 80 ? null : draftSaved && !isEdit ? (
               <Text style={styles.savedText}>Saved</Text>
             ) : null}
             {!isEdit && (draftSaved || media.length > 0) ? (
@@ -1672,34 +1731,14 @@ export default function Create() {
               </Touchable>
             ) : null}
           </View>
-        </View>
+          </View>
+        </Animated.View>
       </View>
 
-      {editing && editing.kind === "image" ? (
-        <MediaEditor
-          visible
-          uri={editing.uri}
-          onClose={() => setEditingId(null)}
-          onDone={(result) => {
-            setMedia((prev) =>
-              prev.map((m) =>
-                m.id === editing.id
-                  ? {
-                      ...m,
-                      uri: result.uri,
-                      filter: result.filter,
-                      style: result.style,
-                      width: result.width ?? m.width,
-                      height: result.height ?? m.height,
-                      edited: true,
-                    }
-                  : m,
-              ),
-            );
-            setEditingId(null);
-          }}
-        />
-      ) : null}
+      <ChatMediaViewer
+        item={previewing ? { url: previewing.uri, isImage: true, name: previewing.fileName } : null}
+        onClose={() => setPreviewId(null)}
+      />
 
       {/* Shown when the profile is not complete enough to post — the fields it
           lists are the ones the database actually enforces. */}
@@ -1709,6 +1748,83 @@ export default function Create() {
         onClose={() => setGateOpen(false)}
       />
     </Animated.View>
+  );
+}
+
+/** Progress ring for the character limit; the count appears in the last 80. */
+function CharRing({
+  used,
+  limit,
+  color,
+  track,
+  textStyle,
+}: {
+  used: number;
+  limit: number;
+  color: string;
+  track: string;
+  textStyle: object;
+}) {
+  const size = 26;
+  const sw = 2.5;
+  const rad = (size - sw) / 2;
+  const circ = 2 * Math.PI * rad;
+  const frac = Math.min(1, used / limit);
+  const left = limit - used;
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 4 }}
+      accessibilityLabel={`${left} characters left`}
+    >
+      {left < 80 ? <Text style={textStyle}>{left}</Text> : null}
+      <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={rad} stroke={track} strokeWidth={sw} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={rad}
+          stroke={color}
+          strokeWidth={sw}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circ} ${circ}`}
+          strokeDashoffset={circ * (1 - frac)}
+        />
+      </Svg>
+    </View>
+  );
+}
+
+function AttachChip({
+  icon,
+  label,
+  tint,
+  active,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  tint: string;
+  active?: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <Touchable
+      onPress={onPress}
+      haptics="selection"
+      scaleTo={0.95}
+      selected={active}
+      accessibilityLabel={label}
+      style={[styles.attachChip, active && { borderColor: tint, backgroundColor: tint + "1F" }]}
+    >
+      <View style={[styles.attachDot, { backgroundColor: tint + "26" }]}>
+        <AppIcon name={icon} size={15} color={tint} strokeWidth={2.2} />
+      </View>
+      <Text style={[styles.attachText, active && { color: tint }]}>{label}</Text>
+      {active ? <Check size={14} color={tint} strokeWidth={2.6} /> : null}
+    </Touchable>
   );
 }
 
@@ -1815,7 +1931,8 @@ const useStyles = createThemedStyles((c) => ({
   },
   postBtn: {
     backgroundColor: c.blue,
-    paddingHorizontal: 18,
+    overflow: "hidden" as const,
+    paddingHorizontal: 20,
     paddingVertical: 8,
     borderRadius: 999,
     minWidth: 72,
@@ -1830,8 +1947,8 @@ const useStyles = createThemedStyles((c) => ({
     color: "#fff",
     fontSize: TYPE.body,
     lineHeight: LINE.body,
-    fontFamily: FONT.semibold,
-    letterSpacing: -0.2,
+    fontFamily: FONT.bold,
+    letterSpacing: -0.1,
   },
 
   scroll: {
@@ -1963,94 +2080,60 @@ const useStyles = createThemedStyles((c) => ({
     paddingRight: 4,
   },
 
-  /* Media — 2-up grid inside the card (reference) */
-  mediaGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
+  /* Media — one row of rounded thumbnails + an add tile */
+  mediaRow: {
     gap: 8,
-    marginTop: 10,
+    paddingTop: 10,
+    paddingRight: 4,
   },
-  mediaCell: {
-    width: "48.5%",
-    flexGrow: 1,
-    aspectRatio: 1,
-    borderRadius: 16,
+  mediaThumb: {
+    width: 92,
+    height: 92,
+    borderRadius: 14,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
   },
-  mediaCellSolo: {
-    width: "100%",
-    aspectRatio: 4 / 3,
-  },
+  mediaThumbPress: { width: "100%" as const, height: "100%" as const },
   mediaImg: {
     width: "100%",
     height: "100%",
   },
   mediaBadge: {
     position: "absolute" as const,
-    left: 10,
-    bottom: 10,
+    left: 6,
+    bottom: 6,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
     backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
   },
-  gifTag: {},
   mediaBadgeText: {
     color: "#fff",
-    fontSize: 11,
-    fontWeight: "800" as const,
-  },
-  // 48dp-class pill so the per-image editor is an easy, obvious one-hand tap.
-  mediaEdit: {
-    position: "absolute" as const,
-    right: 10,
-    bottom: 10,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 5,
-    minHeight: 40,
-    paddingHorizontal: 13,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.64)",
-  },
-  mediaEditText: {
-    color: "#fff",
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "800" as const,
   },
   mediaRemove: {
     position: "absolute" as const,
-    top: 10,
-    right: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    top: 5,
+    right: 5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.6)",
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  /* "Add more image/video" outline pill (reference) */
-  addMoreBtn: {
-    marginTop: 12,
-    flexDirection: "row" as const,
+  mediaAdd: {
+    width: 92,
+    height: 92,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed" as const,
+    borderColor: c.border,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 7,
-    borderWidth: 1.5,
-    borderColor: c.blue,
-    borderRadius: 999,
-    paddingVertical: 13,
-  },
-  addMoreText: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.blue,
-    letterSpacing: -0.2,
   },
 
   /* Blocks */
@@ -2326,14 +2409,51 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   dock: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
     paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingTop: 10,
+    gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
     backgroundColor: c.surface,
+  },
+  attachRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  attachChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 7,
+    paddingLeft: 5,
+    paddingRight: 12,
+    height: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.card,
+  },
+  attachDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  attachText: {
+    fontSize: 13,
+    fontFamily: FONT.semibold,
+    color: c.text,
+  },
+  dockFormat: {
+    flexDirection: "row" as const,
+  },
+  dockRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
   },
   dockTools: {
     flexDirection: "row" as const,
@@ -2349,12 +2469,16 @@ const useStyles = createThemedStyles((c) => ({
   toolBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.card,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   toolBtnOn: {
     backgroundColor: c.blueSoft,
+    borderColor: c.blueSoft,
   },
 
   charCount: {

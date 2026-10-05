@@ -1,12 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { gradientFor } from "@/lib/color";
 import { key as qkey } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import {
   ActivityIndicator,
+  BackHandler,
   Linking,
   Platform,
   RefreshControl,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -27,13 +30,14 @@ import {
   Phone,
   ChevronRight,
 } from "@/components/ui/app-icon";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Avatar } from "@/components/avatar";
+import { BusinessAvatar, categoryLook } from "@/components/business/business-avatar";
+import { LinearGradient } from "expo-linear-gradient";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { glassTabBarHeight } from "@/components/glass-tab-bar";
@@ -164,10 +168,22 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   const [browseBy, setBrowseBy] = useState<BrowseBy>("district");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("All");
-  const [category, setCategory] = useState<string | null>(null);
-  /* First step of the drill-down: district, then trade. Members look for
-     suppliers near them, and the platform is already organised by district. */
-  const [district, setDistrict] = useState<string | null>(null);
+  /* Each browse mode keeps its OWN drill-down, so flipping between
+     "By category" and "By district" (or out to the map and back) never
+     throws away where the member was. Previously one shared category/district
+     pair was reset on every switch, and a category picked inside a district
+     leaked into the category mode. */
+  const [catModeCategory, setCatModeCategory] = useState<string | null>(null);
+  /* District mode: district first, then trade. Members look for suppliers
+     near them, and the platform is already organised by district. */
+  const [distModeDistrict, setDistrict] = useState<string | null>(null);
+  const [distModeCategory, setDistModeCategory] = useState<string | null>(null);
+  const district = browseBy === "district" ? distModeDistrict : null;
+  const category = browseBy === "district" ? distModeCategory : catModeCategory;
+  const setCategory = useCallback(
+    (c: string | null) => (browseBy === "district" ? setDistModeCategory(c) : setCatModeCategory(c)),
+    [browseBy],
+  );
   /* Custom tile icons set in admin (0253); kept on disk so tiles never flash the pin. */
   const { data: districtIcons } = useCached("directory-district-icons", fetchDistrictIcons, {
     ttl: 10 * 60_000,
@@ -408,7 +424,9 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     let list = inDistrict;
     if (category) list = list.filter((b) => bucketById.get(b.id) === category);
     if (filter === "Verified") list = list.filter((b) => b.gst || b.verified);
-    else if (filter === "Near Me") list = list.filter((b) => hasCoords(b) && distanceOf(b) < 100);
+    else if (filter === "Near Me")
+      // Without a real fix "me" is the centre of India — nothing is "near" that.
+      list = meReal ? list.filter((b) => hasCoords(b) && distanceOf(b) < 100) : [];
     else if (filter === "Exporters") list = list.filter((b) => b.exporter);
     else if (filter === "Open Now") list = list.filter((b) => isOpenNow(b.hours) === true);
 
@@ -426,7 +444,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     return list.map((b) => b.id);
     // distanceOf only matters for Near Me / Closest — avoid re-sorting on every GPS tick otherwise.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inDistrict, category, bucketById, filter, sort, filter === "Near Me" || sort === "nearest" ? distanceOf : null]);
+  }, [inDistrict, category, bucketById, filter, sort, meReal, filter === "Near Me" || sort === "nearest" ? distanceOf : null]);
 
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => setLimit(PAGE), [district, category, filter, sort]);
@@ -483,7 +501,10 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
   /* ── Map pins: every mapped business in the index, not just a page ── */
   const pins = useMemo<MapPinLite[]>(() => {
     const hitIds = searching ? new Set(hits.map((b) => b.id)) : null;
-    const src = hitIds ? hits.map((b) => indexById.get(b.id) ?? b) : index;
+    /* Same scope as the list: inside a chosen district the map shows that
+       district (it used to show every pin in India while the chips counted
+       only the district). */
+    const src = hitIds ? hits.map((b) => indexById.get(b.id) ?? b) : inDistrict;
     const out: MapPinLite[] = [];
     for (const b of src) {
       if (!hasCoords(b)) continue;
@@ -491,7 +512,8 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
         if (category && bucketById.get(b.id) !== category) continue;
         if (filter === "Verified" && !(b.gst || b.verified)) continue;
         if (filter === "Exporters" && !b.exporter) continue;
-        if (filter === "Open Now" && isOpenNow(b.hours) === false) continue;
+        if (filter === "Open Now" && isOpenNow(b.hours) !== true) continue;
+        if (filter === "Near Me" && !(meReal && distanceKm(me, { lat: b.lat, lng: b.lng }) < 100)) continue;
       }
       const kind = kindOf(b.category);
       out.push({
@@ -510,7 +532,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
       });
     }
     return out;
-  }, [index, indexById, hits, searching, category, bucketById, filter]);
+  }, [inDistrict, indexById, hits, searching, category, bucketById, filter, meReal, me]);
 
   const selected = selectedId
     ? cardCache.get(selectedId) ?? hits.find((b) => b.id === selectedId) ?? indexById.get(selectedId) ?? null
@@ -590,6 +612,16 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     setCategory(next);
   }
 
+  /* One level up the drill-down: district-mode category → district → tiles. */
+  const goUp = useCallback(() => {
+    if (browseBy === "district") {
+      if (distModeCategory) setDistModeCategory(null);
+      else setDistrict(null);
+    } else {
+      setCatModeCategory(null);
+    }
+  }, [browseBy, distModeCategory]);
+
   const total = searching ? hits.length : browseIds.length;
   const listLoading = loading && !index.length && !searching;
   /* M-22: the index fetch failed and nothing is cached — say so, with a retry,
@@ -646,11 +678,36 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     haptic("selection");
     if (t.kind === "district") {
       setDistrict(t.label);
-      setCategory(null);
+      setDistModeCategory(null);
     } else {
-      setCategory(t.id ?? null);
+      setCatModeCategory(t.id ?? null);
     }
   }, []);
+
+  /* Android back walks back through the screen before leaving it: close the
+     map pin card, leave the map, clear a search, then climb the drill-down.
+     Only while focused — this screen also lives inside a tab. */
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (view === "map") {
+          if (selectedId) setSelectedId(null);
+          else setView("list");
+          return true;
+        }
+        if (query) {
+          setQuery("");
+          return true;
+        }
+        if (step === "list") {
+          goUp();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [view, selectedId, query, step, goUp]),
+  );
 
   const renderRow = useCallback(
     ({ item }: { item: Row }) =>
@@ -666,8 +723,6 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
     if (next === browseBy) return;
     haptic("selection");
     setBrowseBy(next);
-    setDistrict(null);
-    setCategory(null);
   }
 
   /* Everything above the cards. A JSX element (not a component type) so the
@@ -713,9 +768,23 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   key={m}
                   onPress={() => switchBrowse(m)}
                   scaleTo={0.97}
-                  style={[s.modeSwitchBtn, on && s.modeSwitchBtnOn]}
-                  accessibilityRole="button"
+                  style={s.modeSwitchBtn}
+                  accessibilityRole="tab"
+                  selected={on}
                 >
+                  {on ? (
+                    <LinearGradient
+                      colors={gradientFor(colors.blue)}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[StyleSheet.absoluteFill, { borderRadius: 10 }]}
+                    />
+                  ) : null}
+                  {m === "category" ? (
+                    <AppIcon name="grid-outline" size={15} color={on ? "#fff" : colors.muted} strokeWidth={2.2} />
+                  ) : (
+                    <MapPin size={15} color={on ? "#fff" : colors.muted} strokeWidth={2.2} />
+                  )}
                   <Text style={[s.modeSwitchText, on && s.modeSwitchTextOn]}>
                     {m === "category" ? "By category" : "By district"}
                   </Text>
@@ -729,10 +798,15 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             <View style={s.crumbRow}>
               <Touchable
                 onPress={() => {
-                  setDistrict(null);
-                  setCategory(null);
+                  if (browseBy === "district") {
+                    setDistrict(null);
+                    setDistModeCategory(null);
+                  } else setCatModeCategory(null);
                 }}
+                style={s.crumbBack}
+                accessibilityLabel={browseBy === "district" ? "Back to all districts" : "Back to all categories"}
               >
+                <ChevronRight size={13} color={colors.blue} strokeWidth={2.4} style={{ transform: [{ rotate: "180deg" }] }} />
                 <Text style={[s.crumbLink, { color: colors.blue }]}>
                   {browseBy === "district" ? "All districts" : "All categories"}
                 </Text>
@@ -752,10 +826,18 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
             </View>
           ) : (
             <View style={s.categoryHeader}>
-              <Text style={s.categoryHeaderTitle}>
-                {browseBy === "district" ? "Browse by district" : "Browse by category"}
-              </Text>
-              <Text style={s.categoryHeaderCount}>{tiles.length || ""}</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.categoryHeaderTitle}>
+                  {browseBy === "district" ? "Pick a district" : "Pick a category"}
+                </Text>
+                <Text style={s.categoryHeaderSub}>
+                  {tiles.length
+                    ? `${tiles.length} ${browseBy === "district" ? "district" : "categor"}${
+                        browseBy === "district" ? (tiles.length === 1 ? "" : "s") : tiles.length === 1 ? "y" : "ies"
+                      } · ${tiles.reduce((n, x) => n + (Number.isFinite(x.count) ? x.count : 0), 0).toLocaleString("en-IN")} businesses`
+                    : " "}
+                </Text>
+              </View>
             </View>
           )}
 
@@ -913,7 +995,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                   style={[s.catChip, !category && s.catChipActive]}
                 >
                   <Text style={[s.catChipText, !category && s.catChipTextActive]}>
-                    All ({index.length})
+                    All ({inDistrict.length})
                   </Text>
                 </Touchable>
                 {categoryCounts.map(({ cat, count }) => {
@@ -1031,7 +1113,7 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
               {selected ? (
                 <View style={[s.selCard, { bottom: overlayBottom }]}>
                   <View style={s.selTop}>
-                    <Avatar name={selected.name} uri={selected.logoUrl} size={44} />
+                    <BusinessAvatar name={selected.name} logoUrl={selected.logoUrl} category={selected.category} size={44} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <View style={s.nameLine}>
                         <Text style={s.cardName} numberOfLines={1}>
@@ -1123,13 +1205,17 @@ export default function DirectoryScreen({ inTab = false }: { inTab?: boolean } =
                 body={
                   searching
                     ? "Nothing matches that name, owner, number, category or city."
-                    : "No enterprises match this category and filter. Clear filters to see all listings."
+                    : filter === "Near Me" && !meReal
+                      ? "Turn on location access to see businesses near you."
+                      : filter !== "All"
+                        ? `No businesses here match “${filter}”.`
+                        : "No businesses are listed here yet."
                 }
-                cta="Clear Filters"
+                cta={searching ? "Clear search" : filter !== "All" ? "Clear filter" : "Go back"}
                 onCta={() => {
-                  setCategory(null);
-                  setQuery("");
-                  setFilter("All");
+                  if (searching) setQuery("");
+                  else if (filter !== "All") setFilter("All");
+                  else goUp();
                 }}
               />
             )
@@ -1206,6 +1292,7 @@ const BusinessCard = memo(function BusinessCard({
   const distText = distanceLabel(b, dist);
   const open = isOpenNow(b.hours);
   const place = placeOf(b);
+  const { bucket, stops } = categoryLook(b.category);
   const onPress = () => router.push(`/business/${businessPathSlug(b)}` as never);
 
   return (
@@ -1217,15 +1304,18 @@ const BusinessCard = memo(function BusinessCard({
       style={[s.card, b.isOwn && s.cardOwn]}
     >
       {/* Optional Slim Cover Banner (Only if real cover uploaded) */}
+      {/* Category-tinted accent strip, or the real cover when one exists. */}
       {b.coverUrl ? (
         <Image source={{ uri: b.coverUrl }} style={s.cardCover} contentFit="cover" />
-      ) : null}
+      ) : (
+        <LinearGradient colors={stops} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.cardStrip} />
+      )}
 
       <View style={s.cardInner}>
         {/* Header: Logo, Name, Category, City */}
         <View style={s.cardHeader}>
-          <Avatar name={b.name || "Business"} uri={b.logoUrl} size={46} />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <BusinessAvatar name={b.name} logoUrl={b.logoUrl} category={b.category} size={50} />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             <View style={s.nameLine}>
               <Text style={s.cardName} numberOfLines={1}>
                 {b.name || "Business"}
@@ -1238,9 +1328,21 @@ const BusinessCard = memo(function BusinessCard({
               ) : null}
             </View>
 
-            <Text style={s.cardMeta} numberOfLines={1}>
-              {[b.category, place].filter(Boolean).join(" · ")}
-            </Text>
+            <View style={s.metaLine}>
+              <View style={[s.catTag, { backgroundColor: alpha(bucket.color, 0.12) }]}>
+                <Text style={[s.catTagText, { color: bucket.color }]} numberOfLines={1}>
+                  {b.category || bucket.label}
+                </Text>
+              </View>
+              {place ? (
+                <View style={s.placeLine}>
+                  <MapPin size={11} color={colors.muted} strokeWidth={2.2} />
+                  <Text style={s.cardMeta} numberOfLines={1}>
+                    {place}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
         </View>
 
@@ -1334,8 +1436,14 @@ const BusinessCard = memo(function BusinessCard({
             onPress={onPress}
             scaleTo={0.96}
             accessibilityLabel="View profile"
-            style={[s.btnPrimary, { backgroundColor: colors.blue }]}
+            style={s.btnPrimary}
           >
+            <LinearGradient
+              colors={gradientFor(colors.blue)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
+            />
             <Text style={s.btnPrimaryText}>{b.isOwn ? "Manage" : "View Profile"}</Text>
             <ArrowRight size={13} color="#fff" strokeWidth={2.2} />
           </Touchable>
@@ -1405,7 +1513,7 @@ const TileRow = memo(function TileRow({
                 <Text style={s.districtName} numberOfLines={1}>
                   {t.label || "—"}
                 </Text>
-                <Text style={s.districtCount}>{countText}</Text>
+                <Text style={[s.districtCount, { color: colors.blue }]}>{countText}</Text>
                 {t.mine ? (
                   <View style={[s.mineTag, { backgroundColor: alpha(colors.blue, 0.12) }]}>
                     <Text style={[s.mineTagText, { color: colors.blue }]}>Your district</Text>
@@ -1423,9 +1531,7 @@ const TileRow = memo(function TileRow({
               style={s.categoryTile}
               accessibilityLabel={`Open ${t.label}, ${countText}`}
             >
-              <View style={[s.categoryTileIcon, { backgroundColor: t.color || colors.blue }]}>
-                <AppIcon name={t.icon || "business"} size={20} color="#fff" strokeWidth={2.1} />
-              </View>
+              <BusinessAvatar bucketKey={t.id} size={40} />
               <Text style={s.categoryTileLabel} numberOfLines={2}>
                 {t.label}
               </Text>
@@ -1478,11 +1584,48 @@ const useStyles = createThemedStyles((colors) => ({
     marginBottom: 6,
   },
   categoryHeaderTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+  categoryHeaderSub: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "500",
     color: colors.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+    marginTop: 2,
+  },
+  crumbBack: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingVertical: 4,
+  },
+  cardStrip: {
+    height: 4,
+    width: "100%",
+  },
+  metaLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "nowrap",
+  },
+  catTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    maxWidth: "62%",
+  },
+  catTagText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  placeLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    flexShrink: 1,
   },
   categoryHeaderCount: {
     fontSize: 12,
@@ -1763,17 +1906,21 @@ const useStyles = createThemedStyles((colors) => ({
     marginHorizontal: 14,
     marginTop: 4,
     marginBottom: 10,
-    padding: 3,
-    borderRadius: 12,
+    padding: 4,
+    borderRadius: 14,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   modeSwitchBtn: {
     flex: 1,
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
-    borderRadius: 9,
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    overflow: "hidden",
   },
   modeSwitchBtnOn: {
     backgroundColor: colors.blue,
@@ -1795,8 +1942,9 @@ const useStyles = createThemedStyles((colors) => ({
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     overflow: "hidden",
   },
@@ -1808,8 +1956,8 @@ const useStyles = createThemedStyles((colors) => ({
     width: "100%",
   },
   cardInner: {
-    padding: 12,
-    gap: 8,
+    padding: 14,
+    gap: 10,
   },
   cardHeader: {
     flexDirection: "row",
@@ -1896,8 +2044,9 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 9,
+    borderRadius: 999,
+    overflow: "hidden",
   },
   btnPrimaryText: {
     fontSize: 12.5,

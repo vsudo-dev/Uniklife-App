@@ -100,7 +100,7 @@ export const CREATE_TYPES: {
     icon: "calendar-outline",
     accent: "#14406E",
     soft: "#F3E8FF",
-    sub: "Meetup or webinar",
+    sub: "Conference, expo or workshop",
   },
   {
     id: "community",
@@ -124,8 +124,6 @@ export const VIS_OPTIONS: {
 ];
 
 export const EVENT_CATEGORIES = [
-  "Meetup",
-  "Webinar",
   "Conference",
   "Expo",
   "Networking",

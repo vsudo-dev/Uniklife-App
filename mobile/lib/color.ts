@@ -167,10 +167,12 @@ function fromHsl(h: number, s: number, l: number): string {
 }
 
 /**
- * Two-stop gradient derived from one palette color — the app's standard CTA
- * fill. Slightly lighter at the start, deeper at the end, so it reads as a
- * single lit surface regardless of which brand color is published.
+ * Two-stop gradient derived from one palette color — THE app's brand fill
+ * (primary buttons, active chips, hero cards; premium.tsx BrandFill and
+ * useVivid("blue") return the same pair). Low contrast between stops: reads
+ * as a solid brand colour with a light top-left sheen, never a heavy
+ * dark-navy ramp. Do not hand-roll navy gradients — call this.
  */
 export function gradientFor(color: string): [string, string] {
-  return [shade(color, 0.08), shade(color, -0.16)];
+  return [shade(color, 0.1), shade(color, -0.04)];
 }

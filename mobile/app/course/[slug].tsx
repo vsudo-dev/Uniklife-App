@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { gradientFor } from "@/lib/color";
 import {
   ActivityIndicator,
   Linking,
@@ -8,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { AccentChip, GradientIcon, StatTile } from "@/components/ui/premium";
 import { storage } from "@/lib/storage";
 import { key, update as updateCache } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -81,7 +83,11 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { usePlayer } from "@/providers/player-provider";
 import { haptic } from "@/lib/haptics";
-import { cancelPurchase, myPurchases, requestPurchase } from "@/lib/purchases";
+import { cancelPurchase, myPurchases } from "@/lib/purchases";
+import { findOfferSlug } from "@/lib/enrol";
+import { useEnrolCheckout, useOnAppForeground } from "@/lib/use-enrol";
+import { EnrolSheet, type EnrolOutcome } from "@/components/enrol/enrol-sheet";
+import { ProgrammeAccessNotice, SpecialProgrammeBadge, useCourseGroupAccess } from "@/components/learning/programme-access";
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
@@ -98,7 +104,7 @@ export default function CourseDetailScreen() {
     close: closePlayer,
   } = usePlayer();
 
-  const { slug, watch } = useLocalSearchParams<{ slug: string; watch?: string }>();
+  const { slug, watch, enrol: enrolParam } = useLocalSearchParams<{ slug: string; watch?: string; enrol?: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
@@ -148,6 +154,7 @@ export default function CourseDetailScreen() {
   const xpQueue = useRef<XpBurst[]>([]);
   useEffect(() => { courseScroll.current?.scrollTo({y: 0, animated: false}); }, [watching, activeLessonId]);
   const [enrolling, setEnrolling] = useState(false);
+  const [enrolSheet, setEnrolSheet] = useState(false);
   const [completing, setCompleting] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -202,11 +209,23 @@ export default function CourseDetailScreen() {
   const canWatch = !!(active && canPlay(active));
   const isReader = !!active && (active.type === "article" || !active.contentUrl?.trim());
 
+  /* Showing-state lives in a ref, not the xpBurst state: claims resolve
+     asynchronously (lesson_complete then chapter_50 then course_complete), so
+     the closure that pushes a burst often still sees xpBurst === null. It then
+     replaced the card on screen instead of queueing — a second haptic on top
+     of the first and the first award never seen. */
+  const xpShowing = useRef(false);
   function pushXpBurst(next: XpBurst) {
-    if (xpBurst) {
+    if (xpShowing.current) {
       xpQueue.current.push(next);
       return;
     }
+    xpShowing.current = true;
+    setXpBurst(next);
+  }
+  function onXpBurstDone() {
+    const next = xpQueue.current.shift() ?? null;
+    xpShowing.current = !!next;
     setXpBurst(next);
   }
 
@@ -384,11 +403,15 @@ export default function CourseDetailScreen() {
      again by the database trigger. Already-enrolled members are never locked
      out: that access was a deliberate staff grant. */
   const locked = !enrolled && !!tree && (!courseAllowsLevel(tree, memberLevel, myMembership) || myMembership?.expired === true);
-  /* Paid courses cannot be self-enrolled (DB-enforced): the member asks to
-     buy, staff confirm the offline payment, and that creates the enrolment. */
+  /* Paid courses cannot be self-enrolled (DB-enforced): "Enrol" opens web
+     checkout in the system browser; the gateway confirmation creates the
+     enrolment. An offline request awaiting staff ("pending") still blocks the
+     CTA and can be cancelled. */
   const isPaid = !!tree && !tree.isFree && tree.price > 0;
-  const buyLabel = isPaid && tree ? `Buy course · ₹${tree.price.toLocaleString("en-IN")}` : "";
+  const buyLabel = isPaid && tree ? `Enrol · ₹${tree.price.toLocaleString("en-IN")}` : "";
   const [pendingBuyId, setPendingBuyId] = useState<string | null>(null);
+  const [purchaseTick, setPurchaseTick] = useState(0);
+  const groupAccess = useCourseGroupAccess(tree?.id, (tree?.audienceGroups?.length ?? 0) > 0);
 
   useEffect(() => {
     if (!isPaid || enrolled || !userId || !tree?.id) return;
@@ -403,32 +426,60 @@ export default function CourseDetailScreen() {
     return () => {
       alive = false;
     };
-  }, [isPaid, enrolled, userId, tree?.id]);
+  }, [isPaid, enrolled, userId, tree?.id, purchaseTick]);
 
-  async function onBuy() {
-    if (!tree || enrolling) return;
+  const afterCheckout = useCallback(async () => {
+    setPurchaseTick((n) => n + 1);
+    await refreshCourse();
+  }, [refreshCourse]);
+  useOnAppForeground(() => {
+    if (isPaid && !enrolled) void afterCheckout();
+  });
+  const { enrol: openCheckout } = useEnrolCheckout(afterCheckout);
+
+  /* ?enrol=1 — sent by the Learning hub / cards for a course that needs the
+     Enrol sheet (paid, or not yet enrolled). Opens it once the course loads. */
+  const enrolParamHandled = useRef(false);
+  useEffect(() => {
+    if (enrolParam !== "1" || enrolParamHandled.current || !tree || !userId) return;
+    enrolParamHandled.current = true;
+    if (!enrolled) setEnrolSheet(true);
+  }, [enrolParam, tree, userId, enrolled]);
+
+  /* `quiet` = called from the enrol sheet, which shows the outcome itself
+     instead of a toast. The rules and calls are identical either way. */
+  async function onBuy(quiet = false): Promise<EnrolOutcome> {
+    if (!tree || enrolling) return { kind: "handoff" };
+    if (groupAccess?.expired) {
+      if (!quiet) toastInfo("Access ended", "Your access to this special programme has ended.");
+      return { kind: "error", message: "Your access to this special programme has ended." };
+    }
     setEnrolling(true);
     try {
-      const res = await requestPurchase({ kind: "course", courseId: tree.id });
-      if (res.ok) {
-        setPendingBuyId(res.requestId ?? null);
-        toastSuccess("Request sent", "Our team will contact you with payment details. You'll get access once it's confirmed.");
-      } else toastError("Could not send your request", res.error || "Try again in a moment.");
+      const offerSlug = await findOfferSlug({ courseId: tree.id });
+      if (!offerSlug) {
+        if (!quiet) toastError("Not open for enrolment", "This course is not open for enrolment right now.");
+        return { kind: "error", message: "This course is not open for enrolment right now." };
+      }
+      await openCheckout(offerSlug);
+      return { kind: "handoff" };
     } finally {
       setEnrolling(false);
     }
   }
 
-  async function onCancelBuy() {
-    if (!pendingBuyId || enrolling) return;
+  async function onCancelBuy(): Promise<boolean> {
+    if (!pendingBuyId || enrolling) return false;
     setEnrolling(true);
     try {
       const res = await cancelPurchase(pendingBuyId);
       if (!res.ok) throw new Error(res.error);
       setPendingBuyId(null);
       toastInfo("Request cancelled", "You can ask again any time.");
+      return true;
     } catch {
       toastError("Could not cancel", "Try again in a moment.");
+      return false;
     } finally {
       setEnrolling(false);
     }
@@ -447,30 +498,35 @@ export default function CourseDetailScreen() {
   /* Enrol, then (optionally) open a lesson. Starting a lesson on a free course
      comes through here with that lesson, so the member is enrolled silently.
      Paid and level-gated courses never auto-enrol. */
-  async function onEnroll(openLesson?: LmsLesson) {
-    if (enrolling) return;
+  async function onEnroll(openLesson?: LmsLesson, quiet = false): Promise<EnrolOutcome> {
+    if (enrolling) return { kind: "handoff" };
     if (!userId || !tree) {
-      toastInfo("Sign in required", "Sign in to enroll in this course.");
-      return;
+      if (!quiet) toastInfo("Sign in required", "Sign in to enrol in this course.");
+      return { kind: "error", message: "Sign in to enrol in this course." };
     }
     if (locked) {
-      toastInfo(
-        `This course is for ${courseAudienceLabel(tree)}`,
-        "Ask your Uniklife mentor about joining that programme.",
-      );
-      return;
+      if (!quiet)
+        toastInfo(
+          `This course is for ${courseAudienceLabel(tree)}`,
+          "Ask your Uniklife mentor about joining that programme.",
+        );
+      return { kind: "error", message: `This course is for ${courseAudienceLabel(tree)}.` };
     }
     if (isPaid) {
-      if (pendingBuyId) toastInfo("Payment pending", "You'll get access once your payment is confirmed.");
-      else void onBuy();
-      return;
+      if (pendingBuyId) {
+        if (!quiet) toastInfo("Enrolment pending","You'll get access once your payment is confirmed.");
+        return { kind: "handoff" };
+      }
+      if (quiet) return onBuy(true);
+      void onBuy();
+      return { kind: "handoff" };
     }
     setEnrolling(true);
     try {
       const res = await enrollInCourseResult(userId, tree.id);
       if (!res.ok) {
-        toastError("Could not enroll", res.error);
-        return;
+        if (!quiet) toastError("Could not enrol", res.error);
+        return { kind: "error", message: res.error || "Could not enrol. Please try again." };
       }
       setEnrolled(true);
       /* The course bundle and the hub are cached; without this a revalidation
@@ -485,9 +541,10 @@ export default function CourseDetailScreen() {
       if (openLesson && !openLesson.locked) {
         openLessonNow(openLesson);
         if (!res.already) toastSuccess("Enrolled", "Enjoy the course.");
-      } else if (!openLesson) {
+      } else if (!openLesson && !quiet) {
         toastSuccess(res.already ? "Already enrolled" : "Enrolled", "Start learning — pick a lesson below.");
       }
+      return { kind: "done" };
     } finally {
       setEnrolling(false);
     }
@@ -499,7 +556,7 @@ export default function CourseDetailScreen() {
       return;
     }
     if (!canPlay(active)) {
-      toastWarn("Enroll first", "Enroll to complete lessons.");
+      toastWarn("Enrol first", "Enrol to complete lessons.");
       return;
     }
     // Reaching the end counts as having watched all of it.
@@ -592,6 +649,59 @@ export default function CourseDetailScreen() {
     });
   }
 
+  const lessonCount = lessonsFlat.length;
+  const enrolSheetEl = (
+    <EnrolSheet
+      visible={enrolSheet && !enrolled}
+      onClose={() => setEnrolSheet(false)}
+      item={
+        tree
+          ? {
+              title: tree.title,
+              eyebrow: isPaid ? "Course" : "Bonus masterclass",
+              coverUrl: tree.coverUrl || null,
+              icon: "school",
+              tone: "blue",
+              priceLabel: isPaid ? `₹${tree.price.toLocaleString("en-IN")}` : "Free",
+              meta: tree.instructorTitle || undefined,
+              perks: [
+                ...(lessonCount ? [{ icon: "play-circle" as const, label: `${lessonCount} lesson${lessonCount === 1 ? "" : "s"} across ${tree.modules.length} chapter${tree.modules.length === 1 ? "" : "s"}` }] : []),
+                ...(tree.learnPoints ?? []).slice(0, 3).map((p) => ({ icon: "checkmark-circle" as const, label: p })),
+                { icon: "trending-up" as const, label: "Progress tracking and XP as you learn" },
+              ],
+            }
+          : null
+      }
+      ctaLabel={isPaid ? `Continue to payment · ₹${tree?.price.toLocaleString("en-IN") ?? ""}` : "Enrol for free"}
+      paid={isPaid}
+      run={() => onEnroll(undefined, true)}
+      blocked={
+        !tree || !userId
+          ? { title: "Sign in required", body: "Sign in to enrol in this course.", icon: "person-circle" }
+          : groupAccess?.expired
+            ? { title: "Access ended", body: "Your access to this special programme has ended. Ask your Uniklife mentor to renew it.", icon: "hourglass" }
+            : locked
+              ? {
+                  title: `For ${courseAudienceLabel(tree)}`,
+                  body: myMembership?.expired
+                    ? "Your membership has ended. Renew it from Membership to enrol."
+                    : `This course is open to ${courseAudienceLabel(tree)}. Ask your Uniklife mentor about joining that programme.`,
+                }
+              : null
+      }
+      pending={isPaid && pendingBuyId ? { body: "You'll get access as soon as your payment is confirmed.", onCancel: onCancelBuy } : null}
+      success={{
+        title: "You're enrolled!",
+        body: `${tree?.title ?? "The course"} is now in your library.`,
+        ctaLabel: "Start learning",
+        onCta: () => {
+          const first = lessonsFlat.find((l) => !done.has(l.id)) ?? lessonsFlat[0];
+          if (first) void selectLesson(first);
+        },
+      }}
+    />
+  );
+
   if (loading) {
     return (
       <View style={s.page}>
@@ -651,7 +761,7 @@ export default function CourseDetailScreen() {
             onPress={() => {
               if (previewLesson && canPlay(previewLesson)) void selectLesson(previewLesson);
               else if (enrolled && resumeLesson) void selectLesson(resumeLesson);
-              else void onEnroll(resumeLesson ?? undefined);
+              else setEnrolSheet(true);
             }}
             style={{
               width: "100%",
@@ -662,7 +772,14 @@ export default function CourseDetailScreen() {
           >
             {tree.coverUrl ? (
               <Image source={{ uri: tree.coverUrl }} contentFit="cover" style={StyleSheet.absoluteFill} />
-            ) : null}
+            ) : (
+              <LinearGradient
+                colors={gradientFor(colors.blue)}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
             <LinearGradient
               colors={["transparent", "rgba(0,0,0,0.7)"]}
               style={StyleSheet.absoluteFill}
@@ -714,47 +831,13 @@ export default function CourseDetailScreen() {
           <View style={{ padding: 18, gap: 16 }}>
             {/* Badges row */}
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              <View
-                style={{
-                  backgroundColor: alpha(colors.learn, 0.15),
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 999,
-                }}
-              >
-                <Text style={{ color: colors.learn, fontSize: 11, fontWeight: "800", textTransform: "uppercase" }}>
-                  {tree.category || "Masterclass"}
-                </Text>
-              </View>
-              <View
-                style={{
-                  backgroundColor: colors.card,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: colors.hairline,
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                  borderRadius: 999,
-                }}
-              >
-                <Text style={{ color: colors.text, fontSize: 11, fontWeight: "700" }}>
-                  {tree.level || "All levels"}
-                </Text>
-              </View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 4,
-                  backgroundColor: "rgba(245,158,11,0.15)",
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                  borderRadius: 999,
-                }}
-              >
-                <Star size={12} color="#F59E0B" fill="#F59E0B" />
-                <Text style={{ color: colors.gold, fontSize: 11, fontWeight: "800" }}>4.9</Text>
-              </View>
+              <AccentChip label={(tree.category || "Masterclass").toUpperCase()} tone="blue" solid />
+              <AccentChip label={tree.level || "All levels"} tone="blue" icon="bar-chart" />
+              <AccentChip label="4.9" tone="amber" icon="star" />
+              {enrolled ? <AccentChip label={completed >= total && total > 0 ? "Completed" : "Enrolled"} tone="mint" icon="checkmark-circle" /> : null}
+              {tree.audienceGroups?.length ? <SpecialProgrammeBadge /> : null}
             </View>
+            <ProgrammeAccessNotice access={groupAccess} courseTitle={tree.title} audienceGroups={tree.audienceGroups} />
 
             <View style={{ gap: 8 }}>
               <Text style={[s.activeTitle, { fontSize: 22, lineHeight: 28 }]}>{tree.title}</Text>
@@ -778,65 +861,31 @@ export default function CourseDetailScreen() {
                 </View>
               ) : null}
 
-              {/* Quick Feature Pills */}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {tree.duration ? (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                      backgroundColor: colors.card2,
-                      paddingHorizontal: 8,
-                      paddingVertical: 3,
-                      borderRadius: 999,
-                      borderWidth: StyleSheet.hairlineWidth,
-                      borderColor: colors.hairline,
-                    }}
-                  >
-                    <Clock size={11} color={colors.learn} />
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
-                      {tree.duration}
-                    </Text>
-                  </View>
-                ) : null}
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    backgroundColor: colors.card2,
-                    paddingHorizontal: 8,
-                    paddingVertical: 3,
-                    borderRadius: 999,
-                    borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: colors.hairline,
-                  }}
-                >
-                  <BookOpen size={11} color={colors.learn} />
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
-                    {total} lessons
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    backgroundColor: colors.card2,
-                    paddingHorizontal: 8,
-                    paddingVertical: 3,
-                    borderRadius: 999,
-                    borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: colors.hairline,
-                  }}
-                >
-                  <Award size={11} color={colors.learn} />
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
-                    Certificate
-                  </Text>
-                </View>
+            </View>
+
+            {/* At-a-glance stats */}
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <StatTile value={total} label="Lessons" tone="blue" />
+              <StatTile value={tree.duration || "Self-paced"} label="Duration" tone="blue" />
+              {enrolled ? (
+                <StatTile value={`${pct}%`} label="Progress" tone="mint" />
+              ) : (
+                <StatTile value={tree.modules.length} label="Sections" tone="amber" />
+              )}
+            </View>
+            {enrolled && total > 0 ? (
+              <View style={{ height: 8, borderRadius: 999, backgroundColor: colors.card2, overflow: "hidden" }}>
+                <LinearGradient
+                  colors={gradientFor(colors.blue)}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={{ height: "100%", width: `${Math.min(100, Math.max(0, pct))}%`, borderRadius: 999 }}
+                />
               </View>
+            ) : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Award size={13} color={colors.learn} />
+              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted }}>Certificate of completion included</Text>
             </View>
 
             {/* Mentor Row */}
@@ -937,30 +986,25 @@ export default function CourseDetailScreen() {
                 ? `${completed} of ${total} done`
                 : isPaid
                   ? pendingBuyId
-                    ? "Payment pending — you'll get access once confirmed"
+                    ? "Enrolment pending — you'll get access once confirmed"
                     : `₹${tree.price.toLocaleString("en-IN")}`
-                  : "Free Masterclass"}
+                  : "Bonus Masterclass"}
             </Text>
             {!enrolled && isPaid && pendingBuyId ? (
-              <Touchable onPress={() => void onCancelBuy()} disabled={enrolling} accessibilityLabel="Cancel purchase request">
+              <Touchable onPress={() => void onCancelBuy()} disabled={enrolling} accessibilityLabel="Cancel enrolment request">
                 <Text style={{ fontSize: 12, fontWeight: "700", color: colors.danger, marginTop: 2 }}>Cancel request</Text>
               </Touchable>
             ) : null}
           </View>
 
           <Touchable
-            disabled={enrolling || !total || (isPaid && !enrolled && !!pendingBuyId)}
+            disabled={enrolling || !total}
             style={[s.dockCompleteBtn, { flex: 1.5, minHeight: 46 }]}
             onPress={() => {
               if (enrolled) {
                 if (resumeLesson) void selectLesson(resumeLesson);
-              } else if (locked) {
-                toastInfo(
-                  `This course is for ${courseAudienceLabel(tree)}`,
-                  "Ask your Uniklife mentor about joining that programme.",
-                );
               } else {
-                void onEnroll(resumeLesson ?? undefined);
+                setEnrolSheet(true);
               }
             }}
           >
@@ -979,20 +1023,18 @@ export default function CourseDetailScreen() {
                       ? `For ${courseAudienceLabel(tree)}`
                       : isPaid
                         ? pendingBuyId
-                          ? "Payment pending"
+                          ? "Enrolment pending"
                           : buyLabel
-                        : "Enroll in course"}
+                        : "Enrol in course"}
             </Text>
           </Touchable>
         </View>
 
         <GlassHeader title="Course overview" back scrollY={scrollY} onBack={handleBack} />
+        {enrolSheetEl}
         <XpBurstOverlay
           burst={xpBurst}
-          onDone={() => {
-            const next = xpQueue.current.shift();
-            setXpBurst(next ?? null);
-          }}
+          onDone={onXpBurstDone}
         />
       </View>
     );
@@ -1000,6 +1042,7 @@ export default function CourseDetailScreen() {
 
   return (
     <View style={s.page}>
+      {enrolSheetEl}
       <Animated.ScrollView
         ref={courseScroll}
         contentInsetAdjustmentBehavior="never"
@@ -1036,6 +1079,7 @@ export default function CourseDetailScreen() {
             <LessonPlayer
               key={active.id}
               player={contextPlayer}
+              onMinimize={handleBack}
               url={active.contentUrl}
               provider={active.videoProvider}
               title={active.title}
@@ -1087,9 +1131,9 @@ export default function CourseDetailScreen() {
                 {active ? active.title : "Select a lesson"}
               </Text>
               {!enrolled && (
-                <Touchable style={s.posterEnroll} onPress={() => void onEnroll(active ?? undefined)} disabled={enrolling}>
+                <Touchable style={s.posterEnroll} onPress={() => setEnrolSheet(true)} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
-                    {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll free"}
+                    {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Enrolment pending" : buyLabel) : "Enrol · Bonus"}
                   </Text>
                 </Touchable>
               )}
@@ -1255,11 +1299,11 @@ export default function CourseDetailScreen() {
         ) : (
           <Touchable
             style={s.dockCompleteBtn}
-            onPress={() => void onEnroll()}
+            onPress={() => setEnrolSheet(true)}
             disabled={enrolling}
           >
             <Text style={s.dockCompleteText}>
-              {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll free"}
+              {enrolling ? "Please wait…" : isPaid ? (pendingBuyId ? "Enrolment pending" : buyLabel) : "Enrol · Bonus"}
             </Text>
           </Touchable>
         )}
@@ -1287,10 +1331,7 @@ export default function CourseDetailScreen() {
       />
       <XpBurstOverlay
         burst={xpBurst}
-        onDone={() => {
-          const next = xpQueue.current.shift();
-          setXpBurst(next ?? null);
-        }}
+        onDone={onXpBurstDone}
       />
     </View>
   );
@@ -1339,9 +1380,13 @@ function ModuleBlock({
   return (
     <View style={s.mod}>
       <Touchable onPress={onToggle} style={s.modHead}>
-        <View style={s.modBadge}>
-          <Text style={s.modBadgeText}>{index + 1}</Text>
-        </View>
+        {module.lessons.length > 0 && modDone === module.lessons.length ? (
+          <GradientIcon name="checkmark" tone="mint" size={30} />
+        ) : (
+          <View style={s.modBadge}>
+            <Text style={s.modBadgeText}>{index + 1}</Text>
+          </View>
+        )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.modTitle} numberOfLines={2}>
             {module.title}
@@ -1477,13 +1522,23 @@ function ModuleBlock({
                   </Text>
                 )}
               </View>
-              {!locked && (
-                <Play
-                  size={14}
-                  color={isActive ? colors.learn : colors.muted}
-                  strokeWidth={2}
-                  fill={isActive ? colors.learn : colors.muted}
-                />
+              {isDone ? (
+                <CheckCircle2 size={18} color={colors.green} strokeWidth={2.4} />
+              ) : locked ? (
+                <Lock size={15} color={colors.muted} strokeWidth={2.2} />
+              ) : (
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: isActive ? colors.learn : alpha(colors.learn, 0.12),
+                  }}
+                >
+                  <Play size={12} color={isActive ? "#fff" : colors.learn} strokeWidth={2} fill={isActive ? "#fff" : colors.learn} style={{ marginLeft: 1 }} />
+                </View>
               )}
             </Touchable>
           );

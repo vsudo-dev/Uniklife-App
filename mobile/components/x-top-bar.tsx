@@ -23,7 +23,9 @@ import {
   Plus,
 } from "@/components/ui/app-icon";
 import {
+  Easing,
   useAnimatedStyle,
+  useReducedMotion,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -84,12 +86,16 @@ export function XTopBar({
   const [menuOpen, setMenuOpen] = useState(false);
   const { unread } = useNotifications();
 
+  const reduceMotion = useReducedMotion();
   const slideStyle = useAnimatedStyle(() => ({
     transform: [
       {
         // Slide fully away, safe-area included — leaves no chrome behind.
+        // Decelerating curve both ways: leaves briskly, settles softly — the
+        // Threads/IG feel. Reduce-motion snaps instead of sliding.
         translateY: withTiming(hidden.value ? -(topPad + X_BAR_ROW1 + HOME_SEGMENT_HEIGHT) : 0, {
-          duration: 220,
+          duration: reduceMotion ? 0 : hidden.value ? 240 : 280,
+          easing: Easing.bezier(0.2, 0.8, 0.2, 1),
         }),
       },
     ],

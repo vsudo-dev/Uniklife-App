@@ -332,7 +332,7 @@ function CommunitySheet() {
 /* Event                                                               */
 /* ------------------------------------------------------------------ */
 
-const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking", "Workshop"];
+const EVENT_CATEGORIES = ["Conference", "Expo", "Networking", "Workshop"];
 
 /**
  * Hosting an event.
