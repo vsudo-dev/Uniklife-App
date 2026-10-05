@@ -677,6 +677,22 @@ function ImportModal({ group, onClose, onDone }: { group: AccessGroup; onClose: 
   const result = done ?? preview;
   const list = (result?.rows ?? []).filter((o) => filter === "all" || o.status === filter);
 
+  /* Headers are the importer's own aliases, so guessGroupMapping maps every
+     column without touching the selects. Example rows show both match keys,
+     a dated and an undated row, and the optional programme column. */
+  function downloadTemplate() {
+    downloadCsv(
+      "special-programme-import-template.csv",
+      toCsv(
+        ["email", "mobile", "name", "valid till", "programme"],
+        [
+          ["member@example.com", "9876543210", "Example Member", "2027-03-31", group.name],
+          ["", "+91 98765 43211", "Mobile Only Member", "", group.name],
+        ],
+      ),
+    );
+  }
+
   function downloadNotFound() {
     const nf = (result?.rows ?? []).filter((o) => o.status === "not_found" || o.status === "conflict" || o.status === "invalid");
     downloadCsv(
@@ -688,7 +704,12 @@ function ImportModal({ group, onClose, onDone }: { group: AccessGroup; onClose: 
   return (
     <Modal open onClose={onClose} title={`Import into ${group.name}`} sub="Matches existing members by email, then mobile. Never creates accounts." size="lg">
       <div className="space-y-3">
-        <input type="file" accept=".csv,text/csv,.tsv,.txt" onChange={(e) => void onFile(e.target.files?.[0])} className="text-xs" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <input type="file" accept=".csv,text/csv,.tsv,.txt" onChange={(e) => void onFile(e.target.files?.[0])} className="text-xs" />
+          <button type="button" onClick={downloadTemplate} className={btn("ghost", "sm")}>
+            <Download className="size-3.5" /> Download template
+          </button>
+        </div>
         <p className="text-[11px] text-ink-3">
           Columns: <b>email</b> and/or <b>mobile</b> (required), <b>name</b> (shown only to check), <b>valid till</b> (2027-03-31, 31/03/2027, 31-03-2027 or 31 Mar
           2027), and optionally <b>programme</b> to put rows into other programmes. A blank valid-till gives new members the programme default and keeps an

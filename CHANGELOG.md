@@ -7,6 +7,14 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-06 — Special programmes import template, Play release 1.6.6
+
+### Added
+- **Download template** button in the special-programme CSV import window (Admin → People → Batches & plans → Special programmes → Import CSV). The file has the columns the importer already recognises — `email`, `mobile`, `name`, `valid till`, `programme` — so they map automatically, plus two example rows (one email+mobile with a date, one mobile-only with a blank date that takes the programme default) pre-filled with the programme name. **Not deployed yet** (web).
+- Key files: `frontend/src/components/admin/special-programmes-admin.tsx`
+
+---
+
 ## 2026-10-05 — Special programmes, online enrolment payments (Razorpay / Cashfree / Instamojo), level ladder, "Bonus" courses
 
 **Status: built and checked locally, NOT live.** Migrations `0280` and `0281` are **not applied**. The edge functions are **not deployed**. No gateway secrets are set. Paid event registration on web now routes to the new enrol flow, so **do not deploy the web app before the backend**.
