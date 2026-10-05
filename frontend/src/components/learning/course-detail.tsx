@@ -42,6 +42,7 @@ import {
   ensureCertificate,
   extractYoutubeThumbnail,
   fetchCourseBySlug,
+  fetchRestrictedCourseStub,
   isCourseWishlisted,
   markLessonComplete,
   recordLessonView,
@@ -876,8 +877,7 @@ export function CourseDetail({
         <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-surface-2 text-ink-3">
           <BookOpen className="size-8" />
         </div>
-        <h2 className="text-lg font-bold text-ink">Course Not Found</h2>
-        <p className="text-xs text-ink-3">This course may be unpublished or the link may have expired.</p>
+        <CourseMissingOrRestricted slug={slugOrId} />
         <button type="button" className={btn("primary", "md")} onClick={() => router.push("/learning")}>
           Back to Courses Hub
         </button>
@@ -2163,5 +2163,34 @@ function CurriculumRail({
         )}
       </div>
     </div>
+  );
+}
+
+/** Shared link to a course the reader may not open (0282): name it and say it is for selected
+    members, instead of "not found". Falls back to the not-found copy. */
+function CourseMissingOrRestricted({ slug }: { slug: string }) {
+  const [stub, setStub] = useState<{ title: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchRestrictedCourseStub(slug).then((r) => live && setStub(r));
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+  if (stub) {
+    return (
+      <>
+        <h2 className="text-lg font-bold text-ink">{stub.title}</h2>
+        <p className="text-xs text-ink-3">
+          This course is only for selected members (a special programme or batch). If you should have access, email info@uniklife.com.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2 className="text-lg font-bold text-ink">Course Not Found</h2>
+      <p className="text-xs text-ink-3">This course may be unpublished or the link may have expired.</p>
+    </>
   );
 }

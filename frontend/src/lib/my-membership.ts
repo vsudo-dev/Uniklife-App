@@ -21,6 +21,8 @@ export type MyMembership = {
   /** ISO instant LMS access ends; null = no limit. */
   validUntil: string | null;
   expired: boolean;
+  /** Special programmes (0280) the member is in and whose date has not passed: they grant access (0282). */
+  groupIds: string[];
 };
 
 let cache: { uid: string; value: MyMembership | null } | null = null;
@@ -31,7 +33,10 @@ async function fetchMine(): Promise<{ uid: string; value: MyMembership | null } 
   const uid = sess.session?.user.id;
   if (!uid) return null;
   if (cache?.uid === uid) return cache;
-  const { data, error } = await supabase.rpc("my_membership");
+  const [{ data, error }, groups] = await Promise.all([supabase.rpc("my_membership"), supabase.rpc("my_access_groups")]);
+  const groupIds = ((groups.data ?? []) as { group_id: string; expired?: boolean }[])
+    .filter((g) => g.expired !== true)
+    .map((g) => String(g.group_id));
   if (error || !data) return { uid, value: null };
   const d = data as {
     tier?: { key?: string; name?: string } | null;
@@ -46,6 +51,7 @@ async function fetchMine(): Promise<{ uid: string; value: MyMembership | null } 
     batchCode: d.batch?.code ?? null,
     validUntil: d.valid_until ?? null,
     expired: d.expired === true,
+    groupIds,
   };
   cache = { uid, value };
   return cache;

@@ -7,11 +7,26 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-10-06 — Special programmes import template, Play release 1.6.6
+## 2026-10-06 — Programme-only courses (0282), import template, Play release 1.6.6
 
 ### Added
-- **Download template** button in the special-programme CSV import window (Admin → People → Batches & plans → Special programmes → Import CSV). The file has the columns the importer already recognises — `email`, `mobile`, `name`, `valid till`, `programme` — so they map automatically, plus two example rows (one email+mobile with a date, one mobile-only with a blank date that takes the programme default) pre-filled with the programme name. **Not deployed yet** (web).
+- **Download template** button in the special-programme CSV import window (Admin → People → Batches & plans → Special programmes → Import CSV). The file has the columns the importer already recognises — `email`, `mobile`, `name`, `valid till`, `programme` — so they map automatically, plus two example rows (one email+mobile with a date, one mobile-only with a blank date that takes the programme default) pre-filled with the programme name. **Deployed** to Cloudflare (version `963a74c2-43c0-4a20-b0c8-21d135198dc4`).
 - Key files: `frontend/src/components/admin/special-programmes-admin.tsx`
+
+### Security
+- **Batch- and membership-limited courses were visible to everyone.** The course read policy (`p_course_read`) only hid special-programme courses, so a course limited to a batch or membership still showed in the catalogue, search, AI search (`ai_platform_search`), the anon-callable `course_curriculum` and `purchasable_catalog` — signed-out visitors included — and its previews played for anyone. `lesson_access_state` (also used by the secure video Worker) did not re-check batch/membership, so enrolled members who left the batch kept watching.
+
+### Changed: "No one" + special-programme-only courses
+- New access rule: **(level AND membership AND batch) OR member of a selected special programme** (within valid-till); staff and the course author always. Special programme changed from a narrowing AND to a granting OR (no live course used a programme, so nothing changed for existing data).
+- **"No one"** added to Who can enrol, Membership and Batch in the admin course editor, stored explicitly in `courses.audience_none` (empty still means "all"). No one + a programme = programme-only course. Picking the first programme on an open course sets Level to No one automatically.
+- Editor reorganised into one "Who can see & enrol" section with a live summary ("Only BOSS programme members", red "No one can enrol (staff only)").
+- A shared link to a hidden course shows its title and "only for selected members" instead of "not found" (`course_restricted_stub`), on web and mobile.
+- Already-enrolled members keep lessons only while they still match programme / membership / batch / No one; level is not re-checked after enrolment (unchanged).
+- **Live effect:** "BOSS Online" (one batch) and "UBM 3 Days Offline Recording" (two batches) are now hidden from, and locked for, everyone outside those batches.
+
+### Database
+- `backend/supabase/migrations/0282_course_exclusive_access.sql` — **applied and pushed**, ledger repaired, up to date. Verified as a signed-out visitor: only "Ultimate Business Mastery Bonuses" and "BOSS Offline" are listed; the stub returns `{title:"BOSS Online", restricted:true}`. Signed-in checks with a batch member / non-member / programme member still to do. Web deployed (Cloudflare version `ef37fb16-8e91-4356-9a23-17233057ebc2`).
+- Key files: `frontend/src/lib/lms.ts`, `frontend/src/lib/my-membership.ts`, `frontend/src/components/admin/{audience-picker,course-membership-audience,lms-admin}.tsx`, `frontend/src/components/learning/course-detail.tsx`, `mobile/lib/lms.ts`, `mobile/lib/my-membership.ts`, `mobile/app/course/[slug].tsx`. Mobile part reaches users with the next OTA/app release.
 
 ---
 

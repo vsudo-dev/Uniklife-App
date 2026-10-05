@@ -91,11 +91,14 @@ export type LmsModule = {
  * enforces in Postgres on enrolment.
  */
 export function courseAllowsLevel(
-  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[] },
+  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
   level: JourneyKey | null | undefined,
-  /** The member's membership + batch. null = not known yet, which never blocks. */
-  membership?: { tierKey: string; batchId: string | null } | null,
+  /** The member's membership + batch (+ unexpired programme ids). null = not known yet, which never blocks. */
+  membership?: { tierKey: string; batchId: string | null; groupIds?: string[] } | null,
 ): boolean {
+  // Migration 0282: access = (level AND membership AND batch) OR (in a selected special programme).
+  if (membership && course.audienceGroups?.length && membership.groupIds?.some((g) => course.audienceGroups!.includes(g))) return true;
+  if (course.audienceNone?.length) return !membership; // a rule is "No one": only programme members (unknown never blocks)
   if (!audienceAllows(course.audience, level)) return false;
   if (!membership) return true;
   if (course.audienceTiers?.length && !course.audienceTiers.includes(membership.tierKey)) return false;
@@ -105,13 +108,25 @@ export function courseAllowsLevel(
 
 /** Human label for a course's audience — for badges and admin copy. */
 export function courseAudienceLabel(
-  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[] },
+  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
+  /** Optional display names: tier key -> name, batch id -> code, group id -> name. */
+  names?: { tiers?: Record<string, string>; batches?: Record<string, string>; groups?: Record<string, string> },
 ): string {
   const pretty = (k: string) => k.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const groups = course.audienceGroups ?? [];
+  const groupText = groups.length
+    ? names?.groups
+      ? `${groups.map((g) => names.groups![g] ?? "…").join(" or ")} programme members`
+      : "special programme members"
+    : "";
+  // A rule set to "No one" (0282): only the programme grants access.
+  if (course.audienceNone?.length) return groupText ? `Only ${groupText}` : "No one";
   const parts = [describeAudience(course.audience)];
-  if (course.audienceTiers?.length) parts.push(`${course.audienceTiers.map(pretty).join(" / ")} membership`);
-  if (course.audienceBatches?.length) parts.push("selected batches");
-  return parts.join(" · ");
+  if (course.audienceTiers?.length) parts.push(`${course.audienceTiers.map((t) => names?.tiers?.[t] ?? pretty(t)).join(" / ")} membership`);
+  if (course.audienceBatches?.length)
+    parts.push(names?.batches ? `${course.audienceBatches.map((b) => names.batches![b] ?? "…").join(" / ")} batch` : "selected batches");
+  const left = parts.join(" · ");
+  return groupText ? `${left}, or ${groupText}` : left;
 }
 
 export type LmsCourse = {
@@ -147,6 +162,8 @@ export type LmsCourse = {
   audienceBatches: string[];
   /** Special programme (0280): only members of these access groups (empty = ordinary course). */
   audienceGroups: string[];
+  /** Explicit "No one" per rule ('level' | 'tier' | 'batch'), 0282. Non-empty = only programme members. */
+  audienceNone: string[];
   /** What this course used to charge for before subscriptions went. History only. */
   legacyMinPlan: string | null;
   learnerCount: number;
@@ -360,6 +377,7 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     audienceTiers: Array.isArray(r.audience_tiers) ? (r.audience_tiers as unknown[]).map(String) : [],
     audienceBatches: Array.isArray(r.audience_batches) ? (r.audience_batches as unknown[]).map(String) : [],
     audienceGroups: Array.isArray(r.audience_groups) ? (r.audience_groups as unknown[]).map(String) : [],
+    audienceNone: Array.isArray(r.audience_none) ? (r.audience_none as unknown[]).map(String) : [],
     legacyMinPlan: s(r.legacy_min_plan) || null,
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
@@ -610,6 +628,7 @@ export async function updateCourse(
     audienceTiers: string[];
     audienceBatches: string[];
     audienceGroups: string[];
+    audienceNone: string[];
     status: CourseStatus;
     coverUrl: string;
     learnPoints: string[];
@@ -644,6 +663,7 @@ export async function updateCourse(
   if (patch.audienceTiers != null) fields.audience_tiers = patch.audienceTiers;
   if (patch.audienceBatches != null) fields.audience_batches = patch.audienceBatches;
   if (patch.audienceGroups != null) fields.audience_groups = patch.audienceGroups;
+  if (patch.audienceNone != null) fields.audience_none = patch.audienceNone;
   if (patch.status != null) {
     fields.status = patch.status;
     if (patch.status === "published") fields.published_at = new Date().toISOString();
@@ -1998,4 +2018,14 @@ export function releaseLabel(iso: string, now: Date = new Date()): string {
   if (days === 1) return `tomorrow at ${time}`;
   if (days <= 14) return `in ${days} days · ${date}`;
   return `on ${date}`;
+}
+
+/** A published course hidden from the caller by its audience rule (0282): its title, so a shared
+    link says "only for selected members" instead of "not found". null = missing / visible / error. */
+export async function fetchRestrictedCourseStub(slug: string): Promise<{ title: string } | null> {
+  if (!supabase || !slug) return null;
+  const { data, error } = await supabase.rpc("course_restricted_stub", { p_slug: slug });
+  if (error || !data) return null;
+  const d = data as { title?: string };
+  return d.title ? { title: d.title } : null;
 }

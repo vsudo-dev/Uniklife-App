@@ -30,7 +30,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-type Mode = "all" | "from" | "exact";
+type Mode = "all" | "from" | "exact" | "none";
 
 /** Which mode does a stored audience look like? Drives the initial tab only. */
 function modeOf(value: Audience): Mode {
@@ -44,11 +44,16 @@ export function AudiencePicker({
   /** What is being gated — used in the hint line so the copy reads naturally. */
   noun = "course",
   className,
+  noOne,
+  onNoOneChange,
 }: {
   value: Audience;
   onChange: (next: Audience) => void;
   noun?: string;
   className?: string;
+  /** Explicit "No one" (courses, 0282). Only offered when onNoOneChange is passed. */
+  noOne?: boolean;
+  onNoOneChange?: (next: boolean) => void;
 }) {
   /**
    * The mode is local state, not derived on every render.
@@ -58,7 +63,7 @@ export function AudiencePicker({
    * and the tab would jump out from under the cursor. It starts from what was
    * stored and then stays where it was put.
    */
-  const [mode, setMode] = useState<Mode>(() => modeOf(value));
+  const [mode, setMode] = useState<Mode>(() => (noOne ? "none" : modeOf(value)));
   const selected = new Set(value.levels);
   const base = cumulativeBase(value.levels);
 
@@ -71,8 +76,14 @@ export function AudiencePicker({
    */
   const mine = useRef<Audience | null>(null);
   useEffect(() => {
-    if (value !== mine.current) setMode(modeOf(value));
+    if (value !== mine.current) setMode(noOne ? "none" : modeOf(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  useEffect(() => {
+    if (noOne) setMode("none");
+    else setMode((m) => (m === "none" ? modeOf(value) : m));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noOne]);
 
   function emit(next: Audience) {
     mine.current = next;
@@ -81,6 +92,11 @@ export function AudiencePicker({
 
   function pick(next: Mode) {
     setMode(next);
+    if (next === "none") {
+      onNoOneChange?.(true);
+      return;
+    }
+    if (noOne) onNoOneChange?.(false);
     if (next === "all") emit({ all: true, levels: [] });
     // Switching between the two restricted modes keeps whatever was ticked —
     // an admin narrowing "UBM and above" by hand should not start from blank.
@@ -98,6 +114,7 @@ export function AudiencePicker({
     { id: "all", label: "Everyone" },
     { id: "from", label: "This level & above" },
     { id: "exact", label: "Selected levels" },
+    ...(onNoOneChange ? [{ id: "none" as Mode, label: "No one" }] : []),
   ];
 
   return (
@@ -185,7 +202,11 @@ export function AudiencePicker({
       {/* The summary is the safety net: "No one" is the only way an admin finds
           out they have restricted something and then ticked nothing. */}
       <p className="text-[11px] text-ink-3">
-        {mode !== "all" && value.levels.length === 0 ? (
+        {mode === "none" ? (
+          <>
+            <b className="text-ink-2">No one</b> by level — only a special programme below can open this {noun}.
+          </>
+        ) : mode !== "all" && value.levels.length === 0 ? (
           <span className="font-semibold text-danger">
             No one can see this {noun} — pick at least one level.
           </span>

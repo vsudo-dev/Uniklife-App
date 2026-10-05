@@ -98,7 +98,7 @@ import {
   type VideoProvider,
 } from "@/lib/lms";
 import { AudiencePicker } from "@/components/admin/audience-picker";
-import { CourseMembershipAudience, CourseProgrammeAudience } from "@/components/admin/course-membership-audience";
+import { CourseAccessSummary, CourseMembershipAudience, CourseProgrammeAudience } from "@/components/admin/course-membership-audience";
 import { AccessDripPanel } from "@/components/admin/lms/access-drip-panel";
 import { readUrlParam, writeUrlParam } from "@/lib/url-state";
 import type { Audience } from "@/lib/uniklife";
@@ -3137,6 +3137,9 @@ function CourseDetailsForm({
   const [audTiers, setAudTiers] = useState<string[]>(course.audienceTiers);
   const [audBatches, setAudBatches] = useState<string[]>(course.audienceBatches);
   const [audGroups, setAudGroups] = useState<string[]>(course.audienceGroups);
+  const [audNone, setAudNone] = useState<string[]>(course.audienceNone ?? []);
+  const toggleNone = (rule: "level" | "tier" | "batch", on: boolean) =>
+    setAudNone((cur) => (on ? Array.from(new Set([...cur, rule])) : cur.filter((x) => x !== rule)));
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
   const [audText, setAudText] = useState(course.targetAudience.join("\n"));
@@ -3156,6 +3159,7 @@ function CourseDetailsForm({
     setAudTiers(course.audienceTiers);
     setAudBatches(course.audienceBatches);
     setAudGroups(course.audienceGroups);
+    setAudNone(course.audienceNone ?? []);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
     setAudText(course.targetAudience.join("\n"));
@@ -3176,6 +3180,7 @@ function CourseDetailsForm({
     JSON.stringify([...audTiers].sort()) !== JSON.stringify([...course.audienceTiers].sort()) ||
     JSON.stringify([...audBatches].sort()) !== JSON.stringify([...course.audienceBatches].sort()) ||
     JSON.stringify([...audGroups].sort()) !== JSON.stringify([...course.audienceGroups].sort()) ||
+    JSON.stringify([...audNone].sort()) !== JSON.stringify([...(course.audienceNone ?? [])].sort()) ||
     learnText !== course.learnPoints.join(NL) ||
     reqText !== course.requirements.join(NL) ||
     audText !== course.targetAudience.join(NL) ||
@@ -3195,6 +3200,7 @@ function CourseDetailsForm({
     setAudTiers(course.audienceTiers);
     setAudBatches(course.audienceBatches);
     setAudGroups(course.audienceGroups);
+    setAudNone(course.audienceNone ?? []);
     setLearnText(course.learnPoints.join(NL));
     setReqText(course.requirements.join(NL));
     setAudText(course.targetAudience.join(NL));
@@ -3404,24 +3410,55 @@ function CourseDetailsForm({
         )}
       </div>
 
-<Field label="Who can enrol">
-        <AudiencePicker value={audience} onChange={setAudience} noun="course" />
-      </Field>
-
-      <Field label="Limit by membership and batch (optional)">
-        <CourseMembershipAudience
-          tiers={audTiers}
-          batches={audBatches}
-          onChange={(next) => {
-            setAudTiers(next.tiers);
-            setAudBatches(next.batches);
-          }}
+      {/* One rule, read top to bottom (0282):
+          (level AND membership AND batch) OR special programme. "No one" closes the left side. */}
+      <section className="space-y-3 rounded-2xl border border-line bg-card-2/40 p-3">
+        <div>
+          <p className="text-[13px] font-bold text-ink">Who can see &amp; enrol</p>
+          <p className="text-[11px] text-ink-3">
+            Level <b>and</b> membership <b>and</b> batch — <b>or</b> a special programme. Pick <b>No one</b> on a rule to make the course programme-only.
+          </p>
+        </div>
+        <CourseAccessSummary
+          course={{ audience, audienceTiers: audTiers, audienceBatches: audBatches, audienceGroups: audGroups, audienceNone: audNone }}
         />
-      </Field>
-
-      <Field label="Special programme: only these groups (optional)">
-        <CourseProgrammeAudience groups={audGroups} onChange={setAudGroups} />
-      </Field>
+        <Field label="Level">
+          <AudiencePicker
+            value={audience}
+            onChange={setAudience}
+            noun="course"
+            noOne={audNone.includes("level")}
+            onNoOneChange={(on) => toggleNone("level", on)}
+          />
+        </Field>
+        <Field label="Membership and batch">
+          <CourseMembershipAudience
+            tiers={audTiers}
+            batches={audBatches}
+            tierNone={audNone.includes("tier")}
+            batchNone={audNone.includes("batch")}
+            onChange={(next) => {
+              setAudTiers(next.tiers);
+              setAudBatches(next.batches);
+              toggleNone("tier", next.tierNone);
+              toggleNone("batch", next.batchNone);
+            }}
+          />
+        </Field>
+        <Field label="Or: special programme members">
+          <CourseProgrammeAudience
+            groups={audGroups}
+            exclusive={audNone.length > 0}
+            onChange={(next) => {
+              // First programme on a course open to everyone: make it programme-only, which is
+              // what picking a programme almost always means. The admin can switch Level back.
+              if (audGroups.length === 0 && next.length > 0 && audNone.length === 0 && audience.all !== false && !audTiers.length && !audBatches.length)
+                toggleNone("level", true);
+              setAudGroups(next);
+            }}
+          />
+        </Field>
+      </section>
 
       <ThumbnailPicker
         label="Course cover image / banner"
@@ -3460,6 +3497,7 @@ function CourseDetailsForm({
               audienceTiers: audTiers,
               audienceBatches: audBatches,
               audienceGroups: audGroups,
+              audienceNone: audNone,
               learnPoints: learnText.split("\n"),
               requirements: reqText.split("\n"),
               targetAudience: audText.split("\n"),

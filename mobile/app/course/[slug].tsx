@@ -50,6 +50,7 @@ import {
   enrollInCourseResult,
   fetchCompletedLessonIds,
   fetchCourseBySlug,
+  fetchRestrictedCourseStub,
   lessonTypeIcon,
   markLessonComplete,
   recordLessonView,
@@ -718,7 +719,7 @@ export default function CourseDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <Text style={s.emptyTitle}>Course not found</Text>
+          <CourseMissingOrRestricted slug={String(slug ?? "")} />
           <Touchable onPress={() => backOr("/learning")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
@@ -1860,3 +1861,29 @@ const useStyles = createThemedStyles((colors) => ({
   dockCompleteBtnDone: { backgroundColor: colors.gold },
   dockCompleteText: { color: "#fff", fontWeight: "800", fontSize: 13 },
 }));
+
+/** Shared link to a course the reader may not open (0282): name it and say it is for selected
+    members, instead of "not found". Mirrors the web course page. */
+function CourseMissingOrRestricted({ slug }: { slug: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [stub, setStub] = useState<{ title: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchRestrictedCourseStub(slug).then((r) => {
+      if (live) setStub(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+  if (!stub) return <Text style={s.emptyTitle}>Course not found</Text>;
+  return (
+    <>
+      <Text style={s.emptyTitle}>{stub.title}</Text>
+      <Text style={{ color: colors.muted, textAlign: "center", marginTop: 6, marginBottom: 12, paddingHorizontal: 24 }}>
+        This course is only for selected members (a special programme or batch). If you should have access, email info@uniklife.com.
+      </Text>
+    </>
+  );
+}
