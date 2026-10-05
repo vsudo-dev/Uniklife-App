@@ -64,7 +64,7 @@ export default async function CourseEntityPage({ params }: { params: Promise<{ s
     mentor: "Instructor",
     duration: "",
     level: "",
-    price: "Free",
+    price: "Bonus",
     learners: "0",
   };
 

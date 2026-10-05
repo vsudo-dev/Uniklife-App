@@ -59,6 +59,8 @@ import {
 import { useMemberLevel } from "@/lib/use-member-level";
 import { useMyMembership } from "@/lib/my-membership";
 import { AccessEndedNotice } from "./access-ended-notice";
+import { ProgrammeAccessNotice } from "./programme-access-notice";
+import { groupAccessFor, useMyGroups } from "@/lib/special-programmes";
 import {
   clearWatchProgress,
   loadWatchProgress,
@@ -85,7 +87,8 @@ import { useLearningPlayer } from "./learning-player-context";
 import { LessonPlayer } from "./lesson-player";
 import { StreamLimitPanel, useStreamGate } from "./stream-gate";
 import { supabase } from "@/lib/supabase/client";
-import { cancelPurchase, myPurchases, requestPurchase } from "@/lib/purchases";
+import { cancelPurchase, myPurchases } from "@/lib/purchases";
+import { enrolHref, fetchEnrolOffers } from "@/lib/enrol";
 
 type StageMode = "video" | "listen" | "reader";
 
@@ -428,12 +431,28 @@ export function CourseDetail({
      upgrade. Enrolled members are never locked out: staff can grant access to
      a course the member's level would not normally reach, and revoking it
      mid-course by a rule change would be worse than letting them finish. */
-  const locked = !enrolled && !!tree && (!courseAllowsLevel(tree, memberLevel, myMembership) || myMembership?.expired === true);
+  const myGroups = useMyGroups();
+  /* Special programme (0280): a member whose programme date has passed still sees the page (to be
+     told it ended) but cannot enrol; the database refuses it too. */
+  const groupExpired = !!tree && groupAccessFor(tree, myGroups)?.expired === true;
+  const locked = !enrolled && !!tree && (!courseAllowsLevel(tree, memberLevel, myMembership) || myMembership?.expired === true || groupExpired);
   const isPaid = !!tree && !tree.isFree && tree.price > 0;
-  const buyLabel = isPaid && tree ? `Buy course · ₹${tree.price.toLocaleString("en-IN")}` : "";
+  const buyLabel = isPaid && tree ? `Enrol · ₹${tree.price.toLocaleString("en-IN")}` : "";
+  /* The course's affiliate_offers slug — /enrol/<slug> is the online checkout. */
+  const [enrolSlug, setEnrolSlug] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isPaid || !tree?.id) return;
+    let alive = true;
+    void fetchEnrolOffers().then((list) => {
+      if (alive) setEnrolSlug(list.find((o) => o.kind === "course" && o.courseId === tree.id)?.slug ?? null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isPaid, tree?.id]);
 
-  /* A pending purchase request for this course, so the CTA shows
-     "Payment pending" (with Cancel) instead of offering to buy twice. */
+  /* A pending (offline) enrolment request for this course, so the CTA shows
+     "Enrolment pending" (with Cancel) instead of offering to enrol twice. */
   useEffect(() => {
     if (!isPaid || enrolled || !authUser?.id || !tree?.id) return;
     let alive = true;
@@ -453,6 +472,8 @@ export function CourseDetail({
      whether the button is broken. */
   const lockedMessage = myMembership?.expired
     ? "Your LMS access has ended — email info@uniklife.com to renew"
+    : groupExpired
+    ? "Your access to this programme has ended — email info@uniklife.com to renew"
     : tree
     ? `This course is for ${courseAudienceLabel(tree)} — email info@uniklife.com`
     : "This course isn't open to your account yet — email info@uniklife.com";
@@ -516,18 +537,13 @@ export function CourseDetail({
     }
   }
 
-  async function onBuy() {
-    if (!tree || buyBusy) return;
-    setBuyBusy(true);
-    try {
-      const res = await requestPurchase({ kind: "course", courseId: tree.id });
-      if (res.ok) {
-        setPendingBuyId(res.requestId ?? null);
-        toast("Request sent — our team will contact you with payment details.", "success");
-      } else toast(res.error || "Could not send your request", "danger");
-    } finally {
-      setBuyBusy(false);
+  function onBuy() {
+    if (!tree) return;
+    if (!enrolSlug) {
+      toast("Online enrolment for this course is not open yet. Please contact our team.", "info");
+      return;
     }
+    router.push(enrolHref(enrolSlug));
   }
 
   async function onCancelBuy() {
@@ -537,7 +553,7 @@ export function CourseDetail({
       const res = await cancelPurchase(pendingBuyId);
       if (!res.ok) throw new Error(res.error);
       setPendingBuyId(null);
-      toast("Request cancelled", "info");
+      toast("Enrolment request cancelled", "info");
     } catch {
       toast("Could not cancel — try again", "danger");
     } finally {
@@ -558,11 +574,11 @@ export function CourseDetail({
       toast(lockedMessage, "danger");
       return;
     }
-    /* Paid courses cannot be self-enrolled (DB-enforced): the member asks to
-       buy, staff confirm the offline payment, and that creates the enrolment. */
+    /* Paid courses cannot be self-enrolled (DB-enforced): the member pays at
+       /enrol/<offer>, and the confirmed payment creates the enrolment. */
     if (isPaid) {
-      if (pendingBuyId) toast("Payment pending — you'll get access once confirmed.", "info");
-      else void onBuy();
+      if (pendingBuyId) toast("Enrolment pending — you'll get access once confirmed.", "info");
+      else onBuy();
       return;
     }
     setEnrolling(true);
@@ -1253,11 +1269,11 @@ export function CourseDetail({
               <div className="p-6 space-y-5">
                 <div className="flex items-baseline justify-between">
                   <span className="text-2xl font-black text-ink">
-                    {isPaid ? `₹${tree.price.toLocaleString("en-IN")}` : "Free"}
+                    {isPaid ? `₹${tree.price.toLocaleString("en-IN")}` : "Bonus"}
                   </span>
                   {!isPaid && (
                     <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                      100% Free Access
+                      Bonus course · no charge
                     </span>
                   )}
                 </div>
@@ -1311,13 +1327,13 @@ export function CourseDetail({
                           ? `For ${courseAudienceLabel(tree)}`
                           : isPaid
                             ? pendingBuyId
-                              ? "Payment pending"
+                              ? "Enrolment pending"
                               : buyLabel
-                            : "Enroll in Course — Free"}
+                            : "Enroll in Bonus Course"}
                   </button>
                   {isPaid && !enrolled && pendingBuyId && (
                     <div className="rounded-2xl border border-line bg-card-2 p-3 text-[12px] text-ink-2">
-                      <p>Payment pending — you&apos;ll get access once confirmed. Our team will contact you with payment details.</p>
+                      <p>Enrolment pending — you&apos;ll get access once your payment is confirmed.</p>
                       <button
                         type="button"
                         disabled={buyBusy}
@@ -1394,6 +1410,7 @@ export function CourseDetail({
     />
     <div ref={workspaceRef} className="mx-auto w-full max-w-[1400px] scroll-mt-20 space-y-4">
       <AccessEndedNotice />
+      {tree && <ProgrammeAccessNotice course={tree} />}
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-30 -mx-2 rounded-2xl border border-line bg-card/90 px-3 py-2.5 shadow-sm backdrop-blur-xl sm:px-4">
         <div className="flex items-center gap-3">
@@ -1481,7 +1498,7 @@ export function CourseDetail({
                 disabled={enrolling || (isPaid && (buyBusy || !!pendingBuyId))}
                 onClick={() => void onEnroll()}
               >
-                {enrolling ? "Enrolling…" : isPaid ? (pendingBuyId ? "Payment pending" : buyLabel) : "Enroll"}
+                {enrolling ? "Enrolling…" : isPaid ? (pendingBuyId ? "Enrolment pending" : buyLabel) : "Enroll"}
               </button>
             ) : (
               <span
@@ -1737,7 +1754,7 @@ export function CourseDetail({
                   </p>
                 </div>
                 <button type="button" className={btn("primary", "md")} disabled={enrolling} onClick={() => void onEnroll(active.id)}>
-                  {enrolling ? "Enrolling…" : "Enroll free"}
+                  {enrolling ? "Enrolling…" : "Enroll · Bonus"}
                 </button>
               </div>
             ) : null}
@@ -2125,7 +2142,7 @@ function CurriculumRail({
                             <span className="flex shrink-0 items-center gap-1.5">
                               {lesson.isPreview && !isDone && (
                                 <span className="rounded bg-card-2 px-1.5 py-0.5 text-[9px] font-black uppercase text-ink-3">
-                                  Free
+                                  Preview
                                 </span>
                               )}
                               {lesson.durationLabel && (

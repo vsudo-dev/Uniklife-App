@@ -98,7 +98,7 @@ import {
   type VideoProvider,
 } from "@/lib/lms";
 import { AudiencePicker } from "@/components/admin/audience-picker";
-import { CourseMembershipAudience } from "@/components/admin/course-membership-audience";
+import { CourseMembershipAudience, CourseProgrammeAudience } from "@/components/admin/course-membership-audience";
 import { AccessDripPanel } from "@/components/admin/lms/access-drip-panel";
 import { readUrlParam, writeUrlParam } from "@/lib/url-state";
 import type { Audience } from "@/lib/uniklife";
@@ -256,7 +256,7 @@ export function LmsAdmin() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs">
                           <span className="font-semibold text-ink">
-                            {c.isFree ? "Free" : `₹${c.price.toLocaleString("en-IN")}`}
+                            {c.isFree ? "Bonus" : `₹${c.price.toLocaleString("en-IN")}`}
                           </span>
                           <span
                             className={cn("ml-1 text-[11px]", courseAudienceLabel(c).startsWith("No one") ? "font-semibold text-danger" : "text-ink-3")}
@@ -3136,6 +3136,7 @@ function CourseDetailsForm({
   const [audience, setAudience] = useState<Audience>(course.audience);
   const [audTiers, setAudTiers] = useState<string[]>(course.audienceTiers);
   const [audBatches, setAudBatches] = useState<string[]>(course.audienceBatches);
+  const [audGroups, setAudGroups] = useState<string[]>(course.audienceGroups);
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
   const [audText, setAudText] = useState(course.targetAudience.join("\n"));
@@ -3154,6 +3155,7 @@ function CourseDetailsForm({
     setAudience(course.audience);
     setAudTiers(course.audienceTiers);
     setAudBatches(course.audienceBatches);
+    setAudGroups(course.audienceGroups);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
     setAudText(course.targetAudience.join("\n"));
@@ -3173,6 +3175,7 @@ function CourseDetailsForm({
     JSON.stringify(audience) !== JSON.stringify(course.audience) ||
     JSON.stringify([...audTiers].sort()) !== JSON.stringify([...course.audienceTiers].sort()) ||
     JSON.stringify([...audBatches].sort()) !== JSON.stringify([...course.audienceBatches].sort()) ||
+    JSON.stringify([...audGroups].sort()) !== JSON.stringify([...course.audienceGroups].sort()) ||
     learnText !== course.learnPoints.join(NL) ||
     reqText !== course.requirements.join(NL) ||
     audText !== course.targetAudience.join(NL) ||
@@ -3191,6 +3194,7 @@ function CourseDetailsForm({
     setAudience(course.audience);
     setAudTiers(course.audienceTiers);
     setAudBatches(course.audienceBatches);
+    setAudGroups(course.audienceGroups);
     setLearnText(course.learnPoints.join(NL));
     setReqText(course.requirements.join(NL));
     setAudText(course.targetAudience.join(NL));
@@ -3390,8 +3394,8 @@ function CourseDetailsForm({
 
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-[13px] font-semibold">
-          <Switch on={isFree} onToggle={() => setIsFree((v) => !v)} label="Free course" />
-          Free course
+          <Switch on={isFree} onToggle={() => setIsFree((v) => !v)} label="Bonus course (no charge)" />
+          Bonus course (no charge)
         </label>
         {!isFree && (
           <Field label="Price (INR)">
@@ -3413,6 +3417,10 @@ function CourseDetailsForm({
             setAudBatches(next.batches);
           }}
         />
+      </Field>
+
+      <Field label="Special programme: only these groups (optional)">
+        <CourseProgrammeAudience groups={audGroups} onChange={setAudGroups} />
       </Field>
 
       <ThumbnailPicker
@@ -3451,6 +3459,7 @@ function CourseDetailsForm({
               audience,
               audienceTiers: audTiers,
               audienceBatches: audBatches,
+              audienceGroups: audGroups,
               learnPoints: learnText.split("\n"),
               requirements: reqText.split("\n"),
               targetAudience: audText.split("\n"),

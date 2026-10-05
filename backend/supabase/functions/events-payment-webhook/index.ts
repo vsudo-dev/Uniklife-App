@@ -129,6 +129,13 @@ Deno.serve(async (req) => {
     ...((link.notes as Record<string, unknown>) ?? {}),
     ...((payment.notes as Record<string, unknown>) ?? {}),
   };
+  // Online enrolment payments (0281) are confirmed by enrol-payment-webhook.
+  // Razorpay sends every account event to every webhook, so without this the
+  // amount+phone heuristic below could tick off an unrelated ticket hold.
+  if (typeof notes.uniklife_enrol === "string" && notes.uniklife_enrol) {
+    return json({ ok: true, ignored: "enrolment payment" });
+  }
+
   const reference =
     (typeof notes.uniklife_order_id === "string" && notes.uniklife_order_id) ||
     (typeof link.reference_id === "string" && link.reference_id) ||

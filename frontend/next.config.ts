@@ -93,7 +93,7 @@ const cspDirectives = [
      lesson videos would have failed to load with only frame-src set.
      s.ytimg.com and f.vimeocdn.com serve the second-stage chunks those two
      scripts pull in. */
-  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com https://connect.facebook.net https://*.posthog.com`,
+  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://sdk.cashfree.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com https://connect.facebook.net https://*.posthog.com`,
   // Tailwind / MapLibre inject inline styles.
   "style-src 'self' 'unsafe-inline'",
   // Avatars/media come from R2, Bunny CDN, map tiles, link-preview favicons.
@@ -121,8 +121,9 @@ const cspDirectives = [
     // (us/eu ingest + asset hosts). Hosts are set in Admin → Platform → Analytics;
     // a self-hosted or reverse-proxied PostHog host must be added here too.
     "https://connect.facebook.net https://www.facebook.com https://*.posthog.com",
-    // Payments.
-    "https://*.razorpay.com",
+    // Payments: Razorpay (checkout + api), Cashfree JS SDK v3 (sdk + PG api, both
+    // environments) and Instamojo (hosted page; listed in case its JS calls home).
+    "https://*.razorpay.com https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com https://www.instamojo.com https://test.instamojo.com",
     // The YouTube and Vimeo player scripts fetch their own config and post
     // playback state back; without these the players load and then stall.
     "https://*.youtube.com https://*.ytimg.com https://*.vimeo.com https://*.vimeocdn.com",
@@ -146,6 +147,9 @@ const cspDirectives = [
   `frame-src ${[
     "'self'",
     "https://*.razorpay.com",
+    // Cashfree checkout may render in an iframe/modal; Instamojo's hosted page.
+    "https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com",
+    "https://www.instamojo.com https://test.instamojo.com",
     SUPABASE_ORIGIN,
     "https://view.officeapps.live.com",
     "https://www.instagram.com",
@@ -158,7 +162,8 @@ const cspDirectives = [
   "frame-ancestors 'self'",
   "base-uri 'self'",
   // Razorpay's non-iframe fallback posts a form to its own origin.
-  "form-action 'self' https://*.razorpay.com",
+  // Cashfree's redirect checkout posts to its own PG hosts; Instamojo likewise.
+  "form-action 'self' https://*.razorpay.com https://api.cashfree.com https://sandbox.cashfree.com https://www.instamojo.com https://test.instamojo.com",
   "object-src 'none'",
   "upgrade-insecure-requests",
 ];

@@ -141,7 +141,7 @@ export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
   "": { overview: "overview.read", analytics: "analytics.view", reports: "reports.view" },
   /* Batches & plans is read with the same permission as the member list; every change
      goes through admin-ops, which still demands users.write. */
-  people: { members: "users.view", batches: "users.view", staff: "staff.view", crm: "crm.view" },
+  people: { members: "users.view", batches: "users.view", programmes: "users.view", staff: "staff.view", crm: "crm.view" },
   /* Groups and channels are community management by another name — the same
      people run both, so they share a permission. */
   community: {

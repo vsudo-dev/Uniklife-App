@@ -75,6 +75,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         tabs: [
           { id: "members", label: "Members" },
           { id: "batches", label: "Batches & plans" },
+          { id: "programmes", label: "Special programmes" },
           { id: "staff", label: "Staff & roles" },
           { id: "crm", label: "CRM" },
         ],
@@ -143,6 +144,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         tabs: [
           { id: "gateways", label: "Gateways" },
           { id: "affiliate", label: "Affiliate & sales" },
+          { id: "payments", label: "Payments" },
         ],
       },
     ],

@@ -3,16 +3,17 @@
 /**
  * /membership — the member's level and how to move up.
  *
- * Levels are bought offline: the member asks here (a purchase request with the
- * price snapshotted from the active offer), our team contacts them with payment
- * details, and once staff confirm the payment the level is granted. The member
- * can never change their own level — the database refuses it — so this screen
- * only ever asks.
+ * Levels go in order (BOSS → UBM → MSGB → SIP → VKM), each at its own price.
+ * Only the next level above the member's own can be enrolled in; "Enrol · ₹X"
+ * opens the online checkout at /enrol/<offer>, and the level is granted once
+ * the gateway confirms the payment. The database enforces the ladder too.
+ * Older offline requests (staff-confirmed) still show here as pending.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Check, Clock, Crown, Loader2 } from "@/components/ui/icons";
+import { Check, Clock, Crown, Lock } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { JourneyIcon } from "@/components/profile/journey-rail";
@@ -20,11 +21,11 @@ import {
   cancelPurchase,
   fetchCatalog,
   myPurchases,
-  requestPurchase,
   type PurchaseCatalog,
   type PurchaseRequest,
   type PurchaseStatus,
 } from "@/lib/purchases";
+import { fetchEnrolOffers, enrolHref, type EnrolOffer } from "@/lib/enrol";
 import { JOURNEY_STAGES, journeyRank, parseJourney, type JourneyKey } from "@/lib/uniklife";
 import { useMemberLevelOrDefault } from "@/lib/use-member-level";
 import { toast, useStore } from "@/lib/store";
@@ -32,9 +33,10 @@ import { cn } from "@/lib/utils";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-const STATUS_TEXT: Record<PurchaseStatus, { label: string; cls: string }> = {
-  pending: { label: "Payment pending", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  paid: { label: "Confirmed", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
+const STATUS_TEXT: Record<PurchaseStatus | "awaiting_payment", { label: string; cls: string }> = {
+  awaiting_payment: { label: "Awaiting payment", cls: "bg-card-2 text-ink-3" },
+  pending: { label: "Enrolment pending", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  paid: { label: "Enrolment confirmed", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
   cancelled: { label: "Cancelled", cls: "bg-card-2 text-ink-3" },
   rejected: { label: "Not approved", cls: "bg-red-500/15 text-red-700 dark:text-red-400" },
   refunded: { label: "Refunded", cls: "bg-card-2 text-ink-3" },
@@ -55,13 +57,21 @@ export function MembershipScreen() {
   const [catalog, setCatalog] = useState<PurchaseCatalog | null>(null);
   const [purchases, setPurchases] = useState<PurchaseRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [justSent, setJustSent] = useState<JourneyKey | null>(null);
+  const [offers, setOffers] = useState<EnrolOffer[]>([]);
 
   const load = useCallback(async () => {
-    const [cat, mine] = await Promise.all([fetchCatalog(), myPurchases()]);
+    const [cat, mine, live] = await Promise.all([fetchCatalog(), myPurchases(), fetchEnrolOffers()]);
     setCatalog(cat.data);
     setPurchases(mine.data);
+    setOffers(live);
   }, []);
+
+  /* Coming back from checkout in another tab: re-read level and enrolments. */
+  useEffect(() => {
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -73,29 +83,11 @@ export function MembershipScreen() {
     return m;
   }, [purchases]);
 
-  async function onBuy(level: JourneyKey) {
-    if (!signedIn) {
-      toast("Sign in to get a membership level", "danger");
-      return;
-    }
-    setBusy(level);
-    try {
-      const res = await requestPurchase({ kind: "level", level });
-      if (res.ok) {
-        setJustSent(level);
-        await load();
-      } else toast(res.error || "Could not send your request", "danger");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function onCancel(req: PurchaseRequest) {
     setBusy(req.id);
     try {
       const res = await cancelPurchase(req.id);
       if (res.ok) {
-        if (justSent === req.level) setJustSent(null);
         toast("Request cancelled", "info");
         await load();
       } else toast(res.error || "Could not cancel", "danger");
@@ -127,15 +119,19 @@ export function MembershipScreen() {
           </span>
         </div>
         <p className="text-[12.5px] leading-relaxed text-ink-3">
-          Levels go BOSS → UBM → MSGB → SIP → VKM. Ask for a level below, our team will contact you
-          with payment details, and you&apos;re upgraded as soon as your payment is confirmed.
+          Levels go in order: BOSS → UBM → MSGB → SIP → VKM. You can enrol in the next level above
+          yours, each at its own price, and you&apos;re upgraded as soon as your payment is confirmed.
         </p>
       </header>
 
       <div className="space-y-3">
         {JOURNEY_STAGES.map((stage) => {
           const offer = catalog?.levels.find((l) => l.level === stage.key && l.active);
+          const live = offers.find((o) => o.kind === "membership" && o.level === stage.key);
+          const price = live?.priceInr ?? offer?.priceInr;
           const isCurrent = stage.key === current;
+          const isNext = journeyRank(stage.key) === journeyRank(current) + 1;
+          const prev = JOURNEY_STAGES[JOURNEY_STAGES.findIndex((x) => x.key === stage.key) - 1];
           const below = journeyRank(stage.key) < journeyRank(current);
           const pending = pendingByLevel.get(stage.key);
           return (
@@ -156,7 +152,7 @@ export function MembershipScreen() {
                       {stage.code}
                     </h2>
                     <span className="text-[13px] font-bold tabular-nums text-ink-2">
-                      {offer ? inr(offer.priceInr) : catalog ? "Not available yet" : ""}
+                      {price ? inr(price) : catalog ? "Not available yet" : ""}
                     </span>
                   </div>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-ink-3">{unlockCopy(stage.key)}</p>
@@ -167,18 +163,14 @@ export function MembershipScreen() {
                         <Check className="size-3.5" /> Your level
                       </span>
                     ) : below ? (
-                      <span className="text-[12px] text-ink-3">Included in your level</span>
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        <Check className="size-3.5" /> Completed · included in your level
+                      </span>
                     ) : pending ? (
                       <div className="space-y-2">
-                        {justSent === stage.key && (
-                          <p className="rounded-xl bg-card-2 px-3 py-2 text-[12.5px] text-ink-2">
-                            Request sent — our team will confirm your payment. You&apos;ll be upgraded once
-                            it&apos;s confirmed. Our team will contact you with payment details.
-                          </p>
-                        )}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 py-1.5 text-[12px] font-bold text-amber-700 dark:text-amber-400">
-                            <Clock className="size-3.5" /> Payment pending
+                            <Clock className="size-3.5" /> Enrolment pending
                           </span>
                           <button
                             type="button"
@@ -190,16 +182,21 @@ export function MembershipScreen() {
                           </button>
                         </div>
                       </div>
-                    ) : offer ? (
-                      <button
-                        type="button"
-                        disabled={busy === stage.key}
-                        onClick={() => void onBuy(stage.key)}
+                    ) : !isNext ? (
+                      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
+                        <Lock className="size-3.5" /> Unlocks after {prev?.code ?? "the level before"}
+                      </span>
+                    ) : live && signedIn ? (
+                      <Link href={enrolHref(live.slug)} className={btn("primary", "sm")}>
+                        Enrol · {inr(live.priceInr)}
+                      </Link>
+                    ) : live ? (
+                      <Link
+                        href={`/login?next=${encodeURIComponent(enrolHref(live.slug))}`}
                         className={btn("primary", "sm")}
                       >
-                        {busy === stage.key && <Loader2 className="size-3.5 animate-spin" />}
-                        Get {stage.code}
-                      </button>
+                        Sign in to enrol · {inr(live.priceInr)}
+                      </Link>
                     ) : null}
                   </div>
                 </div>
@@ -210,13 +207,13 @@ export function MembershipScreen() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-[14px] font-bold text-ink">My purchases</h2>
+        <h2 className="text-[14px] font-bold text-ink">My enrolments</h2>
         {purchases.length === 0 ? (
-          <p className="text-[12.5px] text-ink-3">Nothing yet. Requests you make show up here.</p>
+          <p className="text-[12.5px] text-ink-3">Nothing yet. Your enrolments show up here.</p>
         ) : (
           <Card className="divide-y divide-line">
             {purchases.map((p) => {
-              const st = STATUS_TEXT[p.status] ?? STATUS_TEXT.pending;
+              const st = STATUS_TEXT[p.status as keyof typeof STATUS_TEXT] ?? STATUS_TEXT.pending;
               return (
                 <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="min-w-0">

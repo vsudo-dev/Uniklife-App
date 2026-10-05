@@ -119,6 +119,8 @@ export type LmsCourseShell = {
   audience: Audience;
   /** Extra limit on top of the level: only these memberships (empty = any). Migration 0276. */
   audienceTiers: string[];
+  /** Special programmes (0280): non-empty = only members of these access groups see it. */
+  audienceGroups: string[];
   /** Extra limit: only these batches, by id (empty = any). */
   audienceBatches: string[];
   learnerCount: number;
@@ -281,6 +283,7 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     minWatchPct: Math.max(0, Math.min(100, n(r.min_watch_pct))),
     audience: readAudience(r),
     audienceTiers: Array.isArray(r.audience_tiers) ? (r.audience_tiers as unknown[]).map(String) : [],
+    audienceGroups: Array.isArray(r.audience_groups) ? (r.audience_groups as unknown[]).map(String) : [],
     audienceBatches: Array.isArray(r.audience_batches) ? (r.audience_batches as unknown[]).map(String) : [],
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
@@ -799,7 +802,7 @@ export function lessonTypeIcon(
 }
 
 export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string {
-  if (c.isFree || !c.price) return "Free";
+  if (c.isFree || !c.price) return "Bonus";
   return `₹${c.price.toLocaleString("en-IN")}`;
 }
 

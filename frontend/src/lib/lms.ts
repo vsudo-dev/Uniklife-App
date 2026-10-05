@@ -145,6 +145,8 @@ export type LmsCourse = {
   audienceTiers: string[];
   /** Extra limit: only these batches, by id (empty = any). */
   audienceBatches: string[];
+  /** Special programme (0280): only members of these access groups (empty = ordinary course). */
+  audienceGroups: string[];
   /** What this course used to charge for before subscriptions went. History only. */
   legacyMinPlan: string | null;
   learnerCount: number;
@@ -357,6 +359,7 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     audience: readAudience(r),
     audienceTiers: Array.isArray(r.audience_tiers) ? (r.audience_tiers as unknown[]).map(String) : [],
     audienceBatches: Array.isArray(r.audience_batches) ? (r.audience_batches as unknown[]).map(String) : [],
+    audienceGroups: Array.isArray(r.audience_groups) ? (r.audience_groups as unknown[]).map(String) : [],
     legacyMinPlan: s(r.legacy_min_plan) || null,
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
@@ -606,6 +609,7 @@ export async function updateCourse(
     audience: Audience;
     audienceTiers: string[];
     audienceBatches: string[];
+    audienceGroups: string[];
     status: CourseStatus;
     coverUrl: string;
     learnPoints: string[];
@@ -639,6 +643,7 @@ export async function updateCourse(
   if (patch.audience != null) Object.assign(fields, writeAudience(patch.audience));
   if (patch.audienceTiers != null) fields.audience_tiers = patch.audienceTiers;
   if (patch.audienceBatches != null) fields.audience_batches = patch.audienceBatches;
+  if (patch.audienceGroups != null) fields.audience_groups = patch.audienceGroups;
   if (patch.status != null) {
     fields.status = patch.status;
     if (patch.status === "published") fields.published_at = new Date().toISOString();
@@ -1730,7 +1735,7 @@ export function toStoreCourse(c: Omit<LmsCourse, "modules" | "resources"> | LmsC
     mentor: c.mentorName,
     duration: c.duration || "—",
     level: c.level || "All levels",
-    price: c.isFree || c.price === 0 ? "Free" : `₹${c.price.toLocaleString("en-IN")}`,
+    price: c.isFree || c.price === 0 ? "Bonus" : `₹${c.price.toLocaleString("en-IN")}`,
     learners: c.learnerCount >= 1000 ? `${(c.learnerCount / 1000).toFixed(1)}k` : String(c.learnerCount),
     grad: "from-learn/30 to-ai/20",
   };

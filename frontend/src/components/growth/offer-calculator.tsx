@@ -120,7 +120,7 @@ export function OfferCalculator({
       <p className="mt-0.5 text-[11px] text-ink-3">
         {n} × {formatInr(perSale)} a sale
         {offer.maxCommissionInr != null && ` · capped at ${formatInr(offer.maxCommissionInr)} per sale`}
-        {" · paid once per purchase"}
+        {" · paid once per enrolment"}
       </p>
     </div>
   );

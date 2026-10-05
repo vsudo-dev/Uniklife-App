@@ -86,6 +86,14 @@ export function EventRegisterCard({ event, className }: { event: EventItem; clas
   async function registerWithTicket() {
     if (!authUser?.id) return toast("Sign in to register", "danger");
     if (!occId || !typeId) return;
+    /* Paid tickets go through the online checkout (/enrol/event/<ticket type>),
+       which confirms the ticket when the gateway confirms the payment. */
+    if (type && type.priceAmount > 0) {
+      window.location.assign(
+        `/enrol/event/${encodeURIComponent(typeId)}?qty=${qty}&occurrence=${encodeURIComponent(occId)}`,
+      );
+      return;
+    }
     setBusy(true);
     const res = await registerForOccurrence({ occurrenceId: occId, ticketTypeId: typeId, quantity: qty });
     setBusy(false);

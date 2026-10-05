@@ -47,6 +47,7 @@ import {
 import { useMemberLevel } from "@/lib/use-member-level";
 import { useMyMembership } from "@/lib/my-membership";
 import { AccessEndedNotice } from "./access-ended-notice";
+import { SpecialProgrammeBadge } from "./programme-access-notice";
 import {
   LMS_STATS_EVENT,
   learningPointsBreakdown,
@@ -1065,7 +1066,7 @@ function HeroBillboard({
                 "border border-white/30 bg-white/15 text-white hover:bg-white/25 font-bold",
               )}
             >
-              Enroll Free
+              Enroll · Bonus
             </button>
           )}
 
@@ -1351,7 +1352,7 @@ function CourseCard({
             {course.level || "All levels"}
           </span>
           <span className="rounded bg-white/95 px-2 py-0.5 font-black text-ink shadow-soft">
-            {course.isFree ? "Free" : storeShape.price}
+            {course.isFree ? "Bonus" : storeShape.price}
           </span>
         </div>
       </div>
@@ -1364,6 +1365,7 @@ function CourseCard({
           <span className="rounded-full bg-learn/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-learn">
             {course.category || "Course"}
           </span>
+          <SpecialProgrammeBadge course={course} />
           {enrolled && (
             <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
               Enrolled

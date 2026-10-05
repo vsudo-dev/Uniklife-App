@@ -45,15 +45,15 @@ export type PurchaseRequest = {
 
 /** Why request_purchase said no, in words a member can read. */
 export const PURCHASE_REASON_TEXT: Record<string, string> = {
-  sign_in_required: "Sign in to buy this.",
-  bad_kind: "That is not something that can be bought.",
+  sign_in_required: "Sign in to enrol.",
+  bad_kind: "That is not something you can enrol in.",
   bad_level: "That level does not exist.",
   bad_course: "That course does not exist.",
-  not_for_sale: "This is not on sale right now.",
+  not_for_sale: "Enrolment for this is not open right now.",
   already_at_level: "You are already at this level.",
   already_enrolled: "You are already enrolled in this course.",
   not_in_level: "This course is not open to your level.",
-  already_pending: "You already asked for this — it is waiting for payment confirmation.",
+  already_pending: "Your enrolment is already pending — it is waiting for payment confirmation.",
 };
 
 const num = (v: unknown) => (v == null || v === "" ? 0 : Number(v) || 0);
@@ -137,7 +137,7 @@ export async function requestPurchase(input: {
     requestId: j.request_id ?? undefined,
     priceInr: j.price_inr == null ? undefined : num(j.price_inr),
     reason: j.reason ?? null,
-    error: j.ok ? undefined : PURCHASE_REASON_TEXT[j.reason ?? ""] ?? "Could not start the purchase",
+    error: j.ok ? undefined : PURCHASE_REASON_TEXT[j.reason ?? ""] ?? "Could not start your enrolment",
   };
 }
 

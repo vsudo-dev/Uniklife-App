@@ -25,8 +25,15 @@ export function enrollResultFromError(error: DbError): EnrollResult {
   if (error.code === "23505") return { ok: true, already: true };
   const hint = String(error.hint ?? "");
   const message = String(error.message ?? "");
+  // Special programmes (0280): hint group_required / group_access_expired.
+  if (hint === "group_required") {
+    return { ok: false, error: "This course is part of a special programme you are not in." };
+  }
+  if (hint === "group_access_expired") {
+    return { ok: false, error: "Your access to this special programme has ended." };
+  }
   if (hint === "purchase_required" || /purchased/i.test(message)) {
-    return { ok: false, error: "This course needs to be purchased first." };
+    return { ok: false, error: "This is a paid course. Tap Enrol to complete your enrolment." };
   }
   if (hint === "level_required" || /not open to/i.test(message)) {
     return { ok: false, error: message || "This course is not open to your member level." };

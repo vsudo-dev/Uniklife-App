@@ -205,7 +205,7 @@ function mapCourses(rows: Row[]): Course[] {
       mentor: s(r.mentor_name) || "Mentor",
       duration: s(r.duration),
       level: s(r.level),
-      price: r.is_free === true || price === 0 ? "Free" : rupees(price),
+      price: r.is_free === true || price === 0 ? "Bonus" : rupees(price),
       learners: kFmt(n(r.learner_count)),
       grad: GRADS[i % GRADS.length],
     };

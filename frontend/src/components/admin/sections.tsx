@@ -73,6 +73,7 @@ import {
 } from "./data";
 import { UsersAdmin } from "./users-admin";
 import { BatchesAdmin } from "./batches-admin";
+import { SpecialProgrammesAdmin } from "./special-programmes-admin";
 import { CommunityAdmin } from "./community-admin";
 import { MessagingAdmin } from "./messaging-admin";
 import { BusinessesAdmin } from "./businesses-admin";
@@ -87,6 +88,7 @@ import { CommunicationsAdmin } from "./communications-admin";
 import { EmailStudio } from "./email-studio";
 import { NotificationsAdmin } from "./notifications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
+import { PaymentsAdmin } from "./payments-admin";
 import { IntegrationsAdmin } from "./integrations-admin";
 import { AutomationsAdmin } from "./automations-admin";
 import { PlanFeaturesAdmin } from "./plan-features-admin";
@@ -231,8 +233,8 @@ export function AdminSection({ slug }: { slug: string }) {
         <MergedSection
           slug="people"
           title="People"
-          sub="Members, batches and plans, the staff who run the platform, and the CRM"
-          panels={{ members: <UsersAdmin />, batches: <BatchesAdmin />, staff: <StaffAdmin />, crm: <CrmAdmin /> }}
+          sub="Members, batches and plans, special programmes, the staff who run the platform, and the CRM"
+          panels={{ members: <UsersAdmin />, batches: <BatchesAdmin />, programmes: <SpecialProgrammesAdmin />, staff: <StaffAdmin />, crm: <CrmAdmin /> }}
         />
       );
       break;
@@ -313,7 +315,7 @@ export function AdminSection({ slug }: { slug: string }) {
           slug="money"
           title="Money"
           sub="Payment gateways, offline sales of levels and courses, and the affiliate programme. Revenue reporting is under Overview → Reports."
-          panels={{ gateways: <MonetizationAdmin />, affiliate: <ReferralsAdmin /> }}
+          panels={{ gateways: <MonetizationAdmin />, affiliate: <ReferralsAdmin />, payments: <PaymentsAdmin /> }}
         />
       );
       break;

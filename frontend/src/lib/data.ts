@@ -141,7 +141,7 @@ function toCourse(r: Row): Course {
     mentor: s(r.mentor_name, "Mentor"),
     duration: s(r.duration),
     level: s(r.level),
-    price: r.is_free === true || price === 0 ? "Free" : rupees(price),
+    price: r.is_free === true || price === 0 ? "Bonus" : rupees(price),
     learners: kFmt(num(r.learner_count)),
     grad: gradFor(slug),
     // courses.cover_url existed but was dropped here, so course links had no

@@ -58,6 +58,7 @@
  */
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { commissionFor, fetchEnrolOffers, type EnrolOffer } from "@/lib/enrol";
 import {
   AlertTriangle,
   BadgeCheck,
@@ -194,8 +195,8 @@ function OfferTerms({ offer, clicks }: { offer: OfferWithStanding; clicks: numbe
       {earn > 0 && (levelCode || offer.kind === "course") && (
         <p className="mt-2 text-[12.5px] font-semibold leading-snug text-ink-2">
           {levelCode
-            ? `Earn ${formatInr(earn)} when someone you refer buys ${levelCode}.`
-            : `Earn ${formatInr(earn)} when someone you refer buys this course${offer.priceInr > 0 ? ` (${formatInr(offer.priceInr)})` : ""}.`}
+            ? `Earn ${formatInr(earn)} when someone you refer enrols in ${levelCode}.`
+            : `Earn ${formatInr(earn)} when someone you refer enrols in this course${offer.priceInr > 0 ? ` (${formatInr(offer.priceInr)})` : ""}.`}
         </p>
       )}
       <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-card-2 px-3 py-2.5">
@@ -581,6 +582,54 @@ function Metric({ label, value, sub }: { label: string; value: string; sub: stri
   );
 }
 
+/* What a partner earns on each member level. Commission goes to the direct
+   referrer only, on every level the referred member enrols in later. */
+function LevelCommissionTable() {
+  const [rows, setRows] = useState<EnrolOffer[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchEnrolOffers().then((list) => {
+      if (alive) setRows(list.filter((o) => o.kind === "membership" && o.level));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!rows || rows.length === 0) return null;
+  return (
+    <Card className="p-4 sm:p-5">
+      <h2 className="text-[15px] font-bold tracking-tight text-ink">What you earn on each level</h2>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-ink-3">
+        You earn when someone you referred enrols in any level — BOSS, UBM, MSGB, SIP or VKM — and again each time
+        they move up a level later. Only direct referrals count: you are paid for the people who joined through
+        your link, never for the people they bring in.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead>
+            <tr className="text-left text-[11px] uppercase tracking-wider text-ink-3">
+              <th className="py-1.5 pr-3 font-bold">Level</th>
+              <th className="py-1.5 pr-3 text-right font-bold">Price</th>
+              <th className="py-1.5 text-right font-bold">Your commission</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((o) => (
+              <tr key={o.slug}>
+                <td className="py-2 pr-3 font-black tracking-wider text-ink">{o.level!.toUpperCase()}</td>
+                <td className="py-2 pr-3 text-right tabular-nums text-ink-2">{formatInr(o.priceInr)}</td>
+                <td className="py-2 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {formatInr(commissionFor(o))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 export function GrowthScreen() {
   const authUser = useStore((s) => s.authUser);
   const { home, stats, reload } = useAffiliateHome();
@@ -764,7 +813,7 @@ export function GrowthScreen() {
           </h1>
           <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-ink-3">
             Join once, then apply to the offers you actually want to sell. Each one carries its own
-            rate, its own click window, and a link that credits you when someone buys through it.
+            rate, its own click window, and a link that credits you when someone enrols through it.
           </p>
 
           <ol className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -801,6 +850,8 @@ export function GrowthScreen() {
             </span>
           </div>
         </Card>
+
+        <LevelCommissionTable />
 
         <div>
           <h2 className="mb-2.5 px-1 text-[15px] font-bold tracking-tight text-ink">
@@ -1300,6 +1351,8 @@ export function GrowthScreen() {
           },
         ]}
       />
+
+      <LevelCommissionTable />
 
       {/* ── Apply to an offer ─────────────────────────────────────────── */}
       {applyFor && (

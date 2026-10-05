@@ -54,6 +54,7 @@ import { JourneyTag } from "@/components/profile/journey-rail";
 import { UserDetail, download } from "./user-detail";
 import { UserImportModal } from "./user-import";
 import { BulkMembersModal } from "./bulk-members-modal";
+import { AddToProgrammeModal } from "./special-programmes-admin";
 import {
   describeBatchRules,
   fetchBatches,
@@ -305,6 +306,7 @@ export function UsersAdmin() {
   const [batches, setBatches] = useState<MemberBatch[]>([]);
   const [tiers, setTiers] = useState<MembershipTier[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [programmeOpen, setProgrammeOpen] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const loadMembershipLists = useCallback(async () => {
     const [b, t] = await Promise.all([fetchBatches(), fetchTiers()]);
@@ -1209,6 +1211,14 @@ export function UsersAdmin() {
             </button>
             <button
               type="button"
+              className={cn(btn("soft", "sm"), "h-7 text-xs font-bold")}
+              onClick={() => setProgrammeOpen(true)}
+              title="Give the selected members access to a special programme, with a valid-till date"
+            >
+              <GraduationCap className="size-3.5" /> Add to special programme…
+            </button>
+            <button
+              type="button"
               className={cn(btn("soft", "sm"), "h-7 text-xs font-bold text-brand hover:bg-brand/10")}
               onClick={openCourseAccessForSelected}
               disabled={selectedOnPage === 0}
@@ -1602,6 +1612,17 @@ export function UsersAdmin() {
             setSelectedIds(new Set());
             void loadUsers();
             void loadMembershipLists();
+          }}
+        />
+      )}
+
+      {programmeOpen && (
+        <AddToProgrammeModal
+          ids={Array.from(selectedIds).filter((id) => /^[0-9a-f-]{36}$/i.test(id))}
+          onClose={() => setProgrammeOpen(false)}
+          onDone={() => {
+            setProgrammeOpen(false);
+            setSelectedIds(new Set());
           }}
         />
       )}

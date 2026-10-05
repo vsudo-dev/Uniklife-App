@@ -7,6 +7,78 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-05 — Special programmes, online enrolment payments (Razorpay / Cashfree / Instamojo), level ladder, "Bonus" courses
+
+**Status: built and checked locally, NOT live.** Migrations `0280` and `0281` are **not applied**. The edge functions are **not deployed**. No gateway secrets are set. Paid event registration on web now routes to the new enrol flow, so **do not deploy the web app before the backend**.
+
+### Added: special programmes (restricted LMS courses)
+- Staff create a **special programme** (People → Batches & plans → Special programmes) and add people three ways:
+  - search and pick them;
+  - from the Users screen's bulk bar ("Add to special programme…", including "select all N matching");
+  - a **CSV import** matched to existing accounts by **email first, then mobile number**. The mobile match ignores spaces, a leading 0 and +91.
+- The CSV import **never creates accounts**. A preview lists matched / already in the programme / not found / conflict / bad date before anything is saved, and the not-found rows can be downloaded.
+- Each person has their own **valid till** date. A blank cell keeps the stored date, and re-importing the same file changes nothing.
+- In the course editor, "Special programme: only these groups" makes the course **invisible** to everyone except members and staff, on the website, in the app and in the database.
+  - Access ends on the member's date for those courses only. Their batch, membership and other courses are untouched.
+  - Learners see a "Special programme" badge and an "access ends / ended on …" notice. Staff see "Only visible to …".
+- **Why not batches:** a member can only be in one batch and has one LMS end date. A special programme would have pulled people out of their cohort, or cut off all their courses when it ended.
+
+### Added: online enrolment payments
+- Tapping **Enrol** on a level, a course or a paid event ticket opens checkout on app.uniklife.com. From the app, it opens in the browser, because Google Play requires Play Billing for in-app digital purchases.
+- The server creates a **payment link** with the gateway switched on in **Admin → Money → Payments**. Exactly one is active: Razorpay, Cashfree or Instamojo. The panel shows whether each gateway's keys are set and gives the webhook URLs to copy.
+- After paying, a **thank-you page** shows what was unlocked, with **Back to App**. The app confirms the payment and opens the course, Membership or the ticket.
+- **Access switches on automatically.** The gateway webhook (signature-checked) is the main path. The thank-you page also asks the gateway directly, so access does not depend on a late webhook. Both paths are idempotent and check the amount against the price stored on the server.
+- **Level ladder:** BOSS, then UBM, MSGB, SIP, VKM, in order, each at its own full price. The database refuses skipping a level or re-enrolling in one you hold.
+- **Affiliate:** commission goes to the **direct referrer only**. That is the first partner whose link led to a confirmed enrolment, and they are credited on every later level and course that person enrols in. No upline payouts, in line with the Direct Selling Rules 2021. Web and app Refer pages show a per-level "what you earn" table.
+- **Wording:** learner-facing "Buy / Purchase" became **"Enrol / Enrolment"** ("Enrol · ₹X", "My enrolments", "Enrolment pending"), and events say "Register · ₹X".
+
+### Security
+- A non-member can no longer pay their way into a special-programme course. Both the purchase request and checkout check the programme list.
+- Gateway secrets live only in function secrets. `?return=` only accepts the app's own deep links or our own site, so it can't redirect elsewhere.
+- The events webhook ignores enrolment payments, so it can't confirm the wrong ticket hold.
+
+### Database
+- `backend/supabase/migrations/0280_special_programmes.sql` (**not pushed**): `access_groups`, `access_group_members`, `courses.audience_groups`, and visibility, lesson and enrolment enforcement.
+- `backend/supabase/migrations/0281_enrol_payments.sql` (**not pushed**):
+  - new tables `payment_settings`, `payment_events` and `buyer_referrals`;
+  - gateway columns on `purchase_requests`;
+  - ladder checks;
+  - `enrol_gateway_confirm`.
+- Both were checked in a local PGlite sandbox with stub tables, not against the live database.
+
+### Before going live
+1. Apply 0280 and 0281.
+2. Set these secrets:
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_ENROL_WEBHOOK_SECRET`;
+   - `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`;
+   - `INSTAMOJO_CLIENT_ID`, `INSTAMOJO_CLIENT_SECRET`, `INSTAMOJO_SALT`, `INSTAMOJO_ENV`.
+3. Deploy enrol-checkout, enrol-verify, enrol-payment-webhook, admin-ops and events-payment-webhook.
+4. Register the webhook URLs in each gateway dashboard.
+5. Run a sandbox payment per gateway.
+
+Decide whether existing BOSS members count as already owning BOSS (`payment_settings.boss_owned_by_default`). See `docs/enrol-payments.md` and `docs/special-programmes.md`.
+
+### Changed
+- **Courses with no charge are labelled "Bonus" instead of "Free"** on the website and in the app. This covers:
+  - course cards and the price on the course page;
+  - the enrol buttons, which read "Enroll · Bonus";
+  - the mobile "Bonus Masterclass" line;
+  - the admin course list and the editor toggle, which reads "Bonus course (no charge)".
+- Paid courses still show their ₹ price.
+- The small badge on preview lessons inside a course now reads "Preview", so it isn't mistaken for the course price.
+- Events, plans and "Free preview" lessons are unchanged. Only the display text changed; the `is_free` data did not.
+
+### Key files
+- Web:
+  - `frontend/src/lib/{data,lms}.ts`, `frontend/src/lib/supabase/live.ts`
+  - `frontend/src/app/(app)/course/[slug]/page.tsx`
+  - `frontend/src/components/learning/{course-detail,learning-screen}.tsx`
+  - `frontend/src/components/admin/lms-admin.tsx`
+- Mobile:
+  - `mobile/lib/lms.ts`
+  - `mobile/app/course/[slug].tsx`
+  - `mobile/components/learning-hub.tsx`
+
 ## 2026-10-03 — UX/UI audit batch 1: icons, feed, viewer, directory map (web + mobile)
 
 A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) of icons and UX across Feed, Learning, Directory/map, Explore, Profile and the sidebar. Only minimal fixes were approved. Not deployed; not yet tested on a device.

@@ -276,3 +276,29 @@ export async function auditMembershipChanges(
   }
   return rows.length;
 }
+
+/* ---- special programmes (migration 0280) -------------------------------------------- */
+
+/** Phone match key: digits only, 00 / a leading 0 dropped, +91 / 91 dropped from a 12-digit
+    Indian number. Mirrors public.phone_match_key() in SQL. Null when too short to be a number. */
+export function phoneKey(v: unknown): string | null {
+  let d = clean(v).replace(/\D+/g, "").replace(/^00+/, "");
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+  return d.length >= 8 ? d : null;
+}
+
+export const EMAIL_OK = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** "Mentor Circle", "mentor  circle" are one group. */
+export const normGroup = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** End of the day N months from today, India time. */
+export function monthsFromToday(months: number): string {
+  const ist = new Date(Date.now() + 5.5 * 3600e3);
+  const y = ist.getUTCFullYear(), m = ist.getUTCMonth(), d = ist.getUTCDate();
+  const target = new Date(Date.UTC(y, m + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const day = Math.min(d, last);
+  return endOfDayIst(`${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(day)}`);
+}

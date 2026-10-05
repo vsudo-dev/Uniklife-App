@@ -24,7 +24,16 @@ import {
   snapshot,
   tierOf,
   type MembershipRow,
+  EMAIL_OK,
+  monthsFromToday,
+  normGroup,
+  phoneKey,
 } from "../_shared/membership.ts";
+import {
+  configured as gatewayConfigured,
+  isGateway,
+  webhookUrls as gatewayWebhookUrls,
+} from "../_shared/enrol-gateways.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -81,6 +90,13 @@ Deno.serve(async (req) => {
     validity_months?: number | string;
     create_batch?: boolean;
     recompute_validity?: boolean;
+    /** special programmes (migration 0280) */
+    group_id?: string;
+    rows?: Record<string, unknown>[];
+    dry_run?: boolean;
+    create_groups?: boolean;
+    clear_validity?: boolean;
+    source?: string;
   };
   try {
     body = await req.json();
@@ -648,6 +664,360 @@ Deno.serve(async (req) => {
       out.validity_skipped_past = applied.data.validity_skipped_past;
     }
     return json(out);
+  }
+
+  /* ---- special programmes (migration 0280) ------------------------------------------
+     A group of hand-picked people, each with their own end date, that a course can be limited
+     to (courses.audience_groups). Separate from batch and lms_valid_until on purpose: joining a
+     programme must not move anyone out of their batch, and a programme's end date ends only
+     that programme's courses. Every write is here (service role) and audit-logged.
+
+     Re-adding or re-importing someone never shortens their access by accident: a blank date
+     keeps what is stored; a date replaces it only when one is given. */
+
+  type GroupRow = {
+    id: string; name: string; description: string | null; default_valid_until: string | null;
+    default_valid_months: number | null; active: boolean; created_at: string;
+  };
+  const loadGroups = async (): Promise<GroupRow[]> => {
+    const { data } = await sb.from("access_groups")
+      .select("id, name, description, default_valid_until, default_valid_months, active, created_at")
+      .order("created_at", { ascending: false });
+    return (data ?? []) as GroupRow[];
+  };
+  const groupByName = (name: string, groups: GroupRow[]) => groups.find((g) => normGroup(g.name) === normGroup(name)) ?? null;
+  const auditGroupMembers = async (
+    action: string, group: { id: string; name: string },
+    items: { user_id: string; from?: string | null; to?: string | null }[], reason: string | null = null,
+  ) => {
+    const rows = items.map((it) => ({
+      actor_id: user.id, action, subject_type: "user", subject_id: it.user_id, reason,
+      meta: { group_id: group.id, group_name: group.name },
+      old_value: "from" in it ? { valid_until: it.from ?? null } : null,
+      new_value: "to" in it ? { valid_until: it.to ?? null } : null,
+    }));
+    for (let i = 0; i < rows.length; i += 500) await sb.from("audit_logs").insert(rows.slice(i, i + 500));
+  };
+  /** Upsert through the SQL rule, in chunks; returns totals and the audit trail. */
+  const upsertMembers = async (
+    group: GroupRow, rows: { user_id: string; valid_until?: string | null; clear_validity?: boolean }[], source: string,
+  ) => {
+    const out = { added: 0, updated: 0, unchanged: 0, missing: 0, added_ids: [] as string[], changes: [] as { user_id: string; from: string | null; to: string | null }[], default_valid_until: null as string | null };
+    for (let i = 0; i < rows.length; i += 1000) {
+      const { data, error } = await sb.rpc("admin_access_group_upsert", {
+        p_group: group.id, p_rows: rows.slice(i, i + 1000), p_actor: user.id, p_source: source,
+      });
+      if (error) return { error: error.message, ...out };
+      const d = data as typeof out;
+      out.added += d.added; out.updated += d.updated; out.unchanged += d.unchanged; out.missing += d.missing;
+      out.added_ids.push(...(d.added_ids ?? [])); out.changes.push(...(d.changes ?? []));
+      out.default_valid_until = d.default_valid_until ?? null;
+    }
+    return { error: null as string | null, ...out };
+  };
+  /** valid_until / validity_months / clear_validity from a request, as one row patch. */
+  const datePatch = (): { ok: true; valid_until?: string; clear_validity?: boolean } | { ok: false; error: string } => {
+    if (body.clear_validity === true) return { ok: true, clear_validity: true };
+    const vu = parseValidUntil(body.valid_until);
+    if (!vu.ok) return { ok: false, error: vu.error };
+    if (vu.value) return { ok: true, valid_until: vu.value };
+    const vm = parseMonths(body.validity_months);
+    if (!vm.ok) return { ok: false, error: vm.error };
+    if (vm.value) return { ok: true, valid_until: monthsFromToday(vm.value) };
+    return { ok: true };
+  };
+  const cleanIds = (xs: unknown) =>
+    [...new Set(((Array.isArray(xs) ? xs : []) as unknown[]).map((x) => cleanStr(x)).filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
+
+  if (action === "group_list") {
+    const can = (await canMembers()) || (await hasStaffPermission(user, "users.read")) || (await hasStaffPermission(user, "learning.write"));
+    if (!can) return json({ error: "Forbidden — users.read required" }, 403);
+    const [groups, stats] = await Promise.all([loadGroups(), sb.rpc("admin_access_group_stats")]);
+    if (stats.error) return json({ error: stats.error.message }, 400);
+    const byId = new Map(((stats.data ?? []) as { id: string }[]).map((s) => [s.id, s]));
+    return json({ ok: true, groups: groups.map((g) => ({ ...g, ...(byId.get(g.id) ?? {}), id: g.id })) });
+  }
+
+  if (action === "group_save") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const f = (body.fields ?? {}) as Record<string, unknown>;
+    const id = cleanStr(body.group_id) || null;
+    const patch: Record<string, unknown> = {};
+    if (!id || "name" in f) {
+      const name = cleanStr(f.name).replace(/\s+/g, " ");
+      if (!name) return json({ error: "A programme name is required" }, 400);
+      if (name.length > 80) return json({ error: "A programme name can be at most 80 characters" }, 400);
+      patch.name = name;
+    }
+    if ("description" in f) patch.description = cleanStr(f.description).slice(0, 1000) || null;
+    if ("active" in f) patch.active = f.active === true;
+    if ("default_valid_until" in f) {
+      const raw = cleanStr(f.default_valid_until);
+      if (!raw) patch.default_valid_until = null;
+      else {
+        const d = parseDay(raw);
+        if (!d) return json({ error: `"${raw}" is not a date (use DD/MM/YYYY or 2027-03-31)` }, 400);
+        patch.default_valid_until = d;
+      }
+    }
+    if ("default_valid_months" in f) {
+      const m = parseMonths(f.default_valid_months);
+      if (!m.ok) return json({ error: m.error }, 400);
+      patch.default_valid_months = m.value;
+    }
+    if (id) {
+      const { data: before } = await sb.from("access_groups").select("*").eq("id", id).maybeSingle();
+      if (!before) return json({ error: "No such programme" }, 404);
+      const { error } = await sb.from("access_groups").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) return json({ error: /duplicate|unique/i.test(error.message) ? "A programme with that name already exists" : error.message }, 409);
+      await sb.from("audit_logs").insert({
+        actor_id: user.id, action: "Special programme updated", subject_type: "access_group", subject_id: id,
+        meta: { name: patch.name ?? (before as GroupRow).name }, old_value: before, new_value: patch,
+      });
+      return json({ ok: true, id });
+    }
+    const { data: created, error } = await sb.from("access_groups").insert({ ...patch, created_by: user.id }).select("id").single();
+    if (error) return json({ error: /duplicate|unique/i.test(error.message) ? "A programme with that name already exists" : error.message }, 409);
+    const newId = String((created as { id: string }).id);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id, action: "Special programme created", subject_type: "access_group", subject_id: newId,
+      meta: { name: patch.name }, new_value: patch,
+    });
+    return json({ ok: true, id: newId });
+  }
+
+  if (action === "group_delete") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const id = cleanStr(body.group_id);
+    const { data: g } = await sb.from("access_groups").select("name").eq("id", id).maybeSingle();
+    if (!g) return json({ error: "No such programme" }, 404);
+    const { count: members } = await sb.from("access_group_members").select("user_id", { count: "exact", head: true }).eq("group_id", id);
+    const { count: courses } = await sb.from("courses").select("id", { count: "exact", head: true }).contains("audience_groups", [id]);
+    if ((members ?? 0) > 0 || (courses ?? 0) > 0) {
+      return json({ error: `This programme has ${members ?? 0} member(s) and ${courses ?? 0} course(s). Deactivate it instead, or remove them first.` }, 409);
+    }
+    const { error } = await sb.from("access_groups").delete().eq("id", id);
+    if (error) return json({ error: error.message }, 400);
+    await sb.from("audit_logs").insert({
+      actor_id: user.id, action: "Special programme deleted", subject_type: "access_group", subject_id: id, meta: { name: (g as { name: string }).name },
+    });
+    return json({ ok: true });
+  }
+
+  if (action === "group_members") {
+    const can = (await canMembers()) || (await hasStaffPermission(user, "users.read"));
+    if (!can) return json({ error: "Forbidden — users.read required" }, 403);
+    const id = cleanStr(body.group_id);
+    const rows: Record<string, unknown>[] = [];
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await sb.from("access_group_members")
+        .select("user_id, valid_until, source, added_at, added_by, profiles!access_group_members_user_id_fkey(name, email, phone, avatar_url)")
+        .eq("group_id", id).order("added_at", { ascending: false }).range(from, from + 999);
+      if (error) return json({ error: error.message }, 400);
+      rows.push(...((data ?? []) as Record<string, unknown>[]));
+      if ((data ?? []).length < 1000) break;
+    }
+    const members = rows.map((r) => {
+      const p = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as Record<string, unknown> | null;
+      return {
+        user_id: r.user_id, valid_until: r.valid_until, source: r.source, added_at: r.added_at, adder_id: r.added_by,
+        name: p?.name ?? null, email: p?.email ?? null, phone: p?.phone ?? null, avatar_url: p?.avatar_url ?? null,
+      };
+    });
+    return json({ ok: true, members: await withActors(members, ["adder_id"]) });
+  }
+
+  if (action === "group_add_members" || action === "group_set_validity") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const id = cleanStr(body.group_id);
+    const group = (await loadGroups()).find((g) => g.id === id);
+    if (!group) return json({ error: "No such programme" }, 404);
+    const ids = cleanIds(body.user_ids);
+    if (ids.length === 0) return json({ error: "Pick at least one member" }, 400);
+    if (ids.length > 10000) return json({ error: "At most 10,000 members per request" }, 400);
+    const dp = datePatch();
+    if (!dp.ok) return json({ error: dp.error }, 400);
+    let target = ids;
+    if (action === "group_set_validity") {
+      if (!dp.valid_until && !dp.clear_validity) return json({ error: "Pick a date, a number of months, or no limit" }, 400);
+      // Only people already in the group: changing a date must not add anyone.
+      const inGroup = new Set<string>();
+      for (let i = 0; i < ids.length; i += 300) {
+        const { data } = await sb.from("access_group_members").select("user_id").eq("group_id", id).in("user_id", ids.slice(i, i + 300));
+        for (const r of (data ?? []) as { user_id: string }[]) inGroup.add(r.user_id);
+      }
+      target = ids.filter((x) => inGroup.has(x));
+    }
+    const source = body.source === "bulk" ? "bulk" : "manual";
+    const r = await upsertMembers(group, target.map((uid) => ({ user_id: uid, valid_until: dp.valid_until, clear_validity: dp.clear_validity })), source);
+    if (r.error) return json({ error: r.error }, 400);
+    const reason = cleanStr(body.reason) || null;
+    await auditGroupMembers("Added to special programme", group, r.added_ids.map((uid) => ({ user_id: uid, to: dp.valid_until ?? (dp.clear_validity ? null : r.default_valid_until) })), reason);
+    await auditGroupMembers("Special programme end date changed", group, r.changes, reason);
+    return json({ ok: true, added: r.added, updated: r.updated, unchanged: r.unchanged, missing: r.missing });
+  }
+
+  if (action === "group_remove_members") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const id = cleanStr(body.group_id);
+    const group = (await loadGroups()).find((g) => g.id === id);
+    if (!group) return json({ error: "No such programme" }, 404);
+    const ids = cleanIds(body.user_ids);
+    if (ids.length === 0) return json({ error: "Pick at least one member" }, 400);
+    const removed: { user_id: string; from: string | null }[] = [];
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data, error } = await sb.from("access_group_members").delete().eq("group_id", id).in("user_id", ids.slice(i, i + 300)).select("user_id, valid_until");
+      if (error) return json({ error: error.message }, 400);
+      for (const r of (data ?? []) as { user_id: string; valid_until: string | null }[]) removed.push({ user_id: r.user_id, from: r.valid_until });
+    }
+    await auditGroupMembers("Removed from special programme", group, removed, cleanStr(body.reason) || null);
+    return json({ ok: true, removed: removed.length });
+  }
+
+  /* CSV import into one or more programmes. The browser parses the file and maps the headers;
+     this matches people and (unless dry_run) applies it.
+       rows: [{ email?, phone?, name?, valid_until?, group? }]
+       group_id: the programme for rows with no group cell (the screen it was opened from)
+       create_groups: a group cell naming a programme that does not exist creates it
+     Match: an EXISTING member by email first, then by mobile. Never creates accounts. When
+     email and mobile point to different people the row is a conflict and is not added.
+     status per row: add | already | not_found | conflict | invalid | duplicate */
+  if (action === "group_import") {
+    if (!(await canMembers())) return json({ error: "Forbidden — users.write required" }, 403);
+    const input = (Array.isArray(body.rows) ? body.rows : []) as Record<string, unknown>[];
+    if (input.length === 0) return json({ error: "The file has no rows" }, 400);
+    if (input.length > 10000) return json({ error: "At most 10,000 rows per import — split the file" }, 400);
+    const dryRun = body.dry_run !== false;
+    const createGroups = body.create_groups === true;
+    let groups = await loadGroups();
+    const defaultGroup = cleanStr(body.group_id) ? groups.find((g) => g.id === cleanStr(body.group_id)) ?? null : null;
+    if (cleanStr(body.group_id) && !defaultGroup) return json({ error: "No such programme" }, 404);
+
+    type Out = {
+      row: number; email: string; phone: string; name: string; group: string; group_id: string | null; new_group?: boolean;
+      status: "add" | "already" | "not_found" | "conflict" | "invalid" | "duplicate";
+      reason?: string; user_id?: string; matched_name?: string | null; matched_by?: "email" | "phone";
+      valid_until?: string | null; current_valid_until?: string | null; date_change?: boolean;
+    };
+    const out: Out[] = input.map((r, i) => ({
+      row: i + 2, email: cleanStr(r.email).toLowerCase(), phone: cleanStr(r.phone), name: cleanStr(r.name),
+      group: cleanStr(r.group), group_id: null, status: "add",
+    }));
+
+    // Dates and groups.
+    for (let i = 0; i < out.length; i++) {
+      const o = out[i];
+      const vu = parseValidUntil(input[i].valid_until);
+      if (!vu.ok) { o.status = "invalid"; o.reason = vu.error; continue; }
+      o.valid_until = vu.value;
+      if (o.group) {
+        const g = groupByName(o.group, groups);
+        if (g) { o.group_id = g.id; o.group = g.name; }
+        else if (!createGroups) { o.status = "invalid"; o.reason = `No programme called "${o.group}" (tick "create programmes that do not exist")`; continue; }
+        else if (o.group.length > 80) { o.status = "invalid"; o.reason = "Programme name is longer than 80 characters"; continue; }
+        else o.new_group = true;
+      } else if (defaultGroup) { o.group_id = defaultGroup.id; o.group = defaultGroup.name; }
+      else { o.status = "invalid"; o.reason = "No programme: add a programme column or import from a programme's screen"; continue; }
+      if (o.email && !EMAIL_OK.test(o.email)) { o.status = "invalid"; o.reason = "Not a valid email address"; continue; }
+      if (!o.email && !phoneKey(o.phone)) { o.status = "invalid"; o.reason = "No email or mobile number"; continue; }
+    }
+
+    // Match existing people in one round per 2000 keys.
+    const live = out.filter((o) => o.status === "add");
+    const emails = [...new Set(live.map((o) => o.email).filter(Boolean))];
+    const phones = [...new Set(live.map((o) => phoneKey(o.phone)).filter((x): x is string => !!x))];
+    const byEmail = new Map<string, { id: string; name: string | null }[]>();
+    const byPhone = new Map<string, { id: string; name: string | null }[]>();
+    for (let i = 0; i < Math.max(emails.length, phones.length); i += 2000) {
+      const { data, error } = await sb.rpc("admin_match_people", { p_emails: emails.slice(i, i + 2000), p_phones: phones.slice(i, i + 2000) });
+      if (error) return json({ error: error.message }, 400);
+      for (const m of (data ?? []) as { kind: string; match_key: string; user_id: string; name: string | null }[]) {
+        const map = m.kind === "email" ? byEmail : byPhone;
+        const list = map.get(m.match_key) ?? [];
+        if (!list.some((x) => x.id === m.user_id)) list.push({ id: m.user_id, name: m.name });
+        map.set(m.match_key, list);
+      }
+    }
+    for (const o of live) {
+      const e = o.email ? byEmail.get(o.email) ?? [] : [];
+      const pk = phoneKey(o.phone);
+      const p = pk ? byPhone.get(pk) ?? [] : [];
+      if (e.length > 1) { o.status = "conflict"; o.reason = `This email belongs to ${e.length} accounts`; continue; }
+      if (e.length === 1) {
+        if (p.length > 0 && !p.some((x) => x.id === e[0].id)) {
+          o.status = "conflict"; o.reason = `Email is ${e[0].name ?? "one member"}, mobile is ${p.map((x) => x.name ?? "another member").join(" / ")}`; continue;
+        }
+        o.user_id = e[0].id; o.matched_name = e[0].name; o.matched_by = "email"; continue;
+      }
+      if (p.length > 1) { o.status = "conflict"; o.reason = `This mobile number belongs to ${p.length} accounts`; continue; }
+      if (p.length === 1) { o.user_id = p[0].id; o.matched_name = p[0].name; o.matched_by = "phone"; continue; }
+      o.status = "not_found"; o.reason = o.email ? "No member with this email or mobile" : "No member with this mobile";
+    }
+
+    // Duplicates (same person, same programme) and who is already in.
+    const seen = new Set<string>();
+    for (const o of out) {
+      if (o.status !== "add" || !o.user_id) continue;
+      const k = `${o.group_id ?? normGroup(o.group)}:${o.user_id}`;
+      if (seen.has(k)) { o.status = "duplicate"; o.reason = "Same person and programme earlier in the file"; continue; }
+      seen.add(k);
+    }
+    const byGroup = new Map<string, Out[]>();
+    for (const o of out) if (o.status === "add" && o.group_id) byGroup.set(o.group_id, [...(byGroup.get(o.group_id) ?? []), o]);
+    for (const [gid, list] of byGroup) {
+      const current = new Map<string, string | null>();
+      const uids = list.map((o) => o.user_id!);
+      for (let i = 0; i < uids.length; i += 300) {
+        const { data } = await sb.from("access_group_members").select("user_id, valid_until").eq("group_id", gid).in("user_id", uids.slice(i, i + 300));
+        for (const r of (data ?? []) as { user_id: string; valid_until: string | null }[]) current.set(r.user_id, r.valid_until);
+      }
+      for (const o of list) {
+        if (!current.has(o.user_id!)) continue;
+        o.status = "already";
+        o.current_valid_until = current.get(o.user_id!) ?? null;
+        o.date_change = !!o.valid_until && new Date(o.valid_until).getTime() !== new Date(o.current_valid_until ?? 0).getTime();
+      }
+    }
+
+    const counts = { add: 0, already: 0, date_changes: 0, not_found: 0, conflict: 0, invalid: 0, duplicate: 0 };
+    for (const o of out) {
+      counts[o.status] += 1;
+      if (o.status === "already" && o.date_change) counts.date_changes += 1;
+    }
+    const newGroups = [...new Set(out.filter((o) => o.new_group && (o.status === "add")).map((o) => o.group))];
+    if (dryRun) return json({ ok: true, dry_run: true, counts, new_groups: newGroups, rows: out });
+
+    // Apply.
+    const created: string[] = [];
+    for (const name of newGroups) {
+      let g = groupByName(name, groups);
+      if (!g) {
+        const { error } = await sb.from("access_groups").insert({ name: name.replace(/\s+/g, " "), created_by: user.id });
+        groups = await loadGroups();
+        g = groupByName(name, groups);
+        if (!g) return json({ error: error?.message ?? `Could not create programme "${name}"` }, 400);
+        if (!error) {
+          created.push(g.name);
+          await sb.from("audit_logs").insert({ actor_id: user.id, action: "Special programme created (import)", subject_type: "access_group", subject_id: g.id, meta: { name: g.name } });
+        }
+      }
+      for (const o of out) if (o.new_group && normGroup(o.group) === normGroup(name)) { o.group_id = g.id; o.group = g.name; }
+    }
+    const apply = new Map<string, Out[]>();
+    for (const o of out) {
+      if (!o.group_id || !o.user_id) continue;
+      if (o.status === "add" || (o.status === "already" && o.date_change)) apply.set(o.group_id, [...(apply.get(o.group_id) ?? []), o]);
+    }
+    let added = 0, updated = 0;
+    for (const [gid, list] of apply) {
+      const group = groups.find((g) => g.id === gid)!;
+      const r = await upsertMembers(group, list.map((o) => ({ user_id: o.user_id!, valid_until: o.valid_until ?? undefined })), "import");
+      if (r.error) return json({ error: `${r.error} — ${added + updated} change(s) were saved before it stopped. It is safe to run the import again.` }, 400);
+      added += r.added; updated += r.updated;
+      await auditGroupMembers("Added to special programme (import)", group, r.added_ids.map((uid) => ({ user_id: uid, to: list.find((o) => o.user_id === uid)?.valid_until ?? r.default_valid_until })));
+      await auditGroupMembers("Special programme end date changed (import)", group, r.changes);
+    }
+    return json({ ok: true, dry_run: false, counts, added, updated, created_groups: created, rows: out });
   }
 
   /* ---- hold / deactivate / ban / restore ---------------------------------
@@ -1514,6 +1884,44 @@ Deno.serve(async (req) => {
     }
 
     return json({ ok: true, plan_key: planKey, cycle, months, current_period_end: expiresIso });
+  }
+
+  /* ---- online enrolment payments (migration 0281) ------------------------
+     Only the active gateway key lives in the DB. Secrets are function secrets;
+     `configured` says whether each gateway's are present, as booleans only. */
+  if (action === "payment_settings_get" || action === "payment_settings_set") {
+    if (!(await hasStaffPermission(user, "finance.write"))) {
+      return json({ error: "Forbidden — finance.write required" }, 403);
+    }
+    const flags = gatewayConfigured();
+    if (action === "payment_settings_set") {
+      const raw = (body as { active?: unknown }).active;
+      const active = raw === null || raw === "" || raw === undefined ? null : String(raw);
+      if (active !== null && !isGateway(active)) return json({ error: "Unknown gateway" }, 400);
+      if (active !== null && !flags[active]) {
+        return json({ error: `Set the ${active} secrets before switching it on` }, 400);
+      }
+      const { error } = await sb.from("payment_settings")
+        .upsert({ id: true, active_gateway: active, updated_at: new Date().toISOString(), updated_by: user.id });
+      if (error) return json({ error: error.message }, 500);
+      try {
+        await sb.from("audit_logs").insert({
+          actor_id: user.id,
+          action: active ? `Payment gateway set to ${active}` : "Online enrolment payments switched off",
+          subject_type: "platform",
+          subject_id: "payments",
+          meta: { active_gateway: active },
+        });
+      } catch {
+        /* audit optional */
+      }
+    }
+    const { data } = await sb.from("payment_settings").select("active_gateway").eq("id", true).maybeSingle();
+    return json({
+      active: (data as { active_gateway?: string | null } | null)?.active_gateway ?? null,
+      configured: flags,
+      webhook_urls: gatewayWebhookUrls(),
+    });
   }
 
   return json({ error: `Unknown action: ${action}` }, 400);

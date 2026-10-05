@@ -490,3 +490,16 @@ verify_jwt = false
 
 [functions.video-meta]
 verify_jwt = false
+
+# Online enrolment payments (0281). Razorpay / Cashfree / Instamojo call it
+# server to server with their own signatures (HMAC over the raw body / MAC),
+# never a JWT. The function verifies every delivery itself.
+[functions.enrol-payment-webhook]
+verify_jwt = false
+
+# Checkout + verify read the caller with callerUser like admin-ops.
+[functions.enrol-checkout]
+verify_jwt = false
+
+[functions.enrol-verify]
+verify_jwt = false
