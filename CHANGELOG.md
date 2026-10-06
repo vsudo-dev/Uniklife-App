@@ -14,6 +14,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Key files: `frontend/src/components/admin/special-programmes-admin.tsx`
 
 ### Release 2.0.0 (217) — Play Store
+- **Built on EAS and accepted by Google Play** (production track, release status completed). Build https://expo.dev/accounts/uniklife01/projects/uniklife/builds/75703799-ffe4-4925-9f19-2336a92e46ed, submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/8aefc089-c4cd-4307-9118-dcef14654b0f.
 - The 1.6.6 EAS build (versionCode 212) built fine but **Google Play rejected it**: Play already had versionCode **216** (from 1.6.1, built 28 Sep), and the EAS remote counter had drifted back to 211, so the upload would have downgraded existing users. The counter can only be changed interactively.
 - Fix: `eas.json` now uses `appVersionSource: "local"` and production `autoIncrement: false` — **version name and versionCode come from `mobile/app.json` and must be bumped by hand for every store build** (versionCode must exceed everything ever uploaded to Play). This release is **2.0.0 (217)** with the same code as 1.6.6; runtimeVersion 1.6.1.
 - Member-facing release notes (long form + Play 500-char version): `docs/RELEASE_NOTES_2.0.0.md`.
