@@ -13,6 +13,11 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - **Download template** button in the special-programme CSV import window (Admin → People → Batches & plans → Special programmes → Import CSV). The file has the columns the importer already recognises — `email`, `mobile`, `name`, `valid till`, `programme` — so they map automatically, plus two example rows (one email+mobile with a date, one mobile-only with a blank date that takes the programme default) pre-filled with the programme name. **Deployed** to Cloudflare (version `963a74c2-43c0-4a20-b0c8-21d135198dc4`).
 - Key files: `frontend/src/components/admin/special-programmes-admin.tsx`
 
+### Release 2.0.0 (217) — Play Store
+- The 1.6.6 EAS build (versionCode 212) built fine but **Google Play rejected it**: Play already had versionCode **216** (from 1.6.1, built 28 Sep), and the EAS remote counter had drifted back to 211, so the upload would have downgraded existing users. The counter can only be changed interactively.
+- Fix: `eas.json` now uses `appVersionSource: "local"` and production `autoIncrement: false` — **version name and versionCode come from `mobile/app.json` and must be bumped by hand for every store build** (versionCode must exceed everything ever uploaded to Play). This release is **2.0.0 (217)** with the same code as 1.6.6; runtimeVersion 1.6.1.
+- iOS: 2.0.0 is equally valid for the App Store, but iOS submission is not configured (`eas.json` submit.ios still has placeholder Apple IDs).
+
 ### Security
 - **Batch- and membership-limited courses were visible to everyone.** The course read policy (`p_course_read`) only hid special-programme courses, so a course limited to a batch or membership still showed in the catalogue, search, AI search (`ai_platform_search`), the anon-callable `course_curriculum` and `purchasable_catalog` — signed-out visitors included — and its previews played for anyone. `lesson_access_state` (also used by the secure video Worker) did not re-check batch/membership, so enrolled members who left the batch kept watching.
 
