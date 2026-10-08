@@ -101,10 +101,12 @@ export function courseAudienceLabel(
     : "";
   // A rule set to "No one" (0282): only the programme grants access.
   if (course.audienceNone?.length) return groupText ? `Only ${groupText}` : "No one";
-  const parts = [describeAudience(course.audience)];
+  // "Everyone" only when nothing narrows it; batch codes already read like "BOSS 19 …", so no "batch" suffix.
+  const narrowed = !!(course.audienceTiers?.length || course.audienceBatches?.length);
+  const parts = course.audience.all !== false && narrowed ? [] : [describeAudience(course.audience)];
   if (course.audienceTiers?.length) parts.push(`${course.audienceTiers.map((t) => names?.tiers?.[t] ?? pretty(t)).join(" / ")} membership`);
   if (course.audienceBatches?.length)
-    parts.push(names?.batches ? `${course.audienceBatches.map((b) => names.batches![b] ?? "…").join(" / ")} batch` : "selected batches");
+    parts.push(names?.batches ? `members in ${course.audienceBatches.map((b) => names.batches![b] ?? "…").join(" or ")}` : "selected batches");
   const left = parts.join(" · ");
   return groupText ? `${left}, or ${groupText}` : left;
 }

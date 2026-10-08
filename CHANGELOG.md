@@ -7,6 +7,39 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-08 — Mobile dev script alias
+
+### Added
+- Added `"dev": "expo start"` script to `mobile/package.json` so running `npm run dev` in the mobile directory starts the Expo development server directly.
+- Key files: `mobile/package.json`
+
+---
+
+## 2026-10-08 — Login as (view only / edit), plain-words course access editor
+
+### Added: "Login as (view only)" — see the app exactly as a member does
+- **User management → Login as (view only)** (users list rows and the user detail page; it replaces the old "Login as" quick action that only showed a toast). Opens a full-screen view of that member's **Profile, Learning, Events and Access** with a banner "Viewing as {name} — read-only preview" and Exit. Learning uses the real course cards grouped into *Has access* / *Visible but locked (with reason)* / *Hidden from them*, with the access source and valid-till.
+- **Read-only by design, not a real login.** No member session or token is created. A real session swap would make every click act as the member (posting, paying, messaging) and leave a credential to leak. Every member action inside the view is disabled.
+- **Edit mode** (permission `users.edit_as`): edit the member's profile, level, membership/batch/validity, special programmes and course enrolments inline. Every edit reuses the existing admin path, runs as the staff member and is audit-logged with old → new. Banner turns amber: "Editing as {name} — changes are logged under your name". Posting, commenting, messaging, reacting and paying stay blocked.
+- **Permissions:** `users.view_as` ("View app as a member (read-only)") and `users.edit_as` ("Edit a member while viewing as them"), both flagged dangerous so they are never part of a bundle. Owners and super admins have both; admins grant them to selected staff one by one in the role builder. Every Login-as opens an audit row (who viewed whom, when).
+- **Course editor → "Preview as member…"**: pick a member and check exactly what they get for this course, lesson by lesson (uses the saved rules).
+- Profile tab is a faithful rebuild of the member's profile, not the live component (that component edits whoever is signed in and could overwrite the admin's own profile).
+
+### Changed: course access editor in plain words
+- "Who can see & join this course?" — **1. Which levels? 2. Which memberships? 3. Which batches?**, then **Also give it to a special programme?**, each with a one-line hint and ⓘ tooltips. Chips renamed to **Any level / Any membership / Any batch / None**.
+- **Common setups** one-tap presets: Everyone · Only certain batches · Only a special programme · Staff only (draft).
+- Bottom line **"Who gets this course: …"** built from the real choices (red when only staff). Fixes the old summary that said "Open to: Everyone · batch 18 …" (contradictory, with a duplicated "batch") and the level hint that wrongly said every member sees the course.
+
+### Security notes
+- Known gap (pre-existing, not changed): admin-ops accepts any `admin.access` holder for member, programme and enrolment writes, so `users.edit_as` narrows edits in the UI only. Tightening admin-ops changes what existing staff can do — awaiting an owner decision.
+
+### Database
+- `backend/supabase/migrations/0283_view_as_member.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback: a non-holder was rejected (42501), anon has no execute. Live check: a signed-out call to `admin_view_as_member` returns 42501. Adds the two permission rows, `course_audience_visible_for` (service-role only), `admin_view_as_member` and `admin_view_as_log_edit` (both check the permission and write the audit log).
+- **Web deployed** to Cloudflare (version `d23ce06f-2869-41c9-9ea7-f0781aa95546`).
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx` (new), `frontend/src/components/admin/view-as/preview-as-member-picker.tsx` (new), `frontend/src/lib/view-as.ts` (new), `frontend/src/components/admin/{users-admin,user-detail,lms-admin,audience-picker,course-membership-audience}.tsx`, `frontend/src/lib/lms.ts`, `frontend/src/components/learning/learning-screen.tsx`, `mobile/lib/lms.ts`
+
+---
+
 ## 2026-10-06 — Programme-only courses (0282), import template, Play release 1.6.6
 
 ### Added

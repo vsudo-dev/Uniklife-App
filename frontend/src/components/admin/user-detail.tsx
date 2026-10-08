@@ -70,6 +70,9 @@ import { AccountControlTab } from "./user-account-control";
 import { AdminNotesPanel } from "./admin-notes-panel";
 import { MemberMembershipPanel } from "./member-membership-panel";
 import { ActivityTimeline } from "./activity-timeline";
+import { useStaffAccess } from "./staff-access";
+import { ViewAsScreen } from "./view-as/view-as-screen";
+import { VIEW_AS_PERMISSION } from "@/lib/view-as";
 
 const INR = (n: number) => `₹${(n || 0).toLocaleString("en-IN")}`;
 const fmtDate = (v?: string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -146,6 +149,8 @@ export function UserDetail({
   const [bizTick, setBizTick] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const [editBiz, setEditBiz] = useState<UserBiz | null>(null);
+  const { can } = useStaffAccess();
+  const [viewAsOpen, setViewAsOpen] = useState(false);
 
   // Full admin view (posts, products, RFQs, payments, devices, subscription,
   // security, activity) — service-role bundle via the admin-ops edge function.
@@ -319,7 +324,10 @@ export function UserDetail({
         });
       },
     },
-    { label: "Login as", icon: LogIn, on: () => toast("Impersonation requires a secure staff session endpoint", "info") },
+    /* Read-only preview of the app as this member (0283) — never a real session. */
+    ...(can(VIEW_AS_PERMISSION) && user.id
+      ? [{ label: "Login as (view only)", icon: LogIn, on: () => setViewAsOpen(true) }]
+      : []),
     { label: "Reset password", icon: KeyRound, on: () => toast("Password reset email — wire the auth admin API", "info") },
     { label: "Reset MFA", icon: ShieldCheck, on: () => toast("MFA reset — wire auth admin", "info") },
     { label: "Grant credits", icon: Sparkles, on: () => toast("Grant AI credits when wallet service is connected", "info") },
@@ -488,6 +496,9 @@ export function UserDetail({
           reloadView();
         }}
       />
+      {viewAsOpen && user.id && (
+        <ViewAsScreen userId={user.id} adminUser={user} onClose={() => setViewAsOpen(false)} />
+      )}
       <EditBusinessModal biz={editBiz} onClose={() => setEditBiz(null)} onSaved={() => setBizTick((t) => t + 1)} />
     </div>
   );

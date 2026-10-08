@@ -1275,7 +1275,7 @@ function ContinueCard({
 /* ─────────────────────────────────────────────────────────────────────────
    UNIFIED COURSE CARD (UDEMY + TAGMANGO STYLE)
 ─────────────────────────────────────────────────────────────────────────── */
-function CourseCard({
+export function CourseCard({
   course,
   enrolled,
   progress,

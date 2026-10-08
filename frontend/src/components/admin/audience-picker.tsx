@@ -111,7 +111,8 @@ export function AudiencePicker({
   }
 
   const MODES: { id: Mode; label: string }[] = [
-    { id: "all", label: "Everyone" },
+    // Course rule mode (onNoOneChange passed): this control describes the LEVEL rule only.
+    { id: "all", label: onNoOneChange ? "Any level" : "Everyone" },
     { id: "from", label: "This level & above" },
     { id: "exact", label: "Selected levels" },
     ...(onNoOneChange ? [{ id: "none" as Mode, label: "No one" }] : []),
@@ -204,8 +205,19 @@ export function AudiencePicker({
       <p className="text-[11px] text-ink-3">
         {mode === "none" ? (
           <>
-            <b className="text-ink-2">No one</b> by level — only a special programme below can open this {noun}.
+            <b className="text-ink-2">No level</b> gets it — only a special programme (below) can open this {noun}.
           </>
+        ) : onNoOneChange && mode !== "all" && value.levels.length === 0 ? (
+          <span className="font-semibold text-danger">No level ticked, so nobody gets it. Tick at least one level.</span>
+        ) : onNoOneChange ? (
+          mode === "all" ? (
+            <>Any level — every level can get it.</>
+          ) : (
+            <>
+              Only <b className="text-ink-2">{describeAudience(value)}</b>.{" "}
+              {mode === "from" ? "Every level above the one picked is included." : "Only the ticked levels."}
+            </>
+          )
         ) : mode !== "all" && value.levels.length === 0 ? (
           <span className="font-semibold text-danger">
             No one can see this {noun} — pick at least one level.

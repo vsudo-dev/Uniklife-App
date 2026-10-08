@@ -113,6 +113,7 @@ import {
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { SecureVideoPanel } from "./secure-video-panel";
+import { PreviewAsMemberPicker } from "./view-as/preview-as-member-picker";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 /**
@@ -3410,19 +3411,51 @@ function CourseDetailsForm({
         )}
       </div>
 
-      {/* One rule, read top to bottom (0282):
-          (level AND membership AND batch) OR special programme. "No one" closes the left side. */}
+      {/* Who gets this course (0282): the member must match levels, memberships AND batches —
+          or be in a picked special programme. Plain words for non-technical staff. */}
       <section className="space-y-3 rounded-2xl border border-line bg-card-2/40 p-3">
         <div>
-          <p className="text-[13px] font-bold text-ink">Who can see &amp; enrol</p>
+          <p className="text-[13px] font-bold text-ink">Who can see &amp; join this course?</p>
           <p className="text-[11px] text-ink-3">
-            Level <b>and</b> membership <b>and</b> batch — <b>or</b> a special programme. Pick <b>No one</b> on a rule to make the course programme-only.
+            A member needs to match all three choices below.{" "}
+            <span
+              className="cursor-help underline decoration-dotted"
+              title="Example: Level = Any level, Batch = BOSS 19 means only BOSS 19 members get it, whatever their level. Members who don't match never see the course, can't pay for it, and lose the lessons if they leave the batch. Staff always see every course."
+            >
+              ⓘ
+            </span>
           </p>
         </div>
-        <CourseAccessSummary
-          course={{ audience, audienceTiers: audTiers, audienceBatches: audBatches, audienceGroups: audGroups, audienceNone: audNone }}
-        />
-        <Field label="Level">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-ink-3">Common setups:</span>
+          {(
+            [
+              ["Everyone", () => { setAudience({ all: true, levels: [] }); setAudTiers([]); setAudBatches([]); setAudGroups([]); setAudNone([]); }],
+              ["Only certain batches", () => { setAudience({ all: true, levels: [] }); setAudTiers([]); setAudGroups([]); setAudNone([]); }],
+              ["Only a special programme", () => { setAudTiers([]); setAudBatches([]); setAudNone(["level"]); }],
+              ["Staff only (draft)", () => { setAudTiers([]); setAudBatches([]); setAudGroups([]); setAudNone(["level"]); }],
+            ] as const
+          ).map(([label, apply]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={apply}
+              title={
+                label === "Only certain batches"
+                  ? "Then tick the batches under “3. Which batches?”"
+                  : label === "Only a special programme"
+                    ? "Then pick the programme under “Also give it to a special programme?”"
+                    : undefined
+              }
+              className="rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-semibold text-ink-2 hover:border-brand hover:text-ink"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div>
+          <p className="text-[12px] font-bold text-ink">1. Which levels?</p>
+          <p className="mb-1.5 text-[11px] text-ink-3">Leave “Any level” unless the course is only for some levels.</p>
           <AudiencePicker
             value={audience}
             onChange={setAudience}
@@ -3430,22 +3463,30 @@ function CourseDetailsForm({
             noOne={audNone.includes("level")}
             onNoOneChange={(on) => toggleNone("level", on)}
           />
-        </Field>
-        <Field label="Membership and batch">
-          <CourseMembershipAudience
-            tiers={audTiers}
-            batches={audBatches}
-            tierNone={audNone.includes("tier")}
-            batchNone={audNone.includes("batch")}
-            onChange={(next) => {
-              setAudTiers(next.tiers);
-              setAudBatches(next.batches);
-              toggleNone("tier", next.tierNone);
-              toggleNone("batch", next.batchNone);
-            }}
-          />
-        </Field>
-        <Field label="Or: special programme members">
+        </div>
+        <CourseMembershipAudience
+          tiers={audTiers}
+          batches={audBatches}
+          tierNone={audNone.includes("tier")}
+          batchNone={audNone.includes("batch")}
+          onChange={(next) => {
+            setAudTiers(next.tiers);
+            setAudBatches(next.batches);
+            toggleNone("tier", next.tierNone);
+            toggleNone("batch", next.batchNone);
+          }}
+        />
+        <div>
+          <p className="text-[12px] font-bold text-ink">
+            Also give it to a special programme?{" "}
+            <span
+              className="cursor-help font-normal text-ink-3"
+              title="Programme members get the course even if they don't match the choices above. Manage programmes under People → Special programmes."
+            >
+              ⓘ
+            </span>
+          </p>
+          <p className="mb-1.5 text-[11px] text-ink-3">Programme members get it even if they don&apos;t match the choices above.</p>
           <CourseProgrammeAudience
             groups={audGroups}
             exclusive={audNone.length > 0}
@@ -3457,7 +3498,11 @@ function CourseDetailsForm({
               setAudGroups(next);
             }}
           />
-        </Field>
+        </div>
+        <CourseAccessSummary
+          course={{ audience, audienceTiers: audTiers, audienceBatches: audBatches, audienceGroups: audGroups, audienceNone: audNone }}
+        />
+        <PreviewAsMemberPicker courseId={course.id} />
       </section>
 
       <ThumbnailPicker

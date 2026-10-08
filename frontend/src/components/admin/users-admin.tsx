@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { ViewAsButton } from "./view-as/view-as-screen";
 import { Field, Modal } from "@/components/ui/modal";
 import { confirmDialog } from "@/lib/confirm";
 import { toCsv } from "@/lib/csv";
@@ -1492,6 +1493,15 @@ export function UsersAdmin() {
                       >
                         <GraduationCap className="size-3 text-brand" /> Courses
                       </button>
+
+                      {/* Read-only "Login as" preview (users.view_as only) */}
+                      <ViewAsButton
+                        userId={u.id}
+                        adminUser={u}
+                        label="Login as (view only)"
+                        variant="soft"
+                        className="h-7 px-2 text-[11px]"
+                      />
 
                       {/* Quick Inspect Button */}
                       <button
