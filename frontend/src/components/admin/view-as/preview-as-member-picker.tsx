@@ -10,11 +10,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { searchProfiles, type ProfileHit } from "@/lib/community-ops";
 import { VIEW_AS_PERMISSION } from "@/lib/view-as";
-import { useStaffAccess } from "../staff-access";
-import { ViewAsScreen } from "./view-as-screen";
+import { ViewAsScreen, useViewAsCan } from "./view-as-screen";
 
 export function PreviewAsMemberPicker({ courseId, dirty }: { courseId: string; dirty?: boolean }) {
-  const { can } = useStaffAccess();
+  const allowed = useViewAsCan(VIEW_AS_PERMISSION);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<ProfileHit[]>([]);
@@ -28,7 +27,7 @@ export function PreviewAsMemberPicker({ courseId, dirty }: { courseId: string; d
     return () => window.clearTimeout(t);
   }, [q, open]);
 
-  if (!courseId || !can(VIEW_AS_PERMISSION)) return null;
+  if (!courseId || !allowed) return null;
 
   return (
     <div className="rounded-xl border border-dashed border-line p-2.5">

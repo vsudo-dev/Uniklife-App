@@ -70,8 +70,7 @@ import { AccountControlTab } from "./user-account-control";
 import { AdminNotesPanel } from "./admin-notes-panel";
 import { MemberMembershipPanel } from "./member-membership-panel";
 import { ActivityTimeline } from "./activity-timeline";
-import { useStaffAccess } from "./staff-access";
-import { ViewAsScreen } from "./view-as/view-as-screen";
+import { ViewAsScreen, useViewAsCan } from "./view-as/view-as-screen";
 import { VIEW_AS_PERMISSION } from "@/lib/view-as";
 
 const INR = (n: number) => `₹${(n || 0).toLocaleString("en-IN")}`;
@@ -149,7 +148,7 @@ export function UserDetail({
   const [bizTick, setBizTick] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const [editBiz, setEditBiz] = useState<UserBiz | null>(null);
-  const { can } = useStaffAccess();
+  const canViewAs = useViewAsCan(VIEW_AS_PERMISSION);
   const [viewAsOpen, setViewAsOpen] = useState(false);
 
   // Full admin view (posts, products, RFQs, payments, devices, subscription,
@@ -325,7 +324,7 @@ export function UserDetail({
       },
     },
     /* Read-only preview of the app as this member (0283) — never a real session. */
-    ...(can(VIEW_AS_PERMISSION) && user.id
+    ...(canViewAs && user.id
       ? [{ label: "Login as (view only)", icon: LogIn, on: () => setViewAsOpen(true) }]
       : []),
     { label: "Reset password", icon: KeyRound, on: () => toast("Password reset email — wire the auth admin API", "info") },

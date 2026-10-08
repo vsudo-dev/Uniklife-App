@@ -15,6 +15,7 @@
      Posting, commenting, messaging, reacting and paying stay impossible in both modes. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   BadgeCheck,
   Building2,
@@ -78,8 +79,7 @@ export function ViewAsScreen({
   adminUser?: AdminUser | null;
   onClose: () => void;
 }) {
-  const { can } = useStaffAccess();
-  const canEdit = can(EDIT_AS_PERMISSION);
+  const canEdit = useViewAsCan(EDIT_AS_PERMISSION);
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<TabId>(courseId ? "learning" : "profile");
   const [data, setData] = useState<ViewAsData | null>(null);
@@ -132,11 +132,18 @@ export function ViewAsScreen({
   };
 
   const name = data?.member.name || adminUser?.name || "member";
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
 
-  return (
+  /* Portalled to <body>: rendered in place (inside a table row) the fixed overlay was
+     trapped by an ancestor containing block and the table painted over it. z-[93] sits
+     above the admin drawers (90/91) and below Modal (95) and toasts (110), so the Edit
+     member modal and toasts still open on top of the preview. */
+  return createPortal(
     <div
       ref={rootRef}
-      className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-bg"
+      className="fixed inset-0 z-[93] isolate flex h-dvh w-screen flex-col overflow-hidden bg-bg text-ink"
       role="region"
       aria-label={`Viewing as ${name}`}
       onClickCapture={guard}
@@ -147,7 +154,7 @@ export function ViewAsScreen({
       <div
         data-viewas-allow
         className={cn(
-          "flex shrink-0 flex-wrap items-center gap-2 px-4 py-2.5 text-white shadow-lift",
+          "sticky top-0 z-10 flex w-full shrink-0 flex-wrap items-center gap-2 px-4 py-2.5 text-white shadow-lift",
           editing ? "bg-amber-600" : "bg-ink",
         )}
       >
@@ -229,7 +236,8 @@ export function ViewAsScreen({
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -255,7 +263,16 @@ function ProfileView({
     <div className="mx-auto max-w-3xl space-y-4">
       {/* Same hero as the member's own Profile screen, without its edit controls. */}
       <div className="card overflow-hidden p-0">
-        <div className="relative h-28 bg-gradient-to-br from-brand/25 via-ai/15 to-card-2 sm:h-36">
+        <div className="relative h-[7.5rem] sm:h-40">
+          {/* Same default cover as the member Profile screen. */}
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(120% 140% at 85% 0%, rgba(217,119,6,0.55) 0%, rgba(217,119,6,0) 55%), linear-gradient(135deg, #0B1B3F 0%, #13295C 55%, #1E3A8A 100%)",
+            }}
+          />
           {p.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={p.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
@@ -286,7 +303,7 @@ function ProfileView({
 
           <div className="mt-3 min-w-0">
             <h1 className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[1.35rem] leading-tight font-extrabold tracking-[-0.02em] sm:text-xl">
-              <span className="min-w-0 break-words">{p.name || "Your name"}</span>
+              <span className="min-w-0 break-words">{p.name}</span>
               {p.verified && <Verified className="size-[18px] shrink-0" />}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -299,9 +316,11 @@ function ProfileView({
                 </span>
               )}
             </div>
-            <p className="mt-1.5 text-[13px] leading-snug text-ink-2 sm:text-sm">
-              {[p.role, p.headline].filter(Boolean).join(" · ") || "Add your role and headline"}
-            </p>
+            {[p.role, p.headline].some(Boolean) && (
+              <p className="mt-1.5 text-[13px] leading-snug text-ink-2 sm:text-sm">
+                {[p.role, p.headline].filter(Boolean).join(" · ")}
+              </p>
+            )}
             {biz && (
               <span className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line/80 bg-card-2/50 py-1 pr-2.5 pl-1.5 text-[12px] font-bold text-ink">
                 <Avatar name={biz.name} src={biz.logoUrl} size={22} shape="squircle" />
@@ -344,7 +363,7 @@ function ProfileView({
       <div className="card p-4">
         <h3 className="text-sm font-bold">Learning</h3>
         {enrolled.length === 0 ? (
-          <p className="mt-2 text-[12px] text-ink-3">No courses yet — enroll from Learning.</p>
+          <p className="mt-2 text-[12px] text-ink-3">Not enrolled in any course.</p>
         ) : (
           <div className="mt-2 space-y-2">
             {enrolled.map((c) => (
@@ -836,8 +855,10 @@ export function ViewAsButton({
   courseId,
   className,
   label = "Login as (view only)",
+  labelClassName,
   variant = "outline",
 }: {
+  labelClassName?: string;
   userId?: string | null;
   adminUser?: AdminUser | null;
   courseId?: string | null;
@@ -845,15 +866,31 @@ export function ViewAsButton({
   label?: string;
   variant?: "outline" | "soft" | "primary";
 }) {
-  const { can } = useStaffAccess();
+  const allowed = useViewAsCan("users.view_as");
   const [open, setOpen] = useState(false);
-  if (!userId || !can("users.view_as")) return null;
+  if (!userId || !allowed) return null;
   return (
     <>
-      <button type="button" className={cn(btn(variant, "sm"), className)} onClick={() => setOpen(true)}>
-        <Eye className="size-3.5" /> {label}
+      <button
+        type="button"
+        className={cn(btn(variant, "sm"), "shrink-0 whitespace-nowrap", className)}
+        onClick={() => setOpen(true)}
+        title="View the app as this member (read-only)"
+        aria-label="Login as — view the app as this member (read-only)"
+      >
+        <Eye className="size-3.5 shrink-0" />
+        <span className={labelClassName}>{label}</span>
       </button>
       {open && <ViewAsScreen userId={userId} courseId={courseId} adminUser={adminUser} onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+/** Owner and super admin hold every permission (has_platform_permission short-circuits), so they
+    pass here regardless of the cached permission list — which may predate the 0283 keys. Everyone
+    else needs the key itself; the server checks again on every call. */
+export function useViewAsCan(key: string): boolean {
+  const { can, role } = useStaffAccess();
+  if (role && (role.key === "platform_owner" || role.key === "super_admin")) return true;
+  return can(key);
 }

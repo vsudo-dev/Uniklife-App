@@ -25,6 +25,14 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - **Course editor → "Preview as member…"**: pick a member and check exactly what they get for this course, lesson by lesson (uses the saved rules).
 - Profile tab is a faithful rebuild of the member's profile, not the live component (that component edits whoever is signed in and could overwrite the admin's own profile).
 
+### Fixed: Login as (owner testing on live)
+- **Preview didn't cover the page; the People table showed through on top and the banner was clipped to an eye icon.** The preview was rendered inside the table row, so its fixed positioning was trapped by an ancestor (most likely the button's press-scale transform). It now renders through a portal on `document.body`, full screen, above the admin drawers and below modals/toasts, with page scroll locked while open.
+- **Owner couldn't see the Edit switch.** Owners' permission lists are built at page load from `platform_permissions`; sessions opened before 0283 lacked the two new keys. A `useViewAsCan` hook now passes owners and super admins regardless (the server still checks every call).
+- **Actions column broke on every row** ("Login as (view only)" in four lines, icons shrunk to dots, the Inspect icon over "Courses", a stray dot). The cell had no no-wrap rule, so adding a fourth button squeezed everything. Now one line, buttons can't shrink, "Login as" + eye icon with a tooltip; icon-only below 1280px.
+- Profile tab no longer shows the member's own self-prompts ("Add your role and headline"); empty covers use the member profile's default brand cover.
+- Web deployed (Cloudflare version `2408a751-e753-421b-b879-243d74e9556c`). Not yet re-checked in a browser.
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx`, `frontend/src/components/admin/view-as/preview-as-member-picker.tsx`, `frontend/src/components/admin/users-admin.tsx`, `frontend/src/components/admin/user-detail.tsx`
+
 ### Changed: course access editor in plain words
 - "Who can see & join this course?" — **1. Which levels? 2. Which memberships? 3. Which batches?**, then **Also give it to a special programme?**, each with a one-line hint and ⓘ tooltips. Chips renamed to **Any level / Any membership / Any batch / None**.
 - **Common setups** one-tap presets: Everyone · Only certain batches · Only a special programme · Staff only (draft).

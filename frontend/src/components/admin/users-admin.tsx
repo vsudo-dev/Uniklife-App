@@ -1470,8 +1470,10 @@ export function UsersAdmin() {
                   </td>
 
                   {/* Row Actions */}
-                  <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1">
+                  <td className="w-px whitespace-nowrap px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                    {/* No wrap, no shrink: the cell sizes to its buttons. Below xl the
+                        Courses / Login as / Inspect labels collapse to icons (tooltips keep the names). */}
+                    <div className="flex flex-nowrap items-center justify-end gap-1 [&>button]:shrink-0">
                       {/* Fast Approve if pending */}
                       {u.status === "pending" && (
                         <button
@@ -1491,14 +1493,15 @@ export function UsersAdmin() {
                         className={cn(btn("soft", "sm"), "h-7 px-2 text-[11px] text-brand hover:bg-brand/10 font-bold")}
                         title="Manage course-wise LMS access"
                       >
-                        <GraduationCap className="size-3 text-brand" /> Courses
+                        <GraduationCap className="size-3 shrink-0 text-brand" /> <span className="hidden xl:inline">Courses</span>
                       </button>
 
                       {/* Read-only "Login as" preview (users.view_as only) */}
                       <ViewAsButton
                         userId={u.id}
                         adminUser={u}
-                        label="Login as (view only)"
+                        label="Login as"
+                        labelClassName="hidden xl:inline"
                         variant="soft"
                         className="h-7 px-2 text-[11px]"
                       />
@@ -1510,15 +1513,16 @@ export function UsersAdmin() {
                         className={cn(btn("soft", "sm"), "h-7 px-2 text-[11px]")}
                         title="Quick inspector drawer"
                       >
-                        <Eye className="size-3 text-brand" /> Inspect
+                        <Eye className="size-3 shrink-0 text-brand" /> <span className="hidden xl:inline">Inspect</span>
                       </button>
 
                       {/* Full Detail Link */}
                       <button
                         type="button"
                         onClick={() => setFullDetailUser(u)}
-                        className={cn(btn("ghost", "sm"), "size-7 p-0")}
+                        className={cn(btn("ghost", "sm"), "size-7 shrink-0 p-0")}
                         title="Open full 360° user profile"
+                        aria-label="Open full user profile"
                       >
                         <ArrowRight className="size-3.5 text-ink-3 hover:text-ink" />
                       </button>
