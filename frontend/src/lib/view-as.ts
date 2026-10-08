@@ -15,7 +15,10 @@ export const VIEW_AS_PERMISSION = "users.view_as";
 export const EDIT_AS_PERMISSION = "users.edit_as";
 
 export type ViewAsCourseBlock =
-  | "group" | "group_expired" | "none" | "level" | "tier" | "batch" | "access_expired" | "missing";
+  | "group" | "group_expired" | "none" | "level" | "tier" | "batch" | "access_expired" | "grant_expired" | "missing";
+
+/** Direct per-member access (0284). */
+export type ViewAsDirectGrant = { state: "active" | "expired"; validUntil: string | null; reason: string | null };
 
 export type ViewAsLesson = {
   lessonId: string;
@@ -40,7 +43,8 @@ export type ViewAsCourse = {
   progressPct: number;
   lockReasons: Record<string, number>;
   lessons: ViewAsLesson[] | null;
-  accessSource: ("level" | "membership" | "batch" | "programme")[];
+  accessSource: ("level" | "membership" | "batch" | "programme" | "direct")[];
+  directGrant: ViewAsDirectGrant | null;
   validUntil: string | null;
 };
 
@@ -178,6 +182,12 @@ function mapData(raw: J): ViewAsData {
           : null,
         accessSource: arr(r.access_source).map(s) as ViewAsCourse["accessSource"],
         validUntil: strOrNull(r.valid_until),
+        directGrant: r.direct_grant && typeof r.direct_grant === "object"
+          ? (() => {
+              const g = o(r.direct_grant);
+              return { state: g.state === "expired" ? "expired" : "active", validUntil: strOrNull(g.valid_until), reason: strOrNull(g.reason) } as ViewAsDirectGrant;
+            })()
+          : null,
       };
     }),
   };
@@ -219,6 +229,7 @@ export function blockCopy(block: ViewAsCourseBlock | null | undefined): string {
     case "tier": return "Not open to their membership";
     case "batch": return "Not open to their batch";
     case "access_expired": return "Their LMS access has ended";
+    case "grant_expired": return "Their direct access to this course has ended";
     default: return "";
   }
 }
@@ -228,6 +239,7 @@ export const ACCESS_SOURCE_LABEL: Record<string, string> = {
   membership: "Membership",
   batch: "Batch",
   programme: "Special programme",
+  direct: "Direct access",
 };
 
 export function fmtDate(iso: string | null | undefined): string {
@@ -235,4 +247,31 @@ export function fmtDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** "Give access now" (0284): direct access for one member, optionally enrolling them. Server
+    checks users.edit_as or learning.write and audit-logs old → new. */
+export async function grantCourseAccessNow(input: {
+  userId: string; courseId: string; validUntil?: string | null; reason?: string | null; enrol?: boolean;
+}): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  // A date picked as YYYY-MM-DD means "through the end of that day" in India.
+  const until = input.validUntil ? `${input.validUntil}T23:59:59+05:30` : null;
+  const { error } = await supabase.rpc("admin_grant_course_access", {
+    p_user: input.userId, p_course: input.courseId, p_valid_until: until,
+    p_reason: input.reason?.trim() || null, p_enrol: input.enrol !== false,
+  });
+  if (error) {
+    if (error.code === "42501") return { error: "You do not have permission to give course access." };
+    if (error.code === "PGRST202") return { error: "Direct access is not switched on yet (migration 0284 is not applied)." };
+    return { error: error.message || "Could not give access" };
+  }
+  return {};
+}
+
+export async function revokeCourseAccessNow(userId: string, courseId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error } = await supabase.rpc("admin_revoke_course_access", { p_user: userId, p_course: courseId });
+  if (error) return { error: error.code === "42501" ? "You do not have permission to remove course access." : error.message || "Could not remove access" };
+  return {};
 }

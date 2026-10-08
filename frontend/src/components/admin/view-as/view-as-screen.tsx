@@ -55,7 +55,9 @@ import {
   blockCopy,
   fetchViewAs,
   fmtDate,
+  grantCourseAccessNow,
   logViewAsEdit,
+  revokeCourseAccessNow,
   type ViewAsCourse,
   type ViewAsData,
 } from "@/lib/view-as";
@@ -476,7 +478,7 @@ function CourseGroup({
       <p className="mt-0.5 text-[11px] text-ink-3">{sub}</p>
       <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((c) => (
-          <div key={c.course.id} className={cn("flex flex-col gap-2", !c.visible && "opacity-70")}>
+          <div key={c.course.id} className="flex flex-col gap-2">
             <CourseCard
               course={c.course}
               enrolled={c.enrolled}
@@ -547,9 +549,18 @@ function LessonList({ lessons }: { lessons: NonNullable<ViewAsCourse["lessons"]>
   );
 }
 
+/* Edit-mode controls on one course card. No dead buttons:
+   - blocked (hidden or locked) -> "Give access now" (direct grant, 0284; enrols too)
+   - open to them, not enrolled -> "Grant enrolment"; enrolled -> "Remove enrolment"
+   - direct grant present -> chip + "Remove access" */
 function EnrolControl({ c, memberId, onChanged }: { c: ViewAsCourse; memberId: string; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
-  async function run() {
+  const [giving, setGiving] = useState(false);
+  const [until, setUntil] = useState("");
+  const [reason, setReason] = useState("");
+  const blocked = c.block !== null;
+
+  async function enrolToggle() {
     setBusy(true);
     const grant = !c.enrolled;
     const { error } = await invokeAdminOps({
@@ -564,17 +575,115 @@ function EnrolControl({ c, memberId, onChanged }: { c: ViewAsCourse; memberId: s
     toast(grant ? `Enrolled in ${c.course.title}` : `Removed from ${c.course.title}`, "success");
     onChanged();
   }
+
+  async function giveAccess() {
+    setBusy(true);
+    const { error } = await grantCourseAccessNow({
+      userId: memberId, courseId: c.course.id, validUntil: until || null, reason: reason || null, enrol: true,
+    });
+    setBusy(false);
+    if (error) return toast(error, "danger");
+    toast(`Access given to ${c.course.title}${until ? ` till ${fmtDate(until)}` : ""}`, "success");
+    setGiving(false);
+    setUntil("");
+    setReason("");
+    onChanged();
+  }
+
   return (
-    <div data-viewas-allow>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void run()}
-        className={cn(btn(c.enrolled ? "outline" : "primary", "sm"), "w-full")}
-      >
-        {busy ? <Loader2 className="size-3.5 animate-spin" /> : c.enrolled ? <Trash2 className="size-3.5" /> : <GraduationCap className="size-3.5" />}
-        {c.enrolled ? "Remove enrolment" : "Grant enrolment"}
+    <div data-viewas-allow className="space-y-1.5">
+      {c.directGrant && <DirectGrantChip c={c} memberId={memberId} onChanged={onChanged} />}
+
+      {blocked ? (
+        giving ? (
+          <div className="space-y-1.5 rounded-xl border border-line bg-card p-2.5">
+            <div className="text-[11px] font-semibold text-ink-3">Valid till</div>
+            <div className="flex gap-1.5">
+              <button type="button" className={btn(until ? "soft" : "primary", "sm")} onClick={() => setUntil("")}>
+                Never
+              </button>
+              <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className="input h-8 flex-1 text-[12px]" aria-label="Valid till" />
+            </div>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Reason (optional)" className="input h-8 w-full text-[12px]" />
+            <div className="flex gap-1.5">
+              <button type="button" className={cn(btn("primary", "sm"), "flex-1")} disabled={busy} onClick={() => void giveAccess()}>
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : null} Give access
+              </button>
+              <button type="button" className={btn("ghost", "sm")} disabled={busy} onClick={() => setGiving(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className={cn(btn("primary", "sm"), "w-full")} onClick={() => setGiving(true)}>
+            <GraduationCap className="size-3.5" /> Give access now
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void enrolToggle()}
+          className={cn(btn(c.enrolled ? "outline" : "primary", "sm"), "w-full")}
+        >
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : c.enrolled ? <Trash2 className="size-3.5" /> : <GraduationCap className="size-3.5" />}
+          {c.enrolled ? "Remove enrolment" : "Grant enrolment"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function DirectGrantChip({ c, memberId, onChanged }: { c: ViewAsCourse; memberId: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const g = c.directGrant;
+  if (!g) return null;
+  async function remove() {
+    setBusy(true);
+    const { error } = await revokeCourseAccessNow(memberId, c.course.id);
+    setBusy(false);
+    if (error) return toast(error, "danger");
+    toast(`Direct access to ${c.course.title} removed`, "success");
+    onChanged();
+  }
+  return (
+    <div data-viewas-allow className="flex items-center justify-between gap-2 rounded-lg bg-brand/10 px-2.5 py-1.5 text-[11.5px] font-semibold text-brand">
+      <span className="min-w-0 truncate">
+        Direct access · {g.validUntil ? `till ${fmtDate(g.validUntil)}` : "no end date"}
+        {g.state === "expired" ? " (ended)" : ""}
+      </span>
+      <button type="button" disabled={busy} onClick={() => void remove()} className="shrink-0 underline-offset-2 hover:underline">
+        Remove access
       </button>
+    </div>
+  );
+}
+
+function DirectGrantsCard({ data, editing, onChanged }: { data: ViewAsData; editing: boolean; onChanged: () => void }) {
+  const rows = data.courses.filter((c) => c.directGrant);
+  return (
+    <div className="card p-4">
+      <h3 className="text-sm font-bold">Direct course access</h3>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-[12px] text-ink-3">None. Use “Give access now” on a course in Learning while editing.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {rows.map((c) => (
+            <li key={c.course.id} className="space-y-1.5 rounded-xl border border-line p-2.5 text-[12.5px]">
+              <span className="block font-bold">{c.course.title}</span>
+              {c.directGrant?.reason && <span className="block text-[11px] text-ink-3">{c.directGrant.reason}</span>}
+              {editing ? (
+                <DirectGrantChip c={c} memberId={data.member.id} onChanged={onChanged} />
+              ) : (
+                <span className={cn("block text-[11px]", c.directGrant?.state === "expired" ? "text-danger" : "text-ink-3")}>
+                  Valid till {fmtDate(c.directGrant?.validUntil)}
+                  {c.directGrant?.state === "expired" ? " — ended" : ""}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -668,6 +777,7 @@ function AccessView({ data, editing, onChanged }: { data: ViewAsData; editing: b
       </div>
 
       <ProgrammesCard data={data} editing={editing} onChanged={onChanged} />
+      <DirectGrantsCard data={data} editing={editing} onChanged={onChanged} />
     </div>
   );
 }

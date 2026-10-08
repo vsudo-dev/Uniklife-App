@@ -15,7 +15,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-10-08 — Login as (view only / edit), plain-words course access editor
+## 2026-10-08 — Login as (view / edit), Give access now (0284), plain-words course access editor
 
 ### Added: "Login as (view only)" — see the app exactly as a member does
 - **User management → Login as (view only)** (users list rows and the user detail page; it replaces the old "Login as" quick action that only showed a toast). Opens a full-screen view of that member's **Profile, Learning, Events and Access** with a banner "Viewing as {name} — read-only preview" and Exit. Learning uses the real course cards grouped into *Has access* / *Visible but locked (with reason)* / *Hidden from them*, with the access source and valid-till.
@@ -24,6 +24,19 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - **Permissions:** `users.view_as` ("View app as a member (read-only)") and `users.edit_as` ("Edit a member while viewing as them"), both flagged dangerous so they are never part of a bundle. Owners and super admins have both; admins grant them to selected staff one by one in the role builder. Every Login-as opens an audit row (who viewed whom, when).
 - **Course editor → "Preview as member…"**: pick a member and check exactly what they get for this course, lesson by lesson (uses the saved rules).
 - Profile tab is a faithful rebuild of the member's profile, not the live component (that component edits whoever is signed in and could overwrite the admin's own profile).
+
+### Added: "Give access now" — direct course access for one member
+- In **Login as → Edit → Learning**, every hidden or locked course card has **Give access now**: choose valid till (never, or a date — end of that day IST) and an optional reason. The member is enrolled and every lesson opens immediately. Before, "Grant enrolment" alone could not help on batch- or programme-limited courses: the enrolment was created but the lessons stayed locked because the member was outside the batch.
+- Granted cards show **"Direct access · till …"** with **Remove access**; the Access tab lists every direct grant. Courses the member can already open keep working Grant / Remove enrolment buttons — no dead buttons.
+- Rule is now **(level AND membership AND batch) OR special programme OR an unexpired direct grant**, on web, mobile and in the database. An expired grant keeps the course visible but locked ("access expired"). Removing a grant keeps the enrolment row; the normal rules then decide access.
+- Only staff with `users.edit_as` or `learning.write` can grant or remove; every change is audit-logged with old → new.
+- Note: an admin set a special programme on **BOSS Offline** on 6 Oct, so it is now programme-only and no longer listed for signed-out visitors (expected; not caused by this change).
+
+### Database
+- `backend/supabase/migrations/0284_member_course_access.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback on live: ordinary member → 42501; batch-blocked member passes after a grant, gets all lessons open, can read the course and their own grant; past date → `grant_expired`; revoke → blocked again; anon has no execute or select, authenticated cannot write the table. Live checks after apply: anon call to `admin_grant_course_access` and anon select on `course_access_grants` both return 42501.
+- New table `course_access_grants` (RLS on, no write policies — RPC only); new `admin_grant_course_access`, `admin_revoke_course_access`, internal `course_grant_state` / `course_grant_visible`; grant added as an OR in `course_audience_block`, `p_course_read`, `lesson_access_state`, `course_curriculum`, `purchasable_catalog`, `ai_platform_search`, `course_restricted_stub`, `admin_view_as_member`.
+- **Web deployed** (Cloudflare version `76f67856-c283-4e57-84e8-8c1cdf57e56c`). Mobile mirror ships with the next app release.
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx`, `frontend/src/lib/view-as.ts`, `frontend/src/lib/my-membership.ts`, `frontend/src/lib/lms.ts`, `mobile/lib/my-membership.ts`, `mobile/lib/lms.ts`
 
 ### Fixed: Login as (owner testing on live)
 - **Preview didn't cover the page; the People table showed through on top and the banner was clipped to an eye icon.** The preview was rendered inside the table row, so its fixed positioning was trapped by an ancestor (most likely the button's press-scale transform). It now renders through a portal on `document.body`, full screen, above the admin drawers and below modals/toasts, with page scroll locked while open.

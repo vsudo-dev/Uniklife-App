@@ -91,11 +91,13 @@ export type LmsModule = {
  * enforces in Postgres on enrolment.
  */
 export function courseAllowsLevel(
-  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
+  course: { id?: string; audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
   level: JourneyKey | null | undefined,
   /** The member's membership + batch (+ unexpired programme ids). null = not known yet, which never blocks. */
-  membership?: { tierKey: string; batchId: string | null; groupIds?: string[] } | null,
+  membership?: { tierKey: string; batchId: string | null; groupIds?: string[]; grantedCourseIds?: string[] } | null,
 ): boolean {
+  // Migration 0284: a direct, unexpired per-member grant for this course always passes.
+  if (course.id && membership?.grantedCourseIds?.includes(course.id)) return true;
   // Migration 0282: access = (level AND membership AND batch) OR (in a selected special programme).
   if (membership && course.audienceGroups?.length && membership.groupIds?.some((g) => course.audienceGroups!.includes(g))) return true;
   if (course.audienceNone?.length) return !membership; // a rule is "No one": only programme members (unknown never blocks)
