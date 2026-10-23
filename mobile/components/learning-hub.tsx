@@ -1448,7 +1448,7 @@ function CertificateCard({
   function share() {
     haptic("selection");
     void Share.share({
-      message: `I earned a certificate for "${cert.courseTitle}" on Unikbiz. Credential ID: ${cert.verifyCode}`,
+      message: `I earned a certificate for "${cert.courseTitle}" on Uniklife. Credential ID: ${cert.verifyCode}`,
     }).catch(() => {});
   }
 

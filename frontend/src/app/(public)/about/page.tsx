@@ -249,8 +249,7 @@ export default async function AboutPage() {
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
           Uniklife (uniklife.com) is an Indian company and is unrelated to
           similarly spelled names elsewhere, including K-UNIK, a French design
-          and manufacturing business that closed in 2022. Uniklife is sometimes
-          written as &ldquo;Unik Biz&rdquo;.
+          and manufacturing business that closed in 2022.
         </p>
 
         {/* "Create a free account" sent people to /signup, which correctly
