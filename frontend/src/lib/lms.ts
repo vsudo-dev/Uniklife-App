@@ -876,8 +876,9 @@ export async function updateLesson(
   if (patch.bodyMd != null) fields.body_md = patch.bodyMd;
   if (patch.isPreview != null) fields.is_preview = patch.isPreview;
   if (patch.position != null) fields.position = patch.position;
-  const { error } = await supabase.from("lessons").update(fields).eq("id", id);
-  return !error;
+  // .select("id") so a write that RLS filtered out (0 rows, no error) is reported as a failure, not a success.
+  const { data, error } = await supabase.from("lessons").update(fields).eq("id", id).select("id");
+  return !error && (data?.length ?? 0) > 0;
 }
 
 export async function deleteLesson(id: string): Promise<boolean> {

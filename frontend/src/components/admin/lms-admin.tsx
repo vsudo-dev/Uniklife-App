@@ -47,7 +47,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Field, Modal } from "@/components/ui/modal";
 import { GoogleDriveDialog, type DriveChoice } from "./google-drive-dialog";
 import { useStaffAccess } from "./staff-access";
-import { DRIVE_BUSY_BADGE, driveFileIdFromUrl, driveLessonUrl, durationLabel } from "@/lib/google-drive";
+import { DRIVE_BUSY_BADGE, driveFileIdFromUrl, lessonVideoPatch, mergeVideoPatch } from "@/lib/google-drive";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
@@ -1108,6 +1108,7 @@ function CourseEditor({
             setActiveLesson(null);
             await reload(true);
           }}
+          onVideoSaved={() => void reload(true)}
           onDelete={async () => {
             await deleteLesson(activeLesson.id);
             setActiveLesson(null);
@@ -4078,6 +4079,7 @@ function LessonEditorModal({
   courseTitle,
   onClose,
   onSaved,
+  onVideoSaved,
   onDelete,
   onPreview,
   onOpenAiDesc,
@@ -4088,6 +4090,8 @@ function LessonEditorModal({
   courseTitle?: string;
   onClose: () => void;
   onSaved: () => void;
+  /** The video was saved to the row from the Drive dialog; refresh the list behind the modal without closing it. */
+  onVideoSaved: () => void;
   onDelete: () => void;
   onPreview: () => void;
   onOpenAiDesc: () => void;
@@ -4110,20 +4114,30 @@ function LessonEditorModal({
   const staffAccess = useStaffAccess();
   const canDrive = staffAccess.can("drive.manage") || staffAccess.role?.key === "platform_owner" || staffAccess.role?.key === "super_admin";
 
-  function applyDriveChoice(c: DriveChoice) {
-    if (c.kind === "drive") {
-      setContentUrl(driveLessonUrl(c.fileId));
-      setProvider("gdrive");
-      if (c.link !== "anyone") toast("Linked. Members can only play it once it is shared as anyone-with-the-link.", "info");
-    } else {
-      setContentUrl(c.url);
-      setProvider("upload");
+  /* A Drive pick / finished R2 copy is saved to the lesson row IMMEDIATELY (not just into this modal's draft), so
+     closing the modal can never lose it. Only the video columns are written, then the draft is merged, so the later
+     "Save Episode" re-sends the same video and unsaved typing in other fields is neither lost nor clobbered. */
+  async function applyDriveChoice(c: DriveChoice): Promise<boolean> {
+    const patch = lessonVideoPatch(c, { title });
+    const ok = await updateLesson(lesson.id, {
+      type: patch.type, contentUrl: patch.contentUrl, videoProvider: patch.videoProvider, durationLabel: patch.durationLabel,
+      ...(patch.title ? { title: patch.title } : {}),
+    });
+    if (!ok) {
+      toast("Couldn't save the video to this lesson. You may not have permission to edit this course.", "danger");
+      return false;
     }
+    const m = mergeVideoPatch({ title, type: type as string, contentUrl, provider: provider as string, duration }, patch);
+    setType(m.type as LessonType);
+    setContentUrl(m.contentUrl);
+    setProvider(m.provider as VideoProvider);
+    setDuration(m.duration);
+    setTitle(m.title);
     setManualOverride(true);
-    const dur = durationLabel(c.durationMs);
-    if (dur) setDuration(dur);
-    if (!title.trim()) setTitle(c.name.replace(/.[^.]+$/, ""));
-    toast(c.kind === "drive" ? "Google Drive video linked" : "Copied to R2 and linked", "success");
+    setDurHint(null);
+    toast("Video saved to lesson", "success");
+    onVideoSaved();
+    return true;
   }
 
   const detected = useMemo(() => {
@@ -4181,7 +4195,7 @@ function LessonEditorModal({
       isPreview,
     });
     setSaving(false);
-    if (!ok) toast("Could not save lesson", "danger");
+    if (!ok) toast("Could not save lesson — you may not have permission to edit this course.", "danger");
     else {
       toast("Lesson saved", "success");
       onSaved();
@@ -4263,11 +4277,11 @@ function LessonEditorModal({
             />
           </Field>
 
-          {driveFileIdFromUrl(contentUrl) && (
+          {provider === "gdrive" && driveFileIdFromUrl(contentUrl) && (
             <p className="rounded-lg bg-card px-2.5 py-1.5 text-[11px] text-ink-3 ring-1 ring-line">
               <b className="text-ink-2">{DRIVE_BUSY_BADGE}.</b> Members need no Google login, but the file must be shared as
-              &ldquo;anyone with the link&rdquo;. Linked file id: <code>{driveFileIdFromUrl(contentUrl)}</code>. For big audiences,
-              re-open &ldquo;Pick from Google Drive&rdquo; and import a copy to R2.
+              &ldquo;anyone with the link&rdquo;. Linked file id: <code>{driveFileIdFromUrl(contentUrl)}</code>. This lesson uses Google&apos;s Drive player. For
+              our own player (recommended), re-open &ldquo;Pick from Google Drive&rdquo; and copy the video to R2.
             </p>
           )}
 

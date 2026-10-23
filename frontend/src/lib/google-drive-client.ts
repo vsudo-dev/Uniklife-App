@@ -215,20 +215,35 @@ function loadPicker(): Promise<void> {
   return pickerLoad;
 }
 
+const VIDEO_MIMES = "video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,video/x-msvideo,video/mpeg,video/3gpp";
+
+/** GOOGLE_PICKER_APP_ID must be the Google Cloud PROJECT NUMBER (digits). With a wrong id the Picker still opens but its
+    "Select" button does nothing / the picked file is not granted to this app (drive.file). */
+export const isPickerAppId = (v: string | undefined | null) => /^d{6,}$/.test(String(v ?? "").trim());
+
 /** Opens Google's own picker (search + browse) restricted to videos; resolves with the picked file id/name or null. */
 export async function openDrivePicker(cfg: { api_key: string; app_id: string }): Promise<{ id: string; name: string } | null> {
   const { access_token } = await driveCall<{ access_token: string }>("picker_token");
   await loadPicker();
-  const g = window.google!.picker!;
+  const g = window.google?.picker;
+  if (!g?.PickerBuilder) throw new DriveError("network", "Google Picker didn't load. Check your connection and try again.");
   return new Promise((resolve) => {
-    const view = new g.DocsView(g.ViewId.DOCS_VIDEOS).setIncludeFolders(true).setSelectFolderEnabled(false);
+    const videos = new g.DocsView(g.ViewId.DOCS_VIDEOS).setIncludeFolders(true).setSelectFolderEnabled(false);
+    const myDrive = new g.DocsView(g.ViewId.DOCS).setParent("root").setIncludeFolders(true).setSelectFolderEnabled(false).setMimeTypes(VIDEO_MIMES);
+    const shared = new g.DocsView(g.ViewId.DOCS_VIDEOS).setOwnedByMe(false).setIncludeFolders(true).setSelectFolderEnabled(false);
     const picker = new g.PickerBuilder()
-      .addView(view)
-      .addView(new g.DocsView(g.ViewId.DOCS_VIDEOS).setOwnedByMe(false))
+      .addView(videos)
+      .addView(myDrive)
+      .addView(shared)
+      .setTitle("Choose a lesson video")
       .setOAuthToken(access_token)
       .setDeveloperKey(cfg.api_key)
-      .setAppId(cfg.app_id)
-      .setCallback((d: { action: string; docs?: { id: string; name: string }[] }) => {
+      .setAppId(cfg.app_id.trim())
+      .setOrigin(window.location.protocol + "//" + window.location.host)
+      .setLocale("en")
+      .setSize(1051, 650)
+      .setMaxItems(1)
+      .setCallback((d: { action: string; docs?: { id: string; name: string; mimeType?: string }[] }) => {
         if (d.action === g.Action.PICKED && d.docs?.[0]) resolve({ id: d.docs[0].id, name: d.docs[0].name });
         else if (d.action === g.Action.CANCEL) resolve(null);
       })

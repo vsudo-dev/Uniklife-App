@@ -11,10 +11,10 @@ import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
-  DRIVE_BUSY_BADGE, SHARE_CONFIRM_COPY, durationLabel, formatBytes, validateUploadFile, DEFAULT_CHUNK, type DriveFile,
+  DRIVE_BUSY_BADGE, SHARE_CONFIRM_COPY, durationLabel, formatBytes, formatBytesOr0, copyPercent, copySpeed, isRetryableStepError, validateUploadFile, DEFAULT_CHUNK, type DriveFile,
 } from "@/lib/google-drive";
 import {
-  cachedSearch, clearDriveCache, driveCall, DriveError, openDrivePicker, resumableUpload,
+  cachedSearch, clearDriveCache, driveCall, DriveError, isPickerAppId, openDrivePicker, resumableUpload,
   type DriveStatus, type ImportJob, type UploadHandle,
 } from "@/lib/google-drive-client";
 
@@ -29,12 +29,13 @@ export type DriveChoice =
 
 const errMsg = (e: unknown) => (e instanceof DriveError ? e.message : e instanceof Error ? e.message : "Something went wrong.");
 
-export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onClose: () => void; onUse: (c: DriveChoice) => void }) {
+export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onClose: () => void; onUse: (c: DriveChoice) => Promise<boolean | void> | boolean | void }) {
   const [status, setStatus] = useState<DriveStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<"browse" | "upload">("browse");
   const [chosen, setChosen] = useState<DriveFile | null>(null);
+  const [resume, setResume] = useState<ImportJob | null>(null);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -50,9 +51,18 @@ export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onC
   useEffect(() => {
     if (open) {
       setChosen(null);
+      setResume(null);
       void loadStatus();
     }
   }, [open, loadStatus]);
+
+  // A copy still running when the window/lesson was closed: offer to carry on.
+  useEffect(() => {
+    if (!open || !status?.connected || !status.import_ready) return;
+    let off = false;
+    driveCall<{ job: ImportJob | null }>("import_active", {}).then((r) => { if (!off) setResume(r.job); }).catch(() => {});
+    return () => { off = true; };
+  }, [open, status?.connected, status?.import_ready]);
 
   // The OAuth popup tells us when it is done.
   useEffect(() => {
@@ -100,7 +110,7 @@ export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onC
       open={open}
       onClose={onClose}
       title="Google Drive"
-      sub="Search, upload and link videos to this lesson"
+      sub="Pick a video; it is copied into our storage and plays in the platform player"
       size="lg"
       layer="nested"
     >
@@ -139,10 +149,8 @@ export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onC
             file={chosen}
             status={status}
             onBack={() => setChosen(null)}
-            onUse={(c) => {
-              onUse(c);
-              onClose();
-            }}
+            onUse={onUse}
+            onClose={onClose}
             onReconnect={() => void loadStatus()}
           />
         ) : (
@@ -151,6 +159,12 @@ export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onC
               <span className="inline-flex items-center gap-1 rounded-full bg-learn/10 px-2 py-0.5 font-bold text-learn"><Check className="size-3" /> {status.email || "Connected"}</span>
               <button className="font-semibold text-brand hover:underline" onClick={() => void disconnect()}>Disconnect</button>
             </div>
+            {resume && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/5 p-3 text-[12.5px] text-ink-2">
+                <span className="min-w-0 flex-1">Still copying: <b className="text-ink">{resume.name.trim()}</b> ({copyPercent(resume)}%).</span>
+                <button className={btn("primary", "sm")} onClick={() => setChosen({ id: resume.file_id, name: resume.name, mimeType: "video/mp4", isFolder: false, size: String(resume.size_bytes), link: "unknown" })}>Resume copy</button>
+              </div>
+            )}
             <div className="flex gap-1 rounded-xl bg-card-2 p-1">
               {([["browse", status.mode === "picker" ? "Pick with Google" : "Browse Drive"], ["upload", "Upload to Google Drive"]] as const).map(([id, label]) => (
                 <button
@@ -313,14 +327,19 @@ function BrowsePane({ onPick, onReconnect }: { onPick: (f: DriveFile) => void; o
 function PickerPane({ status, onPick }: { status: DriveStatus; onPick: (f: DriveFile) => void }) {
   const [busy, setBusy] = useState(false);
   const missing = !status.picker?.api_key || !status.picker?.app_id;
+  const badAppId = !missing && !isPickerAppId(status.picker?.app_id);
   async function open() {
     setBusy(true);
     try {
       const p = await openDrivePicker(status.picker!);
       if (!p) return;
       // The picked file is now accessible to the app (drive.file), so we can read its real sharing state.
-      const { file } = await driveCall<{ file: DriveFile }>("get_file", { file_id: p.id });
-      onPick(file);
+      try {
+        const { file } = await driveCall<{ file: DriveFile }>("get_file", { file_id: p.id });
+        onPick(file);
+      } catch {
+        throw new DriveError("forbidden", "Google didn't give this app access to that file. Make sure GOOGLE_PICKER_APP_ID is the Google Cloud project number, then pick the file again.");
+      }
     } catch (e) {
       toast(errMsg(e), "danger");
     } finally {
@@ -331,9 +350,11 @@ function PickerPane({ status, onPick }: { status: DriveStatus; onPick: (f: Drive
     <div className="space-y-2 rounded-2xl border border-line bg-card-2/50 p-4 text-sm text-ink-2">
       <p>Google&apos;s own search and browse window opens. This app can only see the files you pick (or upload here) — nothing else in your Drive.</p>
       {missing && <Notice tone="warn">Picker needs GOOGLE_PICKER_API_KEY and GOOGLE_PICKER_APP_ID (see the setup guide).</Notice>}
+      {badAppId && <Notice tone="warn">GOOGLE_PICKER_APP_ID should be the numeric Google Cloud project number. A wrong value makes the Picker&apos;s Select button do nothing.</Notice>}
       <button className={btn("primary", "md")} disabled={busy || missing} onClick={() => void open()}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Open Google Drive picker
       </button>
+      <p className="text-[11px] text-ink-3">Thumbnails missing in Google&apos;s window? Allow third-party cookies for google.com, or stay signed in to only one Google account in this browser.</p>
     </div>
   );
 }
@@ -451,22 +472,33 @@ function UploadPane({ onUploaded, onReconnect }: { onUploaded: (f: DriveFile) =>
 }
 
 /* ------------------------------------------------------------------------------------ review */
+/* Default path: the picked Drive video is copied to Cloudflare R2 automatically and, when the copy finishes, the lesson
+   is switched to the R2 file (the same "upload" provider + URL a normal upload stores) so OUR player plays it. The
+   lesson keeps its previous video until then. Google's own Drive player is an explicit, secondary escape hatch. */
 function ReviewPane({
-  file, status, onBack, onUse, onReconnect,
-}: { file: DriveFile; status: DriveStatus; onBack: () => void; onUse: (c: DriveChoice) => void; onReconnect: () => void }) {
+  file, status, onBack, onUse, onClose, onReconnect,
+}: { file: DriveFile; status: DriveStatus; onBack: () => void; onUse: (c: DriveChoice) => Promise<boolean | void> | boolean | void; onClose: () => void; onReconnect: () => void }) {
   const [f, setF] = useState(file);
   const [checking, setChecking] = useState(true);
   const [sharing, setSharing] = useState(false);
   const [job, setJob] = useState<ImportJob | null>(null);
+  const [phase, setPhase] = useState<"probing" | "none" | "running" | "done" | "failed">(status.import_ready ? "probing" : "none");
+  const [stepping, setStepping] = useState(false);
+  const [adopting, setAdopting] = useState(false);
+  const [adopted, setAdopted] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [showDrive, setShowDrive] = useState(false);
+  const [, tick] = useState(0);
   const alive = useRef(true);
-  const stop = useRef(false);
+  const runId = useRef(0);
+  const sample = useRef<{ bytes: number; ms: number } | null>(null);
+  const cleanName = f.name.trim();
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      stop.current = true;
+      runId.current++; // stop stepping; the server job stays "running" so reopening resumes it (no cancel here)
     };
   }, []);
 
@@ -479,10 +511,117 @@ function ReviewPane({
     return () => ac.abort();
   }, [file]);
 
+  const adopt = useCallback(async (j: ImportJob) => {
+    if (!j.final_url) return;
+    setAdopting(true);
+    setErr(null);
+    try {
+      const ok = await onUse({ kind: "r2", url: j.final_url, name: f.name, durationMs: f.durationMs });
+      if (!alive.current) return;
+      if (ok === false) setErr("Couldn't save the copied video to the lesson. Try “Use the copied video” again.");
+      else setAdopted(true);
+    } finally {
+      if (alive.current) setAdopting(false);
+    }
+  }, [onUse, f.name, f.durationMs]);
+
+  /** Steps a running job to the end: one 8 MiB part per call, so the bar moves every few seconds. */
+  const run = useCallback(async (start: ImportJob, autoAdopt: boolean) => {
+    const id = ++runId.current;
+    const live = () => alive.current && runId.current === id;
+    let j = start;
+    setJob(j);
+    setPhase("running");
+    setErr(null);
+    sample.current = { bytes: j.copied_bytes, ms: Date.now() };
+    let fails = 0;
+    try {
+      while (j.status === "running" && live()) {
+        try {
+          setStepping(true);
+          const r = await driveCall<{ job: ImportJob; conflict?: boolean }>("import_step", { job_id: j.id });
+          j = r.job;
+          if (!live()) return;
+          setJob(j);
+          if (r.conflict) await new Promise((res) => setTimeout(res, 1500)); // another tab is stepping the same job
+          fails = 0;
+        } catch (e) {
+          if ((e as Error)?.name === "AbortError" || !live()) return;
+          const code = e instanceof DriveError ? e.code : undefined;
+          if (++fails > 5 || !isRetryableStepError(code)) throw e;
+          await new Promise((res) => setTimeout(res, 1500 * fails));
+        }
+      }
+      if (!live()) return;
+      setStepping(false);
+      if (j.status === "done" && j.final_url) {
+        setPhase("done");
+        if (autoAdopt) await adopt(j);
+      } else {
+        setPhase("failed");
+        setErr(j.status === "cancelled" ? "The copy was cancelled." : "The copy didn't finish. Retry to continue.");
+      }
+    } catch (e) {
+      if (!live()) return;
+      setStepping(false);
+      setPhase("failed");
+      setErr(errMsg(e));
+    }
+  }, [adopt]);
+
+  const begin = useCallback(async () => {
+    setErr(null);
+    setPhase("running");
+    try {
+      const { job: j } = await driveCall<{ job: ImportJob }>("import_start", { file_id: file.id });
+      if (!alive.current) return;
+      if (j.status === "done" && j.final_url) { setJob(j); setPhase("done"); return; }
+      void run(j, true);
+    } catch (e) {
+      if (!alive.current) return;
+      setPhase("failed");
+      setErr(errMsg(e));
+    }
+  }, [file.id, run]);
+
+  // On open: resume a running copy of this file, offer a finished one, otherwise start copying right away.
+  useEffect(() => {
+    if (!status.import_ready) return;
+    let cancelled = false;
+    (async () => {
+      let active: ImportJob | null = null;
+      try {
+        active = (await driveCall<{ job: ImportJob | null }>("import_active", { file_id: file.id })).job;
+      } catch { /* older function build without import_active: just start */ }
+      if (cancelled || !alive.current) return;
+      if (active?.status === "done" && active.final_url) { setJob(active); setPhase("done"); return; }
+      if (active?.status === "running") { void run(active, true); return; }
+      void begin();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file.id, status.import_ready]);
+
+  // Re-render once a second while copying so speed / ETA stay fresh between steps.
+  useEffect(() => {
+    if (phase !== "running") return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  async function stopCopy() {
+    runId.current++;
+    setStepping(false);
+    const id = job?.id;
+    setPhase("failed");
+    setErr("Copy stopped.");
+    if (id) await driveCall("import_cancel", { job_id: id }).catch(() => {});
+  }
+
   async function makePublic() {
     const ok = await confirmDialog({
       title: "Let anyone with the link watch this video?",
-      description: `“${f.name}” will become viewable by anyone who has the link — members don't need a Google account. ${SHARE_CONFIRM_COPY}`,
+      description: `“${cleanName}” will become viewable by anyone who has the link — members don't need a Google account. ${SHARE_CONFIRM_COPY}`,
       confirmLabel: "Make viewable by anyone with the link",
       tone: "warning",
     });
@@ -499,101 +638,111 @@ function ReviewPane({
     setSharing(false);
   }
 
-  async function importToR2() {
-    setErr(null);
-    stop.current = false;
-    try {
-      let { job: j } = await driveCall<{ job: ImportJob }>("import_start", { file_id: f.id });
-      setJob(j);
-      let fails = 0;
-      while (j.status === "running" && !stop.current) {
-        try {
-          ({ job: j } = await driveCall<{ job: ImportJob }>("import_step", { job_id: j.id }));
-          fails = 0;
-          if (alive.current) setJob(j);
-        } catch (e) {
-          if (++fails > 5 || (e instanceof DriveError && !["rate_limited", "network"].includes(e.code))) throw e;
-          await new Promise((r) => setTimeout(r, 1500 * fails));
-        }
-      }
-      if (stop.current) {
-        await driveCall("import_cancel", { job_id: j.id }).catch(() => {});
-        return;
-      }
-      if (j.status === "done" && j.final_url) onUse({ kind: "r2", url: j.final_url, name: f.name, durationMs: f.durationMs });
-      else setErr("The copy didn't finish. Try again.");
-    } catch (e) {
-      if (alive.current) setErr(errMsg(e));
-    }
-  }
-
-  const importing = job?.status === "running";
-  const pct = job ? Math.round((job.copied_bytes / job.size_bytes) * 100) : 0;
+  const copying = phase === "running";
+  const pct = copyPercent(job);
+  const size = job?.size_bytes ?? (Number(f.size) || 0);
+  const sp = job && sample.current ? copySpeed(sample.current.bytes, sample.current.ms, job.copied_bytes, Date.now(), job.size_bytes) : null;
 
   return (
     <div className="space-y-3">
-      <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={onBack} disabled={importing}><ArrowLeft className="size-3.5" /> Back</button>
+      <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={onBack} disabled={copying}><ArrowLeft className="size-3.5" /> Pick a different video</button>
       <div className="flex gap-3 rounded-2xl border border-line bg-card-2/50 p-3">
         <span className="grid h-16 w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-black/80 text-white/60">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {f.thumbnailLink ? <img src={f.thumbnailLink} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : <Video className="size-6" />}
         </span>
         <div className="min-w-0 text-[12.5px]">
-          <p className="truncate text-sm font-bold text-ink">{f.name}</p>
+          <p className="truncate text-sm font-bold text-ink">{cleanName}</p>
           <p className="text-ink-3">{[durationLabel(f.durationMs), formatBytes(f.size), f.owner].filter(Boolean).join(" · ")}</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {checking ? <span className="text-[11px] text-ink-3">Checking sharing…</span> : <LinkBadge link={f.link} />}
-            <span className="rounded-full bg-card px-2 py-0.5 text-[10px] font-bold text-ink-3 ring-1 ring-line">{DRIVE_BUSY_BADGE}</span>
-          </div>
         </div>
       </div>
 
-      {!checking && f.link !== "anyone" && (
-        <Notice tone="warn" action={
-          <button className={cn(btn("soft", "sm"), "shrink-0")} disabled={sharing} onClick={() => void makePublic()}>
-            {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Globe className="size-3.5" />} Make viewable
-          </button>
-        }>
-          Members can only play a Drive video if it&apos;s shared as &ldquo;anyone with the link can view&rdquo;; otherwise Google asks them to sign in.
-          We&apos;ll only change sharing after you confirm.
-        </Notice>
-      )}
-
-      <p className="rounded-xl bg-card-2 p-3 text-[11.5px] text-ink-3">
-        <b className="text-ink-2">Large audience?</b> Google limits how many people can watch or download one Drive file
-        (&ldquo;too many users have viewed this file&rdquo;). For popular lessons, <b>import a copy to Cloudflare R2</b> so playback never depends on Drive.
-        Drive links aren&apos;t DRM — for protected content use the secure lesson video.
-      </p>
-
-      {job && (
-        <div>
-          <div className="h-2 overflow-hidden rounded-full bg-card-2"><div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} /></div>
-          <p className="mt-1 text-[11.5px] text-ink-3">Copying to R2… {pct}% ({formatBytes(job.copied_bytes)} of {formatBytes(job.size_bytes)}). Keep this window open; it resumes if interrupted.</p>
+      {adopted ? (
+        <div className="space-y-2 rounded-2xl border border-learn/30 bg-learn/10 p-3 text-[12.5px] text-ink-2">
+          <p className="flex items-center gap-1.5 font-bold text-learn"><Check className="size-4" /> Video saved to the lesson</p>
+          <p>The lesson now plays this video with the platform player, like any uploaded video.</p>
+          <button className={btn("primary", "md")} onClick={onClose}>Done</button>
         </div>
-      )}
+      ) : phase === "done" && job ? (
+        <div className="space-y-2 rounded-2xl border border-line bg-card-2/50 p-3 text-[12.5px] text-ink-2">
+          <p className="flex items-center gap-1.5 font-bold text-ink"><Check className="size-4 text-learn" /> Copied to Cloudflare R2 ({formatBytesOr0(job.size_bytes)})</p>
+          <div className="flex flex-wrap gap-2">
+            <button className={btn("primary", "md")} disabled={adopting} onClick={() => void adopt(job)}>
+              {adopting ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Use the copied video
+            </button>
+            <button className={btn("ghost", "md")} disabled={adopting} onClick={() => void begin()}>Copy again</button>
+          </div>
+        </div>
+      ) : phase === "probing" ? (
+        <p className="flex items-center gap-2 text-sm text-ink-3"><Loader2 className="size-4 animate-spin" /> Checking for an earlier copy&hellip;</p>
+      ) : copying || (phase === "failed" && job) ? (
+        <div className="space-y-1.5 rounded-2xl border border-line bg-card-2/50 p-3">
+          <p className="text-[12.5px] font-bold text-ink">{copying ? "Preparing video…" : "Copy interrupted"}</p>
+          <div className="h-2 overflow-hidden rounded-full bg-card">
+            <div className={cn("h-full bg-brand transition-all duration-500", copying && stepping && "animate-pulse")} style={{ width: `${pct}%` }} />
+          </div>
+          <p className="text-[11.5px] text-ink-3">
+            {pct}% &middot; {formatBytesOr0(job?.copied_bytes)} of {formatBytesOr0(size)}
+            {sp ? ` · ${sp.speed} · about ${sp.eta} left` : ""}
+          </p>
+          <p className="text-[11px] text-ink-3">
+            This copies the video into our own storage so the lesson plays in the platform player. Keep this window open; the lesson
+            switches automatically when it finishes, and its current video stays until then. If you close it, reopen to continue.
+          </p>
+        </div>
+      ) : null}
+
       {err && (
-        <Notice tone="danger" action={/Reconnect/i.test(err) ? <button className={btn("soft", "sm")} onClick={onReconnect}>Reconnect</button> : undefined}>{err}</Notice>
+        <Notice tone="danger" action={
+          /Reconnect/i.test(err) ? <button className={btn("soft", "sm")} onClick={onReconnect}>Reconnect</button>
+          : phase === "failed" ? <button className={btn("soft", "sm")} onClick={() => (job && job.status === "running" ? void run(job, true) : void begin())}><RefreshCw className="size-3" /> Retry</button>
+          : undefined
+        }>{err}</Notice>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button
-          className={btn("primary", "md")}
-          disabled={importing}
-          onClick={() => onUse({ kind: "drive", fileId: f.id, name: f.name, durationMs: f.durationMs, link: f.link })}
-        >
-          <Check className="size-4" /> Play from Drive
-        </button>
-        {status.import_ready ? (
-          importing ? (
-            <button className={btn("ghost", "md")} onClick={() => { stop.current = true; }}><X className="size-4" /> Stop copy</button>
-          ) : (
-            <button className={btn("soft", "md")} onClick={() => void importToR2()}><ExternalLink className="size-4" /> Import to Cloudflare R2 (recommended for big audiences)</button>
-          )
-        ) : (
-          <span className="self-center text-[11px] text-ink-3">R2 import needs Cloudflare R2 configured in Admin → Storage.</span>
+        {copying && <button className={btn("ghost", "md")} onClick={() => void stopCopy()}><X className="size-4" /> Stop copy</button>}
+        {!status.import_ready && (
+          <span className="self-center text-[11px] text-ink-3">Copying to R2 needs Cloudflare R2 configured in Admin &rarr; Storage.</span>
         )}
       </div>
+
+      {!adopted && (
+        <div className="rounded-xl border border-line bg-card-2/40 p-3 text-[11.5px] text-ink-3">
+          {!showDrive ? (
+            <button className="font-semibold text-brand hover:underline" onClick={() => setShowDrive(true)}>
+              Use Google&apos;s Drive player instead (for very large files)
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <p>
+                <b className="text-ink-2">Large audience?</b>{" "}
+                Google limits how many people can watch one Drive file. {DRIVE_BUSY_BADGE}. Drive links aren&apos;t DRM; for protected content use the secure lesson video.
+              </p>
+              {!checking && <LinkBadge link={f.link} />}
+              {!checking && f.link !== "anyone" && (
+                <Notice tone="warn" action={
+                  <button className={cn(btn("soft", "sm"), "shrink-0")} disabled={sharing} onClick={() => void makePublic()}>
+                    {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Globe className="size-3.5" />} Make viewable
+                  </button>
+                }>
+                  Members can only play a Drive video shared as &ldquo;anyone with the link can view&rdquo;. Sharing only changes after you confirm.
+                </Notice>
+              )}
+              <button
+                className={btn("soft", "md")}
+                disabled={copying}
+                onClick={async () => {
+                  const ok = await onUse({ kind: "drive", fileId: f.id, name: f.name, durationMs: f.durationMs, link: f.link });
+                  if (ok !== false && alive.current) setAdopted(true);
+                }}
+              >
+                <ExternalLink className="size-4" /> Use Google&apos;s Drive player
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
-

@@ -93,3 +93,62 @@ describe("drive helpers", () => {
     expect(allowedOrigin("https://app.com", ["https://app.com"])).toBe("https://app.com");
   });
 });
+
+import { copyPercent, copySpeed, formatBytesOr0, formatEta, isRetryableStepError } from "./google-drive";
+
+describe("copy progress", () => {
+  it("computes a safe percent", () => {
+    expect(copyPercent(null)).toBe(0);
+    expect(copyPercent({ size_bytes: 100, copied_bytes: 0 })).toBe(0);
+    expect(copyPercent({ size_bytes: 104626782, copied_bytes: 100663296 })).toBe(96);
+    expect(copyPercent({ size_bytes: 100, copied_bytes: 250 })).toBe(100);
+    expect(copyPercent({ size_bytes: 0, copied_bytes: 5 })).toBe(0);
+  });
+  it("never renders a blank byte count", () => {
+    expect(formatBytesOr0(0)).toBe("0 B");
+    expect(formatBytesOr0(8 * 1024 * 1024)).toBe("8.0 MB");
+  });
+  it("formats eta and speed", () => {
+    expect(formatEta(5)).toBe("5 s");
+    expect(formatEta(150)).toBe("3 min");
+    expect(formatEta(3900)).toBe("1 hr 5 min");
+    expect(copySpeed(0, 0, 0, 5000, 100)).toBeNull();
+    const s = copySpeed(0, 0, 10 * 1024 * 1024, 10_000, 100 * 1024 * 1024)!;
+    expect(s.speed).toBe("1.0 MB/s");
+    expect(s.eta).toBe("90 s".replace("90 s", "2 min")); // 90 s rounds to 2 min
+  });
+  it("retries transient step errors only", () => {
+    expect(isRetryableStepError("google_error")).toBe(true);
+    expect(isRetryableStepError("reconnect_required")).toBe(false);
+    expect(isRetryableStepError(undefined)).toBe(false);
+  });
+});
+
+import { lessonVideoPatch, mergeVideoPatch } from "./google-drive";
+
+describe("lesson video patch", () => {
+  const r2 = { kind: "r2", url: "https://storage.uniklife.dev/videos/x.mp4", name: "  Boss @ - HYD.mp4", durationMs: "125000" } as const;
+  it("stores the same shape as a normal upload", () => {
+    const p = lessonVideoPatch(r2, { title: "" });
+    expect(p).toEqual({ type: "video", contentUrl: r2.url, videoProvider: "upload", durationLabel: "2 min", title: "Boss @ - HYD" });
+  });
+  it("keeps a typed title and clears a stale duration when unknown", () => {
+    const p = lessonVideoPatch({ ...r2, durationMs: undefined }, { title: "My title" });
+    expect(p.title).toBeUndefined();
+    expect(p.durationLabel).toBe("");
+  });
+  it("escape hatch stores the Drive view link", () => {
+    const p = lessonVideoPatch({ kind: "drive", fileId: ID, name: "a.mp4" }, { title: "x" });
+    expect(p.videoProvider).toBe("gdrive");
+    expect(p.contentUrl).toBe(driveLessonUrl(ID));
+  });
+  it("merge does not clobber unsaved edits", () => {
+    const draft = { title: "Typed but unsaved", type: "article", contentUrl: "old", provider: "upload", duration: "10 sec", description: "keep me" };
+    const m = mergeVideoPatch(draft, lessonVideoPatch(r2, draft));
+    expect(m.title).toBe("Typed but unsaved");
+    expect(m.description).toBe("keep me");
+    expect(m.contentUrl).toBe(r2.url);
+    expect(m.type).toBe("video");
+    expect(m.duration).toBe("2 min");
+  });
+});

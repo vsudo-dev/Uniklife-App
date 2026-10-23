@@ -120,3 +120,76 @@ export const SHARE_CONFIRM_COPY =
   "Anyone who has the link will be able to watch this video, signed in or not. This is not DRM — it can be downloaded or forwarded. For protected content use the secure lesson video (encrypted HLS) instead.";
 
 export const DRIVE_BUSY_BADGE = "Drive-hosted (may hit Google limits with many viewers)";
+
+/* ---- Drive → R2 copy progress (pure) ---------------------------------------------------------- */
+export type CopyJobLike = { size_bytes: number; copied_bytes: number };
+
+/** Percent (0-100, integer) of a copy; never NaN, never over 100. */
+export function copyPercent(j: CopyJobLike | null | undefined): number {
+  if (!j) return 0;
+  const size = Number(j.size_bytes);
+  const done = Number(j.copied_bytes);
+  if (!Number.isFinite(size) || size <= 0 || !Number.isFinite(done) || done <= 0) return 0;
+  return Math.min(100, Math.floor((done / size) * 100));
+}
+
+/** Like formatBytes but "0 B" instead of blank, so "X of Y" never renders as "( of 99.8 MB)". */
+export const formatBytesOr0 = (n: number | string | undefined | null) => formatBytes(n) || "0 B";
+
+/** "12 s", "3 min", "1 hr 5 min" */
+export function formatEta(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "";
+  if (sec < 60) return `${Math.max(1, Math.round(sec))} s`;
+  const m = Math.round(sec / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return `${h} hr${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+/** Speed (bytes/s) and ETA from the bytes copied since this tab started watching. Empty until there is a sample. */
+export function copySpeed(startBytes: number, startMs: number, nowBytes: number, nowMs: number, size: number): { bps: number; eta: string; speed: string } | null {
+  const dt = (nowMs - startMs) / 1000;
+  const db = nowBytes - startBytes;
+  if (!(dt > 0.5) || !(db > 0)) return null;
+  const bps = db / dt;
+  return { bps, speed: `${formatBytes(bps)}/s`, eta: formatEta(Math.max(0, size - nowBytes) / bps) };
+}
+
+/** Errors worth another try inside the stepping loop (server says "retry", Google/R2 hiccups, rate limits). */
+export const RETRYABLE_STEP_CODES = ["rate_limited", "network", "google_error", "r2_error", "internal"] as const;
+export const isRetryableStepError = (code: string | undefined) => !!code && (RETRYABLE_STEP_CODES as readonly string[]).includes(code);
+
+/* ---- What a Drive pick does to a lesson (pure) ------------------------------------------------ */
+export type DriveVideoChoice =
+  | { kind: "drive"; fileId: string; name: string; durationMs?: string }
+  | { kind: "r2"; url: string; name: string; durationMs?: string };
+
+export type LessonVideoPatch = {
+  type: "video";
+  contentUrl: string;
+  videoProvider: "upload" | "gdrive";
+  durationLabel: string;
+  title?: string;
+};
+
+/** The columns a pick writes. Exactly what "Upload video file" stores for R2 ("upload" + the public URL); the Drive
+    embed escape hatch stores "gdrive" + the /view link. Only video fields (plus the title when it is still empty) are
+    included, so unsaved edits to the description, poster, preview flag etc. are never clobbered. The duration always
+    follows the new video (Drive's value, or blank when unknown) so the old video's length never sticks. */
+export function lessonVideoPatch(c: DriveVideoChoice, draft: { title: string }): LessonVideoPatch {
+  const name = c.name.trim().replace(/\.[^.]+$/, "").trim();
+  return {
+    type: "video",
+    contentUrl: c.kind === "r2" ? c.url : driveLessonUrl(c.fileId),
+    videoProvider: c.kind === "r2" ? "upload" : "gdrive",
+    durationLabel: durationLabel(c.durationMs),
+    ...(!draft.title.trim() && name ? { title: name } : {}),
+  };
+}
+
+/** Merge a saved patch into the editor's draft: patched fields win, everything else (unsaved typing) is kept. */
+export function mergeVideoPatch<T extends { title: string; type: string; contentUrl: string; provider: string; duration: string }>(
+  draft: T, p: LessonVideoPatch,
+): T {
+  return { ...draft, type: p.type, contentUrl: p.contentUrl, provider: p.videoProvider, duration: p.durationLabel, title: p.title ?? draft.title };
+}

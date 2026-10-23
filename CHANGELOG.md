@@ -7,6 +7,25 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-23 (later) — Drive connected: own-player flow, save fix (0287)
+
+### Fixed: a video picked from Google Drive did not save to the lesson
+- **Root cause:** the `lessons` write policy `p_les_write` (0002) only lets the course's `author_id` write. The owner opened a course authored by someone else ("Test Upload"), pressed save, and Postgres updated **0 rows with no error**; `updateLesson` returned `!error`, so the UI said "Lesson saved" while the row still held the old uploaded video. A second cause: the old `applyDriveChoice` only set React state inside the Edit Episode modal and needed "Save Episode", which never happened because the dialog was blocked during the copy.
+- **Fix:** `updateLesson` now uses `.update().select("id")` and reports failure when 0 rows change (no more false success). **0287** (`lessons_staff_write`, applied) adds `p_les_staff_write`: staff with `learning.edit` can write lessons of any course (owners and super admins pass). A pick or finished copy now writes `type`, `content_url`, `video_provider`, `duration_label` to the lesson immediately, merges into the open draft (typed-but-unsaved text is kept), shows "Video saved to lesson" and refreshes the list/preview.
+
+### Changed: Drive video plays in our own player, not Google's
+- Owner feedback: the Drive iframe player (Google's play button and pop-out icon) is not wanted. Picking or uploading a Drive video now **automatically imports a copy to Cloudflare R2** and, when done, switches the lesson to the R2 URL with provider `upload` — indistinguishable from "Upload video file", played by our player on web and mobile. The previous video stays until the copy finishes; a failed copy offers Retry and leaves the lesson untouched. A finished or running copy of the same file is reused ("Use the copied video" / "Resume copy"). Google's Drive player is now only a secondary link ("Use Google's Drive player instead (for very large files)").
+- Streaming Drive bytes through our own proxy was considered and rejected (Drive API and per-file download quotas, edge-function time/bandwidth limits, the admin's token would serve every member).
+- **Progress bar sat at 0% with "( of 99.8 MB)":** `formatBytes(0)` returned an empty string and the bar only moved after a whole 8 MiB step; closing the dialog also cancelled the copy (the job stalled at 96%). Now real percent, MB of MB, speed and ETA, transient errors retried, and only the explicit "Stop copy" cancels. The owner's first copy (Boss @ - HYD.mp4) had in fact finished: `https://storage.uniklife.dev/videos/drive-imports/…/boss---hyd.mp4` (HEAD 200, video/mp4, range support).
+- **Google Picker:** now sets three views (videos, My Drive, Shared with me), app id, origin, locale, size, max one item; warns when `GOOGLE_PICKER_APP_ID` is not numeric. Broken thumbnails and the classic look are Google-side (third-party cookies / multiple signed-in accounts, cannot be restyled); a hint was added under the button.
+
+### Operations
+- Drive connected by the owner on 2026-10-23 using the existing Google Cloud project 53190945882 with its own Web OAuth client (separate from the member sign-in client), picker mode, redirect `https://app.uniklife.com/google-drive/callback`. Secrets set on Supabase (names only recorded here). **The client secret was pasted into a chat — reset it in Google Cloud and set the new one once Drive is confirmed working.**
+- `0287_lessons_staff_write.sql` applied and pushed (rehearsed first; signed-out insert on `lessons` still refused by RLS). `google-drive` edge function redeployed (new `import_active` action; `import_start` idempotent for a running job). **Web deployed** to Cloudflare, version `7ff33cae-f4d4-40ce-a9e7-ae5537de40a6`.
+- Key files: `frontend/src/lib/google-drive.ts` (+ test), `frontend/src/lib/google-drive-client.ts`, `frontend/src/components/admin/google-drive-dialog.tsx`, `frontend/src/components/admin/lms-admin.tsx`, `frontend/src/lib/lms.ts`, `backend/supabase/functions/google-drive/index.ts`, `backend/supabase/migrations/0287_lessons_staff_write.sql`
+
+---
+
 ## 2026-10-23 — Security hardening (0285), Google Drive for LMS (0286), data-load and leak fixes, app 2.0.1
 
 - **Release 2.0.1 (218) built on EAS and accepted by Google Play** (production track). Submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/370def90-ad56-4013-afb5-0fd33844918f.

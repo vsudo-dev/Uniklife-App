@@ -16,7 +16,7 @@
      upload_init     { name, size, mime, folder_id? }  creates a RESUMABLE session; the browser PUTs the bytes to Google
      upload_done     { file_id }  audit the finished upload, return its metadata
      set_sharing     { file_id, confirm: true }  permissions.create reader/anyone — refused without confirm
-     import_start / import_step / import_status / import_cancel   Drive → Cloudflare R2 as a resumable chunked job
+     import_start / import_step / import_status / import_active / import_cancel   Drive → Cloudflare R2 as a resumable chunked job
 
    Secrets (function secrets, never in the repo):
      GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI (exact, registered in Google Cloud),
@@ -485,9 +485,24 @@ Deno.serve(async (req) => {
       }
 
       /* ---------------------------------------------------- Drive → R2 job */
+      case "import_active": {
+        // With file_id: latest running/done copy of that file by this admin (resume or adopt after a reload).
+        // Without: the admin's latest still-running copy of any file (so reopening the dialog can resume it).
+        const fid = body.file_id == null ? "" : String(body.file_id);
+        if (fid && !isDriveId(fid)) throw new DErr("bad_request", 400, "Bad file id.");
+        let q = serviceClient().from("drive_r2_imports").select("*").eq("user_id", user.id);
+        q = fid ? q.eq("file_id", fid).in("status", ["running", "done"]) : q.eq("status", "running");
+        const { data } = await q.order("created_at", { ascending: false }).limit(1).maybeSingle();
+        return reply(req, { job: data ? jobView(data) : null });
+      }
       case "import_start": {
         const id = String(body.file_id ?? "");
         if (!isDriveId(id)) throw new DErr("bad_request", 400, "Bad file id.");
+        // Idempotent: a copy already running for this file is continued, not duplicated.
+        const { data: existing } = await serviceClient().from("drive_r2_imports").select("*")
+          .eq("user_id", user.id).eq("file_id", id).eq("status", "running")
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (existing) return reply(req, { job: jobView(existing) });
         const rc = await r2Config();
         if (!rc.ok) throw new DErr("r2_not_configured", 400, "Cloudflare R2 isn't fully configured (Admin → Storage).");
         const f = await gjson<GFile>(user.id, `${DRIVE}/files/${id}?supportsAllDrives=true&fields=id,name,mimeType,size`);
