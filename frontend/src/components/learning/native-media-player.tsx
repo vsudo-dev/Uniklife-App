@@ -14,6 +14,7 @@ import {
   VolumeHigh,
   VolumeOff,
 } from "@/components/learning/player-icons";
+import { explainDriveStreamError, fetchDriveStream } from "@/lib/drive-stream";
 import { detectVideoProvider, type VideoProvider } from "@/lib/lms";
 import {
   fetchLessonStream,
@@ -145,7 +146,10 @@ export function NativeMediaPlayer({
   /* Secure lessons have no public URL to play: the stream is requested by lesson
      id and the server decides whether this member may watch. */
   const secure = provider === "secure" && !!lessonId;
-  const engine: Engine | null = secure ? "file" : url?.trim() ? resolveEngine(url, provider) : null;
+  /* Drive video played by our own player: the URL is requested by lesson id (like "secure"), but it is a plain
+     progressive file served with Range by the drive-proxy Worker, so it needs no hls.js and no watermark. */
+  const driveStream = provider === "drive_stream" && !!lessonId;
+  const engine: Engine | null = secure || driveStream ? "file" : url?.trim() ? resolveEngine(url, provider) : null;
   engineRef.current = engine;
   const secureRef = useRef<SecureHls | null>(null);
   const [levels, setLevels] = useState<QualityLevel[]>([]);
@@ -161,7 +165,7 @@ export function NativeMediaPlayer({
   const [duration, setDuration] = useState(0);
   const [rate, setRate] = useState(1);
   const [chromeOn, setChromeOn] = useState(true);
-  const [buffering, setBuffering] = useState(!!url || secure);
+  const [buffering, setBuffering] = useState(!!url || secure || driveStream);
   const [error, setError] = useState<string | null>(null);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -642,7 +646,7 @@ export function NativeMediaPlayer({
 
   /* ---------- FILE / HLS ---------- */
   useEffect(() => {
-    if (engine !== "file" || (!url && !secure)) return;
+    if (engine !== "file" || (!url && !secure && !driveStream)) return;
     const el = videoRef.current;
     if (!el) return;
 
@@ -661,8 +665,113 @@ export function NativeMediaPlayer({
     let hls: any = null;
     let cancelled = false;
 
+    /* ---- Drive stream: ask for a short-lived URL, play it, keep it fresh ---- */
+    let driveUrl = "";
+    let driveTimer: number | null = null;
+    let swapTimer: number | null = null;
+    let pendingUrl: string | null = null;
+    let driveTries = 0;
+    const clearDriveTimers = () => {
+      if (driveTimer) window.clearTimeout(driveTimer);
+      if (swapTimer) window.clearTimeout(swapTimer);
+      driveTimer = null;
+      swapTimer = null;
+    };
+    const applyDriveUrl = (next: string) => {
+      if (!el) return;
+      const t = el.currentTime || 0;
+      const wasPlaying = !el.paused && !el.ended;
+      driveUrl = next;
+      pendingUrl = null;
+      el.src = next;
+      const resume = () => {
+        el.removeEventListener("loadedmetadata", resume);
+        try {
+          if (t > 0) el.currentTime = t;
+          if (wasPlaying) void el.play().catch(() => undefined);
+        } catch {
+          /* ignore */
+        }
+      };
+      el.addEventListener("loadedmetadata", resume);
+    };
+    const scheduleDrive = (seconds: number) => {
+      if (driveTimer) window.clearTimeout(driveTimer);
+      driveTimer = window.setTimeout(() => void refreshDrive(), Math.max(60, seconds) * 1000);
+    };
+    // Re-checks access and gets a fresh token. A playing video keeps its old URL until the next pause (or ~10
+    // minutes, whichever comes first) so the refresh never interrupts a lesson.
+    async function refreshDrive() {
+      if (cancelled || !lessonId) return;
+      const r = await fetchDriveStream(lessonId);
+      if (cancelled) return;
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) {
+          try {
+            el?.pause();
+          } catch {
+            /* ignore */
+          }
+          setError(r.message);
+          setBuffering(false);
+          return;
+        }
+        scheduleDrive(30);
+        return;
+      }
+      if (!el || el.paused) applyDriveUrl(r.session.url);
+      else {
+        pendingUrl = r.session.url;
+        if (swapTimer) window.clearTimeout(swapTimer);
+        swapTimer = window.setTimeout(() => {
+          if (pendingUrl) applyDriveUrl(pendingUrl);
+        }, Math.round(r.session.refreshInSeconds * 0.1) * 1000);
+      }
+      scheduleDrive(r.session.refreshInSeconds);
+    }
+    const onPausedSwap = () => {
+      if (pendingUrl) applyDriveUrl(pendingUrl);
+    };
+    // The element reported an error: tokens may have expired while the tab slept, or Drive is busy.
+    async function driveRecover() {
+      if (cancelled || !lessonId) return;
+      if (driveTries < 2) {
+        driveTries++;
+        await new Promise((res) => window.setTimeout(res, 1500 * driveTries));
+        if (cancelled) return;
+        const r = await fetchDriveStream(lessonId);
+        if (cancelled) return;
+        if (r.ok) {
+          applyDriveUrl(r.session.url);
+          scheduleDrive(r.session.refreshInSeconds);
+          return;
+        }
+        setError(r.message);
+        setBuffering(false);
+        return;
+      }
+      const msg = await explainDriveStreamError(driveUrl);
+      if (cancelled) return;
+      setError(msg === "token_expired" ? "This video could not be played. Reload the page and try again." : msg);
+      setBuffering(false);
+    }
+
     async function wire() {
       if (!el) return;
+      if (driveStream && lessonId) {
+        const r = await fetchDriveStream(lessonId);
+        if (cancelled) return;
+        if (!r.ok) {
+          setError(r.message);
+          setBuffering(false);
+          return;
+        }
+        el.preload = "metadata";
+        applyDriveUrl(r.session.url);
+        scheduleDrive(r.session.refreshInSeconds);
+        el.playbackRate = rateRef.current;
+        return;
+      }
       if (secure && lessonId) {
         // Always hls.js, never the browser's native HLS: only hls.js can put
         // the token on each request. (iPhone Safari supports it via Managed
@@ -775,6 +884,7 @@ export function NativeMediaPlayer({
     const onPause = () => setPlaying(false);
     const onWait = () => setBuffering(true);
     const onCan = () => {
+      driveTries = 0;
       setBuffering(false);
       tryResume();
     };
@@ -784,6 +894,10 @@ export function NativeMediaPlayer({
       onEndedRef.current?.();
     };
     const onErr = () => {
+      if (driveStream) {
+        void driveRecover();
+        return;
+      }
       setError("This video could not be played");
       setBuffering(false);
     };
@@ -797,9 +911,12 @@ export function NativeMediaPlayer({
     el.addEventListener("canplay", onCan);
     el.addEventListener("ended", onEnd);
     el.addEventListener("error", onErr);
+    if (driveStream) el.addEventListener("pause", onPausedSwap);
 
     return () => {
       cancelled = true;
+      clearDriveTimers();
+      el.removeEventListener("pause", onPausedSwap);
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("progress", onBuf);
@@ -821,7 +938,7 @@ export function NativeMediaPlayer({
     };
     // Only re-init when media identity changes (never on parent re-render).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, url, secure, lessonId]);
+  }, [engine, url, secure, driveStream, lessonId]);
 
   /* ---------- YOUTUBE ---------- */
   useEffect(() => {

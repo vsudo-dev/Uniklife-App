@@ -11,6 +11,10 @@
      search          { q?, folder_id?, scope?: "mine"|"shared", page_token? }   (modes internal / readonly)
      get_file        { file_id }  metadata + exact "anyone with the link" status
      picker_token    short-lived drive.file access token for Google Picker (mode picker ONLY)
+     register_stream { file_id }  record that this admin's Drive file may be streamed to members (lesson-stream refuses unregistered files);
+                     refuses formats browsers cannot play. Returns owner_uid, which the lesson stores in drive://<id>?owner=<uid>.
+     proxy_token     { owner, force? }  SERVER-TO-SERVER ONLY (header x-internal-secret, no staff session): a short-lived
+                     access token for the drive-proxy Worker that streams lessons. Never the refresh token.
      list_app_folders  sub-folders of the "Uniklife LMS" app folder
      create_folder   { name, parent_id? }  inside the app folder tree (drive.file)
      upload_init     { name, size, mime, folder_id? }  creates a RESUMABLE session; the browser PUTs the bytes to Google
@@ -47,6 +51,7 @@ import {
   SCOPE_READONLY,
   sealState,
 } from "../_shared/drive-crypto.ts";
+import { classifyVideoFormat } from "../_shared/drive-stream.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const CLIENT_ID = () => env("GOOGLE_OAUTH_CLIENT_ID");
@@ -202,12 +207,12 @@ async function gjson<T>(userId: string, url: string, init: RequestInit = {}): Pr
 
 const DRIVE = "https://www.googleapis.com/drive/v3";
 const FILE_FIELDS =
-  "id,name,mimeType,size,thumbnailLink,modifiedTime,shared,owners(displayName,emailAddress),permissions(type,role),videoMediaMetadata(durationMillis),parents,trashed";
+  "id,name,mimeType,size,thumbnailLink,modifiedTime,shared,owners(displayName,emailAddress),permissions(type,role),videoMediaMetadata(durationMillis,width,height),parents,trashed";
 
 type GFile = {
   id: string; name: string; mimeType: string; size?: string; thumbnailLink?: string; modifiedTime?: string;
   shared?: boolean; owners?: { displayName?: string; emailAddress?: string }[]; permissions?: { type: string; role: string }[];
-  videoMediaMetadata?: { durationMillis?: string }; parents?: string[]; trashed?: boolean;
+  videoMediaMetadata?: { durationMillis?: string; width?: number; height?: number }; parents?: string[]; trashed?: boolean;
 };
 function shape(f: GFile) {
   let link: "anyone" | "restricted" | "unknown" = "unknown";
@@ -220,6 +225,8 @@ function shape(f: GFile) {
     isFolder: f.mimeType === "application/vnd.google-apps.folder",
     size: f.size,
     durationMs: f.videoMediaMetadata?.durationMillis,
+    width: f.videoMediaMetadata?.width,
+    height: f.videoMediaMetadata?.height,
     thumbnailLink: f.thumbnailLink,
     owner: f.owners?.[0]?.displayName || f.owners?.[0]?.emailAddress,
     modifiedTime: f.modifiedTime,
@@ -257,6 +264,9 @@ const safeName = (n: string) => n.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").r
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return reply(req, { error: "POST only", code: "bad_request" }, 405);
+
+  // Server-to-server (the drive-proxy Worker): authenticated by the shared secret, never by a browser session.
+  if (req.headers.has("x-internal-secret")) return await internalCall(req);
 
   // A browser origin that isn't ours gets nothing — even before we look at who it claims to be.
   const origin = req.headers.get("origin");
@@ -398,7 +408,7 @@ Deno.serve(async (req) => {
         } catch (e) {
           if (e instanceof DErr && e.code === "reconnect_required") throw e;
         }
-        return reply(req, { file: out, trashed: !!f.trashed });
+        return reply(req, { file: out, trashed: !!f.trashed, owner_uid: user.id });
       }
       case "picker_token": {
         if (mode !== "picker") throw new DErr("wrong_mode", 400, FRIENDLY.wrong_mode);
@@ -406,6 +416,24 @@ Deno.serve(async (req) => {
         // Refuse to hand a broad token to the browser: only a drive.file-only connection qualifies.
         if (conn.scopes.includes(SCOPE_READONLY)) throw new DErr("wrong_mode", 400, "Reconnect Google in picker mode.");
         return reply(req, { access_token: token, expires_in: 2400 });
+      }
+
+      case "register_stream": {
+        const id = String(body.file_id ?? "");
+        if (!isDriveId(id)) throw new DErr("bad_request", 400, "Bad file id.");
+        const f = await gjson<GFile>(user.id, `${DRIVE}/files/${id}?supportsAllDrives=true&fields=${encodeURIComponent(FILE_FIELDS)}`);
+        if (f.trashed) throw new DErr("not_found", 404, FRIENDLY.not_found);
+        const advice = classifyVideoFormat({
+          mimeType: f.mimeType, name: f.name, size: f.size, durationMs: f.videoMediaMetadata?.durationMillis, height: f.videoMediaMetadata?.height,
+        });
+        if (advice.level === "block") throw new DErr("unsupported_format", 400, advice.reasons[0] ?? "That video format can't be streamed.");
+        const { error } = await serviceClient().from("drive_stream_files").upsert({
+          file_id: id, owner_id: user.id, name: f.name, mime_type: f.mimeType, size_bytes: Number(f.size) || null,
+          registered_at: new Date().toISOString(),
+        });
+        if (error) throw new DErr("db", 500, "Couldn't register the file for streaming.");
+        await audit(user.id, "drive.stream_register", id, { name: f.name, size: f.size });
+        return reply(req, { ok: true, owner_uid: user.id, file: shape(f), advice });
       }
 
       /* ----------------------------------------------------------- upload */
@@ -601,6 +629,36 @@ Deno.serve(async (req) => {
 });
 
 /* -------------------------------------------------------------------- bits */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/** proxy_token — the ONLY action reachable without a staff session. It hands the Worker a short-lived access token for
+    the staff user who picked the file (drive.file: only that account can read it). The refresh token stays here. */
+async function internalCall(req: Request): Promise<Response> {
+  const secret = env("DRIVE_PROXY_SECRET");
+  const given = req.headers.get("x-internal-secret") ?? "";
+  if (!secret || !given || !safeEqual(given, secret)) return reply(req, { error: "Not allowed", code: "not_allowed" }, 403);
+  let body: Record<string, unknown> = {};
+  try { body = await req.json(); } catch { /* empty */ }
+  if (body.action !== "proxy_token") return reply(req, { error: "Not allowed", code: "not_allowed" }, 403);
+  try {
+    if (!configured()) throw new DErr("not_configured", 503, FRIENDLY.not_configured);
+    const owner = String(body.owner ?? "").toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(owner)) throw new DErr("bad_request", 400, "Bad owner.");
+    const { token } = await accessToken(owner, body.force === true);
+    const left = Math.floor(((tokenCache.get(owner)?.exp ?? Date.now() + 2_400_000) - Date.now()) / 1000);
+    return reply(req, { access_token: token, expires_in: Math.max(60, Math.min(left, 3000)) });
+  } catch (e) {
+    if (e instanceof DErr) return reply(req, { error: e.message, code: e.code }, e.status);
+    console.error("google-drive proxy_token failed:", (e as Error)?.name);
+    return reply(req, { error: "Something went wrong.", code: "internal" }, 500);
+  }
+}
+
 async function status(userId: string, mode: ReturnType<typeof parseMode>) {
   const base = {
     mode,

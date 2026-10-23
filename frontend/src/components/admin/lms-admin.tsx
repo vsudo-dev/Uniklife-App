@@ -117,6 +117,8 @@ import {
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { SecureVideoPanel } from "./secure-video-panel";
+import { DriveStreamPanel } from "./drive-stream-panel";
+import { LessonPlayer } from "@/components/learning/lesson-player";
 import { PreviewAsMemberPicker } from "./view-as/preview-as-member-picker";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
@@ -1587,7 +1589,16 @@ function EpisodeStudioCard({
             </button>
           </div>
           <div className="relative aspect-video w-full">
-            {(() => {
+            {lesson.videoProvider === "drive_stream" ? (
+              <LessonPlayer
+                key={lesson.id}
+                url={lesson.contentUrl}
+                provider="drive_stream"
+                lessonId={lesson.id}
+                title={lesson.title}
+                className="!rounded-none"
+              />
+            ) : (() => {
               const pb = resolvePlayback(lesson.contentUrl, lesson.videoProvider);
               return pb.mode === "iframe" ? (
                 <iframe
@@ -3264,7 +3275,16 @@ function CourseDetailsForm({
         )}
 
         <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-inner">
-          {previewPlayback?.src ? (
+          {activePreviewLesson?.videoProvider === "drive_stream" ? (
+            <LessonPlayer
+              key={activePreviewLesson.id}
+              url={activePreviewLesson.contentUrl}
+              provider="drive_stream"
+              lessonId={activePreviewLesson.id}
+              title={activePreviewLesson.title}
+              className="!rounded-none"
+            />
+          ) : previewPlayback?.src ? (
             previewPlayback.mode === "iframe" ? (
               <iframe
                 key={previewPlayback.src}
@@ -4142,6 +4162,7 @@ function LessonEditorModal({
 
   const detected = useMemo(() => {
     if (provider === "secure") return "secure";
+    if (provider === "drive_stream") return "drive_stream";
     return contentUrl ? detectVideoProvider(contentUrl) : null;
   }, [contentUrl, provider]);
 
@@ -4255,6 +4276,14 @@ function LessonEditorModal({
 
           {provider === "secure" ? (
             <SecureVideoPanel lessonId={lesson.id} />
+          ) : provider === "drive_stream" ? (
+            <DriveStreamPanel
+              lessonId={lesson.id}
+              contentUrl={contentUrl}
+              title={title}
+              canDrive={canDrive}
+              onChange={() => setDriveOpen(true)}
+            />
           ) : (
             <>
           <Field
@@ -4281,7 +4310,7 @@ function LessonEditorModal({
             <p className="rounded-lg bg-card px-2.5 py-1.5 text-[11px] text-ink-3 ring-1 ring-line">
               <b className="text-ink-2">{DRIVE_BUSY_BADGE}.</b> Members need no Google login, but the file must be shared as
               &ldquo;anyone with the link&rdquo;. Linked file id: <code>{driveFileIdFromUrl(contentUrl)}</code>. This lesson uses Google&apos;s Drive player. For
-              our own player (recommended), re-open &ldquo;Pick from Google Drive&rdquo; and copy the video to R2.
+              our own player (recommended), re-open &ldquo;Pick from Google Drive&rdquo; and choose &ldquo;Stream from Drive&rdquo; (or copy the video to R2).
             </p>
           )}
 
@@ -4350,11 +4379,12 @@ function LessonEditorModal({
                   setManualOverride(true);
                   // "secure" has no URL — a marker keeps "has a video" checks true.
                   if (next === "secure") setContentUrl(secureContentUrl(lesson.id));
-                  else if (contentUrl.startsWith("secure:")) setContentUrl("");
+                  else if (contentUrl.startsWith("secure:") || contentUrl.startsWith("drive://")) setContentUrl("");
                 }}
               >
                 <option value="">Auto-detect from URL</option>
-                {VIDEO_PROVIDERS.map((p) => (
+                {/* "Google Drive (streamed)" is only set by picking a file (it needs a registered file), never by hand. */}
+                {VIDEO_PROVIDERS.filter((p) => p.id !== "drive_stream" || provider === "drive_stream").map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label} — {p.hint}
                   </option>

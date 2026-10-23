@@ -36,6 +36,7 @@ function friendly(reason: string): string {
   if (r.includes("previous chapter")) return "Finish the previous chapter to unlock this one.";
   if (r.includes("sign in") || r.includes("not signed in")) return "Sign in to watch this lesson.";
   if (r.includes("not configured")) return "Secure video isn't switched on yet. Please tell the course team.";
+  if (r.includes("temporarily unavailable")) return "This video is temporarily unavailable. Please tell the course team.";
   return reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : "This video isn't available right now.";
 }
 

@@ -32,6 +32,8 @@ export interface ActiveLessonInfo {
   mode?: "native" | "embed";
   /** Encrypted lesson: the stream URL is requested from the server (provider "secure"). */
   secure?: boolean;
+  /** Drive video played by our own player (provider "drive_stream"): same server-asked, self-refreshing URL, but no watermark or PiP lock. */
+  driveStream?: boolean;
   shareUrl?: string;
 }
 
@@ -300,7 +302,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      if (lesson.secure) {
+      if (lesson.secure || lesson.driveStream) {
         // Stop whatever was playing, then ask the server for this lesson's stream.
         try {
           playerRef.current?.pause();

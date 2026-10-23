@@ -74,13 +74,22 @@ or was revoked — click it and approve again.
 
 ## 5. Playing for ~5,000 members
 
-- **Play from Drive** (default, quick): the lesson stores `https://drive.google.com/file/d/<id>/view`; the player
+Three ways, chosen after you pick a video (the first is the default):
+
+- **Stream from Drive (cached)** — *new, see [DRIVE_STREAMING.md](DRIVE_STREAMING.md).* Our own player plays the file's
+  original bytes from Drive through a Cloudflare Worker (`backend/drive-proxy`) that caches 4 MiB blocks at the edge.
+  No Google iframe, **the file need not be shared**, no copy is made. The lesson stores `drive://<fileId>?owner=<admin id>`
+  with provider `drive_stream`. Only MP4 (H.264/AAC) and WebM stream; the dialog blocks MKV/AVI/WMV and warns on MOV.
+  Needs the Worker deployed and the secrets in DRIVE_STREAMING.md; migration `0288`. Honest limit: Drive quotas still
+  apply on a cold cache, and the connected Google app must be out of "Testing" or the refresh token dies every 7 days.
+
+- **Play from Drive** (Google's iframe — secondary option now): the lesson stores `https://drive.google.com/file/d/<id>/view`; the player
   embeds `.../preview`. The file must be shared "anyone with the link". Google throttles very popular files
   ("too many users have viewed or downloaded this file") — there is no way around that on Drive's side.
   The dialog and lesson editor therefore carry the badge *Drive-hosted (may hit Google limits with many viewers)*.
 - **Import to Cloudflare R2** (recommended for big audiences / popular lessons): copies the file in 8 MiB parts
   (Drive range read → R2 multipart), resumable and retried, tracked in `drive_r2_imports`. Needs R2 configured in
-  Admin → Storage. The lesson is then linked to the R2 URL. R2 is a plain public file URL, **not DRM**.
+  Admin → Storage. The lesson is then linked to the R2 URL. Recommended for the biggest / most popular lessons and for formats browsers can't play. R2 is a plain public file URL, **not DRM**.
 - Neither is DRM. For protected content use the secure lesson video (encrypted HLS + token Worker; built, not deployed).
 - If an embed has not loaded in 8 seconds the member sees **Video is busy — Retry** (web and mobile).
 

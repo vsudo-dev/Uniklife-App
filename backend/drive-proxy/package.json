@@ -1,0 +1,21 @@
+{
+  "name": "unikbiz-drive-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Streams a lesson video from Google Drive to members (HTTP Range, aligned-block edge cache) on a short-lived token from the lesson-stream edge function.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "cf-typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261002.1",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}

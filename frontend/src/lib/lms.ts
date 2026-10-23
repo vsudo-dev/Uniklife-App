@@ -17,7 +17,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure";
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure" | "drive_stream";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
 export type CourseStatus = "draft" | "published" | "archived";
 export type ResourceKind = "file" | "link" | "download" | "slide";
@@ -207,6 +207,11 @@ export const VIDEO_PROVIDERS: {
     label: "Secure video",
     hint: "Encrypted, enrolled members only — no public link (see Video Source panel)",
   },
+  {
+    id: "drive_stream",
+    label: "Google Drive (streamed)",
+    hint: "Plays from your Drive in our own player, cached at the edge — pick it with Pick from Google Drive",
+  },
 ];
 
 /** Lessons using provider "secure" store this marker as their content URL, so every
@@ -218,6 +223,7 @@ export const secureContentUrl = (lessonId: string) => `secure:${lessonId}`;
 export function detectVideoProvider(url: string): VideoProvider {
   if (!url) return "url";
   const u = url.trim().toLowerCase();
+  if (u.startsWith("drive://")) return "drive_stream";
   if (u.includes("youtube.com") || u.includes("youtu.be")) return "youtube";
   if (u.includes("vimeo.com")) return "vimeo";
   if (u.includes("drive.google.com") || u.includes("docs.google.com")) return "gdrive";
@@ -241,8 +247,8 @@ export function resolvePlayback(url: string, provider: VideoProvider | null): {
   const raw = url.trim();
   const p = provider || detectVideoProvider(raw);
 
-  // Nothing public to embed or link to.
-  if (p === "secure") return { mode: "link", src: "" };
+  // Nothing public to embed or link to: both are requested by lesson id at play time.
+  if (p === "secure" || p === "drive_stream") return { mode: "link", src: "" };
 
   /* Recognised by what the link IS, whatever provider the editor picked: a Drive,
      Loom, Wistia, Dailymotion, … link is a player page, never a file. (These all

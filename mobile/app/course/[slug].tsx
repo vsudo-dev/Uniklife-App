@@ -343,6 +343,8 @@ export default function CourseDetailScreen() {
         mode: playbackMode,
         // Encrypted lesson: PlayerProvider asks the server for the stream.
         secure: active.videoProvider === "secure",
+        // Drive video played by our own player: PlayerProvider asks the server for a fresh URL (and re-asks before it expires).
+        driveStream: active.videoProvider === "drive_stream",
         shareUrl: shareUrls.course(tree.slug || tree.id),
       },
       startAt,

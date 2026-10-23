@@ -11,7 +11,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure";
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure" | "drive_stream";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
 export type CourseStatus = "draft" | "published" | "archived";
 export type ResourceKind = "file" | "link" | "download" | "slide";
@@ -193,6 +193,7 @@ export const LEARN = {
 
 export function detectVideoProvider(url: string): VideoProvider {
   const u = url.toLowerCase();
+  if (u.startsWith("drive://")) return "drive_stream";
   if (u.includes("youtube.com") || u.includes("youtu.be")) return "youtube";
   if (u.includes("vimeo.com")) return "vimeo";
   if (u.includes("drive.google.com") || u.includes("docs.google.com")) return "gdrive";
@@ -208,7 +209,7 @@ export function resolvePlayback(
   const p = provider || detectVideoProvider(url);
 
   // Encrypted lesson: played natively; the real stream URL comes from the server.
-  if (p === "secure") return { mode: "video", src: url };
+  if (p === "secure" || p === "drive_stream") return { mode: "video", src: url };
 
   // Recognised by what the link IS, whatever provider was picked: Google Drive, Loom,
   // Wistia, Dailymotion, … are player pages (the WebView embeds them); a Dropbox share

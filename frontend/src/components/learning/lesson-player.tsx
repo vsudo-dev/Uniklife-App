@@ -9,7 +9,7 @@ import { NativeMediaPlayer } from "./native-media-player";
 export function LessonPlayer(props: {
   url: string;
   provider: VideoProvider | null;
-  /** Needed for provider "secure": the lesson whose stream to request. */
+  /** Needed for providers "secure" and "drive_stream": the lesson whose stream to request. */
   lessonId?: string;
   /** Faint on-video text for secure lessons (the viewer's email). */
   watermark?: string;
@@ -31,7 +31,7 @@ export function LessonPlayer(props: {
   onClose?: () => void;
   onExpand?: () => void;
 }) {
-  if (props.provider !== "secure") {
+  if (props.provider !== "secure" && props.provider !== "drive_stream") {
     // Services that only offer a player page (Google Drive, Loom, Wistia, …) play in
     // their own frame; YouTube and Vimeo keep the Uniklife chrome via the native player.
     const embed = resolveEmbed(props.url);

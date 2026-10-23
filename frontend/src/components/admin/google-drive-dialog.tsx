@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowLeft, Check, Cloud, CloudUpload, ExternalLink, FolderOpen, Globe, Loader2, Pause, Play,
   RefreshCw, Search, Video, X,
@@ -11,7 +11,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
-  DRIVE_BUSY_BADGE, SHARE_CONFIRM_COPY, durationLabel, formatBytes, formatBytesOr0, copyPercent, copySpeed, isRetryableStepError, validateUploadFile, DEFAULT_CHUNK, type DriveFile,
+  DRIVE_BUSY_BADGE, SHARE_CONFIRM_COPY, STREAM_HONEST_COPY, classifyVideoFormat, durationLabel, formatBytes, formatBytesOr0, copyPercent, copySpeed, isRetryableStepError, validateUploadFile, DEFAULT_CHUNK, type DriveFile,
 } from "@/lib/google-drive";
 import {
   cachedSearch, clearDriveCache, driveCall, DriveError, isPickerAppId, openDrivePicker, resumableUpload,
@@ -25,6 +25,7 @@ import {
 
 export type DriveChoice =
   | { kind: "drive"; fileId: string; name: string; durationMs?: string; link: DriveFile["link"] }
+  | { kind: "stream"; fileId: string; ownerUid: string; name: string; durationMs?: string }
   | { kind: "r2"; url: string; name: string; durationMs?: string };
 
 const errMsg = (e: unknown) => (e instanceof DriveError ? e.message : e instanceof Error ? e.message : "Something went wrong.");
@@ -110,7 +111,7 @@ export function GoogleDriveDialog({ open, onClose, onUse }: { open: boolean; onC
       open={open}
       onClose={onClose}
       title="Google Drive"
-      sub="Pick a video; it is copied into our storage and plays in the platform player"
+      sub="Pick a video; it plays in the platform player — streamed from Drive, or copied into our storage"
       size="lg"
       layer="nested"
     >
@@ -471,6 +472,34 @@ function UploadPane({ onUploaded, onReconnect }: { onUploaded: (f: DriveFile) =>
   );
 }
 
+function WayCard({
+  selected, disabled, onSelect, title, badge, children,
+}: { selected: boolean; disabled?: boolean; onSelect: () => void; title: string; badge?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      onClick={onSelect}
+      className={cn(
+        "block w-full rounded-2xl border p-3 text-left text-[12px] text-ink-2 transition",
+        selected ? "border-brand bg-brand/5 ring-1 ring-brand/30" : "border-line bg-card hover:border-brand/40",
+        disabled && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <span className="mb-1 flex items-center gap-2">
+        <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected ? "border-brand bg-brand text-white" : "border-line")}>
+          {selected ? <Check className="size-3" /> : null}
+        </span>
+        <span className="text-[13px] font-bold text-ink">{title}</span>
+        {badge ? <span className="rounded-full bg-learn/10 px-2 py-0.5 text-[10px] font-bold text-learn">{badge}</span> : null}
+      </span>
+      <span className="block pl-6">{children}</span>
+    </button>
+  );
+}
+
 /* ------------------------------------------------------------------------------------ review */
 /* Default path: the picked Drive video is copied to Cloudflare R2 automatically and, when the copy finishes, the lesson
    is switched to the R2 file (the same "upload" provider + URL a normal upload stores) so OUR player plays it. The
@@ -488,11 +517,15 @@ function ReviewPane({
   const [adopted, setAdopted] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showDrive, setShowDrive] = useState(false);
+  const [way, setWay] = useState<"stream" | "r2">("stream");
+  const [streaming, setStreaming] = useState(false);
+  const [adoptedKind, setAdoptedKind] = useState<"stream" | "r2" | "drive">("r2");
   const [, tick] = useState(0);
   const alive = useRef(true);
   const runId = useRef(0);
   const sample = useRef<{ bytes: number; ms: number } | null>(null);
   const cleanName = f.name.trim();
+  const advice = useMemo(() => classifyVideoFormat(f), [f]);
 
   useEffect(() => {
     alive.current = true;
@@ -519,7 +552,10 @@ function ReviewPane({
       const ok = await onUse({ kind: "r2", url: j.final_url, name: f.name, durationMs: f.durationMs });
       if (!alive.current) return;
       if (ok === false) setErr("Couldn't save the copied video to the lesson. Try “Use the copied video” again.");
-      else setAdopted(true);
+      else {
+        setAdoptedKind("r2");
+        setAdopted(true);
+      }
     } finally {
       if (alive.current) setAdopting(false);
     }
@@ -584,7 +620,8 @@ function ReviewPane({
     }
   }, [file.id, run]);
 
-  // On open: resume a running copy of this file, offer a finished one, otherwise start copying right away.
+  // On open: resume a running copy of this file, offer a finished one, otherwise wait for the admin's choice
+  // (Stream from Drive is preselected; a copy to R2 only starts when it is chosen).
   useEffect(() => {
     if (!status.import_ready) return;
     let cancelled = false;
@@ -596,7 +633,7 @@ function ReviewPane({
       if (cancelled || !alive.current) return;
       if (active?.status === "done" && active.final_url) { setJob(active); setPhase("done"); return; }
       if (active?.status === "running") { void run(active, true); return; }
-      void begin();
+      setPhase("none");
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -617,6 +654,31 @@ function ReviewPane({
     setErr("Copy stopped.");
     if (id) await driveCall("import_cancel", { job_id: id }).catch(() => {});
   }
+
+  /** Default path: register the file for streaming (server checks the format and records who owns the Google access),
+      then save the lesson straight away. Nothing is copied and the file need not be shared. */
+  async function useStream() {
+    setStreaming(true);
+    setErr(null);
+    try {
+      const r = await driveCall<{ owner_uid: string }>("register_stream", { file_id: f.id });
+      const ok = await onUse({ kind: "stream", fileId: f.id, ownerUid: r.owner_uid, name: f.name, durationMs: f.durationMs });
+      if (!alive.current) return;
+      if (ok === false) setErr("Couldn't save the video to the lesson. Try again.");
+      else {
+        setAdoptedKind("stream");
+        setAdopted(true);
+      }
+    } catch (e) {
+      if (alive.current) setErr(errMsg(e));
+    } finally {
+      if (alive.current) setStreaming(false);
+    }
+  }
+
+  // A format that can't stream leaves only the copy; with no R2 either, nothing can be chosen.
+  const effWay: "stream" | "r2" = advice.level === "block" ? "r2" : way;
+  const canContinue = effWay === "stream" ? !checking : !!status.import_ready;
 
   async function makePublic() {
     const ok = await confirmDialog({
@@ -660,7 +722,13 @@ function ReviewPane({
       {adopted ? (
         <div className="space-y-2 rounded-2xl border border-learn/30 bg-learn/10 p-3 text-[12.5px] text-ink-2">
           <p className="flex items-center gap-1.5 font-bold text-learn"><Check className="size-4" /> Video saved to the lesson</p>
-          <p>The lesson now plays this video with the platform player, like any uploaded video.</p>
+          <p>
+            {adoptedKind === "stream"
+              ? "The lesson plays this video through Uniklife's player straight from your Drive, cached at the edge."
+              : adoptedKind === "drive"
+                ? "The lesson uses Google's own Drive player."
+                : "The lesson now plays this video with the platform player, like any uploaded video."}
+          </p>
           <button className={btn("primary", "md")} onClick={onClose}>Done</button>
         </div>
       ) : phase === "done" && job ? (
@@ -690,7 +758,51 @@ function ReviewPane({
             switches automatically when it finishes, and its current video stays until then. If you close it, reopen to continue.
           </p>
         </div>
-      ) : null}
+      ) : (
+        <div className="space-y-2" role="radiogroup" aria-label="How members watch this video">
+          <p className="text-[12.5px] font-bold text-ink">How should members watch this video?</p>
+          <WayCard
+            selected={effWay === "stream"}
+            disabled={advice.level === "block"}
+            onSelect={() => setWay("stream")}
+            title="Stream from Drive (cached)"
+            badge="Default"
+          >
+            <p>{STREAM_HONEST_COPY}</p>
+            <p className="text-ink-3">
+              {[
+                formatBytes(f.size),
+                durationLabel(f.durationMs),
+                f.width && f.height ? `${f.width}×${f.height}` : "",
+              ].filter(Boolean).join(" · ")}
+            </p>
+            {advice.level !== "ok" && advice.reasons.map((r) => (
+              <p key={r} className={cn("mt-1 font-semibold", advice.level === "block" ? "text-danger" : "text-amber-700 dark:text-amber-300")}>{r}</p>
+            ))}
+          </WayCard>
+          <WayCard
+            selected={effWay === "r2"}
+            disabled={!status.import_ready}
+            onSelect={() => setWay("r2")}
+            title="Import a copy to R2"
+            badge="Best for big audiences"
+          >
+            <p>
+              Copies the video into our own storage (Cloudflare R2), so Google isn&apos;t involved when members watch. Recommended for very
+              large audiences, the most popular lessons, and formats browsers can&apos;t play.
+            </p>
+            {!status.import_ready && <p className="mt-1 text-ink-3">Needs Cloudflare R2 configured in Admin &rarr; Storage.</p>}
+          </WayCard>
+          <button
+            className={btn("primary", "md")}
+            disabled={!canContinue || streaming}
+            onClick={() => (effWay === "stream" ? void useStream() : void begin())}
+          >
+            {streaming ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{" "}
+            {effWay === "stream" ? "Use this video (stream from Drive)" : "Copy to R2 and use it"}
+          </button>
+        </div>
+      )}
 
       {err && (
         <Notice tone="danger" action={
@@ -734,7 +846,10 @@ function ReviewPane({
                 disabled={copying}
                 onClick={async () => {
                   const ok = await onUse({ kind: "drive", fileId: f.id, name: f.name, durationMs: f.durationMs, link: f.link });
-                  if (ok !== false && alive.current) setAdopted(true);
+                  if (ok !== false && alive.current) {
+                    setAdoptedKind("drive");
+                    setAdopted(true);
+                  }
                 }}
               >
                 <ExternalLink className="size-4" /> Use Google&apos;s Drive player

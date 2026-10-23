@@ -18,6 +18,53 @@ export function drivePlayerSrc(url: string): string | null {
   return e && e.kind === "drive" ? e.src : null;
 }
 
+/* ---- "Stream from Drive" lesson marker + format check (mirrors backend/supabase/functions/_shared/drive-stream.ts;
+       a test keeps the two in step) ------------------------------------------------------------------------- */
+export const DRIVE_STREAM_PROVIDER = "drive_stream";
+const STREAM_RE = /^drive:\/\/([A-Za-z0-9_-]{10,128})\?owner=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** What a streamed lesson stores in content_url. The real URL is requested per play (lesson-stream). */
+export const driveStreamLessonUrl = (fileId: string, ownerUserId: string) => `drive://${fileId}?owner=${ownerUserId.toLowerCase()}`;
+export function parseDriveStreamUrl(url: string | null | undefined): { fileId: string; owner: string } | null {
+  const m = STREAM_RE.exec((url ?? "").trim());
+  return m ? { fileId: m[1], owner: m[2].toLowerCase() } : null;
+}
+
+export type FormatLevel = "ok" | "warn" | "block";
+export type FormatAdvice = { level: FormatLevel; reasons: string[] };
+function streamHints(f: { size?: number | string | null; durationMs?: number | string | null; height?: number | null }): string[] {
+  const out: string[] = [];
+  const size = Number(f.size);
+  const secs = Number(f.durationMs) / 1000;
+  if (size > 0 && secs > 0) {
+    const mbps = (size * 8) / secs / 1_000_000;
+    if (mbps > 10) out.push(`High bitrate (about ${mbps.toFixed(0)} Mbps): members on mobile data will buffer. A 1080p export at 4-6 Mbps is ideal.`);
+  }
+  if (Number(f.height) > 1440) out.push("Larger than 1440p: many phones can't decode it smoothly. 1080p is plenty for lessons.");
+  return out;
+}
+/** Drive serves the ORIGINAL bytes, so only MP4 (H.264/AAC) and WebM play from a plain URL. Same rules as the server. */
+export function classifyVideoFormat(
+  f: { mimeType?: string | null; name?: string | null; size?: number | string | null; durationMs?: number | string | null; width?: number | null; height?: number | null },
+): FormatAdvice {
+  const mime = (f.mimeType ?? "").toLowerCase();
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(f.name ?? "")?.[1]?.toLowerCase() ?? "";
+  if (!mime.startsWith("video/")) return { level: "block", reasons: ["That file is not a video."] };
+  if (["video/mp4", "video/x-m4v", "video/webm"].includes(mime) && !["mkv", "avi", "wmv", "flv"].includes(ext)) {
+    const extra = streamHints(f);
+    return { level: extra.length ? "warn" : "ok", reasons: extra };
+  }
+  if (mime === "video/quicktime" || ext === "mov") {
+    return {
+      level: "warn",
+      reasons: ["This is a .mov file. Phone recordings are often HEVC, which many browsers cannot play. Test it, or import a copy to R2.", ...streamHints(f)],
+    };
+  }
+  return {
+    level: "block",
+    reasons: ["Browsers can't play this format straight from Drive (only MP4 with H.264/AAC, or WebM). Import a copy to R2, or convert it to MP4 first."],
+  };
+}
+
 export const isVideoMime = (m: string | undefined | null) => /^video\//i.test(m || "");
 
 export function formatBytes(n: number | string | undefined | null): string {
@@ -50,6 +97,8 @@ export type DriveFile = {
   isFolder: boolean;
   size?: string;
   durationMs?: string;
+  width?: number;
+  height?: number;
   thumbnailLink?: string;
   owner?: string;
   modifiedTime?: string;
@@ -111,6 +160,8 @@ export function driveErrorCopy(code: string | undefined, fallback?: string): str
       return "Only the owner or a super admin can use Google Drive.";
     case "wrong_mode":
       return "This action isn't available in the current Google Drive mode.";
+    case "unsupported_format":
+      return "Browsers can't play this video format straight from Drive. Import a copy to R2, or convert it to MP4 first.";
     default:
       return fallback && !/googleapis|token|secret/i.test(fallback) ? fallback : "Something went wrong talking to Google. Try again.";
   }
@@ -118,6 +169,10 @@ export function driveErrorCopy(code: string | undefined, fallback?: string): str
 
 export const SHARE_CONFIRM_COPY =
   "Anyone who has the link will be able to watch this video, signed in or not. This is not DRM — it can be downloaded or forwarded. For protected content use the secure lesson video (encrypted HLS) instead.";
+
+/** Honest description of the default "Stream from Drive" option, shown in the admin UI. */
+export const STREAM_HONEST_COPY =
+  "Plays through Uniklife's player from your Drive; cached at the edge. Drive quotas still apply on a cold cache. The file does not need to be shared publicly.";
 
 export const DRIVE_BUSY_BADGE = "Drive-hosted (may hit Google limits with many viewers)";
 
@@ -162,12 +217,13 @@ export const isRetryableStepError = (code: string | undefined) => !!code && (RET
 /* ---- What a Drive pick does to a lesson (pure) ------------------------------------------------ */
 export type DriveVideoChoice =
   | { kind: "drive"; fileId: string; name: string; durationMs?: string }
+  | { kind: "stream"; fileId: string; ownerUid: string; name: string; durationMs?: string }
   | { kind: "r2"; url: string; name: string; durationMs?: string };
 
 export type LessonVideoPatch = {
   type: "video";
   contentUrl: string;
-  videoProvider: "upload" | "gdrive";
+  videoProvider: "upload" | "gdrive" | "drive_stream";
   durationLabel: string;
   title?: string;
 };
@@ -180,8 +236,8 @@ export function lessonVideoPatch(c: DriveVideoChoice, draft: { title: string }):
   const name = c.name.trim().replace(/\.[^.]+$/, "").trim();
   return {
     type: "video",
-    contentUrl: c.kind === "r2" ? c.url : driveLessonUrl(c.fileId),
-    videoProvider: c.kind === "r2" ? "upload" : "gdrive",
+    contentUrl: c.kind === "r2" ? c.url : c.kind === "stream" ? driveStreamLessonUrl(c.fileId, c.ownerUid) : driveLessonUrl(c.fileId),
+    videoProvider: c.kind === "r2" ? "upload" : c.kind === "stream" ? "drive_stream" : "gdrive",
     durationLabel: durationLabel(c.durationMs),
     ...(!draft.title.trim() && name ? { title: name } : {}),
   };
