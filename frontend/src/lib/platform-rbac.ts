@@ -170,7 +170,7 @@ export const SLUG_TAB_PERMISSIONS: Record<string, Record<string, string>> = {
     templates: "communications.read",
     send: "notifications.view",
   },
-  money: { gateways: "finance.view_revenue", affiliate: "finance.view_revenue" },
+  money: { gateways: "finance.view_revenue", affiliate: "finance.view_revenue", payments: "finance.view_revenue" },
   platform: {
     branding: "settings.view",
     mobile: "settings.view",

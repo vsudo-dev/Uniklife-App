@@ -1066,7 +1066,7 @@ function HeroBillboard({
                 "border border-white/30 bg-white/15 text-white hover:bg-white/25 font-bold",
               )}
             >
-              Enroll · Bonus
+              Enrol · Bonus
             </button>
           )}
 
@@ -1450,7 +1450,7 @@ export function CourseCard({
                 className={btn("outline", "sm")}
                 onClick={onEnroll}
               >
-                Enroll
+                Enrol
               </button>
             ))}
         </div>

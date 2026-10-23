@@ -3,6 +3,8 @@
  * Imperative API; host is FeedbackProvider at app root.
  */
 
+import { friendlyError } from "./friendly-error";
+
 export type ToastTone = "success" | "danger" | "info" | "warning" | "neutral" | "ai";
 
 /** Inline secondary action inside a toast (e.g. a one-tap "Retry"). */
@@ -97,7 +99,12 @@ export function toast(
   ensureHost().showToast({
     id: uid(),
     title: scrubVendor(title) ?? title,
-    message: scrubVendor(message),
+    /* A danger toast's detail line is often a raw client-library message
+       ("JWT expired", "duplicate key value…"). Map it to plain words; drop it
+       when it is only plumbing — the title already says what failed. */
+    message: scrubVendor(
+      tone === "danger" && message ? friendlyError(message, "") || undefined : message,
+    ),
     tone,
     duration,
     action,

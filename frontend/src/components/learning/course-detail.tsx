@@ -628,7 +628,7 @@ export function CourseDetail({
   async function onComplete(opts: { ended?: boolean; auto?: boolean } = {}) {
     if (!authUser?.id || !active || !tree) return;
     if (!enrolled && !active.isPreview) {
-      toast("Enroll to track your progress", "info");
+      toast("Enrol to track your progress", "info");
       return;
     }
     // Reaching the end counts as having watched all of it.
@@ -1329,7 +1329,7 @@ export function CourseDetail({
                             ? pendingBuyId
                               ? "Enrolment pending"
                               : buyLabel
-                            : "Enroll in Bonus Course"}
+                            : "Enrol in Bonus Course"}
                   </button>
                   {isPaid && !enrolled && pendingBuyId && (
                     <div className="rounded-2xl border border-line bg-card-2 p-3 text-[12px] text-ink-2">
@@ -1498,7 +1498,7 @@ export function CourseDetail({
                 disabled={enrolling || (isPaid && (buyBusy || !!pendingBuyId))}
                 onClick={() => void onEnroll()}
               >
-                {enrolling ? "Enrolling…" : isPaid ? (pendingBuyId ? "Enrolment pending" : buyLabel) : "Enroll"}
+                {enrolling ? "Enrolling…" : isPaid ? (pendingBuyId ? "Enrolment pending" : buyLabel) : "Enrol"}
               </button>
             ) : (
               <span
@@ -1748,13 +1748,13 @@ export function CourseDetail({
                   <Lock className="size-6" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-ink">Enroll to open this lesson</h3>
+                  <h3 className="text-base font-bold text-ink">Enrol to open this lesson</h3>
                   <p className="mx-auto mt-1 max-w-sm text-xs text-ink-3">
-                    Enrolling is free and keeps your progress across every chapter.
+                    Enrolling costs nothing and keeps your progress across every chapter.
                   </p>
                 </div>
                 <button type="button" className={btn("primary", "md")} disabled={enrolling} onClick={() => void onEnroll(active.id)}>
-                  {enrolling ? "Enrolling…" : "Enroll · Bonus"}
+                  {enrolling ? "Enrolling…" : "Enrol · Bonus"}
                 </button>
               </div>
             ) : null}

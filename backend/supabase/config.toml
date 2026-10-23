@@ -503,3 +503,7 @@ verify_jwt = false
 
 [functions.enrol-verify]
 verify_jwt = false
+
+# Google Drive for the LMS (owner / super admin). Checks drive.manage itself, restricts CORS to the app origin.
+[functions.google-drive]
+verify_jwt = false

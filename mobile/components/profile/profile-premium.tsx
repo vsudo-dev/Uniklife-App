@@ -26,6 +26,7 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { useTheme } from "@/providers/theme-provider";
 import { BrandFill, useBrandGradient, type Vivid } from "@/components/ui/premium";
@@ -222,6 +223,7 @@ export function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
   const o = useSharedValue(0.5);
   useEffect(() => {
     o.value = withRepeat(withTiming(1, { duration: 750 }), -1, true);
+    return () => cancelAnimation(o);
   }, [o]);
   const anim = useAnimatedStyle(() => ({ opacity: o.value }));
   return (

@@ -556,6 +556,7 @@ export function PostCard({
                 <input
                   className="input py-2 pr-10"
                   placeholder="Add a comment…"
+                  aria-label="Add a comment"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && submitComment()}

@@ -114,9 +114,11 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
     <View style={eb.root}>
       <Text style={eb.title}>Something went wrong</Text>
       <Text style={eb.message} selectable>
-        {error?.message || "An unexpected error occurred."}
+        {__DEV__
+          ? error?.message || "An unexpected error occurred."
+          : "This screen hit a problem. Try again — if it keeps happening, restart the app."}
       </Text>
-      {error?.stack ? (
+      {__DEV__ && error?.stack ? (
         <ScrollView style={eb.stackBox} contentContainerStyle={{ padding: 12 }}>
           <Text style={eb.stack} selectable>
             {error.stack}

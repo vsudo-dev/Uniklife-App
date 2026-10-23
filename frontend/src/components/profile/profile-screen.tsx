@@ -622,7 +622,7 @@ function ProfileLearningTab() {
       <div className="card p-8 text-center">
         <GraduationCap className="mx-auto size-8 text-ink-3" />
         <p className="mt-2 text-sm font-semibold">No courses yet</p>
-        <p className="mt-1 text-xs text-ink-3">Enroll from Learning — progress shows up here.</p>
+        <p className="mt-1 text-xs text-ink-3">Enrol from Learning — progress shows up here.</p>
         <a href="/learning" className={btn("primary", "sm", "mt-3 inline-flex")}>
           Browse Learning
         </a>

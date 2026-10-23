@@ -22,7 +22,7 @@ import { CommunityCard, CommunityRow } from "@/components/communities/community-
 import { btn } from "@/components/ui/button";
 import type { Person } from "@/lib/mock";
 import { useStore } from "@/lib/store";
-import { refetchNow } from "@/lib/supabase/live";
+import { refetchIfStale } from "@/lib/supabase/live";
 import { cn } from "@/lib/utils";
 import { ScrollChips } from "@/components/ui/scroll-chips";
 import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
@@ -118,7 +118,8 @@ export function ExploreScreen() {
   useEffect(() => {
     let active = true;
     setRefreshing(true);
-    void refetchNow().finally(() => {
+    // Store already holds the lists; re-read only if older than 60s.
+    void refetchIfStale().finally(() => {
       if (active) setRefreshing(false);
     });
     return () => {

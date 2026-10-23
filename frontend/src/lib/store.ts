@@ -60,6 +60,7 @@ import {
   type ReactionCounts,
   type Reactor,
 } from "./reactions";
+import { friendlyError } from "@/lib/friendly-error";
 
 export type { Reaction } from "./reactions";
 
@@ -914,7 +915,9 @@ function scrubVendor(msg: string): string {
 
 export function toast(msg: string, tone: Toast["tone"] = "success") {
   const id = uid("t");
-  const safe = scrubVendor(msg);
+  /* Danger toasts often carry a raw client-library message ("JWT expired",
+     "duplicate key value…"). Map those to plain words here, once. */
+  const safe = scrubVendor(tone === "danger" ? friendlyError(msg, "Something went wrong. Please try again.") : msg);
   set(
     (s) => ({
       ...s,
@@ -975,7 +978,7 @@ async function syncReaction(postId: string, reaction: Reaction | null, rollback:
         .eq("user_id", userId);
       if (error) {
         rollback();
-        toast(error.message || "Could not remove reaction", "danger");
+        toast(friendlyError(error, "Could not remove reaction"), "danger");
         return;
       }
     } else {
@@ -987,7 +990,7 @@ async function syncReaction(postId: string, reaction: Reaction | null, rollback:
         // Never delete the old reaction to "retry" — a failed insert after that
         // loses it. Put the post back as it was and say so.
         rollback();
-        toast(error.message || "Could not save reaction", "danger");
+        toast(friendlyError(error, "Could not save reaction"), "danger");
         return;
       }
     }
@@ -1086,12 +1089,24 @@ async function persistCommentToSupabase(postId: string, text: string, localId: s
   if (!sb || !userId) return;
   // Only real UUID posts exist remotely
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return;
+  const rollback = (msg: string) => {
+    updatePost(postId, (p) => ({
+      ...p,
+      comments: Math.max(0, p.comments - 1),
+      commentList: p.commentList.filter((c) => c.id !== localId),
+    }));
+    toast(msg, "danger");
+  };
   try {
-    const { data } = await sb
+    const { data, error } = await sb
       .from("comments")
       .insert({ post_id: postId, author_id: userId, text })
       .select("id")
       .single();
+    if (error) {
+      rollback(friendlyError(error, "Your comment was not posted. Try again."));
+      return;
+    }
     if (data?.id) {
       updatePost(postId, (p) => ({
         ...p,
@@ -1100,8 +1115,8 @@ async function persistCommentToSupabase(postId: string, text: string, localId: s
         ),
       }));
     }
-  } catch {
-    /* offline */
+  } catch (e) {
+    rollback(friendlyError(e, "Your comment was not posted. Try again."));
   }
 }
 

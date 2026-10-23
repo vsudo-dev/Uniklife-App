@@ -363,7 +363,7 @@ export function AnalyticsAdmin() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={`Messages (${days}d)`} value={compact(kpis?.messages)} icon={MessageCircle} tone="info" />
         <Kpi label={`Lesson views (${days}d)`} value={compact(kpis?.lesson_views)} icon={Eye} tone="ai" />
-        <Kpi label={`Enrollments (${days}d)`} value={compact(kpis?.enrollments)} icon={UserPlus} tone="success" />
+        <Kpi label={`Enrolments (${days}d)`} value={compact(kpis?.enrollments)} icon={UserPlus} tone="success" />
         <Kpi label={`Community joins (${days}d)`} value={compact(kpis?.community_joins)} icon={Users} tone="brand" />
       </div>
     </div>

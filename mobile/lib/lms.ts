@@ -325,7 +325,7 @@ export async function fetchPublishedCourses(): Promise<LmsCourseShell[]> {
     .select("*")
     .is("deleted_at", null)
     .eq("status", "published")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false }).limit(300);
   if (error || !data) {
     // Fallback keeps the published filter — never leak draft/archived courses.
     const { data: plain } = await supabase

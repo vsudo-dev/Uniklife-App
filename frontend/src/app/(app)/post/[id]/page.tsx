@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { PostPageClient } from "@/components/feed/post-page-client";
 import { JsonLd } from "@/components/seo/json-ld";
 import { absoluteFromSeo, articleJsonLd, fetchSeoSettings } from "@/lib/seo";
@@ -9,7 +10,11 @@ export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }> };
 
-async function loadPostMeta(id: string) {
+/* Wrapped in React's per-request cache: generateMetadata and the page body
+   both call it, which used to be two identical reads per render. */
+const loadPostMeta = cache(loadPostMetaUncached);
+
+async function loadPostMetaUncached(id: string) {
   if (!supabase || !id) return null;
   const { data } = await supabase
     .from("posts")

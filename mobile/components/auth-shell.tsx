@@ -22,6 +22,7 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { shadow } from "@/lib/shadow";
@@ -66,6 +67,10 @@ export function AuthShell({
       -1,
       true,
     );
+    return () => {
+      cancelAnimation(orbit);
+      cancelAnimation(breathe);
+    };
   }, [breathe, orbit]);
 
   useEffect(() => {
@@ -77,6 +82,7 @@ export function AuthShell({
         false,
       );
     }
+    return () => cancelAnimation(progress);
   }, [busy, progress]);
 
   const orbitStyle = useAnimatedStyle(() => ({

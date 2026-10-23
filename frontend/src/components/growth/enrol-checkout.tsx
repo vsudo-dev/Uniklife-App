@@ -32,6 +32,7 @@ import {
   type VerifyResult,
 } from "@/lib/enrol";
 import { supabase } from "@/lib/supabase/client";
+import { friendlyError } from "@/lib/friendly-error";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const LAST_REQUEST = "ub-enrol-last";
@@ -166,7 +167,7 @@ export function EnrolCheckout({ offer, eventTicket }: { offer?: string; eventTic
           return;
         }
         const out = await cf.checkout({ paymentSessionId: s.cashfree.payment_session_id, redirectTarget: "_self", returnUrl: after });
-        if (out?.error) setError(out.error.message || "The payment did not go through. Try again.");
+        if (out?.error) setError(friendlyError(out.error, "The payment did not go through. Try again."));
         return;
       }
 

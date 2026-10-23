@@ -49,6 +49,7 @@ import { supabase } from "@/lib/supabase";
 import { useSignupOpen } from "@/lib/signup-gate";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 /**
  * The first colour of the hero gradient.
@@ -252,7 +253,7 @@ export default function Login() {
                   attempt.attemptsLeft === 1 ? "" : "s"
                 } left before sign-in is locked.`
               : "Your email or password is incorrect."
-            : error.message,
+            : friendlyError(error, "Could not sign in. Please try again."),
         );
         return;
       }

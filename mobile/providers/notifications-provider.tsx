@@ -135,8 +135,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // Re-read on foreground: notifications may have been read on another device,
   // or arrived while the socket was asleep.
   useEffect(() => {
+    let last = Date.now();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") refreshUnread();
+      if (state !== "active" || Date.now() - last < 30_000) return;
+      last = Date.now();
+      refreshUnread();
     });
     return () => sub.remove();
   }, [refreshUnread]);

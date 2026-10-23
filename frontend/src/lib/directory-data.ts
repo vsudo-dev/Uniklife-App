@@ -23,6 +23,7 @@ import { parseBusinessHours, type BusinessHours } from "@/lib/business-hours";
 import { isApproximateLocation, mapBusinessRow } from "@/lib/businesses";
 import type { Business } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
+import { createTtlCache } from "@/lib/ttl-cache";
 
 type Row = Record<string, unknown>;
 
@@ -290,25 +291,33 @@ export type CountRow = { name: string; count: number };
  * district falling back to city), biggest first. The tiles used to count the
  * loaded store slice, which is how Hyderabad read "20 businesses" with 1,261.
  */
+/* Public aggregates (same for every viewer): served from a 5-minute SWR cache
+   so re-opening Directory / Explore doesn't re-run the count RPCs each time. */
+const countsCache = createTtlCache<CountRow[]>(5 * 60_000, 64);
+
 export async function fetchDistrictCounts(): Promise<CountRow[]> {
   const sb = supabase;
   if (!sb) return [];
-  const { data, error } = await sb.rpc("directory_district_counts");
-  if (error) throw error;
-  return ((data ?? []) as Row[])
-    .map((r) => ({ name: s(r.district).trim(), count: Number(r.businesses) || 0 }))
-    .filter((r) => r.name && r.count > 0);
+  return countsCache.get("district", async () => {
+    const { data, error } = await sb.rpc("directory_district_counts");
+    if (error) throw error;
+    return ((data ?? []) as Row[])
+      .map((r) => ({ name: s(r.district).trim(), count: Number(r.businesses) || 0 }))
+      .filter((r) => r.name && r.count > 0);
+  });
 }
 
 /** Raw free-text category counts, optionally within one district (0266). */
 export async function fetchCategoryCounts(district: string | null): Promise<CountRow[]> {
   const sb = supabase;
   if (!sb) return [];
-  const { data, error } = await sb.rpc("directory_category_counts", { p_district: district });
-  if (error) throw error;
-  return ((data ?? []) as Row[])
-    .map((r) => ({ name: s(r.category), count: Number(r.businesses) || 0 }))
-    .filter((r) => r.count > 0);
+  return countsCache.get(`category:${district ?? ""}`, async () => {
+    const { data, error } = await sb.rpc("directory_category_counts", { p_district: district });
+    if (error) throw error;
+    return ((data ?? []) as Row[])
+      .map((r) => ({ name: s(r.category), count: Number(r.businesses) || 0 }))
+      .filter((r) => r.count > 0);
+  });
 }
 
 /**

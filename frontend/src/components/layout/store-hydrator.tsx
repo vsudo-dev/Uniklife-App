@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { clearLiveContent, hydrate } from "@/lib/store";
-
-const VISIBILITY_MIN_MS = 45_000;
 
 /** One prefs hydrate + content clear per browser tab session. */
 let sessionBooted = false;
@@ -13,8 +11,6 @@ let sessionBooted = false;
  * Safe to mount in multiple layouts — connect is ref-counted; boot is once.
  */
 export function StoreHydrator() {
-  const lastVisibleRefetch = useRef(0);
-
   useEffect(() => {
     if (!sessionBooted) {
       sessionBooted = true;
@@ -47,10 +43,9 @@ export function StoreHydrator() {
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      const now = Date.now();
-      if (now - lastVisibleRefetch.current < VISIBILITY_MIN_MS) return;
-      lastVisibleRefetch.current = now;
-      void liveMod?.refetchNow?.().catch(() => {});
+      // Shared 60s staleness gate with window focus + the content poll, so a
+      // tab return re-reads once, and only when the store is actually stale.
+      void liveMod?.refetchIfStale?.().catch(() => {});
     };
 
     const onOnline = () => {

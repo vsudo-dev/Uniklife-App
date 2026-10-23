@@ -1099,6 +1099,9 @@ function ProviderEmbedCinema({
   const [loading, setLoading] = useState(true);
   const [chromeOn, setChromeOn] = useState(true);
   const [ended, setEnded] = useState(false);
+  // No load within 8s (Drive throttling a busy file, bad network) -> "Video is busy" + Retry, never a blank frame.
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showChrome = useCallback(() => {
@@ -1106,6 +1109,13 @@ function ProviderEmbedCinema({
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => setChromeOn(false), HIDE_MS);
   }, []);
+
+  useEffect(() => {
+    setBusy(false);
+    if (!loading) return;
+    const t = setTimeout(() => setBusy(true), 8000);
+    return () => clearTimeout(t);
+  }, [src, attempt, loading]);
 
   useEffect(() => {
     setLoading(true);
@@ -1141,6 +1151,7 @@ function ProviderEmbedCinema({
       ) : null}
 
       <WebView
+        key={`${embedSrc}#${attempt}`}
         source={{ uri: embedSrc }}
         style={styles.web}
         allowsFullscreenVideo
@@ -1158,9 +1169,26 @@ function ProviderEmbedCinema({
         `}
       />
 
-      {loading && (
+      {loading && !busy && (
         <View style={styles.centerAbs} pointerEvents="none">
           <ActivityIndicator size="large" color={accent} />
+        </View>
+      )}
+
+      {loading && busy && (
+        <View style={[styles.centerAbs, { backgroundColor: "rgba(0,0,0,0.78)" }]}>
+          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Video is busy</Text>
+          <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, marginTop: 4 }}>It is taking longer than usual to start.</Text>
+          <Pressable
+            onPress={() => {
+              setBusy(false);
+              setLoading(true);
+              setAttempt((a) => a + 1);
+            }}
+            style={{ marginTop: 12, backgroundColor: "#fff", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 999 }}
+          >
+            <Text style={{ color: "#000", fontWeight: "800", fontSize: 12 }}>Retry</Text>
+          </Pressable>
         </View>
       )}
 

@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
 import { communityPathSlug } from "@/lib/entities";
 import { openComposer, toggleJoin, useStore } from "@/lib/store";
-import { refetchNow } from "@/lib/supabase/live";
+import { refetchIfStale, refetchNow } from "@/lib/supabase/live";
 import { supabase } from "@/lib/supabase/client";
 import { resolveDistrict } from "@/lib/districts";
 import type { Community } from "@/lib/mock";
@@ -387,7 +387,8 @@ export function CommunitiesScreen() {
   useEffect(() => {
     let active = true;
     setRefreshing(true);
-    void refetchNow().finally(() => {
+    // Store already holds the list; re-read only if older than 60s.
+    void refetchIfStale().finally(() => {
       if (active) setRefreshing(false);
     });
     return () => {
@@ -407,7 +408,7 @@ export function CommunitiesScreen() {
       timer = setTimeout(() => void refetchNow({ force: true }), 1000);
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refetchNow();
+      if (document.visibilityState === "visible") void refetchIfStale();
     };
     document.addEventListener("visibilitychange", onVisible);
     const channel = sb

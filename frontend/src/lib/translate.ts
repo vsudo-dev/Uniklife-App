@@ -68,7 +68,19 @@ export const SOURCE_LANG_NATIVE: Partial<Record<DetectedLang, string>> = {
   or: "ଓଡ଼ିଆ",
 };
 
+/* Keys hold the full source text, so an unbounded map grew for the whole tab
+   session as someone scrolled and translated posts. Capped, oldest first. */
+const CACHE_MAX = 300;
 const cache = new Map<string, string>();
+function remember(key: string, value: string) {
+  cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
 
 function cacheKey(text: string, target: string, source: string) {
   return `${source}|${target}|${text}`;
@@ -146,14 +158,14 @@ export async function translatePost(
 
   // Same language — no network.
   if (source === target) {
-    cache.set(key, text);
+    remember(key, text);
     return { text, source, target, provider: "cache" };
   }
 
   try {
     const viaApi = await translateViaAppApi(text, target, source, opts?.signal);
     if (viaApi) {
-      cache.set(key, viaApi);
+      remember(key, viaApi);
       return { text: viaApi, source, target, provider: "google" };
     }
   } catch {
@@ -161,7 +173,7 @@ export async function translatePost(
   }
 
   const viaMm = await translateViaMyMemory(text, target, source, opts?.signal);
-  cache.set(key, viaMm);
+  remember(key, viaMm);
   return { text: viaMm, source, target, provider: "mymemory" };
 }
 

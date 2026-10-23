@@ -7,6 +7,41 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-10-23 — Security hardening (0285), Google Drive for LMS (0286), data-load and leak fixes, app 2.0.1
+
+### Security
+- **Every member's email and phone were readable without signing in** (found by audit, confirmed live: anon `GET /rest/v1/profiles?select=email,phone` returned 200 and 4,983 members were visible). Cause: `p_profiles_read using (true)` (0002) plus default anon table grants, never narrowed. **Fixed by 0285**: anon can no longer select `profiles.email` / `phone` (now 401); new `profile_contact(uuid)` returns contact details only to the member themselves, staff, or a connected member for the fields the owner switched on (`show_email` / `show_phone`, which were never enforced before and default to off — many contact rows will now be blank for connections). Web and mobile `fetchPublicProfile` now select explicit public columns and read contact through the RPC instead of `select("*")`.
+- **Still open (not fixed):** any signed-in member can read every member's email and phone straight from the table, because about 15 admin screens and the member's own profile load still read those columns directly. Phase 2 is written as a commented block at the bottom of 0285; those callers must move to `profile_contact()` / admin RPCs first.
+- Business verification evidence (`verifications.evidence`: GSTIN, PAN) was readable by everyone; now subject owner or staff only. `purge_old_notifications()` and `login_throttle_sweep()` were callable by anon and members; now service-role only. `login_throttle_record(…, true)` let a script clear its own lockout for any identifier; a success now only clears the caller's own row.
+- Open redirect after login: `/login?next=/\evil.com` was read by browsers as `//evil.com`. `safeNext` and `safeNextPath` now reject backslashes and control characters.
+- Lower-priority items noted, not fixed: auth-otp throttles per identity not per IP; `/api/translate` is an unauthenticated proxy; `/api/hooks/razorpay` forwards to a function that no longer exists; `has_platform_permission(perm, uid)` is callable by anon; mcp-admin checks staff status only at login.
+- Verified safe: all tables since 0217 have RLS; secret-holding tables have no anon/member access; all 20 edge functions do their own auth; payment webhooks verify HMAC in constant time; no service-role key in client bundles.
+
+### Added: Google Drive for the LMS (super admin / owner)
+- **Connect Google Drive** (permission `drive.manage`, dangerous-flagged, owners and super admins), **Pick from Google Drive** in the lesson editor (search, folders, thumbnails, sharing status), **upload to Drive** straight from the browser (resumable, 8 MiB chunks, pause/resume/cancel, retries), one-click "anyone with the link" sharing behind an explicit confirmation (not DRM), and **Import to Cloudflare R2** (chunked, resumable job) so popular videos don't hit Google's viewer quotas. Intentional exception to "all uploads go to R2", for admin LMS videos only.
+- Members never sign in to Google; playback is the existing Drive `/preview` embed (web CSP already allowed Drive; mobile WebView mapped). Web and mobile show **"Video is busy — Retry"** if an embed has not loaded after 8 s.
+- Modes via `GOOGLE_DRIVE_MODE`: `internal` (Workspace, no verification or expiry — recommended), `picker` (`drive.file` + Google Picker), `readonly` (`drive.readonly`, restricted scope — Google verification needed for Production). Testing status expires refresh tokens after 7 days. Setup in `docs/GOOGLE_DRIVE_SETUP.md`.
+- Refresh tokens are AES-256-GCM encrypted and never sent to the browser; OAuth code flow with PKCE and a user-bound state; every action checks `drive.manage`; connect, disconnect, upload, share and import are audit-logged.
+- **Not usable yet:** needs the Google Cloud OAuth client and function secrets (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `GOOGLE_TOKEN_ENC_KEY`, `GOOGLE_DRIVE_MODE`; picker mode also `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_APP_ID`). Never run against real Google — only the pure parts are unit-tested and the function is type-checked.
+
+### Changed: data loads and caching (web)
+- Window focus used to run a full hydrate (about 25 requests) on every devtools or alt-tab switch; now at most one per 60 s, and it joins an in-flight hydrate (`refetchIfStale`). Tab return, Explore and Communities mounts share the same 60 s gate; the 90 s background poll skips when a hydrate ran in the last 72 s.
+- Hourly token refresh re-ran profile, businesses, settings, `hydrateMessaging` (reopening every DM channel) and a full hydrate (about 30 requests an hour per tab); now it only re-registers the device when the user is unchanged.
+- The `business_members` owner upsert ran on every hydrate; now once per user per tab session. Communities and courses select only mapped columns (fall back to `*` on error). Business and post pages deduplicate their lookup with React `cache()`. Public directory and category counts are cached for 5 minutes (`lib/ttl-cache.ts`).
+- Not done: `force-dynamic` → ISR on public pages (the OpenNext incremental cache is read-only; needs KV or R2 first); events, posts and own-business reads still `select("*")`.
+
+### Fixed: leaks and UX
+- **Web:** translation cache grew unbounded (now capped at 300); failed comment saves stayed on screen (now rolled back with a toast); raw backend errors shown to users ("duplicate key value…", "JWT expired", "Failed to fetch") now go through `friendlyError()` at the toast choke points on web and mobile; "Enroll" → "Enrol"; feed comment input labelled. The admin **Payments** tab had no permission entry so it was hidden from everyone but super admins (`money/payments` → `finance.view_revenue`; also fixes the failing `admin-nav` test).
+- **Mobile:** crash screen showed the JS error and stack trace to production users (now dev builds only); inbox and affiliate realtime channels reused one topic name so a quick remount could leave a dead channel (unique names now); foreground refetches of remote config and notifications throttled to 30 s; reanimated loops cancelled on unmount (skeletons, typing dots, auth screens, chat pulse); feed-seen session set capped at 2,000; course list limited to 300; windowing props added to the Unik AI and Notifications lists.
+- Not done: narrowing the 52 mobile `select("*")` calls (needs per-table schema checks; one wrong column once emptied a profile tab); abort-on-unmount for screen fetches; a global redirect to sign-in on session expiry; a fast double-tap on web comments can post twice; offline spinner timeouts, modal focus traps and keyboard-avoid were not audited.
+
+### Database
+- `0285_security_hardening.sql` and `0286_google_drive.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback: 12 of 12 checks for 0285 (anon denied email, phone, verifications, purge and `profile_contact`; members still read profiles, own contact works, a stranger's is hidden, foreign throttle reset refused); the 0286 tables have RLS forced with no anon or member privileges. Live checks after apply: anon email/phone → 401, `google_drive_connections` → 401, `verifications` → 401.
+- **Edge function** `google-drive` deployed (answers "Sign in first" to non-staff). **Web deployed** to Cloudflare, version `ef91897d-436f-4a11-8eec-9e1f1721fcd7`.
+- Release 2.0.1 (218) for Google Play carries the mobile fixes above.
+
+---
+
 ## 2026-10-08 — Mobile dev script alias
 
 ### Added

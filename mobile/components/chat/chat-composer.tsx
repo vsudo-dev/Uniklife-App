@@ -21,6 +21,7 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { Bullhorn, FaceSmile, Mic, Plus, Send, Trash, X } from "@/components/ui/app-icon";
 import { EmojiPanel } from "@/components/chat/emoji-panel";
@@ -39,6 +40,7 @@ function PulsingDot() {
       -1,
       true,
     );
+    return () => cancelAnimation(pulse);
   }, [pulse]);
   const anim = useAnimatedStyle(() => ({ opacity: pulse.value }));
   return <Animated.View style={[s.recDot, anim]} />;

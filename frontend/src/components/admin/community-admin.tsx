@@ -61,6 +61,7 @@ import { deleteCommunity, toast, updateCommunity } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
+import { friendlyError } from "@/lib/friendly-error";
 
 type AdminStatus = "active" | "suspended" | "archived";
 
@@ -219,7 +220,7 @@ export function CommunityAdmin() {
     if (error || !data) {
       setRows([]);
       setLoading(false);
-      if (error) toast(error.message, "danger");
+      if (error) toast(friendlyError(error), "danger");
       return;
     }
     const mapped = data.map((r) => mapRow(r as Record<string, unknown>));
@@ -689,7 +690,7 @@ function AdminCommunityDetail({
       .eq("id", community.id);
     setBusy(false);
     if (error) {
-      toast(error.message, "danger");
+      toast(friendlyError(error), "danger");
       return;
     }
     setStatus(next);

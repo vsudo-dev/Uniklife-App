@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { BusinessPageClient } from "@/components/business/business-page-client";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getBusinessBySlug } from "@/lib/data";
@@ -11,13 +12,17 @@ import { pageMetadataFromSeo } from "@/lib/seo-metadata";
 
 export const dynamic = "force-dynamic";
 
+/* generateMetadata and the page body both need the row; React's per-request
+   cache makes that one lookup (up to 3 queries) instead of two. */
+const loadBusiness = cache(getBusinessBySlug);
+
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const key = decodeURIComponent(slug || "");
   const seo = await fetchSeoSettings();
-  const b = await getBusinessBySlug(key);
+  const b = await loadBusiness(key);
   if (!b) {
     return pageMetadataFromSeo(seo, {
       title: "Business",
@@ -53,7 +58,7 @@ export default async function BusinessEntityPage({ params }: Props) {
   const { slug } = await params;
   const key = decodeURIComponent(slug || "");
   const seo = await fetchSeoSettings();
-  const b = await getBusinessBySlug(key);
+  const b = await loadBusiness(key);
   const json = b
     ? localBusinessJsonLd(seo, {
         name: b.name,

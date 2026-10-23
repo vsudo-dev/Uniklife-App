@@ -485,6 +485,24 @@ function mapNotices(rows: Row[]): StoreNotice[] {
 const BUSINESS_LIST_COLUMNS =
   "id, slug, owner_id, name, category, city, district, response_time, years, gst, exporter, blurb, lat, lng, logo_url, cover_url, address, hours, phone, email, website, verified, trust_score, status, published, created_at, metadata";
 
+/** Only the columns mapCommunities + the hidden filter read (error fallback: "*"). */
+const COMMUNITY_LIST_COLUMNS =
+  "id, slug, name, member_count, category, activity, type, blurb, trust_score, online_count, founded, location, membership, avatar_url, cover_url, owner_id, verified, district, state, hidden, created_at";
+
+/** Only the columns mapCourses reads (error fallback: "*"). */
+const COURSE_LIST_COLUMNS =
+  "id, title, mentor_name, duration, level, price, is_free, learner_count, created_at";
+
+/**
+ * Focus / tab-return / screen-mount refreshes only re-read when the store is
+ * older than this. Explicit actions (pull-to-refresh, coming back online,
+ * bfcache restore, realtime on the viewer's own rows) still re-read at once.
+ */
+export const STALE_AFTER_MS = 60_000;
+
+/** business_members owner upsert: once per user + owned set per tab, not per hydrate. */
+const ownerMembershipSynced = new Set<string>();
+
 /** Coalesce concurrent refetchAll (auth + boot + visibility all fire at once). */
 let refetchInflight: Promise<boolean> | null = null;
 let lastRefetchAt = 0;
@@ -574,7 +592,7 @@ async function doRefetchAll(): Promise<boolean> {
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")
-        .select("*")
+        .select(COMMUNITY_LIST_COLUMNS)
         .is("deleted_at", null)
         .order("created_at", { ascending: true })
         .limit(INITIAL_LIMITS.communities)
@@ -582,7 +600,16 @@ async function doRefetchAll(): Promise<boolean> {
           if (!res.error) return res;
           return sb.from("communities").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.communities);
         }),
-      sb.from("courses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.courses),
+      sb
+        .from("courses")
+        .select(COURSE_LIST_COLUMNS)
+        .order("created_at", { ascending: true })
+        .limit(INITIAL_LIMITS.courses)
+        .then(async (res) => {
+          // Column-drift fallback: never lose the slice over a renamed column.
+          if (!res.error) return res;
+          return sb.from("courses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.courses);
+        }),
       sb
         .from("events")
         .select("*")
@@ -830,7 +857,9 @@ async function doRefetchAll(): Promise<boolean> {
         .map((row) => s(row.id))
         .filter(Boolean)
         .map((bid) => ({ business_id: bid, user_id: userId, role: "owner", status: "active" }));
-      if (ownerRows.length) {
+      const ownerKey = `${userId}:${ownerRows.map((r) => r.business_id).sort().join(",")}`;
+      if (ownerRows.length && !ownerMembershipSynced.has(ownerKey)) {
+        ownerMembershipSynced.add(ownerKey);
         void sb.from("business_members").upsert(ownerRows, { onConflict: "business_id,user_id" });
       }
     }
@@ -979,6 +1008,21 @@ export async function refetchNow(opts?: { force?: boolean }): Promise<void> {
   await refetchAll();
 }
 
+/**
+ * Stale-while-revalidate entry point for focus / visibility / screen mounts:
+ * the store keeps rendering what it has, and a full re-read only happens when
+ * the last one finished more than `maxAgeMs` ago (default 60s). Joins an
+ * in-flight read instead of starting a second one.
+ */
+export async function refetchIfStale(maxAgeMs: number = STALE_AFTER_MS): Promise<void> {
+  if (refetchInflight) {
+    await refetchInflight;
+    return;
+  }
+  if (lastRefetchAt && Date.now() - lastRefetchAt < maxAgeMs) return;
+  await refetchAll();
+}
+
 /* Shared connection so React Strict Mode / HMR remounts don't open two
    "live-content" channels (reusing a subscribed channel throws when .on()
    is called again). Ref-counted cleanup tears down only on the last release. */
@@ -1071,10 +1115,20 @@ async function openLiveConnection(): Promise<void> {
     userChannel = ch;
   }
 
+  /* Uid whose session-scoped data (profile, own business, settings, DMs) is
+     already loaded. TOKEN_REFRESHED fires roughly hourly for the same person;
+     it used to re-run all of that plus a full content re-read and a fresh set
+     of messaging channels. */
+  let sessionLoadedFor: string | null = null;
   const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
     const u = session?.user;
     liveUserId = u?.id ?? null;
     syncUserChannel(liveUserId);
+    if (u && event === "TOKEN_REFRESHED" && sessionLoadedFor === u.id) {
+      void import("../device-register").then((m) => m.registerThisDevice(false)).catch(() => {});
+      return;
+    }
+    sessionLoadedFor = u?.id ?? null;
     if (u) {
       setAuthUser({
         id: u.id,
@@ -1211,13 +1265,16 @@ async function openLiveConnection(): Promise<void> {
   function schedulePoll() {
     const jitter = 1 - CONTENT_POLL_JITTER + Math.random() * CONTENT_POLL_JITTER * 2;
     pollTimer = window.setTimeout(() => {
-      if (document.visibilityState === "visible") void refetchAll();
+      // Skip when a focus / mount / realtime read already refreshed recently.
+      if (document.visibilityState === "visible") void refetchIfStale(CONTENT_POLL_MS * 0.8);
       schedulePoll();
     }, Math.round(CONTENT_POLL_MS * jitter));
   }
   schedulePoll();
-  // refetchNow's soft debounce collapses focus + visibilitychange bursts.
-  const onFocus = () => void refetchNow();
+  // Throttled to one full re-read per STALE_AFTER_MS: window focus fires on
+  // every devtools/iframe/alt-tab switch and used to re-read everything
+  // whenever 2.5s had passed.
+  const onFocus = () => void refetchIfStale();
   window.addEventListener("focus", onFocus);
 
   liveTeardown = () => {

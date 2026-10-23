@@ -54,6 +54,7 @@ import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { confirm, toastError, toastSuccess } from "@/lib/feedback";
+import { friendlyError } from "@/lib/friendly-error";
 
 /** Kind chips — soft badge density (resolved per theme) */
 function kindMetaFor(
@@ -374,7 +375,7 @@ export const PostCard = memo(function PostCard({
     if (error) {
       setComments((c) => Math.max(0, c - 1));
       setCommentDraft(t);
-      toastError("Couldn’t post comment", error.message);
+      toastError("Couldn’t post comment", friendlyError(error));
       return;
     }
     toastSuccess("Comment added");

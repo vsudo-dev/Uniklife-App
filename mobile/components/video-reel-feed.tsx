@@ -40,6 +40,7 @@ import type { FeedPost, PostMedia, Profile, ReactionKind } from "@/lib/types";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 /** Optional live reaction state, so a reel opened from a feed card stays in
  *  sync with that card's reaction (and writes back to it). */
@@ -571,7 +572,7 @@ function CommentsSheet({
       .single();
     setSending(false);
     if (error) {
-      toastError("Couldn’t add comment", error.message);
+      toastError("Couldn’t add comment", friendlyError(error));
       return;
     }
     const name = me.name;
@@ -675,7 +676,7 @@ function ShareSheet({
       toastSuccess("Shared to your feed");
       onClose();
     } catch (e: any) {
-      toastError(e?.message || "Could not share");
+      toastError(friendlyError(e, "Could not share"));
     } finally {
       setBusy(false);
     }

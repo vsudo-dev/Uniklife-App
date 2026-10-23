@@ -53,7 +53,9 @@ function safeNext(raw: string | null): string {
   } catch {
     /* keep raw */
   }
-  if (!path.startsWith("/") || path.startsWith("//")) return "/";
+  // Same-origin paths only. Browsers read `/\evil.com` as `//evil.com`, so a
+  // backslash (or a control character) anywhere means an off-site redirect.
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\u0000-\u001f]/.test(path)) return "/";
   if (path.startsWith("/login") || path.startsWith("/signup")) return "/";
   return path;
 }

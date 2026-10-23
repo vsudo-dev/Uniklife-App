@@ -27,6 +27,7 @@ import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 type Stage = "email" | "code" | "password" | "done";
 
@@ -120,7 +121,7 @@ export default function Forgot() {
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) {
-      return toastError("Could not update your password", error.message);
+      return toastError("Could not update your password", friendlyError(error));
     }
     haptic("success");
     setStage("done");

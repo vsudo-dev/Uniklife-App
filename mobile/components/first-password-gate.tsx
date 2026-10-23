@@ -29,6 +29,7 @@ import { clearUserScopedData } from "@/lib/session-teardown";
 import { sheet } from "@/lib/sheet";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 export function FirstPasswordGate({ children }: { children: ReactNode }) {
   const { session } = useSession();
@@ -99,7 +100,7 @@ function SetFirstPassword({ email, onDone }: { email: string; onDone: () => void
       const same = /same|different/i.test(error.message);
       return toastError(
         same ? "Choose a new password" : "Could not save your password",
-        same ? "It has to be different from the one you were sent." : error.message,
+        same ? "It has to be different from the one you were sent." : friendlyError(error),
       );
     }
     setSaved(true);

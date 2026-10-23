@@ -93,7 +93,7 @@ const cspDirectives = [
      lesson videos would have failed to load with only frame-src set.
      s.ytimg.com and f.vimeocdn.com serve the second-stage chunks those two
      scripts pull in. */
-  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://sdk.cashfree.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com https://connect.facebook.net https://*.posthog.com`,
+  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://sdk.cashfree.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com https://connect.facebook.net https://*.posthog.com https://apis.google.com`,
   // Tailwind / MapLibre inject inline styles.
   "style-src 'self' 'unsafe-inline'",
   // Avatars/media come from R2, Bunny CDN, map tiles, link-preview favicons.
@@ -127,6 +127,9 @@ const cspDirectives = [
     // The YouTube and Vimeo player scripts fetch their own config and post
     // playback state back; without these the players load and then stall.
     "https://*.youtube.com https://*.ytimg.com https://*.vimeo.com https://*.vimeocdn.com",
+    // Admin Google Drive (lesson editor): the browser PUTs video chunks straight to Google's resumable
+    // upload session on www.googleapis.com, and Google Picker (picker mode) calls content.googleapis.com.
+    "https://www.googleapis.com https://content.googleapis.com https://apis.google.com",
   ].join(" "),
   // Service worker + MapLibre spin up blob: workers.
   "worker-src 'self' blob:",
@@ -155,6 +158,7 @@ const cspDirectives = [
     "https://www.instagram.com",
     "https://www.google.com",
     "https://maps.google.com",
+    "https://content.googleapis.com", // Google Picker (admin, picker mode); docs.google.com is in FRAME_HOSTS
     ...FRAME_HOSTS,
   ]
     .filter((h, i, all) => all.indexOf(h) === i)

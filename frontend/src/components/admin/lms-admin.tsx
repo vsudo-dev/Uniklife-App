@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  Cloud,
   CloudUpload,
   Download,
   ExternalLink,
@@ -44,6 +45,9 @@ import {
 import { btn } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Field, Modal } from "@/components/ui/modal";
+import { GoogleDriveDialog, type DriveChoice } from "./google-drive-dialog";
+import { useStaffAccess } from "./staff-access";
+import { DRIVE_BUSY_BADGE, driveFileIdFromUrl, driveLessonUrl, durationLabel } from "@/lib/google-drive";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
@@ -302,7 +306,7 @@ export function LmsAdmin() {
             ) : (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Kpi label="Enrollments" value={String(a.totalEnrollments)} icon={Users} tone="brand" />
+                  <Kpi label="Enrolments" value={String(a.totalEnrollments)} icon={Users} tone="brand" />
                   <Kpi label="Lesson completions" value={String(a.totalLessonCompletions)} icon={Check} tone="success" />
                   <Kpi label="Video plays" value={String(a.totalViews)} icon={Play} tone="warning" />
                   <Kpi
@@ -3698,7 +3702,7 @@ function CourseStudentsPanel({ course }: { course: LmsCourse }) {
     });
     if (!ok) return;
     const done = await adminRemoveEnrollment(userId, course.id);
-    toast(done ? "Enrollment removed" : "Could not remove enrollment", done ? "info" : "danger");
+    toast(done ? "Enrolment removed" : "Could not remove enrolment", done ? "info" : "danger");
     if (done) await load();
   }
 
@@ -4101,6 +4105,26 @@ function LessonEditorModal({
   const [bodyMd, setBodyMd] = useState(lesson.bodyMd);
   const [isPreview, setIsPreview] = useState(lesson.isPreview);
   const [saving, setSaving] = useState(false);
+  const [driveOpen, setDriveOpen] = useState(false);
+  // Owner / super admin only (drive.manage). The google-drive function re-checks on every call.
+  const staffAccess = useStaffAccess();
+  const canDrive = staffAccess.can("drive.manage") || staffAccess.role?.key === "platform_owner" || staffAccess.role?.key === "super_admin";
+
+  function applyDriveChoice(c: DriveChoice) {
+    if (c.kind === "drive") {
+      setContentUrl(driveLessonUrl(c.fileId));
+      setProvider("gdrive");
+      if (c.link !== "anyone") toast("Linked. Members can only play it once it is shared as anyone-with-the-link.", "info");
+    } else {
+      setContentUrl(c.url);
+      setProvider("upload");
+    }
+    setManualOverride(true);
+    const dur = durationLabel(c.durationMs);
+    if (dur) setDuration(dur);
+    if (!title.trim()) setTitle(c.name.replace(/.[^.]+$/, ""));
+    toast(c.kind === "drive" ? "Google Drive video linked" : "Copied to R2 and linked", "success");
+  }
 
   const detected = useMemo(() => {
     if (provider === "secure") return "secure";
@@ -4196,6 +4220,7 @@ function LessonEditorModal({
       }
     >
       <div className="space-y-4">
+        {canDrive && <GoogleDriveDialog open={driveOpen} onClose={() => setDriveOpen(false)} onUse={applyDriveChoice} />}
         <Field label="Episode Title">
           <input className="input w-full font-bold" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
@@ -4237,6 +4262,14 @@ function LessonEditorModal({
               placeholder="https://www.youtube.com/watch?v=… or https://…/video.mp4"
             />
           </Field>
+
+          {driveFileIdFromUrl(contentUrl) && (
+            <p className="rounded-lg bg-card px-2.5 py-1.5 text-[11px] text-ink-3 ring-1 ring-line">
+              <b className="text-ink-2">{DRIVE_BUSY_BADGE}.</b> Members need no Google login, but the file must be shared as
+              &ldquo;anyone with the link&rdquo;. Linked file id: <code>{driveFileIdFromUrl(contentUrl)}</code>. For big audiences,
+              re-open &ldquo;Pick from Google Drive&rdquo; and import a copy to R2.
+            </p>
+          )}
 
           {/* Direct Live Video Player Preview in Edit Modal */}
           <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-inner">
@@ -4315,7 +4348,12 @@ function LessonEditorModal({
               </select>
             </Field>
 
-            <div className="flex flex-col justify-end">
+            <div className="flex flex-col justify-end gap-2">
+              {canDrive && (
+                <button type="button" className={cn(btn("soft", "sm"), "h-10 justify-center")} onClick={() => setDriveOpen(true)}>
+                  <Cloud className="size-3.5" /> Pick from Google Drive
+                </button>
+              )}
               <label className={cn(btn("soft", "sm"), "h-10 cursor-pointer justify-center")}>
                 <CloudUpload className="size-3.5" /> Upload video file
                 <input

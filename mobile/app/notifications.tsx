@@ -26,6 +26,7 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { GradientIcon, useVivid } from "@/components/ui/premium";
@@ -339,6 +340,9 @@ export default function Notifications() {
           contentInsetAdjustmentBehavior="never"
           data={rows}
           keyExtractor={(r) => r.id}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={9}
           onScroll={onScroll}
           scrollEventThrottle={16}
           contentContainerStyle={{
@@ -509,6 +513,7 @@ function NoticeSkeleton() {
   useEffect(() => {
     if (reduce) return;
     pulse.value = withRepeat(withTiming(1, { duration: 750 }), -1, true);
+    return () => cancelAnimation(pulse);
   }, [reduce]);
   const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
   return (

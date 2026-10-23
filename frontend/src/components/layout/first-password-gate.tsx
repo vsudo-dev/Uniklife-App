@@ -25,6 +25,7 @@ import { toast } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { friendlyError } from "@/lib/friendly-error";
 
 export function FirstPasswordGate({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
@@ -112,7 +113,7 @@ function SetFirstPassword({ email, onDone }: { email: string; onDone: () => void
       return toast(
         /same|different/i.test(error.message)
           ? "Choose a password different from the one you were sent"
-          : `Could not save your password: ${error.message}`,
+          : `Could not save your password. ${friendlyError(error)}`,
         "danger",
       );
     }

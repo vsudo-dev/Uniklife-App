@@ -39,6 +39,7 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/lib/supabase/client";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { friendlyError } from "@/lib/friendly-error";
 
 /* ---- The vocabulary ------------------------------------------------------ */
 
@@ -122,7 +123,7 @@ export function AutomationsAdmin() {
       .from("automations")
       .select("*")
       .order("updated_at", { ascending: false });
-    if (error) toast(error.message, "danger");
+    if (error) toast(friendlyError(error), "danger");
     setRows((data as Automation[]) ?? []);
     setLoading(false);
   }, []);
@@ -139,7 +140,7 @@ export function AutomationsAdmin() {
     const { error } = await supabase.from("automations").update({ enabled: next }).eq("id", a.id);
     if (error) {
       setRows((rs) => rs.map((r) => (r.id === a.id ? { ...r, enabled: !next } : r)));
-      toast(error.message, "danger");
+      toast(friendlyError(error), "danger");
     }
   }
 
@@ -147,7 +148,7 @@ export function AutomationsAdmin() {
     if (!supabase) return;
     if (!confirm(`Delete "${a.name}"? Its run history goes with it.`)) return;
     const { error } = await supabase.from("automations").delete().eq("id", a.id);
-    if (error) return toast(error.message, "danger");
+    if (error) return toast(friendlyError(error), "danger");
     setRows((rs) => rs.filter((r) => r.id !== a.id));
     toast("Automation deleted", "success");
   }
@@ -385,7 +386,7 @@ function AutomationEditor({
       ? await supabase.from("automations").update(payload).eq("id", automation.id)
       : await supabase.from("automations").insert([{ ...payload, enabled: false }]);
     setSaving(false);
-    if (error) return toast(error.message, "danger");
+    if (error) return toast(friendlyError(error), "danger");
     /* Saved off, always. The list is where it gets switched on, after a look. */
     toast(automation ? "Automation saved" : "Automation created — switch it on when you're ready", "success");
     onSaved();

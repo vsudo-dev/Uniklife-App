@@ -83,6 +83,10 @@ export async function hydrateFeedSeen(): Promise<void> {
 export function markPostSeen(postId: string) {
   if (!postId) return;
   thisSession.add(postId);
+  if (thisSession.size > 2000) {
+    const oldest = thisSession.values().next().value;
+    if (oldest !== undefined) thisSession.delete(oldest);
+  }
   pending.push(postId);
   if (flushTimer) return;
   flushTimer = setTimeout(() => {

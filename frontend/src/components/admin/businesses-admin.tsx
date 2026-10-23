@@ -35,6 +35,7 @@ import { AdminNotesPanel } from "./admin-notes-panel";
 import { ActivityTimeline } from "./activity-timeline";
 import { fetchBusinessActivity } from "@/lib/admin-business";
 import type { AdminUserActivity } from "@/lib/admin-user";
+import { friendlyError } from "@/lib/friendly-error";
 
 export type BizStatus = "draft" | "active" | "suspended" | "deactivated" | "deleted";
 
@@ -240,7 +241,7 @@ export function BusinessesAdmin() {
     if (error || !data) {
       setRows([]);
       setLoading(false);
-      if (error) toast(error.message, "danger");
+      if (error) toast(friendlyError(error), "danger");
       return;
     }
     setTotal(count ?? null);
@@ -569,7 +570,7 @@ function BusinessDetail({
       .eq("id", local.id);
     setBusy(false);
     if (error) {
-      toast(error.message, "danger");
+      toast(friendlyError(error), "danger");
       return false;
     }
     void logAuditEvent({

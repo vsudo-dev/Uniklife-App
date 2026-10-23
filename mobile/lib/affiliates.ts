@@ -505,7 +505,7 @@ export function validateApplication(a: AffiliateApplication): string | null {
 export function subscribeToAffiliate(partnerId: string, onChange: () => void): () => void {
   if (!supabase || !partnerId) return () => {};
   const channel = supabase
-    .channel(`aff-${partnerId}`)
+    .channel(`aff-${partnerId}-${Date.now()}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "affiliate_conversions", filter: `partner_id=eq.${partnerId}` },

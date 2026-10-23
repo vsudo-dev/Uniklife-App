@@ -111,7 +111,7 @@ export function pathAfterLogout(pathname: string | null | undefined): string {
 export function safeNextPath(pathname: string | null | undefined, fallback = "/"): string {
   if (!pathname) return fallback;
   const p = pathname.trim();
-  if (!p.startsWith("/") || p.startsWith("//")) return fallback;
+  if (!p.startsWith("/") || p.startsWith("//") || /[\\\u0000-\u001f]/.test(p)) return fallback;
   // Never bounce guests back into auth loops
   if (p.startsWith("/login") || p.startsWith("/signup") || p.startsWith("/otp")) return fallback;
   return p;

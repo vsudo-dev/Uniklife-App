@@ -165,6 +165,27 @@ export function profilePath(opts: {
 }
 
 /**
+ * Public profile columns — everything a profile page renders EXCEPT email and
+ * phone. Since migration 0285 anon has no SELECT on those two columns (a
+ * `select *` would fail), and contact details come only from
+ * profile_contact(), which applies the owner's show_email/show_phone switches.
+ */
+const PUBLIC_PROFILE_COLUMNS =
+  "id, handle, name, role, company, city, bio, headline, about, avatar_url, cover_url, verified, trust_score, trust_level, response_time, available_for_work, website, languages, skills, certifications, looking_for, interests, industry, created_at, uniklife_enrolled, uniklife_journey";
+
+/** Merge the caller-visible contact details (self / staff / connected+opted-in). */
+async function withContact(profile: PublicProfile): Promise<PublicProfile> {
+  if (!supabase || !profile.id) return profile;
+  try {
+    const { data } = await supabase.rpc("profile_contact", { p_user_id: profile.id });
+    const row = (Array.isArray(data) ? data[0] : data) as { email?: string | null; phone?: string | null } | null;
+    return { ...profile, email: row?.email || undefined, phone: row?.phone || undefined };
+  } catch {
+    return profile;
+  }
+}
+
+/**
  * Load a public profile by uuid or **current** handle only.
  * Old handles / name-slugs do not resolve (after username change only the new @handle works).
  */
@@ -178,10 +199,10 @@ export async function fetchPublicProfile(
 
   // UUID — always valid permanent link
   if (/^[0-9a-f-]{36}$/i.test(raw)) {
-    const { data, error } = await sb.from("profiles").select("*").eq("id", raw).maybeSingle();
+    const { data, error } = await sb.from("profiles").select(PUBLIC_PROFILE_COLUMNS).eq("id", raw).maybeSingle();
     if (error) return { profile: null, error: error.message };
     if (!data) return { profile: null };
-    return { profile: mapProfile(data as Row) };
+    return { profile: await withContact(mapProfile(data as Row)) };
   }
 
   // Canonical handle only (normalized). No name-slug / fuzzy / old-alias match.
@@ -191,13 +212,13 @@ export async function fetchPublicProfile(
 
   const { data, error } = await sb
     .from("profiles")
-    .select("*")
+    .select(PUBLIC_PROFILE_COLUMNS)
     .eq("handle", handle)
     .maybeSingle();
 
   if (error) return { profile: null, error: error.message };
   if (!data) return { profile: null };
-  return { profile: mapProfile(data as Row) };
+  return { profile: await withContact(mapProfile(data as Row)) };
 }
 
 /**

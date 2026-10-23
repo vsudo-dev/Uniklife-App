@@ -78,6 +78,7 @@ import {
 } from "@/lib/uniklife";
 import { type AdminCourseAccessItem, fetchAdminCoursesCatalogue, revokeCourseAccess } from "@/lib/lms-access";
 import { USER_STATUS_LABEL, type AdminUser, type UserStatus } from "./data";
+import { friendlyError } from "@/lib/friendly-error";
 
 /* ---------------------------------------------------------------------------
    Status mappings
@@ -423,7 +424,7 @@ export function UsersAdmin() {
       const usage = usageAll;
 
       if (error || !data) {
-        if (error) toast(error.message, "danger");
+        if (error) toast(friendlyError(error), "danger");
         setUsers([]);
         return;
       }
@@ -621,7 +622,7 @@ export function UsersAdmin() {
 
         const { data, error } = await sel;
         if (error) {
-          toast(error.message, "danger");
+          toast(friendlyError(error), "danger");
           return;
         }
         const batch = (data as Record<string, unknown>[] | null) ?? [];
@@ -715,7 +716,7 @@ export function UsersAdmin() {
         sel = applyUserFilters(sel, filters, aiIds);
         const { data, error } = await sel;
         if (error) {
-          toast(error.message, "danger");
+          toast(friendlyError(error), "danger");
           return;
         }
         const rows = (data as { id: string }[] | null) ?? [];

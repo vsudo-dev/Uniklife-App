@@ -302,7 +302,7 @@ export function EnrollButton({ id }: { id: string }) {
           <Check className="size-3.5" /> Enrolled
         </>
       ) : (
-        "Enroll"
+        "Enrol"
       )}
     </button>
   );

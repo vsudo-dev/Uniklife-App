@@ -543,6 +543,9 @@ export default function UnikAiScreen() {
             style={{ flex: 1 }}
             data={messages}
             keyExtractor={(m) => m.id}
+            initialNumToRender={12}
+            maxToRenderPerBatch={8}
+            windowSize={9}
             onScroll={onScroll}
             scrollEventThrottle={16}
             onContentSizeChange={followEnd}

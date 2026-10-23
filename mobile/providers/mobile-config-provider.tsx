@@ -112,10 +112,14 @@ export function MobileConfigProvider({ children }: { children: ReactNode }) {
 
   // Re-fetch on return to foreground.
   useEffect(() => {
+    let lastRefresh = Date.now();
     const sub = AppState.addEventListener("change", (next: AppStateStatus) => {
       const prev = appState.current;
       appState.current = next;
       if (prev.match(/inactive|background/) && next === "active") {
+        // Throttle: quick app switches should not refetch the config each time.
+        if (Date.now() - lastRefresh < 30_000) return;
+        lastRefresh = Date.now();
         void refresh();
       }
     });
