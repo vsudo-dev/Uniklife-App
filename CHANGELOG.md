@@ -23,7 +23,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Key files: `backend/drive-proxy/*` (new), `backend/supabase/functions/google-drive/index.ts`, `backend/supabase/functions/lesson-stream/index.ts`, `backend/supabase/functions/_shared/drive-stream.ts` (new), `backend/supabase/migrations/0288_drive_stream.sql`, `frontend/src/lib/{drive-stream,google-drive,lms}.ts`, `frontend/src/components/admin/{drive-stream-panel,google-drive-dialog,lms-admin}.tsx`, `frontend/src/components/learning/{native-media-player,lesson-player}.tsx`, `mobile/lib/{lms,secure-stream}.ts`, `mobile/providers/player-provider.tsx`, `mobile/app/course/[slug].tsx`, `docs/DRIVE_STREAMING.md`.
 
 ### Release 2.0.2 (219) — Play Store
-- Carries mobile playback of `drive_stream` lessons. Built on EAS with `appVersionSource: local`; `versionCode` 219 (must exceed 218). Runtime version unchanged (1.6.1).
+- **Built on EAS and accepted by Google Play** (production track), submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/46e98367-d233-44a0-bfac-326489dff16f. Carries mobile playback of `drive_stream` lessons. Built on EAS with `appVersionSource: local`; `versionCode` 219 (must exceed 218). Runtime version unchanged (1.6.1).
 
 ---
 
