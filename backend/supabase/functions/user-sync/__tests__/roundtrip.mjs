@@ -1,9 +1,15 @@
 /** Full round trip against a live HTTP peer: pull, then push, then replay. */
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+/* Repo-relative, so it keeps working if the project folder is renamed or moved. */
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const envPath = ["frontend/.env.local", ".env.local"].map((p) => path.join(root, p)).find((p) => fs.existsSync(p));
 
 const env = Object.fromEntries(
-  fs.readFileSync("C:/Projects/Unikbiz/.env.local", "utf8").split(/\r?\n/)
+  fs.readFileSync(envPath, "utf8").split(/\r?\n/)
     .filter((l) => l && !l.startsWith("#") && l.includes("="))
     .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()]),
 );
