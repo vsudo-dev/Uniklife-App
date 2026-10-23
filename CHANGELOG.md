@@ -9,6 +9,9 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-10-23 (later) — Drive connected: own-player flow, save fix (0287)
 
+### Fixed: false "GOOGLE_PICKER_APP_ID should be the numeric project number" warning
+- The check `isPickerAppId` used `/^d{6,}$/` (the backslash was lost, so it tested for the letter "d" instead of digits) and warned even though the server value is the correct numeric project number `53190945882`. Now `/^d{6,}$/`, with a regression test (`frontend/src/lib/google-drive-client.test.ts`, registered in `vitest.config.mts`). Web deployed (Cloudflare version `+process.argv[1]+`). Key files: `frontend/src/lib/google-drive-client.ts`.
+
 ### Fixed: a video picked from Google Drive did not save to the lesson
 - **Root cause:** the `lessons` write policy `p_les_write` (0002) only lets the course's `author_id` write. The owner opened a course authored by someone else ("Test Upload"), pressed save, and Postgres updated **0 rows with no error**; `updateLesson` returned `!error`, so the UI said "Lesson saved" while the row still held the old uploaded video. A second cause: the old `applyDriveChoice` only set React state inside the Edit Episode modal and needed "Save Episode", which never happened because the dialog was blocked during the copy.
 - **Fix:** `updateLesson` now uses `.update().select("id")` and reports failure when 0 rows change (no more false success). **0287** (`lessons_staff_write`, applied) adds `p_les_staff_write`: staff with `learning.edit` can write lessons of any course (owners and super admins pass). A pick or finished copy now writes `type`, `content_url`, `video_provider`, `duration_label` to the lesson immediately, merges into the open draft (typed-but-unsaved text is kept), shows "Video saved to lesson" and refreshes the list/preview.

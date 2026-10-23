@@ -219,7 +219,7 @@ const VIDEO_MIMES = "video/mp4,video/quicktime,video/webm,video/x-matroska,video
 
 /** GOOGLE_PICKER_APP_ID must be the Google Cloud PROJECT NUMBER (digits). With a wrong id the Picker still opens but its
     "Select" button does nothing / the picked file is not granted to this app (drive.file). */
-export const isPickerAppId = (v: string | undefined | null) => /^d{6,}$/.test(String(v ?? "").trim());
+export const isPickerAppId = (v: string | undefined | null) => /^\d{6,}$/.test(String(v ?? "").trim());
 
 /** Opens Google's own picker (search + browse) restricted to videos; resolves with the picked file id/name or null. */
 export async function openDrivePicker(cfg: { api_key: string; app_id: string }): Promise<{ id: string; name: string } | null> {
