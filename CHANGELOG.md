@@ -7,7 +7,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-11-16 — Repository branded Uniklife; feature branch merged to main
+## 2026-11-16 — Uniklife-App repository, branding, and merge to main
 
 ### Changed
 
@@ -18,9 +18,6 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 - `README.md`, `archive/UNIKLIFE V3.pdf`
 
----
-
-## 2026-11-16 — Code home moves to the Uniklife-App repository
 
 ### Added
 
