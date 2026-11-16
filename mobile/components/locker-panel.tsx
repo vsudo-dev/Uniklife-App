@@ -374,10 +374,11 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
   const totalSize = useMemo(() => files.reduce((acc, f) => acc + f.sizeBytes, 0), [files]);
 
   async function pickAndUpload() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      return toastWarn("Photos permission needed", "Allow access to add files to the locker.");
-    }
+    /* No permission request: launchImageLibraryAsync uses the Android photo
+       picker, which grants access to the chosen items only. Asking for
+       READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+       permission is no longer in the manifest the request would just deny and
+       block the picker. */
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images", "videos"],
       allowsMultipleSelection: true,

@@ -29,6 +29,62 @@ import {
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
+import { GradientHero, useVivid, type Vivid } from "@/components/ui/premium";
+
+/** Settings accent → vivid gradient pair used for the row's icon tile. */
+export function accentVivid(accent: SettingsAccent): Vivid | null {
+  switch (accent) {
+    case "gold":
+      return "amber";
+    case "green":
+      return "mint";
+    case "learn":
+      return "violet";
+    case "events":
+      return "coral";
+    case "danger":
+      return "coral";
+    case "muted":
+      return null;
+    default:
+      return "blue";
+  }
+}
+
+/** Colourful gradient icon tile (Apple-Settings style) for a row. Neutral
+ *  groups get a quiet grey tile so legal/info rows don't compete. */
+export function SettingsIconTile({
+  icon,
+  accent = "brand",
+  size = 34,
+}: {
+  icon: SettingsIconSource;
+  accent?: SettingsAccent;
+  size?: number;
+}) {
+  const { colors, isDark } = useTheme();
+  const tone = accentVivid(accent);
+  const stops = useVivid(tone ?? "blue");
+  const grey: [string, string] = isDark ? ["#3A4150", "#262C38"] : ["#9AA3B2", "#6B7486"];
+  const danger: [string, string] = [colors.danger as string, stops[1]];
+  return (
+    <LinearGradient
+      colors={accent === "muted" ? grey : accent === "danger" ? danger : stops}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        borderCurve: "continuous",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <SettingsGlyph icon={icon} size={size * 0.52} color="#FFFFFF" weight="Filled" />
+    </LinearGradient>
+  );
+}
 
 export type SettingsAccent =
   | "brand"
@@ -220,7 +276,7 @@ export function IdentityHero({
   avatar?: ReactNode;
   onPressProfile?: () => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const s = usePrim();
   const band =
@@ -232,21 +288,11 @@ export function IdentityHero({
       scaleTo={0.985}
       accessibilityLabel="Open your profile"
     >
-      <LinearGradient
-        colors={
-          isDark
-            ? ["#13203B", "#111827", "#0D1526"]
-            : ["#EFF6FF", "#FFFFFF", "#F8FAFC"]
-        }
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={s.hero}
-      >
-        <View style={s.heroOrb} />
+      <GradientHero tone="blue" radius={26} style={s.hero}>
         <View style={s.heroRow}>
           <View style={s.heroAvatar}>
             {avatar}
-            <View style={[s.heroRing, { borderColor: colors.blue + "55" }]} />
+            <View style={[s.heroRing, { borderColor: "rgba(255,255,255,0.55)" }]} />
           </View>
           <View style={s.heroCopy}>
             <Text style={s.heroEyebrow}>{t("YOUR ACCOUNT")}</Text>
@@ -256,18 +302,26 @@ export function IdentityHero({
             <Text style={s.heroEmail} numberOfLines={1}>
               {email}
             </Text>
-            <View style={s.heroPills}>
-              <View style={[s.pill, { backgroundColor: band + "18" }]}>
-                <View style={[s.scoreDot, { backgroundColor: band }]} />
-                <Text style={[s.pillText, { color: band }]}>
-                  {score} · {scoreLabel}
-                </Text>
-              </View>
+          </View>
+          <View style={s.heroGo}>
+            <ChevronRight size={18} color="#FFFFFF" weight="Outline" />
+          </View>
+        </View>
+        <View style={s.heroMeter}>
+          <View style={s.heroMeterHead}>
+            <Text style={s.heroMeterLabel}>{t("Account security")}</Text>
+            <View style={[s.pill, { backgroundColor: "rgba(255,255,255,0.18)" }]}>
+              <View style={[s.scoreDot, { backgroundColor: band }]} />
+              <Text style={[s.pillText, { color: "#FFFFFF" }]}>
+                {score} · {scoreLabel}
+              </Text>
             </View>
           </View>
-          <ChevronRight size={18} color={colors.muted3 as string} weight="Outline" />
+          <View style={s.heroTrack}>
+            <View style={[s.heroFill, { width: `${Math.max(4, Math.min(100, score))}%`, backgroundColor: band }]} />
+          </View>
         </View>
-      </LinearGradient>
+      </GradientHero>
     </Touchable>
   );
 }
@@ -324,8 +378,6 @@ export function SettingsNavRow({
 }) {
   const { colors } = useTheme();
   const s = usePrim();
-  const ac = accentColor(colors, accent);
-  const soft = accentSoft(colors, accent);
 
   return (
     <Touchable
@@ -340,9 +392,7 @@ export function SettingsNavRow({
       accessibilityLabel={[label, value, description].filter(Boolean).join(", ")}
       style={[s.row, !last && s.rowBorder]}
     >
-      <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
-      </View>
+      <SettingsIconTile icon={icon} accent={accent} />
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
         {description ? <Text style={s.rowDesc}>{description}</Text> : null}
@@ -380,8 +430,6 @@ export function SettingsToggleRow({
 }) {
   const { colors } = useTheme();
   const s = usePrim();
-  const ac = accentColor(colors, accent);
-  const soft = accentSoft(colors, accent);
 
   // The whole row toggles, not just the switch — tapping a setting's label is
   // the expected gesture and the switch alone is a small target.
@@ -397,9 +445,7 @@ export function SettingsToggleRow({
       selected={on}
       style={[s.row, !last && s.rowBorder]}
     >
-      <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
-      </View>
+      <SettingsIconTile icon={icon} accent={accent} />
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
         {description ? <Text style={s.rowDesc}>{description}</Text> : null}
@@ -413,7 +459,7 @@ export function SettingsToggleRow({
             haptic("selection");
             onToggle();
           }}
-          trackColor={{ false: colors.borderStrong, true: ac }}
+          trackColor={{ false: colors.borderStrong, true: accentColor(colors, accent) }}
           thumbColor="#fff"
           ios_backgroundColor={colors.borderStrong}
         />
@@ -439,14 +485,10 @@ export function SettingsInfoRow({
 }) {
   const { colors } = useTheme();
   const s = usePrim();
-  const ac = accentColor(colors, accent);
-  const soft = accentSoft(colors, accent);
 
   return (
     <View style={[s.row, !last && s.rowBorder]}>
-      <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
-      </View>
+      <SettingsIconTile icon={icon} accent={accent} />
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
         {hint ? <Text style={s.rowDesc}>{hint}</Text> : null}
@@ -650,57 +692,72 @@ const usePrim = createThemedStyles((c) => ({
   hero: {
     marginHorizontal: 14,
     marginTop: 12,
-    borderRadius: 22,
-    padding: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    overflow: "hidden" as const,
-    boxShadow: shadow(0, 6, 16, c.blue, 0.08),
-  },
-  heroOrb: {
-    position: "absolute" as const,
-    right: -30,
-    top: -40,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: c.blue + "14",
+    padding: 18,
+    boxShadow: shadow(0, 10, 24, c.blue, 0.22),
   },
   heroRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 12,
+    gap: 14,
   },
   heroAvatar: {
-    width: 58,
-    height: 58,
-    borderRadius: 20,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
     overflow: "hidden" as const,
   },
   heroRing: {
     ...StyleSheet.absoluteFill,
-    borderRadius: 20,
-    borderWidth: 1.5,
+    borderRadius: 31,
+    borderWidth: 2,
   },
+  heroGo: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  heroMeter: {
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    gap: 8,
+  },
+  heroMeterHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+  },
+  heroMeterLabel: { fontSize: 12, fontWeight: "700" as const, color: "rgba(255,255,255,0.9)" },
+  heroTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.22)",
+    overflow: "hidden" as const,
+  },
+  heroFill: { height: 6, borderRadius: 3 },
   heroCopy: { flex: 1, minWidth: 0 },
   heroEyebrow: {
     fontSize: 9.5,
     fontWeight: "800" as const,
     letterSpacing: 0.9,
-    color: c.muted3,
+    color: "rgba(255,255,255,0.75)",
     marginBottom: 3,
   },
   heroName: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "900" as const,
-    color: c.text,
+    color: "#FFFFFF",
     letterSpacing: -0.4,
   },
   heroEmail: {
     marginTop: 2,
     fontSize: 12,
     fontWeight: "500" as const,
-    color: c.muted,
+    color: "rgba(255,255,255,0.82)",
   },
   heroPills: {
     flexDirection: "row" as const,
@@ -732,13 +789,13 @@ const usePrim = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 8,
     marginBottom: 8,
-    marginLeft: 2,
+    marginLeft: 8,
     flexWrap: "wrap" as const,
   },
   groupBar: {
-    width: 3,
-    height: 12,
-    borderRadius: 2,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   groupTitle: {
     fontSize: 12,
@@ -755,10 +812,12 @@ const usePrim = createThemedStyles((c) => ({
   },
   groupCard: {
     backgroundColor: c.card,
-    borderRadius: 18,
+    borderRadius: 22,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     overflow: "hidden" as const,
+    boxShadow: shadow(0, 6, 16, "#0B1626", 0.06),
   },
 
   row: {

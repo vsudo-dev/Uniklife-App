@@ -1,7 +1,7 @@
 /**
  * Sign-in cooling-off period (mobile).
  *
- * Mirrors src/lib/auth-throttle.ts and talks to the same Postgres functions
+ * Mirrors frontend/src/lib/auth-throttle.ts and talks to the same Postgres functions
  * (migration 0103), so the lockout is shared: five wrong passwords in the app
  * also pause sign-in on the web, and reinstalling the app does not reset it.
  *

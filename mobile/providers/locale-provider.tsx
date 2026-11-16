@@ -16,6 +16,7 @@ import {
   isLocaleId,
   isNativeLangId,
   t as translate,
+  toOfferedLang,
   type LocaleId,
   type NativeLangId,
 } from "@/lib/i18n";
@@ -104,10 +105,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const cached = await readCache();
       if (!cancelled && cached) {
-        if (cached.locale && isLocaleId(cached.locale))
-          setLocaleState(cached.locale);
-        if (cached.nativeLang && isNativeLangId(cached.nativeLang))
-          setNativeState(cached.nativeLang);
+        // en/te only: a retired cached choice (hi, ta, …) falls back to English.
+        if (cached.locale) setLocaleState(toOfferedLang(cached.locale));
+        if (cached.nativeLang) setNativeState(toOfferedLang(cached.nativeLang));
         if (cached.currency) setCurrencyState(cached.currency);
         if (cached.timezone) setTimezoneState(cached.timezone);
       }

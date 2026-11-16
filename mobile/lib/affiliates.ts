@@ -1,7 +1,7 @@
 /**
  * The affiliate programme — React Native data layer.
  *
- * The mobile twin of `src/lib/affiliates.ts`. Same type names, same function
+ * The mobile twin of `frontend/src/lib/affiliates.ts`. Same type names, same function
  * names, same return shapes, so the two halves of the product can be read side
  * by side. Only the platform edges differ: the Supabase client comes from
  * `@/lib/supabase`, and attribution is parked through `@/lib/storage` (the
@@ -34,7 +34,15 @@
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
+/** "membership" now means a member LEVEL (boss..vkm), sold offline — not a plan. */
 export type OfferKind = "course" | "event" | "membership" | "programme" | "platform";
+
+export type MemberLevelKey = "boss" | "ubm" | "msgb" | "sip" | "vkm";
+export const MEMBER_LEVEL_KEYS: MemberLevelKey[] = ["boss", "ubm", "msgb", "sip", "vkm"];
+export function parseOfferLevel(v: unknown): MemberLevelKey | null {
+  const k = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return (MEMBER_LEVEL_KEYS as string[]).includes(k) ? (k as MemberLevelKey) : null;
+}
 export type CommissionKind = "percent" | "flat";
 export type PartnerStatus = "pending" | "active" | "suspended" | "rejected";
 export type EnrollmentStatus = "pending" | "approved" | "rejected" | "paused";
@@ -106,11 +114,11 @@ export type AffiliateOffer = {
   kind: OfferKind;
   courseId: string | null;
   eventId: string | null;
-  planKey: string | null;
+  /** For kind "membership": the member level this offer sells. */
+  level: MemberLevelKey | null;
   priceInr: number;
   commissionKind: CommissionKind;
   commissionValue: number;
-  recurringMonths: number | null;
   /** Most one sale may pay. Null = uncapped. */
   maxCommissionInr: number | null;
   cookieDays: number;
@@ -141,7 +149,7 @@ export type AffiliateConversion = {
   id: string;
   offerId: string | null;
   offerTitle?: string | null;
-  source: "payment" | "manual" | "webhook";
+  source: "payment" | "manual" | "webhook" | "sale";
   saleInr: number;
   commissionInr: number;
   rateKind: CommissionKind;
@@ -260,11 +268,10 @@ function toOffer(r: Row): AffiliateOffer {
     kind: (str(r.kind) || "platform") as OfferKind,
     courseId: (r.course_id as string) ?? null,
     eventId: (r.event_id as string) ?? null,
-    planKey: (r.plan_key as string) ?? null,
+    level: parseOfferLevel(r.level),
     priceInr: num(r.price_inr),
     commissionKind: (str(r.commission_kind) === "flat" ? "flat" : "percent") as CommissionKind,
     commissionValue: num(r.commission_value),
-    recurringMonths: r.recurring_months == null ? null : num(r.recurring_months),
     maxCommissionInr: r.max_commission_inr == null ? null : num(r.max_commission_inr),
     cookieDays: num(r.cookie_days) || 60,
     holdDays: num(r.hold_days),
@@ -498,7 +505,7 @@ export function validateApplication(a: AffiliateApplication): string | null {
 export function subscribeToAffiliate(partnerId: string, onChange: () => void): () => void {
   if (!supabase || !partnerId) return () => {};
   const channel = supabase
-    .channel(`aff-${partnerId}`)
+    .channel(`aff-${partnerId}-${Date.now()}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "affiliate_conversions", filter: `partner_id=eq.${partnerId}` },
@@ -646,7 +653,7 @@ const SITE = (
   process.env.EXPO_PUBLIC_APP_URL ||
   process.env.EXPO_PUBLIC_WEB_URL ||
   process.env.EXPO_PUBLIC_SITE_URL ||
-  "https://unikbiz.com"
+  "https://app.uniklife.com"
 ).replace(/\/$/, "");
 
 /**
@@ -660,7 +667,7 @@ export function offerLink(offer: AffiliateOffer, code: string): string {
     if (offer.landingPath) return offer.landingPath;
     switch (offer.kind) {
       case "membership":
-        return offer.planKey ? `/pricing?plan=${encodeURIComponent(offer.planKey)}` : "/pricing";
+        return offer.level ? `/membership?level=${encodeURIComponent(offer.level)}` : "/membership";
       case "course":
         return "/learning";
       case "event":
@@ -693,16 +700,9 @@ export function offerPaymentLink(offer: AffiliateOffer, code: string): string {
 }
 
 export function commissionLabel(offer: AffiliateOffer): string {
+  /* One-time: every sale pays once. Levels and courses are bought, not renewed. */
   if (offer.commissionKind === "flat") return `${formatInr(offer.commissionValue)} per sale`;
-  const months =
-    offer.kind === "membership" || offer.kind === "programme"
-      ? offer.recurringMonths === null
-        ? " for as long as they stay"
-        : offer.recurringMonths > 0
-          ? ` for ${offer.recurringMonths} months`
-          : " on the first payment"
-      : "";
-  return `${offer.commissionValue}%${months}`;
+  return `${offer.commissionValue}% per sale`;
 }
 
 /** What a partner earns on one sale at the listed price, when we know it. */

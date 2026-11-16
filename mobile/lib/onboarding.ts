@@ -1,6 +1,6 @@
 /**
  * Onboarding catalogs + persistence for the mobile signup wizard.
- * Mirrors the web src/lib/onboarding.ts model (business-community focus).
+ * Mirrors the web frontend/src/lib/onboarding.ts model (business-community focus).
  * Writes to `profiles` (via updateMyProfile) and `user_onboarding`.
  */
 import { supabase } from "@/lib/supabase";
@@ -55,12 +55,20 @@ export function emptyDraft(): OnboardingDraft {
 
 /* ------------------------------- username -------------------------------- */
 
+/* Reserved handles — ONE list, identical in frontend/src/lib/usernames.ts and
+   mobile/lib/onboarding.ts. They had drifted: mobile lacked staff, official,
+   moderator, root… so an app signup could impersonate staff, and web lacked
+   the app's own route names. Keep both copies in step. */
 const RESERVED = new Set([
-  "admin", "api", "app", "auth", "home", "login", "signup", "settings", "unikbiz", "support",
-  "help", "about", "explore", "marketplace", "messages", "notifications", "profile", "you",
-  // "explore" stays reserved even though it is no longer a tab — its URL still
-  // resolves — and "clubs" joins it now that it is one.
-  "clubs", "communities",
+  "about", "admin", "administrator", "api", "app", "auth", "business",
+  "businesses", "channels", "chat", "clubs", "communities", "community", "course",
+  "courses", "directory", "event", "events", "explore", "help", "home",
+  "leaderboard", "learning", "legal", "login", "logout", "marketplace", "me",
+  "messages", "mod", "moderator", "notifications", "null", "official", "owner",
+  "post", "posts", "pricing", "privacy", "product", "products", "profile",
+  "profiles", "refer", "root", "search", "settings", "signup", "staff", "support",
+  "system", "terms", "tickets", "tracker", "unikbiz", "uniklife", "user", "users",
+  "workspace", "www", "you",
 ]);
 
 export function slugifyHandle(v: string): string {

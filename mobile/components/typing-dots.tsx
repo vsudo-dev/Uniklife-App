@@ -15,6 +15,7 @@ import Animated, {
   withDelay,
   withRepeat,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 
 export function TypingDots({ color, size = 7 }: { color: string; size?: number }) {
@@ -46,6 +47,7 @@ function TypingDot({
       delay,
       withRepeat(withTiming(1, { duration: 480, easing: Easing.inOut(Easing.quad) }), -1, true),
     );
+    return () => cancelAnimation(v);
   }, [v, delay]);
   const style = useAnimatedStyle(() => ({
     opacity: v.value,

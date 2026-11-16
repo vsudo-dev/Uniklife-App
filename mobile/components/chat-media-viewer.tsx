@@ -25,16 +25,19 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Modal, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Image } from "expo-image";
 import { ImageIcon, FileText, X, Download, ExternalLink } from "@/components/ui/app-icon";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Touchable } from "@/components/ui/press";
@@ -58,6 +61,7 @@ export function ChatMediaViewer({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -68,6 +72,8 @@ export function ChatMediaViewer({
   const ty = useSharedValue(0);
   const stx = useSharedValue(0);
   const sty = useSharedValue(0);
+  /** Vertical drag at fit size: swipe down (or up) to dismiss, as in post-media. */
+  const dragY = useSharedValue(0);
   const [zoomed, setZoomed] = useState(false);
 
   const reset = useCallback(() => {
@@ -77,8 +83,9 @@ export function ChatMediaViewer({
     ty.value = 0;
     stx.value = 0;
     sty.value = 0;
+    dragY.value = 0;
     setZoomed(false);
-  }, [scale, saved, tx, ty, stx, sty]);
+  }, [scale, saved, tx, ty, stx, sty, dragY]);
 
   // A new attachment starts fresh: reopening must not inherit the last one's zoom.
   useEffect(() => {
@@ -117,6 +124,29 @@ export function ChatMediaViewer({
       ty.value = sty.value + e.translationY;
     });
 
+  /**
+   * Swipe down (or up) to dismiss, mirroring the post-media viewer. Only when not
+   * zoomed: zoomed, a vertical drag pans the picture instead.
+   */
+  const dismissPan = Gesture.Pan()
+    .enabled(!zoomed)
+    .activeOffsetY([-14, 14])
+    .failOffsetX([-18, 18])
+    .onUpdate((e) => {
+      dragY.value = e.translationY;
+    })
+    .onEnd((e) => {
+      const far = Math.abs(e.translationY) > 120 || Math.abs(e.velocityY) > 900;
+      if (far) {
+        const dir = (e.translationY || e.velocityY) < 0 ? -1 : 1;
+        dragY.value = withTiming(dir * height, { duration: 170 }, (finished) => {
+          if (finished) runOnJS(onClose)();
+        });
+      } else {
+        dragY.value = withSpring(0, { damping: 20, stiffness: 220 });
+      }
+    });
+
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .maxDuration(260)
@@ -144,7 +174,14 @@ export function ChatMediaViewer({
     });
 
   const imgStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
+    transform: [{ translateX: tx.value }, { translateY: ty.value + dragY.value }, { scale: scale.value }],
+  }));
+  // Backdrop fades as the image is dragged away; the chrome fades faster.
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(dragY.value), [0, height * 0.5], [1, 0.1], Extrapolation.CLAMP),
+  }));
+  const chromeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(dragY.value), [0, 90], [1, 0], Extrapolation.CLAMP),
   }));
 
   const download = useCallback(async () => {
@@ -176,8 +213,9 @@ export function ChatMediaViewer({
       {/* Own gesture root: gesture-handler gestures do not fire inside an RN Modal
           unless the modal's tree has one. */}
       <GestureHandlerRootView style={styles.root}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} />
         <GestureDetector
-          gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))}
+          gesture={Gesture.Simultaneous(pinch, pan, dismissPan, Gesture.Exclusive(doubleTap, singleTap))}
         >
           <View style={styles.stage}>
             {item.isImage ? (
@@ -216,7 +254,7 @@ export function ChatMediaViewer({
           </View>
         </GestureDetector>
 
-        <View style={[styles.bar, { paddingTop: Math.max(insets.top, 10) }]}>
+        <Animated.View style={[styles.bar, { paddingTop: Math.max(insets.top, 10) }, chromeStyle]}>
           <Touchable onPress={onClose} style={styles.btn} hitSlop={10} accessibilityLabel="Close">
             <X size={24} color="#fff" strokeWidth={2.4} />
           </Touchable>
@@ -236,7 +274,7 @@ export function ChatMediaViewer({
               <ExternalLink size={22} color="#fff" strokeWidth={2} />
             )}
           </Touchable>
-        </View>
+        </Animated.View>
 
         {zoomed ? (
           <View style={[styles.hint, { bottom: Math.max(insets.bottom, 16) }]}>
@@ -249,7 +287,9 @@ export function ChatMediaViewer({
 }
 
 const styles = sheet({
-  root: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)" },
+  root: { flex: 1 },
+  // Separate layer so it can fade during swipe-to-dismiss.
+  backdrop: { backgroundColor: "rgba(0,0,0,0.96)" },
   // flex + absoluteFill rather than a percentage height. The old viewer used
   // height: "82%", which resolves to zero when no ancestor has a definite height —
   // that is why attachments opened blank.

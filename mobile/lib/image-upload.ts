@@ -1,7 +1,7 @@
 /**
  * Pick → crop → resize → upload for profile / business photos.
  *
- * Output dimensions match the web presets exactly (src/lib/image-presets.ts),
+ * Output dimensions match the web presets exactly (frontend/src/lib/image-presets.ts),
  * so a DP is 512², a logo 512², a cover 1500×500 on both platforms.
  *
  * Crop: expo-image-picker's native editor (`allowsEditing`) lets the user
@@ -42,7 +42,7 @@ const PRESETS: Record<ImageSlot, Preset> = {
   community_avatar: { aspect: [1, 1], outW: 512, outH: 512, service: "communities", quality: 0.9 },
   community_cover: { aspect: [3, 1], outW: 1500, outH: 500, service: "communities", quality: 0.88 },
   event_logo: { aspect: [1, 1], outW: 512, outH: 512, service: "logos", quality: 0.9 },
-  event_cover: { aspect: [3, 1], outW: 1500, outH: 500, service: "covers", quality: 0.88 },
+  event_cover: { aspect: [16, 9], outW: 1920, outH: 1080, service: "covers", quality: 0.85 },
   product_photo: { aspect: [1, 1], outW: 1200, outH: 1200, service: "products", quality: 0.9 },
   /* A catalogue photograph — square, like a WhatsApp Business catalogue tile. */
   catalogue_item: { aspect: [1, 1], outW: 1200, outH: 1200, service: "catalogue", quality: 0.9 },
@@ -55,14 +55,20 @@ export function slotAspect(slot: ImageSlot): number {
   return p.outW / p.outH;
 }
 
+/** Recommended upload size, e.g. "1920 × 1080 · 16:9" — shown beside the picker. */
+export function slotSizeHint(slot: ImageSlot): string {
+  const p = PRESETS[slot];
+  return `${p.outW} × ${p.outH} · ${p.aspect[0]}:${p.aspect[1]}`;
+}
+
 export async function pickCropUpload(slot: ImageSlot): Promise<PickUploadResult> {
   const preset = PRESETS[slot];
 
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) {
-    return { error: "Allow photo access in Settings to upload an image." };
-  }
-
+  /* No permission request: launchImageLibraryAsync uses the Android photo
+     picker, which grants access to the chosen items only. Asking for
+     READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+     permission is no longer in the manifest the request would just deny and
+     block the picker. */
   const picked = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsEditing: true,

@@ -25,7 +25,10 @@ import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import {
   countUnreadNotices,
+  hydrateNoticeActor,
+  markNoticeRead,
   noticeHref,
+  type NoticeType,
   subscribeMyNotifications,
   type LiveNotice,
 } from "@/lib/notifications";
@@ -37,7 +40,7 @@ import {
   presentNoticeLocally,
   registerPushToken,
 } from "@/lib/push";
-import { toastInfo } from "@/lib/feedback";
+import { NoticeBannerHost } from "@/components/notice-banner";
 import { isViewingConversation } from "@/lib/chat-ui-state";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
@@ -61,6 +64,29 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const [unread, setUnread] = useState(0);
+  /** Banners waiting / on screen, front first. */
+  const [banners, setBanners] = useState<LiveNotice[]>([]);
+
+  const dismissBanner = useCallback((id: string) => {
+    setBanners((prev) => prev.filter((b) => b.id !== id));
+  }, []);
+
+  /* Opening a banner: go where the notice points (same resolver as the list and
+     the tray), mark it read so the badge drops, and clear the stack — the user
+     has left for the destination, so the rest wait in the inbox. */
+  const openBanner = useCallback(
+    (n: LiveNotice) => {
+      setBanners([]);
+      haptic("light");
+      router.push((noticeHref(n) || "/notifications") as never);
+      if (userId && !n.read) {
+        setUnread((c) => Math.max(0, c - 1));
+        void markNoticeRead(userId, n.id).then(refreshUnreadRef.current);
+      }
+    },
+    [userId],
+  );
+  const refreshUnreadRef = useRef<() => void>(() => {});
 
   const refreshUnread = useCallback(() => {
     if (!userId) {
@@ -99,12 +125,21 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(refreshUnread, [refreshUnread]);
+  refreshUnreadRef.current = refreshUnread;
+
+  // Signing out drops anything still on screen.
+  useEffect(() => {
+    if (!userId) setBanners([]);
+  }, [userId]);
 
   // Re-read on foreground: notifications may have been read on another device,
   // or arrived while the socket was asleep.
   useEffect(() => {
+    let last = Date.now();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") refreshUnread();
+      if (state !== "active" || Date.now() - last < 30_000) return;
+      last = Date.now();
+      refreshUnread();
     });
     return () => sub.remove();
   }, [refreshUnread]);
@@ -150,13 +185,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
       if (inThisThread) return;
 
-      haptic("success");
-      // Foreground gets the toast (the handler suppresses the banner so the two
-      // do not both fire); background-but-alive gets the tray entry.
-      if (AppState.currentState === "active") {
-        toastInfo(notice.actor || "New notification", notice.text);
-      }
-      void presentNoticeLocally(notice);
+      // Foreground gets the in-app banner (the OS handler suppresses its own
+      // banner so the two do not both fire); background-but-alive gets the tray
+      // entry. One haptic per banner, on arrival.
+      void hydrateNoticeActor(notice).then((full) => {
+        if (AppState.currentState === "active") {
+          haptic(full.priority === "critical" || full.type === "security" ? "warning" : "success");
+          setBanners((prev) =>
+            prev.some((b) => b.id === full.id) ? prev : [...prev, full].slice(-8),
+          );
+        }
+        void presentNoticeLocally(full);
+      });
     });
   }, [userId]);
 
@@ -165,8 +205,23 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const handledRef = useRef<string | null>(null);
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((res) => {
+      handleResponse(res);
+    });
+    // A tap that cold-started the app fires before this listener exists, so the
+    // tray tap used to open the app on its default screen and go nowhere.
+    void Notifications.getLastNotificationResponseAsync().then((res) => {
+      if (res) setTimeout(() => handleResponse(res), 350);
+    });
+    function handleResponse(res: Notifications.NotificationResponse) {
       const data = res.notification.request.content.data as
-        | { noticeId?: string; entityType?: string | null; entityId?: string | null }
+        | {
+            noticeId?: string;
+            type?: string | null;
+            actorId?: string | null;
+            actorHandle?: string | null;
+            entityType?: string | null;
+            entityId?: string | null;
+          }
         | undefined;
       if (!data) return;
       // The listener can fire twice for one tap (cold start + listener attach).
@@ -175,26 +230,37 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
       const dest = noticeHref({
         id: data.noticeId ?? "",
-        type: "system",
+        type: ((data.type as NoticeType | null) ?? "system"),
         text: "",
         time: "",
         createdAt: new Date().toISOString(),
         read: true,
+        actorId: data.actorId ?? undefined,
+        actorHandle: data.actorHandle ?? undefined,
         entityType: data.entityType ?? undefined,
         entityId: data.entityId ?? undefined,
       });
       router.push((dest || "/notifications") as never);
-      refreshUnread();
-    });
+      if (userId && data.noticeId) {
+        void markNoticeRead(userId, data.noticeId).then(refreshUnread);
+      } else {
+        refreshUnread();
+      }
+    }
     return () => sub.remove();
-  }, [refreshUnread]);
+  }, [refreshUnread, userId]);
 
   const value = useMemo<Ctx>(
     () => ({ unread, refreshUnread, clearUnread }),
     [unread, refreshUnread, clearUnread],
   );
 
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return (
+    <Context.Provider value={value}>
+      {children}
+      <NoticeBannerHost items={banners} onOpen={openBanner} onDismiss={dismissBanner} />
+    </Context.Provider>
+  );
 }
 
 export const useNotifications = () => useContext(Context);

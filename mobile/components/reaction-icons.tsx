@@ -2,7 +2,7 @@
  * Modern Reaction glyphs (Google / Meta Facebook / X standard).
  * High-precision vector silhouettes for monochrome chip badges and reaction actions.
  */
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { ThumbsUp, PartyPopper, Heart, Lightbulb, Sparkles } from "@/components/ui/app-icon";
 import type { ReactionKind } from "@/lib/types";
 import { REACTION_UI } from "@/lib/reactions";
@@ -22,12 +22,7 @@ type Props = {
 /** Feed action react control — modern stroke or active filled thumb when liked. */
 export function ReactGlyph({ kind, size = 19, mutedColor }: Props) {
   if (kind && kind !== "like") {
-    const emoji = META[kind]?.emoji ?? "✨";
-    return (
-      <Text style={{ fontSize: size - 1, lineHeight: size + 2, includeFontPadding: false }}>
-        {emoji}
-      </Text>
-    );
+    return <RenderReactionIcon kind={kind} size={size} color={META[kind]?.color ?? mutedColor} />;
   }
 
   const active = kind === "like";

@@ -1,15 +1,19 @@
 /**
- * The inbox — direct messages, groups and channels in one list.
+ * The inbox — direct messages.
  *
- * WHY ONE LIST AND NOT THREE TABS
+ * WHY GROUPS AND CHANNELS ARE NOT HERE
  *
- * A person opening Messages is looking for a conversation, not for a category
- * of conversation. So everything sits in one recency-ordered list and the
- * filter above it narrows rather than navigates: All, Direct, Groups,
- * Channels, Unread. The kind is carried on the row itself — a marker on the
- * avatar and, for a cohort, the programme pill — because a BOSS cohort group
- * and a BOSS announcements channel have nearly the same name and the list is
- * useless if it cannot tell them apart.
+ * They were, behind an All / Direct / Groups / Channels filter, on the theory
+ * that a person opening Messages wants a conversation rather than a category of
+ * conversation. The theory was right and the list was still wrong: a direct
+ * message is a person waiting for you and a channel is something to catch up
+ * on, and one cohort channel with forty unread posts pushes the single message
+ * that was actually for you off the screen.
+ *
+ * Rooms have their own home now — Channels, in the menu sheet — so the
+ * exclusion here is by kind rather than by community_id, and the scope filter
+ * went with them. What is left above the list narrows by state (Unread), which
+ * is a different question from kind and still worth asking.
  *
  * WHAT LEFT
  *
@@ -75,17 +79,9 @@ import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 
-type Scope = "all" | "direct" | "group" | "channel";
 type InboxPayload = { convs: LiveConv[] };
 
 const EMPTY_CONVERSATIONS: LiveConv[] = [];
-
-const SCOPES: { id: Scope; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "direct", label: "Direct" },
-  { id: "group", label: "Groups" },
-  { id: "channel", label: "Channels" },
-];
 
 export default function Messages() {
   const { colors } = useTheme();
@@ -99,7 +95,6 @@ export default function Messages() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<Scope>("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -113,13 +108,11 @@ export default function Messages() {
     convKey,
     async () => {
       const result = await loadMyConversations();
-      /* A community's room belongs to the community, not to the inbox.
-         Community chat lives on the community page — its Chat tab opens the
-         room directly — so listing the same conversation here made the inbox
-         mostly other people's clubs: 59 of the 87 live conversations carry a
-         community_id. Programme cohorts and announcement channels have no
-         community and stay, because there is nowhere else to reach them. */
-      return { convs: result.convs.filter((c) => !c.communityId) };
+      /* Rooms are read on Channels. This used to exclude only the ones carrying
+         a community_id — 59 of the 87 live conversations — and keep the cohort
+         groups and announcement channels, because at the time there was nowhere
+         else to reach them. There is now, so every non-direct thread goes. */
+      return { convs: result.convs.filter((c) => c.kind === "direct") };
     },
     { ttl: 20_000, persist: true },
   );
@@ -213,20 +206,17 @@ export default function Messages() {
   }, []);
   useEffect(loadAgents, [loadAgents]);
 
-  const counts = useMemo(() => {
-    const out = { all: 0, direct: 0, group: 0, channel: 0 } as Record<Scope, number>;
-    for (const conv of convs) {
-      if (conv.unread <= 0) continue;
-      out.all += conv.unread;
-      out[conv.kind] += conv.unread;
-    }
-    return out;
-  }, [convs]);
+  /* What the Unread chip promises. Counted over the list that is actually
+     rendered, so the number can never refer to a thread this screen cannot
+     show — rooms carry their own unread on Channels. */
+  const unreadCount = useMemo(
+    () => convs.reduce((n, conv) => n + Math.max(0, conv.unread), 0),
+    [convs],
+  );
 
   const shown = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const matches = (conv: LiveConv) => {
-      if (scope !== "all" && conv.kind !== scope) return false;
       if (unreadOnly && conv.unread <= 0) return false;
       if (!normalized) return true;
       return (
@@ -241,7 +231,7 @@ export default function Messages() {
        apply, so a pinned row that does not match does not survive. */
     const pinned = agentConvs.filter(matches);
     return [...pinned, ...convs.filter(matches)];
-  }, [convs, query, scope, unreadOnly, agentConvs]);
+  }, [convs, query, unreadOnly, agentConvs]);
 
   const suggested = useMemo(() => {
     const seen = new Set<string>();
@@ -335,7 +325,6 @@ export default function Messages() {
 
   const clearFilters = useCallback(() => {
     setQuery("");
-    setScope("all");
     setUnreadOnly(false);
   }, []);
 
@@ -382,11 +371,9 @@ export default function Messages() {
             query={query}
             onQueryChange={setQuery}
             onClearQuery={() => setQuery("")}
-            scope={scope}
-            onScopeChange={setScope}
             unreadOnly={unreadOnly}
             onUnreadOnlyChange={setUnreadOnly}
-            counts={counts}
+            unreadCount={unreadCount}
           />
         }
         ListEmptyComponent={
@@ -394,7 +381,7 @@ export default function Messages() {
             <InboxSkeleton />
           ) : (
             <InboxEmpty
-              filtered={query.length > 0 || scope !== "all" || unreadOnly}
+              filtered={query.length > 0 || unreadOnly}
               onReset={clearFilters}
               onCompose={() => setComposeOpen(true)}
             />
@@ -463,20 +450,16 @@ function InboxHeader({
   query,
   onQueryChange,
   onClearQuery,
-  scope,
-  onScopeChange,
   unreadOnly,
   onUnreadOnlyChange,
-  counts,
+  unreadCount,
 }: {
   query: string;
   onQueryChange: (value: string) => void;
   onClearQuery: () => void;
-  scope: Scope;
-  onScopeChange: (scope: Scope) => void;
   unreadOnly: boolean;
   onUnreadOnlyChange: (value: boolean) => void;
-  counts: Record<Scope, number>;
+  unreadCount: number;
 }) {
   const s = useStyles();
 
@@ -485,35 +468,9 @@ function InboxHeader({
       <ScreenSearch
         value={query}
         onChangeText={onQueryChange}
-        placeholder="Search messages, groups and channels"
+        placeholder="Search messages"
         onClear={onClearQuery}
       />
-
-      <View style={s.scopeRow}>
-        {SCOPES.map((item) => {
-          const active = scope === item.id;
-          const unread = counts[item.id];
-          return (
-            <Touchable
-              key={item.id}
-              onPress={() => {
-                if (!active) onScopeChange(item.id);
-              }}
-              style={[s.scopeBtn, active && s.scopeBtnOn]}
-              scaleTo={0.98}
-              haptics={active ? null : "segment"}
-              selected={active}
-              accessibilityRole="tab"
-              accessibilityLabel={
-                unread > 0 ? `${item.label}, ${unread} unread` : item.label
-              }
-            >
-              <Text style={[s.scopeText, active && s.scopeTextOn]}>{item.label}</Text>
-              {unread > 0 ? <View style={s.scopePip} /> : null}
-            </Touchable>
-          );
-        })}
-      </View>
 
       <View style={s.filterRow}>
         <Touchable
@@ -526,7 +483,7 @@ function InboxHeader({
           style={[s.filterChip, unreadOnly && s.filterChipOn]}
         >
           <Text style={[s.filterText, unreadOnly && s.filterTextOn]}>
-            {counts.all > 0 ? `Unread (${counts.all})` : "Unread"}
+            {unreadCount > 0 ? `Unread (${unreadCount})` : "Unread"}
           </Text>
         </Touchable>
       </View>

@@ -1,20 +1,19 @@
 /**
- * Clubs — the communities hub, back in the bottom bar.
+ * This tab slot held Communities; it now holds the Business Directory.
  *
- * It shares its body with the pushed `/communities` route, so there is one
- * implementation and two ways in: this tab, and every link, notification and
- * "up" target that already points at /communities.
+ * Communities is surface-gated off for now (`FEATURE.surfaceCommunities` —
+ * see lib/surfaces.ts and communities-hub.tsx), not deleted: the community
+ * rows, memberships and the district auto-join triggers on profile/business
+ * city all keep running exactly as before, so the data is current and
+ * complete the day the flag flips back on. This tab just stops being how
+ * anyone reaches it meanwhile.
  *
- * Messages went the other way — up to the top bar, beside notifications —
- * because a chat is something you check, and a club is somewhere you go.
+ * Directory shares its body with the pushed `/directory` route the same way
+ * this tab always shared its body with `/communities` — one implementation,
+ * two ways in.
  */
-import { CommunitiesHub } from "@/components/communities-hub";
-import { SwipeTabPager } from "@/components/swipe-tab-pager";
+import DirectoryScreen from "@/app/directory";
 
 export default function Clubs() {
-  return (
-    <SwipeTabPager style={{ flex: 1 }}>
-      <CommunitiesHub title="Communities" inTab />
-    </SwipeTabPager>
-  );
+  return <DirectoryScreen inTab />;
 }

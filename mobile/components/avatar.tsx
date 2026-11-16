@@ -1,6 +1,8 @@
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useTheme } from "@/providers/theme-provider";
+import { onColor } from "@/lib/color";
+import { FONT } from "@/lib/design";
 
 export function Avatar({
   name = "U",
@@ -56,7 +58,22 @@ export function Avatar({
         borderColor: colors.blue,
       }}
     >
-      <Text style={{ color: "#fff", fontWeight: "800", fontSize: size * 0.42 }}>
+      {/* fontFamily rather than fontWeight, because this style is inline and so
+          never passes through applyInter — the initial was rendering in the
+          system face on the feed, chat, member lists, the tab bar and the
+          header, i.e. nearly every screen.
+
+          And onColor rather than "#fff": the fill is colors.blue, which is the
+          admin-published brand colour. White is readable on the default navy
+          and unreadable on a light one, so it failed silently and only for
+          some tenants. Btn already resolves ink this way. */}
+      <Text
+        style={{
+          color: onColor(colors.blue),
+          fontFamily: FONT.bold,
+          fontSize: size * 0.42,
+        }}
+      >
         {name.slice(0, 1).toUpperCase()}
       </Text>
     </View>

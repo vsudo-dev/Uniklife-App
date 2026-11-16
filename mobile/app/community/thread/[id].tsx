@@ -11,7 +11,8 @@
  * composer stays pinned so replying never means hunting for a button. Chat is the
  * other tab and is deliberately a different thing — see the community screen.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { CommunityGate } from "@/components/community-gate";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -41,14 +42,34 @@ import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-export default function ThreadScreen() {
+/* Nothing community-shaped mounts (or queries) until surface.communities is
+   positively on — see components/community-gate.tsx. */
+export default function ThreadScreenGated() {
+  return (
+    <CommunityGate>
+      <ThreadScreen />
+    </CommunityGate>
+  );
+}
+
+function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = String(id ?? "");
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+
+  /* Same gate as the community screen this thread lives under. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.communities) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home" as never);
+  }, [surfaces.ready, surfaces.communities]);
+
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();

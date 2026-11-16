@@ -1,0 +1,51 @@
+{
+  "name": "unikbiz",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Unikbiz V3 — India's Business Operating System",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "dev": "cross-env NEXT_DIST_DIR=.next-dev next dev --turbopack",
+    "dev:webpack": "cross-env NEXT_DIST_DIR=.next-dev next dev",
+    "dev:clean": "node -e \"require('fs').rmSync('.next-dev',{recursive:true,force:true})\" && cross-env NEXT_DIST_DIR=.next-dev next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "preview": "next build && next start",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && wrangler dev",
+    "cf:deploy": "opennextjs-cloudflare build && wrangler deploy",
+    "pwa:icons": "node scripts/generate-pwa-icons.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cashfreepayments/cashfree-js": "^1.0.7",
+    "@supabase/supabase-js": "^2.110.3",
+    "@types/qrcode": "^1.5.6",
+    "expo": "^57.0.6",
+    "geist": "^1.7.2",
+    "heic2any": "^0.0.4",
+    "lucide-react": "^0.469.0",
+    "maplibre-gl": "^5.24.0",
+    "next": "^16.2.10",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "read-excel-file": "^9.3.10",
+    "reicon-react": "^1.1.302"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "^1.20.1",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "cross-env": "^10.1.0",
+    "postcss": "^8.5.19",
+    "sharp": "^0.34.5",
+    "supabase": "^2.109.1",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^5.0.0",
+    "wrangler": "^4.111.0"
+  }
+}

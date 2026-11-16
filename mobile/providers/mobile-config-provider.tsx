@@ -23,6 +23,7 @@ import {
 import { AppState, type AppStateStatus } from "react-native";
 import { storage } from "@/lib/storage";
 import { setHapticsEnabled } from "@/lib/haptics";
+import { setTrackerFx } from "@uniklife/tracker-ui-native";
 import { setBlurEnabled } from "@/components/glass-chrome";
 import {
   coerceMobileConfig,
@@ -74,6 +75,12 @@ export function MobileConfigProvider({ children }: { children: ReactNode }) {
     setConfig(cfg);
     setHapticsEnabled(cfg.features.haptics);
     setBlurEnabled(cfg.features.blurEffects);
+    /* The tracker keeps its own module flags — it is a package, so it cannot
+       reach into @/lib/haptics. Without this line the platform Haptics switch
+       silenced every screen except the tracker, which is a kill-switch that
+       does not kill. Sound is left on its own default; it is a louder promise
+       than a buzz and does not belong behind a switch labelled Haptics. */
+    setTrackerFx({ haptics: cfg.features.haptics });
     persist(cfg);
   }, []);
 
@@ -85,6 +92,7 @@ export function MobileConfigProvider({ children }: { children: ReactNode }) {
   // Keep the module flags in sync with whatever we hydrated from cache.
   useEffect(() => {
     setHapticsEnabled(config.features.haptics);
+    setTrackerFx({ haptics: config.features.haptics });
     setBlurEnabled(config.features.blurEffects);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -104,10 +112,14 @@ export function MobileConfigProvider({ children }: { children: ReactNode }) {
 
   // Re-fetch on return to foreground.
   useEffect(() => {
+    let lastRefresh = Date.now();
     const sub = AppState.addEventListener("change", (next: AppStateStatus) => {
       const prev = appState.current;
       appState.current = next;
       if (prev.match(/inactive|background/) && next === "active") {
+        // Throttle: quick app switches should not refetch the config each time.
+        if (Date.now() - lastRefresh < 30_000) return;
+        lastRefresh = Date.now();
         void refresh();
       }
     });

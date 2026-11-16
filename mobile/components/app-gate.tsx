@@ -31,6 +31,7 @@ import {
   type CurrentVersion,
 } from "@/lib/app-update";
 import { UpdateSheet } from "@/components/update-sheet";
+import { useOtaUpdate } from "@/lib/ota";
 import { isBelowMinVersion } from "@/lib/mobile-config";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
@@ -42,6 +43,12 @@ export function AppGate({ children }: { children: ReactNode }) {
   const needsUpdate =
     config.forceUpdate &&
     isBelowMinVersion(getCurrentVersion().versionName, config.minAppVersion);
+
+  /* JS-only updates. Separate from the APK path below and deliberately
+     quieter: nothing has to be downloaded by the member, nothing installs,
+     the new bundle is already on the device and a restart is the whole
+     action. See lib/ota.ts. */
+  const ota = useOtaUpdate();
 
   // ── Auto update prompt (Android sideload channel) ─────────────────────────
   const [pendingUpdate, setPendingUpdate] = useState<{
@@ -132,7 +139,85 @@ export function AppGate({ children }: { children: ReactNode }) {
           onClose={() => setUpdateOpen(false)}
         />
       ) : null}
+      {/* Suppressed while the APK sheet is up: two update prompts at once is
+          two questions the member cannot tell apart. The APK one wins because
+          it is the one that cannot be deferred. */}
+      {ota.ready && !updateOpen ? (
+        <OtaBar colors={colors} onApply={() => void ota.apply()} onDismiss={ota.dismiss} />
+      ) : null}
     </>
+  );
+}
+
+/**
+ * The OTA prompt: a bar, not a sheet.
+ *
+ * An over-the-air update is already downloaded and costs a restart, so it does
+ * not deserve the modal the APK flow gets. A bar above the tabs says what
+ * happened and lets the member ignore it without dismissing anything.
+ */
+function OtaBar({
+  colors,
+  onApply,
+  onDismiss,
+}: {
+  colors: ReturnType<typeof useTheme>["colors"];
+  onApply: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <View
+      pointerEvents="box-none"
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 12 }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderRadius: 16,
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          shadowColor: "#000",
+          shadowOpacity: 0.12,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 4,
+        }}
+      >
+        <Rocket size={18} color={colors.blue} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600" }} numberOfLines={1}>
+            Update ready
+          </Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
+            Restart to apply — takes a second.
+          </Text>
+        </View>
+        <Touchable
+          onPress={onDismiss}
+          accessibilityLabel="Not now"
+          style={{ paddingHorizontal: 10, paddingVertical: 8 }}
+        >
+          <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "600" }}>Later</Text>
+        </Touchable>
+        <Touchable
+          onPress={onApply}
+          accessibilityLabel="Restart to apply the update"
+          style={{
+            backgroundColor: colors.blue,
+            borderRadius: 999,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+          }}
+        >
+          <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "600" }}>Restart</Text>
+        </Touchable>
+      </View>
+    </View>
   );
 }
 

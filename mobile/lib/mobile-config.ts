@@ -4,7 +4,7 @@
    ONE source of truth: `system_settings.mobile_app` (JSONB, public read via RLS),
    edited in Admin → Mobile app and published to Supabase. This Expo client reads
    the same row, so changing a toggle in admin changes it here too. Shape is kept
-   in sync with `src/lib/mobile-config.ts` (web/admin).
+   in sync with `frontend/src/lib/mobile-config.ts` (web/admin).
 
    Only fields the app actually acts on are consumed here (branding, features,
    tabs, ops gates). Hero slides / gallery live in the payload but the app has no
@@ -58,6 +58,9 @@ export type MobileConfig = {
   supportPhone: string;
   storeUrlIos: string;
   storeUrlAndroid: string;
+  /** Is the Android app actually live on Play yet? Decides where the in-app
+      update button sends people. False until the listing is published. */
+  androidOnPlay: boolean;
 };
 
 export const MOBILE_TABS: MobileTab[] = ["home", "learning", "clubs", "profile"];
@@ -92,10 +95,14 @@ export function defaultMobileConfig(): MobileConfig {
     forceUpdate: false,
     maintenanceMode: false,
     maintenanceMessage: "We're upgrading Uniklife. Back shortly.",
-    supportEmail: "support@unikbiz.com",
+    supportEmail: "info@uniklife.com",
     supportPhone: "",
-    storeUrlIos: "https://apps.apple.com/app/unikbiz",
-    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.unikbiz.app",
+    storeUrlIos: "https://apps.apple.com/app/uniklife",
+    storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.uniklife.app",
+    /* Default false, and it must stay false until the listing is really live:
+       sending someone to a Play page that does not exist is a dead end with
+       no way back, which is exactly the bug this flag fixes. */
+    androidOnPlay: false,
   };
 }
 
@@ -160,6 +167,7 @@ export function coerceMobileConfig(value: unknown): MobileConfig {
     maintenanceMessage: asStr(o.maintenanceMessage, base.maintenanceMessage),
     supportEmail: asStr(o.supportEmail, base.supportEmail),
     supportPhone: asStr(o.supportPhone, base.supportPhone),
+    androidOnPlay: asBool(o.androidOnPlay, base.androidOnPlay),
     storeUrlIos: asStr(o.storeUrlIos, base.storeUrlIos),
     storeUrlAndroid: asStr(o.storeUrlAndroid, base.storeUrlAndroid),
   };

@@ -4,7 +4,7 @@ export type ThemeMode = "light" | "dark";
 
 /**
  * Semantic surfaces — aligned with web Color System v3.2
- * (src/app/globals.css `:root` + `[data-theme="dark"]`).
+ * (frontend/src/app/globals.css `:root` + `[data-theme="dark"]`).
  *
  * Light-first product shell · X density · Tesla clarity · hairline borders.
  */
@@ -65,6 +65,20 @@ export const light = {
      five separate designs while dark read as one. The vocabulary stays because
      the app looks these up by name in hundreds of places; only the answer
      changed. */
+  /* Engagement accents (2026-10-05). The brand stays navy/blue; these are
+     supporting highlights for heroes, stats, badges and feature identity so
+     screens stop reading as one flat blue. Pairs are gradient stops. */
+  vividBlue: "#1B5189",
+  vividBlueEnd: "#14406E",
+  vividViolet: "#4A4E9C",
+  vividVioletEnd: "#2E3A78",
+  vividCoral: "#C2525F",
+  vividCoralEnd: "#B85A3C",
+  vividMint: "#0F7A63",
+  vividMintEnd: "#14706E",
+  vividAmber: "#A8661A",
+  vividAmberEnd: "#B87A22",
+  glow: "rgba(37, 99, 235, 0.18)",
   learn: "#14406E",
   community: "#14406E",
   ai: "#14406E",
@@ -135,6 +149,20 @@ export const dark = {
   launchMid: "#16181C",
   launchAccent: "#1D9BF0",
 
+  /* Engagement accents (2026-10-05). The brand stays navy/blue; these are
+     supporting highlights for heroes, stats, badges and feature identity so
+     screens stop reading as one flat blue. Pairs are gradient stops. */
+  vividBlue: "#1D9BF0",
+  vividBlueEnd: "#1683D0",
+  vividViolet: "#5B5FA8",
+  vividVioletEnd: "#3F4A8F",
+  vividCoral: "#C85E69",
+  vividCoralEnd: "#B9694A",
+  vividMint: "#1F8F74",
+  vividMintEnd: "#1E7F79",
+  vividAmber: "#B97E27",
+  vividAmberEnd: "#C99436",
+  glow: "rgba(29, 155, 240, 0.22)",
   learn: "#1D9BF0",
   community: "#1D9BF0",
   ai: "#1D9BF0",

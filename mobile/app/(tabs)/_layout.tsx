@@ -2,15 +2,21 @@ import { Tabs } from "expo-router";
 import { GlassTabBar } from "@/components/glass-tab-bar";
 import { MOBILE_TABS, type MobileTab } from "@/lib/mobile-config";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
+import { useSurfaces } from "@/lib/surfaces";
 
 export default function TabLayout() {
   const { config } = useMobileConfig();
   const screens = config.screens;
+  /* The Learning kill-switch (surface.learning) hides the tab too, not just
+     the screens behind it. surfacesOf reads it with "absent reads as on", so
+     a loading or offline launch keeps the tab. */
+  const surfaces = useSurfaces();
 
   // Hide any tab the admin disabled. `href: null` drops it from the bar and
   // from navigation. Guarantee at least one tab (fall back to home) and land on
   // the first enabled tab so a disabled `home` never leaves a blank shell.
-  const isOn = (tab: MobileTab) => screens[tab] !== false;
+  const isOn = (tab: MobileTab) =>
+    screens[tab] !== false && (tab !== "learning" || surfaces.learning);
   const anyOn = MOBILE_TABS.some(isOn);
   const enabled = (tab: MobileTab) => (anyOn ? isOn(tab) : tab === "home");
   const initial = MOBILE_TABS.find(enabled) ?? "home";
@@ -50,8 +56,14 @@ export default function TabLayout() {
           /communities, reached from Explore and from every link already
           pointing there. */}
       <Tabs.Screen name="learning" options={{ title: "Learning", href: href("learning") }} />
-      {/* Communities hub: District & Category channels */}
-      <Tabs.Screen name="clubs" options={{ title: "Communities", href: href("clubs") }} />
+      {/* This slot held Communities; it now holds the Business Directory —
+          Communities is surface-gated off for now (see communities-hub.tsx
+          and lib/surfaces.ts), and re-enabling it later is a flag flip, not
+          a tab change. Same "clubs" key on purpose: it is the admin's
+          remote-config toggle for this slot, and renaming it would orphan
+          whatever value is already published — see mobile-config.ts's own
+          note on this exact pattern. */}
+      <Tabs.Screen name="clubs" options={{ title: "Directory", href: href("clubs") }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", href: href("profile") }} />
     </Tabs>
   );

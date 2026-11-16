@@ -108,7 +108,16 @@ export function GlassHeader<Id extends string>({
     [scrollY],
   );
   const slideStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: withTiming(hidden.value ? -fullHeight : 0, { duration: 220 }) }],
+    /* Slide away everything EXCEPT the status-bar band. Sliding the full height
+       left only the translucent status-bar overlay behind the clock, so a cover
+       image scrolling there ghosted through as a pale strip. Keeping the top
+       inset of this surface means the clock always sits on header material
+       (opaque on Android, frosted on iOS). */
+    transform: [{ translateY: withTiming(hidden.value ? -(fullHeight - topPad) : 0, { duration: 220 }) }],
+  }));
+  // The row slides up into the kept band, so fade it out while hidden.
+  const rowStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(hidden.value ? 0 : 1, { duration: 160 }),
   }));
 
   // Subtitle dissolves into the title as content rises behind the glass.
@@ -122,7 +131,7 @@ export function GlassHeader<Id extends string>({
 
   return (
     <GlassSurface scrollY={scrollY} style={slideStyle}>
-      <View style={[styles.row, { paddingTop: topPad }]}>
+      <Animated.View style={[styles.row, { paddingTop: topPad }, rowStyle]}>
         {back ? (
           <Touchable
             onPress={() => {
@@ -162,7 +171,7 @@ export function GlassHeader<Id extends string>({
         </View>
 
         {actions ? <View style={styles.actions}>{actions}</View> : null}
-      </View>
+      </Animated.View>
 
       {tabs && activeTab && onTabChange ? (
         <GlassTabs tabs={tabs} active={activeTab} onChange={onTabChange} fill={false} />

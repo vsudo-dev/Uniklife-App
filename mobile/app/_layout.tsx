@@ -23,8 +23,13 @@ import { THEME_CHROME } from "@/lib/theme";
 import { BackProvider } from "@/providers/back-provider";
 import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
+import { DeviceLimitGate } from "@/components/device-limit-gate";
+import { FirstPasswordGate } from "@/components/first-password-gate";
 import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
+import { PlayerProvider } from "@/providers/player-provider";
+import { RootOverlayHost } from "@/components/ui/root-overlay";
+import { LmsMiniPlayer } from "@/components/lms-mini-player";
 
 function ThemedShell() {
   const { colors, isDark } = useTheme();
@@ -49,6 +54,8 @@ function ThemedShell() {
        */}
       <StatusBar style={barStyle} />
       <AppGate>
+        <DeviceLimitGate>
+        <FirstPasswordGate>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -78,7 +85,10 @@ function ThemedShell() {
             headerShadowVisible: false,
           }}
         />
+        </FirstPasswordGate>
+        </DeviceLimitGate>
       </AppGate>
+      <LmsMiniPlayer />
       {/* A transparent gradient over the status bar — nothing more. The chrome
           itself is back to the version that looked right; this only keeps the
           clock legible when a photo scrolls under it. */}
@@ -104,9 +114,11 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
     <View style={eb.root}>
       <Text style={eb.title}>Something went wrong</Text>
       <Text style={eb.message} selectable>
-        {error?.message || "An unexpected error occurred."}
+        {__DEV__
+          ? error?.message || "An unexpected error occurred."
+          : "This screen hit a problem. Try again — if it keeps happening, restart the app."}
       </Text>
-      {error?.stack ? (
+      {__DEV__ && error?.stack ? (
         <ScrollView style={eb.stackBox} contentContainerStyle={{ padding: 12 }}>
           <Text style={eb.stack} selectable>
             {error.stack}
@@ -191,7 +203,11 @@ export default function RootLayout() {
                         {/* Owns the shared scroll value the status-bar scrim and
                             floating headers read on the UI thread. */}
                         <SystemUIProvider>
-                          <ThemedShell />
+                          <PlayerProvider>
+                            <RootOverlayHost>
+                              <ThemedShell />
+                            </RootOverlayHost>
+                          </PlayerProvider>
                         </SystemUIProvider>
                       </SearchProvider>
                     </BackProvider>

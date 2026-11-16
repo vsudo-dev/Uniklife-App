@@ -80,8 +80,8 @@ export function LedgerList({ conversions }: { conversions: AffiliateConversion[]
   }
 
   return (
-    <View>
-      {conversions.map((c) => {
+    <View style={s.tlWrap}>
+      {conversions.map((c, i) => {
         const tone =
           c.status === "reversed"
             ? colors.danger
@@ -89,8 +89,9 @@ export function LedgerList({ conversions }: { conversions: AffiliateConversion[]
               ? colors.orange
               : colors.green;
         return (
-          <View key={c.id} style={s.row}>
-            <View style={[s.rowIcon, { backgroundColor: alpha(tone, 0.12) }]}>
+          <View key={c.id} style={s.tlRow}>
+            <View style={s.tlRail}>
+            <View style={[s.tlDot, { backgroundColor: alpha(tone, 0.14), borderColor: alpha(tone, 0.35) }]}>
               <AppIcon
                 name={
                   c.status === "reversed"
@@ -99,11 +100,13 @@ export function LedgerList({ conversions }: { conversions: AffiliateConversion[]
                       ? "time-outline"
                       : "checkmark-circle-outline"
                 }
-                size={18}
+                size={17}
                 color={tone}
               />
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            {i < conversions.length - 1 ? <View style={s.tlLine} /> : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, paddingBottom: i < conversions.length - 1 ? 16 : 0 }}>
               <Text style={s.rowTitle} numberOfLines={1}>
                 {c.offerTitle || "Sale"}
               </Text>
@@ -522,6 +525,24 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  tlWrap: {
+    backgroundColor: c.card,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    padding: 14,
+  },
+  tlRow: { flexDirection: "row", gap: 12, alignItems: "stretch" },
+  tlRail: { width: 36, alignItems: "center" },
+  tlDot: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tlLine: { flex: 1, width: 2, marginVertical: 4, borderRadius: 1, backgroundColor: c.border },
   rowTitle: { color: c.text, fontSize: 14, fontWeight: "800" },
   rowSub: { color: c.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
   rowClears: { fontSize: 11.5, fontWeight: "800", marginTop: 4 },

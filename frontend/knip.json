@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/app/**/{page,layout,template,loading,error,global-error,not-found,route,default,sitemap,robots,icon,apple-icon,opengraph-image}.{ts,tsx}",
+        "src/app/**/*.{ts,tsx}!",
+        "next.config.ts",
+        "open-next.config.ts",
+        "postcss.config.mjs",
+        "vitest.config.mts",
+        "scripts/**/*.{mjs,mts,js}",
+        "public/sw.js"
+      ],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignore": ["src/lib/mock.ts"],
+      "ignoreDependencies": ["expo"]
+    }
+  },
+  "ignore": [
+    "packages/**",
+    "mobile/**",
+    "supabase/**",
+    "mcp-admin/**",
+    "lms-proxy/**",
+    "docs/**",
+    ".tmp-login-audit/**"
+  ],
+  "ignoreExportsUsedInFile": true
+}

@@ -1,5 +1,5 @@
 /**
- * Invite & earn — web `src/lib/referrals.ts` for React Native.
+ * Invite & earn — web `frontend/src/lib/referrals.ts` for React Native.
  */
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
@@ -118,7 +118,7 @@ function appOrigin(): string {
     process.env.EXPO_PUBLIC_APP_URL ||
     process.env.EXPO_PUBLIC_WEB_URL ||
     process.env.EXPO_PUBLIC_SITE_URL ||
-    "https://unikbiz.com"
+    "https://app.uniklife.com"
   ).replace(/\/$/, "");
 }
 

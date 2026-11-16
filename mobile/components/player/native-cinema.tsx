@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BackHandler,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -36,6 +37,7 @@ import { haptic } from "@/lib/haptics";
 import { sheet } from "@/lib/sheet";
 import { onColor } from "@/lib/color";
 import { toastInfo } from "@/lib/feedback";
+import { consumePlayerBack, pushPlayerBack } from "@/lib/player-back";
 import { useTheme } from "@/providers/theme-provider";
 import {
   CheckCircle2,
@@ -47,6 +49,7 @@ import {
   Sun,
 } from "@/components/ui/app-icon";
 import { PlayerChrome } from "@/components/player/player-chrome";
+import { SecureWatermark } from "@/components/player/secure-watermark";
 import {
   SkipBack10,
   SkipForward10,
@@ -86,7 +89,10 @@ export type NativeCinemaProps = {
   onShare?: () => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
+  onMinimize?: () => void;
   player: VideoPlayer;
+  /** Encrypted lesson: draws this text (the viewer's email) over the video and turns off picture-in-picture. */
+  watermark?: string;
 };
 
 export function NativeCinema({
@@ -103,15 +109,31 @@ export function NativeCinema({
   onShare,
   fullscreen,
   onToggleFullscreen,
+  onMinimize,
   player,
+  watermark,
 }: NativeCinemaProps) {
+  const protectedVideo = !!watermark;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const videoRef = useRef<VideoView>(null);
   const accent = (colors.learn as string) || "#14406E";
   const accentInk = onColor(accent);
 
-  const pb = usePlayback(player, { onProgress, onEnded });
+  const sleepAtEndRef = useRef(false);
+  const pb = usePlayback(player, {
+    onProgress,
+    onEnded: () => {
+      if (sleepAtEndRef.current) {
+        // The sleep timer asked to stop here: finish the lesson, don't advance.
+        sleepAtEndRef.current = false;
+        setSleepMinutes(0);
+        toastInfo("Sleep timer", "Stopped at the end of the lesson.");
+        return;
+      }
+      onEnded?.();
+    },
+  });
 
   /**
    * A lesson is watched, not read: the screen must not dim out mid-sentence.
@@ -135,6 +157,16 @@ export function NativeCinema({
   const [locked, setLocked] = useState(false);
   const [lockPill, setLockPill] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Android back closes the settings panel instead of leaving the lesson. */
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const pop = pushPlayerBack(() => setSettingsOpen(false));
+    const sub = BackHandler.addEventListener("hardwareBackPress", consumePlayerBack);
+    return () => {
+      sub.remove();
+      pop();
+    };
+  }, [settingsOpen]);
   const [contentFit, setContentFit] = useState<VideoContentFit>("contain");
   const [captionsOn, setCaptionsOn] = useState(false);
   const [pipActive, setPipActive] = useState(false);
@@ -260,7 +292,7 @@ export function NativeCinema({
 
   const skip = useCallback(
     (delta: number) => {
-      haptic("light");
+      // No haptic here: the skip buttons are Touchables and already give one.
       pb.skipBy(delta);
       flashSeek(delta < 0 ? "left" : "right", Math.abs(delta));
       showChrome();
@@ -401,7 +433,12 @@ export function NativeCinema({
   const armSleep = useCallback(
     (minutes: number) => {
       setSleepMinutes(minutes);
+      sleepAtEndRef.current = minutes < 0;
       if (sleepTimer.current) clearTimeout(sleepTimer.current);
+      if (minutes < 0) {
+        /* "End of lesson": nothing to time — the flag is read on playToEnd. */
+        return;
+      }
       if (minutes > 0) {
         sleepTimer.current = setTimeout(() => {
           player.pause();
@@ -443,8 +480,8 @@ export function NativeCinema({
           style={StyleSheet.absoluteFill}
           contentFit="contain"
           nativeControls={false}
-          allowsPictureInPicture
-          startsPictureInPictureAutomatically
+          allowsPictureInPicture={!protectedVideo}
+          startsPictureInPictureAutomatically={!protectedVideo}
           onPictureInPictureStart={() => setPipActive(true)}
           onPictureInPictureStop={() => setPipActive(false)}
         />
@@ -461,11 +498,13 @@ export function NativeCinema({
         contentFit={contentFit}
         nativeControls={false}
         fullscreenOptions={{ enable: false }}
-        allowsPictureInPicture
-        startsPictureInPictureAutomatically
+        allowsPictureInPicture={!protectedVideo}
+        startsPictureInPictureAutomatically={!protectedVideo}
         onPictureInPictureStart={() => setPipActive(true)}
         onPictureInPictureStop={() => setPipActive(false)}
       />
+
+      {protectedVideo ? <SecureWatermark text={watermark as string} /> : null}
 
       {/* Poster only until the first frame exists — never over moving video. */}
       {pb.buffering && posterUrl && pb.time < 0.4 ? (
@@ -595,6 +634,7 @@ export function NativeCinema({
           onPrev={onPrev}
           onNext={onNext}
           onToggleFullscreen={onToggleFullscreen}
+          onMinimize={onMinimize}
           onOpenSettings={() => {
             setSettingsOpen(true);
             setChromeOn(true);
@@ -739,9 +779,8 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <Touchable
+    <Touchable haptics="selection"
       onPress={() => {
-        haptic("selection");
         onPress();
       }}
       style={[styles.chip, on && { backgroundColor: accent, borderColor: accent }]}

@@ -609,7 +609,7 @@ export function subscribeMyConversationActivity(
   };
   const filter = `user_id=eq.${userId}`;
   const channel = client
-    .channel(`inbox-${userId}`)
+    .channel(`inbox-${userId}-${Date.now()}`)
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "conversation_participants", filter },

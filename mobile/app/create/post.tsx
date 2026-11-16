@@ -4,7 +4,7 @@
  * Those apps all share one shape: a close and a Post pill, your face, a
  * quiet audience control, a large empty writing area, and attach tools
  * pinned above the keyboard. Uniklife keeps its own options (Update,
- * Question, Win, Poll, photo, video, GIF, AI, post-as-business) but they
+ * Question, Win, Poll, photo, video, GIF, post-as-business) but they
  * sit in that shape rather than in a fake sheet with a grabber, a card,
  * and a tool rail above the text.
  *
@@ -12,17 +12,18 @@
  * focused — those extra fields live under the text, they do not become
  * the requirement-form's choice cards.
  */
+import { useSurfaces } from "@/lib/surfaces";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import {
   ActivityIndicator,
+  BackHandler,
   Keyboard,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
@@ -32,7 +33,12 @@ import Animated, {
   FadeOut,
   Layout,
   SlideInDown,
+  useAnimatedKeyboard,
+  useAnimatedStyle,
 } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle } from "react-native-svg";
+import { useVivid } from "@/components/ui/premium";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -43,13 +49,11 @@ import {
   ChevronUp,
   Check,
   Building2,
-  Sliders,
   Trash2,
   Plus,
   PlusCircle,
   Video,
   Play,
-  Sparkles,
 } from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { CompleteProfileSheet } from "@/components/complete-profile-sheet";
@@ -61,12 +65,15 @@ import { Avatar } from "@/components/avatar";
 import { canEditBusiness, listMyBusinesses } from "@/lib/business-profiles";
 import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
-import { MediaEditor } from "@/components/composer/media-editor";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { ChatMediaViewer } from "@/components/chat-media-viewer";
+import { RichInput, type RichInputHandle } from "@/components/composer/rich-input";
+import type { FormatAction } from "@/lib/text-format";
+import { FormatBar } from "@/components/composer/format-bar";
 import {
   CREATE_TYPES,
   ctaLabel,
   EVENT_CATEGORIES,
-  FRAME_STYLES,
   GIF_PACK,
   newMediaId,
   placeholderFor,
@@ -80,15 +87,16 @@ import { savePostPoll } from "@/lib/feed";
 import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
 import { compressImageAsync } from "@/lib/image-compress";
-import { recomposePost } from "@/lib/ai-recompose";
 import { uploadFileViaGateway } from "@/lib/storage-upload";
 import { haptic } from "@/lib/haptics";
 import { storage } from "@/lib/storage";
-import { createEventRow } from "@/lib/events";
+import { createEventRow, deleteEventRemote } from "@/lib/events";
 import { FEATURE, blockedReasonAll, checkFeature } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-import { toastError, toastInfo, toastRetry, toastWarn } from "@/lib/feedback";
+import { toastInfo, toastRetry, toastError, toastSuccess } from "@/lib/feedback";
+import { diffEdit, type EditSnapshot } from "@/lib/post-edit-diff";
+import { emitPostEdited, loadPostForEdit, savePostEdit, type EditablePost } from "@/lib/post-edit";
 
 /**
  * What the post composer offers on its own.
@@ -97,7 +105,8 @@ import { toastError, toastInfo, toastRetry, toastWarn } from "@/lib/feedback";
  * the events tab — and open this screen focused on just that one thing. Listing
  * them here as chips would put two doors on the same room.
  */
-const QUICK_TYPES: CreateKind[] = ["update", "poll", "question", "achievement"];
+/** Less-used kinds, tucked behind the dock's single "More" button. */
+const MORE_TYPES: CreateKind[] = ["question", "achievement", "event"];
 
 /** Opened for one of these, the screen shows that form and nothing else. */
 const FOCUSED_KINDS = new Set<CreateKind>(["community", "event"]);
@@ -197,11 +206,24 @@ export default function Create() {
   const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { height: winH } = useWindowDimensions();
-  const fullBodyHeight = Math.max(160, Math.min(280, winH - insets.top - insets.bottom - 320));
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
-  const params = useLocalSearchParams<{ kind?: string; media?: string }>();
+  const params = useLocalSearchParams<{ kind?: string; media?: string; edit?: string }>();
+  /**
+   * Edit mode — ?edit=<postId> opens this same composer pre-filled with one of
+   * your own posts (LinkedIn / Facebook): Save instead of Post, the type fixed,
+   * no draft auto-save, and "Discard changes?" on the way out.
+   */
+  const editId = typeof params.edit === "string" && params.edit ? params.edit : null;
+  const isEdit = !!editId;
+  /* Communities is opt-in (lib/surfaces.ts): while it is off, ?kind=community
+     falls back to a plain post and the "Communities" audience is not offered. */
+  const communitiesOn = useSurfaces().communities;
+  const parseKindGated = (raw: string | string[] | undefined): CreateKind | null => {
+    const k = parseKind(raw);
+    return k === "community" && !communitiesOn ? null : k;
+  };
+  const visOptions = VIS_OPTIONS.filter((o) => o.id !== "communities" || communitiesOn);
   /**
    * Arrived here FOR a requirement, product, community or event.
    *
@@ -209,7 +231,7 @@ export default function Create() {
    * changes: the chips are hidden, so nothing can move you off the thing you came for.
    */
   const focusedKind = (() => {
-    const k = parseKind(params.kind);
+    const k = parseKindGated(params.kind);
     return k && FOCUSED_KINDS.has(k) ? k : null;
   })();
   const displayName = useMe().name;
@@ -217,6 +239,12 @@ export default function Create() {
   const [kind, setKind] = useState<CreateKind>("update");
   const [text, setText] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("public");
+  /* A restored draft can carry "communities" visibility from before the
+     section was hidden. The picker no longer offers it, so without this the
+     post would go out to an audience the member cannot see or choose. */
+  useEffect(() => {
+    if (!communitiesOn && visibility === "communities") setVisibility("public");
+  }, [communitiesOn, visibility]);
   const [media, setMedia] = useState<ComposerMedia[]>([]);
   const [saving, setSaving] = useState(false);
   // Publish progress (0..1) — drives the reference-style "Post Uploading" bar.
@@ -227,10 +255,26 @@ export default function Create() {
   const [gateOpen, setGateOpen] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
-  const [showType, setShowType] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [showPostAs, setShowPostAs] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
+  /** Synchronous double-submit guard — `saving` is state, so two fast taps both
+   *  read it as false before the next render lands. */
+  const publishingRef = useRef(false);
+  /* Body input + its selection, for the Bold / Italic / list / # bar. */
+  const bodyRef = useRef<RichInputHandle>(null);
+  const [activeFormats, setActiveFormats] = useState<Set<FormatAction>>(() => new Set());
   const kb = useKeyboardInset();
+  /* Dock rides the keyboard frame-by-frame (same pattern as app/ai): the page
+     pads by the keyboard height and the dock's safe-area padding melts away. */
+  const keyboard = useAnimatedKeyboard({
+    isStatusBarTranslucentAndroid: true,
+    isNavigationBarTranslucentAndroid: true,
+  });
+  const kbLift = useAnimatedStyle(() => ({ paddingBottom: keyboard.height.value }));
+  const dockPad = useAnimatedStyle(() => ({
+    paddingBottom: Math.max(8, insets.bottom + 8 - keyboard.height.value),
+  }));
+  const [gradA, gradB] = useVivid("blue");
 
   /**
    * "Post as" — you, or one of your businesses.
@@ -268,15 +312,16 @@ export default function Create() {
   const [mode, setMode] = useState<"Online" | "In-person">("In-person");
   const [venue, setVenue] = useState("");
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const editing = media.find((m) => m.id === editingId) ?? null;
+  /** Picked photo opened full-screen for a look (no editing). */
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewing = media.find((m) => m.id === previewId) ?? null;
 
   // ── Auto-save drafts ─────────────────────────────────────────────────────
   // Restore any saved draft on first open (a deep-link kind/media intent wins).
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
-    if (params.kind || params.media) return;
+    if (params.kind || params.media || params.edit) return;
     const d = storage.get<ComposerDraft | null>(DRAFT_KEY, null);
     if (!d || !draftHasContent(d)) return;
     setKind(d.kind ?? "update");
@@ -298,7 +343,7 @@ export default function Create() {
 
   // Persist the draft (debounced) so closing the composer never loses work.
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    if (!hydratedRef.current || isEdit) return;
     const draft: ComposerDraft = {
       kind, text, visibility, achievementLabel, title, city,
       category, date, time, mode, venue,
@@ -320,6 +365,68 @@ export default function Create() {
     pollOptions, pollAllowMultiple,
   ]);
 
+  const [editPost, setEditPost] = useState<EditablePost | null>(null);
+  const [editBase, setEditBase] = useState<EditSnapshot | null>(null);
+  const [pollQuestion, setPollQuestion] = useState("");
+  /* A poll someone voted on is read-only — changing it would change what they
+     voted for (X does not allow it either). The text around it stays editable. */
+  const pollLocked = !!editPost?.poll && editPost.poll.options.some((o) => o.votes > 0);
+
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    void loadPostForEdit(editId).then((p) => {
+      if (!active) return;
+      if (!p || !userId || p.author_id !== userId) {
+        toastError("Can't edit this post", "You can only edit your own posts.");
+        router.back();
+        return;
+      }
+      const k: CreateKind =
+        p.kind === "poll" || p.kind === "question" || p.kind === "achievement" ? p.kind : "update";
+      const items: ComposerMedia[] = (p.media ?? []).map((m) => ({
+        id: `remote-${m.id}`,
+        uri: m.url,
+        kind: m.kind === "video" ? "video" : m.kind === "gif" ? "gif" : "image",
+        fileName: m.label,
+      }));
+      const locked = !!p.poll && p.poll.options.some((o) => o.votes > 0);
+      setKind(k);
+      setText(p.text);
+      setVisibility(p.visibility);
+      setMedia(items);
+      if (p.poll) {
+        setPollQuestion(p.poll.question);
+        setPollOptions(p.poll.options.map((o) => o.label));
+        setPollAllowMultiple(!!p.poll.allowMultiple);
+      }
+      setEditPost(p);
+      setEditBase({
+        text: p.text,
+        visibility: p.visibility,
+        media: items.map((m) => m.uri),
+        poll:
+          p.poll && !locked
+            ? { question: p.poll.question, options: p.poll.options.map((o) => o.label) }
+            : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, userId]);
+
+  const editChanges =
+    editBase && isEdit
+      ? diffEdit(editBase, {
+          text,
+          visibility,
+          media: media.map((m) => m.uri),
+          poll: editBase.poll ? { question: pollQuestion, options: pollOptions } : null,
+        })
+      : null;
+
   const meta = typeMeta(kind);
 
   const supportsMedia =
@@ -333,23 +440,35 @@ export default function Create() {
     [pollOptions],
   );
 
+  const charLimit = kind === "poll" ? 280 : 2000;
   const canPublish = useMemo(() => {
+    if (text.length > charLimit) return false;
+    if (isEdit) {
+      if (!editChanges?.any) return false;
+      if (kind === "poll") {
+        if (!editBase?.poll) return true;
+        const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+        return !!(pollQuestion.trim() && opts.length >= 2);
+      }
+      return !!(text.trim() || media.length);
+    }
     if (kind === "poll") return !!(text.trim() && filledOpts.length >= 2);
     if (kind === "achievement") return !!(achievementLabel.trim() || text.trim());
     if (kind === "event") return !!(title.trim() && date.trim());
     return !!(text.trim() || media.length);
-  }, [kind, text, filledOpts, achievementLabel, title, date, media.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, text, charLimit, filledOpts, achievementLabel, title, date, media.length, isEdit, editChanges?.any, pollQuestion, pollOptions, editBase]);
 
   const charLen = text.length;
-  const charLimit = kind === "poll" ? 280 : 2000;
   const charWarn = charLen > charLimit * 0.9;
 
   const pickMedia = useCallback(async (modePick: "image" | "video" | "mixed" = "mixed") => {
-    haptic("light");
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      return toastWarn("Photos permission needed", "Allow access to attach media.");
-    }
+    setShowMore(false);
+    /* No permission request: launchImageLibraryAsync uses the Android photo
+       picker, which grants access to the chosen items only. Asking for
+       READ_MEDIA_IMAGES here would be a Play policy violation, and since that
+       permission is no longer in the manifest the request would just deny and
+       block the picker. */
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes:
         modePick === "image" ? ["images"] : modePick === "video" ? ["videos"] : ["images", "videos"],
@@ -377,25 +496,21 @@ export default function Create() {
     });
     setMedia((prev) => [...prev, ...next].slice(0, 10));
     setShowGif(false);
-    const firstImage = next.find((m) => m.kind === "image");
-    if (firstImage) setEditingId(firstImage.id);
   }, []);
 
   /** Apply kind + media intent from home shortcuts (poll / video / RFQ / photo). */
   useFocusEffect(
     useCallback(() => {
-      const nextKind = parseKind(params.kind);
+      const nextKind = parseKindGated(params.kind);
       const mediaIntent = parseMediaIntent(params.media);
       const intentKey = `${nextKind ?? ""}|${mediaIntent ?? ""}|${String(params.kind ?? "")}|${String(params.media ?? "")}`;
 
       if (!nextKind && !mediaIntent) {
         return;
       }
-      // Same deep-link already applied this session — still re-apply kind when re-tapped
-      if (handledIntentKey.current === intentKey && !mediaIntent) {
-        if (nextKind) setKind(nextKind);
-        return;
-      }
+      // Same deep-link already applied — never re-open the picker on a re-focus
+      // (coming back from another screen used to launch it a second time).
+      if (handledIntentKey.current === intentKey) return;
       handledIntentKey.current = intentKey;
 
       if (nextKind) {
@@ -415,33 +530,9 @@ export default function Create() {
         }, 350);
         return () => clearTimeout(t);
       }
-    }, [params.kind, params.media, pickMedia]),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params.kind, params.media, pickMedia, communitiesOn]),
   );
-
-  async function takePhoto() {
-    haptic("light");
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      return toastWarn("Camera permission needed", "Allow camera to take a photo.");
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      quality: 0.9,
-      allowsEditing: false,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const a = result.assets[0];
-    const item: ComposerMedia = {
-      id: newMediaId(),
-      uri: a.uri,
-      kind: "image",
-      mimeType: a.mimeType,
-      fileName: a.fileName ?? undefined,
-      width: a.width,
-      height: a.height,
-    };
-    setMedia((prev) => [...prev, item].slice(0, 10));
-    setEditingId(item.id);
-  }
 
   function addGif(g: (typeof GIF_PACK)[number]) {
     setMedia((prev) =>
@@ -471,50 +562,11 @@ export default function Create() {
   }
 
   function selectKind(k: CreateKind) {
-    haptic("selection");
     setKind(k);
     setShowGif(false);
-    setShowType(false);
+    setShowMore(false);
     if (k === "poll" && pollOptions.length < 2) {
       setPollOptions(["", ""]);
-    }
-  }
-
-  function closeMenus() {
-    setShowVis(false);
-    setShowType(false);
-    setShowPostAs(false);
-  }
-
-  // AI enhance — rewrite the draft into a cleaner post via the platform AI,
-  // metered against the user's monthly plan token budget.
-  async function recompose() {
-    if (aiBusy) return;
-    if (!text.trim()) {
-      return toastInfo("Nothing to enhance yet", "Write your post, then tap ✨ to polish it with AI.");
-    }
-    haptic("light");
-    setAiBusy(true);
-    try {
-      const res = await recomposePost({ text, kind });
-      if (res.limit) {
-        haptic("warning");
-        return toastWarn("AI limit reached", res.message ?? "Upgrade your plan for more AI.");
-      }
-      if (res.error || !res.text) {
-        haptic("error");
-        return toastError("Couldn't enhance", res.error ?? "Please try again in a moment.");
-      }
-      setText(res.text.slice(0, charLimit));
-      haptic("success");
-      toastInfo(
-        "Post enhanced ✨",
-        res.remaining != null
-          ? `${res.remaining.toLocaleString()} AI tokens left this month`
-          : "Polished your draft.",
-      );
-    } finally {
-      setAiBusy(false);
     }
   }
 
@@ -533,6 +585,21 @@ export default function Create() {
       if (error) throw error;
       return;
     }
+    const up = await uploadMediaFile(item);
+    const { error: mediaError } = await supabase.from("post_media").insert({
+      post_id: postId,
+      kind: up.kind,
+      url: up.url,
+      label: up.label,
+      position,
+    });
+    if (mediaError) throw mediaError;
+  }
+
+  /** Upload one picked file to R2 through the storage gateway; no DB write. */
+  async function uploadMediaFile(
+    item: ComposerMedia,
+  ): Promise<{ url: string; kind: "image" | "video"; label: string | null }> {
 
     const isVideo = item.kind === "video";
     /*
@@ -575,21 +642,102 @@ export default function Create() {
       kind: uploadKind,
     });
     if (!url) throw new Error(gatewayError || "Upload failed");
-    const publicUrl = url;
-
-    const { error: mediaError } = await supabase.from("post_media").insert({
-      post_id: postId,
-      kind: dbKind,
-      url: publicUrl,
-      label: item.fileName || item.filter || null,
-      position,
-    });
-    if (mediaError) throw mediaError;
+    return { url, kind: dbKind, label: item.fileName || item.filter || null };
   }
 
   async function publish() {
-    if (!canPublish) return;
-    haptic("medium"); // immediate tactile response to the tap
+    if (!canPublish || publishingRef.current) return;
+    publishingRef.current = true;
+    setSaving(true);
+    try {
+      if (isEdit) await saveEditInner();
+      else await publishInner();
+    } finally {
+      publishingRef.current = false;
+      setSaving(false);
+      setProgress(0);
+    }
+  }
+
+  /**
+   * Save an edit: upload only NEW files (http URIs are already on R2), then
+   * write the post. Likes, comments and the original time are untouched.
+   */
+  async function saveEditInner() {
+    if (!editId || !editPost || !editChanges) return;
+    try {
+      let finalMedia: { kind: "image" | "video"; url: string; label: string | null }[] | undefined;
+      if (editChanges.media) {
+        finalMedia = [];
+        const fresh = media.filter((m) => !m.uri.startsWith("http")).length || 1;
+        let done = 0;
+        for (const m of media.slice(0, 10)) {
+          if (m.uri.startsWith("http")) {
+            finalMedia.push({
+              kind: m.kind === "video" ? "video" : "image",
+              url: m.uri,
+              label: m.fileName ?? null,
+            });
+          } else {
+            finalMedia.push(await uploadMediaFile(m));
+            done += 1;
+            setProgress(0.1 + (done / fresh) * 0.7);
+          }
+        }
+      }
+      setProgress(0.85);
+      const res = await savePostEdit({
+        postId: editId,
+        text,
+        visibility,
+        contentChanged: editChanges.content,
+        media: finalMedia,
+        poll: editChanges.poll ? { question: pollQuestion, options: pollOptions } : undefined,
+      });
+      if (res.error) throw new Error(res.error);
+      setProgress(1);
+
+      const labels = pollOptions.map((o) => o.trim()).filter(Boolean);
+      emitPostEdited(editId, {
+        text: text.trim(),
+        editedAt: editChanges.content ? (res.editedAt ?? new Date().toISOString()) : (editPost.edited_at ?? null),
+        media: finalMedia
+          ? finalMedia.map((m, i) => ({
+              id: `${editId}-m${i}`,
+              kind: m.kind,
+              url: m.url,
+              label: m.label ?? undefined,
+              position: i,
+            }))
+          : editPost.media,
+        poll:
+          editPost.poll && editChanges.poll
+            ? {
+                ...editPost.poll,
+                question: pollQuestion.trim(),
+                options: labels.map((label) => ({ label, votes: 0 })),
+                myVotes: [],
+              }
+            : editPost.poll,
+      });
+      haptic("success");
+      toastSuccess("Post updated");
+      router.back();
+    } catch (error) {
+      haptic("error");
+      const reason = error instanceof Error ? error.message : "";
+      toastRetry(
+        "Couldn’t save",
+        reason ? `Your changes weren't saved — ${reason.replace(/\.$/, "")}.` : "Your changes weren't saved.",
+        () => void publish(),
+      );
+    }
+  }
+
+  async function publishInner() {
+    /* Media only rides along on kinds that carry it — a poll or event with
+       leftover photos from an earlier kind must not upload or gate on them. */
+    const postMedia = supportsMedia ? media : [];
 
     /* Ask before spending their effort: checking here means someone with an
        unfinished profile learns before they write, not after they hit Post. */
@@ -600,6 +748,10 @@ export default function Create() {
       setGateOpen(true);
       return;
     }
+    // Rows written so far, so a failure part-way can take them back out —
+    // otherwise Retry published a second copy next to a half-made first one.
+    let createdPostId: string | null = null;
+    let createdEventId: string | null = null;
     const client = supabase;
     if (!client) {
       toastRetry(
@@ -610,7 +762,6 @@ export default function Create() {
       return;
     }
     setProgress(0.08);
-    setSaving(true);
     try {
       const {
         data: { user },
@@ -644,8 +795,6 @@ export default function Create() {
             `${surface.noun} isn't available right now.`,
             () => void publish(),
           );
-          setSaving(false);
-          setProgress(0);
           return;
         }
       }
@@ -653,14 +802,12 @@ export default function Create() {
       const gateFeatures = [
         ...(CREATE_FEATURE[kind] ?? []),
         // Attachments carry their own flags, deduped so three photos ask once.
-        ...new Set(media.map((m) => MEDIA_FEATURE[m.kind === "video" ? "video" : "image"])),
+        ...new Set(postMedia.map((m) => MEDIA_FEATURE[m.kind === "video" ? "video" : "image"])),
       ].filter(Boolean);
       if (gateFeatures.length) {
         const blocked = await blockedReasonAll(gateFeatures);
         if (blocked) {
           toastRetry("Couldn’t publish", blocked, () => void publish());
-          setSaving(false);
-          setProgress(0);
           return;
         }
       }
@@ -694,6 +841,7 @@ export default function Create() {
           throw new Error(ev.error || "Could not create the event");
         }
         eventId = ev.eventId;
+        createdEventId = ev.eventId;
         body = [
           title.trim(),
           [date, time].filter(Boolean).join(" "),
@@ -706,7 +854,7 @@ export default function Create() {
           .join("\n");
       }
 
-      if (!body && media.length) body = " ";
+      if (!body && postMedia.length) body = " ";
 
       const postKind = kind === "event" || kind === "community" ? "update" : kind;
 
@@ -739,6 +887,7 @@ export default function Create() {
         .select("id")
         .single();
       if (error || !post) throw error || new Error("Post was not created");
+      createdPostId = post.id;
       setProgress(0.28);
 
       if (kind === "poll") {
@@ -751,21 +900,21 @@ export default function Create() {
         if (saved.error) throw new Error(saved.error);
       }
 
-      if (supportsMedia && media.length) {
-        for (let i = 0; i < media.length; i++) {
-          await uploadOne(user.id, post.id, media[i], i);
-          setProgress(0.28 + ((i + 1) / media.length) * 0.68);
-        }
+      for (let i = 0; i < postMedia.length; i++) {
+        await uploadOne(user.id, post.id, postMedia[i], i);
+        setProgress(0.28 + ((i + 1) / postMedia.length) * 0.68);
       }
       setProgress(1);
 
       haptic("success");
-      // Reset the draft — the Create tab stays mounted, so leaving a stale
-      // draft here let users re-tap Post and publish a duplicate.
+      toastInfo("Posted", "Your post is live.");
       resetDraft();
       router.replace("/(tabs)/home");
     } catch (error) {
       haptic("error");
+      // Undo the partial publish (best effort; RLS lets authors delete their own).
+      if (createdPostId) await client.from("posts").delete().eq("id", createdPostId);
+      if (createdEventId) await deleteEventRemote(createdEventId);
       const reason = error instanceof Error ? error.message : "";
       // A blocked post is not a failure to retry — it is a form to finish. The
       // draft is kept either way.
@@ -773,8 +922,6 @@ export default function Create() {
         const latest = await fetchPostGate();
         setGate(latest);
         setGateOpen(true);
-        setSaving(false);
-        setProgress(0);
         return;
       }
       // Never blame the user: explain gently, keep their draft, offer Retry.
@@ -785,9 +932,6 @@ export default function Create() {
           : "We couldn't post this just now, but your draft is safe.",
         () => void publish(),
       );
-    } finally {
-      setSaving(false);
-      setProgress(0);
     }
   }
 
@@ -807,33 +951,85 @@ export default function Create() {
     setTime("");
     setMode("In-person");
     setVenue("");
-    setEditingId(null);
+    setPreviewId(null);
+    setPostAsBusinessId(null);
+    setShowMore(false);
+    setShowVis(false);
+    setShowPostAs(false);
     setDraftSaved(false);
     storage.remove(DRAFT_KEY);
   }
 
   function discardDraft() {
-    haptic("light");
-    resetDraft();
-    toastInfo("Draft cleared", "Start fresh whenever you're ready.");
+    void confirmDialog({
+      title: "Discard this post?",
+      message: "Your text and attachments will be cleared.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+      tone: "destructive",
+    }).then((ok) => {
+      if (!ok) return;
+      resetDraft();
+      toastInfo("Draft cleared", "Start fresh whenever you're ready.");
+    });
   }
 
-  const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
-  const singleMedia = media.length === 1;
-  const hasBelowContent = media.length > 0 || showGif || kind !== "update";
+  /**
+   * Leave the composer. Text is auto-saved as a draft, but picked media is not
+   * (local URIs go stale), so leaving with attachments asks first.
+   */
+  function close() {
+    if (saving) return;
+    if (isEdit) {
+      const back = () => (router.canGoBack() ? router.back() : router.navigate("/(tabs)/home"));
+      if (!editChanges?.any) return back();
+      void confirmDialog({
+        title: "Discard changes?",
+        message: "Your edits to this post won't be saved.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        tone: "destructive",
+      }).then((ok) => ok && back());
+      return;
+    }
+    const leave = () => router.navigate("/(tabs)/home");
+    if (!media.length) return leave();
+    void confirmDialog({
+      title: "Leave this post?",
+      message: "Your text is saved as a draft, but attached photos and videos will be removed.",
+      confirmLabel: "Leave",
+      cancelLabel: "Keep editing",
+      tone: "destructive",
+    }).then((ok) => ok && leave());
+  }
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        closeRef.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
+
+  const vis = visOptions.find((v) => v.id === visibility) ?? visOptions[0];
+  const showMedia = supportsMedia && media.length > 0;
+  const hasBelowContent = showMedia || showGif || kind !== "update";
   const bodyMinHeight = hasBelowContent ? 90 : kb > 0 ? 90 : 160;
   const pct = Math.max(6, Math.round(progress * 100));
   const identityName = postingAs ? postingAs.name : displayName;
-  const canSwitchIdentity = postableBusinesses.length > 0;
+  const canSwitchIdentity = !isEdit && postableBusinesses.length > 0;
 
   return (
     <Animated.View
-      style={styles.page}
+      style={[styles.page, kbLift]}
       entering={SlideInDown.springify().damping(22).mass(0.55)}
     >
       <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}>
         <Touchable
-          onPress={() => router.navigate("/(tabs)/home")}
+          onPress={close}
           hitSlop={14}
           style={styles.closeHit}
           accessibilityLabel="Close"
@@ -842,19 +1038,27 @@ export default function Create() {
         </Touchable>
 
         <Text style={styles.topTitle} numberOfLines={1}>
-          {focusedKind ? ctaLabel(focusedKind) : ""}
+          {isEdit ? "Edit post" : focusedKind ? ctaLabel(focusedKind) : ""}
         </Text>
 
         <Touchable
           disabled={saving || !canPublish}
-          onPress={() => void publish()}
-          style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
-          accessibilityLabel={ctaLabel(kind)}
+          haptics="medium"
+          scaleTo={0.94}
+          onPress={publish}
+          style={[styles.postBtn, !canPublish && !saving && styles.postBtnOff]}
+          accessibilityLabel={isEdit ? "Save" : ctaLabel(kind)}
         >
+          <LinearGradient
+            colors={[gradA, gradB]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
           {saving ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
+            <Text style={styles.postBtnText}>{isEdit ? "Save" : ctaLabel(kind)}</Text>
           )}
         </Touchable>
       </View>
@@ -863,7 +1067,7 @@ export default function Create() {
       {saving ? (
         <Animated.View entering={FadeIn.duration(160)} style={styles.uploadBar}>
           <View style={styles.uploadRow}>
-            <Text style={styles.uploadLabel}>Post uploading</Text>
+            <Text style={styles.uploadLabel}>{isEdit ? "Saving changes" : "Post uploading"}</Text>
             <View style={styles.uploadRight}>
               <Text style={styles.uploadPct}>{pct}%</Text>
               <ArrowUp size={13} color={colors.blue} strokeWidth={2.4} />
@@ -893,7 +1097,7 @@ export default function Create() {
                 if (!canSwitchIdentity) return;
                 setShowPostAs((v) => !v);
                 setShowVis(false);
-                setShowType(false);
+                setShowMore(false);
               }}
               disabled={!canSwitchIdentity}
               accessibilityLabel={
@@ -921,7 +1125,11 @@ export default function Create() {
                   ) : null}
                 </View>
                 <Text style={styles.identityHint} numberOfLines={1}>
-                  {postingAs ? "Posting as this business" : "Posting as you"}
+                  {isEdit
+                    ? "Likes, comments and its place in the feed stay"
+                    : postingAs
+                      ? "Posting as this business"
+                      : "Posting as you"}
                 </Text>
               </View>
             </Touchable>
@@ -933,7 +1141,7 @@ export default function Create() {
                 accessibilityLabel={`Audience: ${vis.label}`}
                 onPress={() => {
                   setShowVis((v) => !v);
-                  setShowType(false);
+                  setShowMore(false);
                   setShowPostAs(false);
                 }}
                 style={styles.audience}
@@ -943,25 +1151,22 @@ export default function Create() {
                 <ChevronDown size={12} color={colors.muted} strokeWidth={2.4} />
               </Touchable>
 
-              {focusedKind ? null : (
+              {/* Current non-default kind, with one tap back to a plain update. */}
+              {!focusedKind && !isEdit && kind !== "update" ? (
                 <Touchable
                   haptics="selection"
                   scaleTo={0.94}
-                  accessibilityLabel={`Post type: ${meta.label}`}
-                  onPress={() => {
-                    setShowType((v) => !v);
-                    setShowVis(false);
-                    setShowPostAs(false);
-                  }}
+                  accessibilityLabel={`${meta.label} — tap to switch back to a plain post`}
+                  onPress={() => selectKind("update")}
                   style={styles.audience}
                 >
                   <AppIcon name={meta.icon} size={13} color={meta.accent} strokeWidth={2} />
-                  <Text style={[styles.audienceText, { color: colors.text }]}>
+                  <Text style={[styles.audienceText, { color: colors.text }]} numberOfLines={1}>
                     {meta.label}
                   </Text>
-                  <ChevronDown size={12} color={colors.muted} strokeWidth={2.4} />
+                  <X size={12} color={colors.muted} strokeWidth={2.4} />
                 </Touchable>
-              )}
+              ) : null}
             </View>
           </View>
 
@@ -1013,7 +1218,7 @@ export default function Create() {
 
             {showVis ? (
               <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
-                {VIS_OPTIONS.map((o) => {
+                {visOptions.map((o) => {
                   const on = visibility === o.id;
                   return (
                     <Touchable
@@ -1045,35 +1250,39 @@ export default function Create() {
               </Animated.View>
             ) : null}
 
-            {showType && !focusedKind ? (
-              <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
-                {QUICK_TYPES.map((id) => {
-                  const t = typeMeta(id);
-                  const on = kind === id;
-                  return (
-                    <Touchable
-                      key={id}
-                      haptics={on ? null : "selection"}
-                      selected={on}
-                      accessibilityLabel={t.label}
-                      onPress={() => selectKind(id)}
-                      style={[styles.visItem, on && styles.visItemOn]}
-                    >
-                      <AppIcon name={t.icon} size={16} color={on ? t.accent : colors.muted} strokeWidth={2} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={[styles.visItemText, on && { color: t.accent }]}>
-                          {t.label}
-                        </Text>
-                        <Text style={styles.visItemSub} numberOfLines={1}>
-                          {t.sub}
-                        </Text>
-                      </View>
-                      {on ? <Check size={16} color={t.accent} strokeWidth={2.4} /> : null}
-                    </Touchable>
-                  );
-                })}
-              </Animated.View>
-            ) : null}
+              {/* Attach row — right under "Posting as" and the audience, so
+                  photo / video / poll are visible before you start typing. */}
+              {supportsMedia || !(focusedKind || isEdit) ? (
+                <View style={styles.attachRow}>
+                  {supportsMedia ? (
+                    <>
+                      <AttachChip
+                        icon="image-outline"
+                        label="Photo"
+                        tint={colors.vividMint}
+                        active={media.some((m) => m.kind === "image")}
+                        onPress={() => pickMedia("image")}
+                      />
+                      <AttachChip
+                        icon="videocam-outline"
+                        label="Video"
+                        tint={colors.vividCoral}
+                        active={media.some((m) => m.kind === "video")}
+                        onPress={() => pickMedia("video")}
+                      />
+                    </>
+                  ) : null}
+                  {focusedKind || isEdit ? null : (
+                    <AttachChip
+                      icon="stats-chart-outline"
+                      label="Poll"
+                      tint={colors.vividViolet}
+                      active={kind === "poll"}
+                      onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
+                    />
+                  )}
+                </View>
+              ) : null}
 
               {/* Headlines for structured types */}
               {kind === "achievement" && (
@@ -1096,87 +1305,151 @@ export default function Create() {
               )}
 
               {/* Main body — fills the card so it never looks empty. */}
-              <TextInput
-                multiline
+              {/* WYSIWYG: bold looks bold, no ** on screen; stored as Markdown. */}
+              <RichInput
+                ref={bodyRef}
                 value={text}
-                onChangeText={setText}
-                placeholder={placeholderFor(kind)}
+                onChangeValue={setText}
+                onActiveChange={setActiveFormats}
+                placeholder={isEdit && kind === "poll" ? "Add some context (optional)" : placeholderFor(kind)}
                 placeholderTextColor={colors.muted3}
                 style={[styles.body, { minHeight: bodyMinHeight }]}
-                textAlignVertical="top"
                 maxLength={charLimit}
                 autoFocus
               />
 
-              {/* Media — reference-style 2-up grid inside the card */}
-              {media.length > 0 && (
-                <View style={styles.mediaGrid}>
-                  {media.map((m) => {
-                    const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
-                    return (
-                      <Animated.View
-                        key={m.id}
-                        entering={FadeIn.duration(160)}
-                        layout={Layout.springify()}
-                        style={[
-                          styles.mediaCell,
-                          singleMedia && styles.mediaCellSolo,
-                          { borderRadius: Math.min(16, frame.radius || 16) },
-                        ]}
+              {/* Media — one row of rounded thumbnails: tap to preview, x to
+                  remove, + tile to add more. No edit/filter step: the photo
+                  is posted as picked. */}
+              {showMedia && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.mediaRow}
+                >
+                  {media.map((m) => (
+                    <Animated.View
+                      key={m.id}
+                      entering={FadeIn.duration(160)}
+                      layout={Layout.springify()}
+                      style={styles.mediaThumb}
+                    >
+                      <Touchable
+                        onPress={() => setPreviewId(m.id)}
+                        disabled={m.kind !== "image"}
+                        scaleTo={0.97}
+                        style={styles.mediaThumbPress}
+                        accessibilityLabel={m.kind === "image" ? "Preview photo" : m.kind === "video" ? "Video" : "GIF"}
                       >
-                        <Image
-                          source={{ uri: m.uri }}
-                          style={styles.mediaImg}
-                          contentFit="cover"
-                        />
-                        {m.kind === "video" && (
-                          <View style={styles.mediaBadge}>
-                            <Play size={12} color="#fff" fill="#fff" />
-                            <Text style={styles.mediaBadgeText}>Video</Text>
-                          </View>
-                        )}
-                        {m.kind === "gif" && (
-                          <View style={[styles.mediaBadge, styles.gifTag]}>
-                            <Text style={styles.mediaBadgeText}>GIF</Text>
-                          </View>
-                        )}
-                        {m.kind === "image" && (
-                          <Touchable
-                            onPress={() => setEditingId(m.id)}
-                            style={styles.mediaEdit}
-                            hitSlop={8}
-                            accessibilityLabel="Edit photo"
-                          >
-                            <Sliders size={17} color="#fff" strokeWidth={2} />
-                            <Text style={styles.mediaEditText}>Edit</Text>
-                          </Touchable>
-                        )}
-                        <Touchable
-                          onPress={() => removeMedia(m.id)}
-                          haptics="warning"
-                          scaleTo={0.85}
-                          style={styles.mediaRemove}
-                          hitSlop={10}
-                          accessibilityLabel="Remove media"
-                        >
-                          <X size={16} color="#fff" strokeWidth={2.4} />
-                        </Touchable>
-                      </Animated.View>
-                    );
-                  })}
-                </View>
+                        <Image source={{ uri: m.uri }} style={styles.mediaImg} contentFit="cover" />
+                      </Touchable>
+                      {m.kind === "video" && (
+                        <View style={styles.mediaBadge} pointerEvents="none">
+                          <Play size={11} color="#fff" fill="#fff" />
+                        </View>
+                      )}
+                      {m.kind === "gif" && (
+                        <View style={styles.mediaBadge} pointerEvents="none">
+                          <Text style={styles.mediaBadgeText}>GIF</Text>
+                        </View>
+                      )}
+                      <Touchable
+                        onPress={() => removeMedia(m.id)}
+                        haptics="warning"
+                        scaleTo={0.85}
+                        style={styles.mediaRemove}
+                        hitSlop={10}
+                        accessibilityLabel="Remove media"
+                      >
+                        <X size={14} color="#fff" strokeWidth={2.6} />
+                      </Touchable>
+                    </Animated.View>
+                  ))}
+                  {media.length < 10 && (
+                    <Touchable
+                      onPress={() => pickMedia("mixed")}
+                      style={styles.mediaAdd}
+                      accessibilityLabel="Add photo or video"
+                    >
+                      <Plus size={22} color={colors.muted} strokeWidth={2.2} />
+                    </Touchable>
+                  )}
+                </ScrollView>
               )}
 
-              {/* "Add more image/video" outline pill (reference) */}
-              {supportsMedia && media.length > 0 && media.length < 10 && (
-                <Touchable onPress={() => void pickMedia("mixed")} style={styles.addMoreBtn}>
-                  <Text style={styles.addMoreText}>Add more image/video</Text>
-                  <Plus size={17} color={colors.blue} strokeWidth={2.4} />
-                </Touchable>
+          {/* Poll — edit mode: editable until the first vote, then read-only. */}
+          {isEdit && kind === "poll" && editPost?.poll ? (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Poll</Text>
+              {pollLocked || !editBase?.poll ? (
+                <>
+                  <Text style={styles.editPollQ}>{editPost.poll.question}</Text>
+                  {editPost.poll.options.map((o, i) => (
+                    <View key={o.id ?? i} style={styles.editPollRow}>
+                      <Text style={styles.editPollText} numberOfLines={1}>
+                        {o.label}
+                      </Text>
+                      <Text style={styles.editPollVotes}>
+                        {o.votes} vote{o.votes === 1 ? "" : "s"}
+                      </Text>
+                    </View>
+                  ))}
+                  <Text style={styles.editPollNote}>
+                    People have already voted, so the question and options can’t change. You can still edit the text above.
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    value={pollQuestion}
+                    onChangeText={setPollQuestion}
+                    placeholder="Ask a question…"
+                    placeholderTextColor={colors.muted3}
+                    style={[styles.pollInput, styles.editPollQInput]}
+                    accessibilityLabel="Poll question"
+                  />
+                  {pollOptions.map((opt, i) => (
+                    <View key={i} style={styles.pollRow}>
+                      <View style={styles.pollLetter}>
+                        <Text style={styles.pollLetterText}>{String.fromCharCode(65 + i)}</Text>
+                      </View>
+                      <TextInput
+                        value={opt}
+                        onChangeText={(v) => setOption(i, v)}
+                        placeholder={`Option ${i + 1}`}
+                        placeholderTextColor={colors.muted3}
+                        style={styles.pollInput}
+                      />
+                      {pollOptions.length > 2 ? (
+                        <Touchable
+                          onPress={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
+                          hitSlop={10}
+                          style={styles.pollRemove}
+                        >
+                          <X size={18} color={colors.muted} strokeWidth={2.4} />
+                        </Touchable>
+                      ) : (
+                        <View style={{ width: 32 }} />
+                      )}
+                    </View>
+                  ))}
+                  {pollOptions.length < 6 && (
+                    <Touchable onPress={() => setPollOptions((o) => [...o, ""])} style={styles.addRow}>
+                      <PlusCircle size={18} color={colors.blue} strokeWidth={2} />
+                      <Text style={styles.addRowText}>Add option</Text>
+                    </Touchable>
+                  )}
+                  <Text style={styles.editPollNote}>
+                    No votes yet, so the poll can still change. Once someone votes it locks.
+                  </Text>
+                </>
               )}
+            </Animated.View>
+          ) : null}
 
           {/* Poll */}
-          {kind === "poll" && (
+          {kind === "poll" && !isEdit && (
             <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
               <Text style={styles.blockLabel}>Options</Text>
               {pollOptions.map((opt, i) => (
@@ -1337,103 +1610,120 @@ export default function Create() {
           </Animated.View>
         ) : null}
 
+        {showMore && !focusedKind ? (
+          <Animated.View entering={FadeInDown.duration(140)} style={[styles.visMenu, styles.moreMenu]}>
+            {supportsMedia ? (
+              <Touchable
+                haptics="selection"
+                accessibilityLabel="GIF"
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowMore(false);
+                  setShowGif((v) => !v);
+                }}
+                style={styles.visItem}
+              >
+                <AppIcon name="happy-outline" size={16} color={colors.muted} strokeWidth={2} />
+                <Text style={[styles.visItemText, { flex: 1 }]}>GIF</Text>
+              </Touchable>
+            ) : null}
+            {MORE_TYPES.map((id) => {
+              const t = typeMeta(id);
+              const on = kind === id;
+              return (
+                <Touchable
+                  key={id}
+                  haptics="selection"
+                  selected={on}
+                  accessibilityLabel={t.label}
+                  onPress={() => selectKind(on ? "update" : id)}
+                  style={[styles.visItem, on && styles.visItemOn]}
+                >
+                  <AppIcon name={t.icon} size={16} color={on ? t.accent : colors.muted} strokeWidth={2} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.visItemText, on && { color: t.accent }]} numberOfLines={1}>
+                      {t.label}
+                    </Text>
+                    <Text style={styles.visItemSub} numberOfLines={1}>
+                      {t.sub}
+                    </Text>
+                  </View>
+                  {on ? <Check size={16} color={t.accent} strokeWidth={2.4} /> : null}
+                </Touchable>
+              );
+            })}
+          </Animated.View>
+        ) : null}
+
         {/* Bottom bar */}
-        <View style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.dockTools}
-            keyboardShouldPersistTaps="handled"
-          >
+        <Animated.View style={[styles.dock, dockPad]}>
+          <View style={styles.dockFormat}>
+            <FormatBar active={activeFormats} onAction={(a) => bodyRef.current?.apply(a)} />
+          </View>
+          <View style={styles.dockRow}>
+          <View style={styles.dockTools}>
             {supportsMedia && (
               <>
                 <Tool
                   icon="image-outline"
-                  label="Photos"
+                  label="Add photos"
                   active={media.some((m) => m.kind === "image")}
-                  onPress={() => void pickMedia("image")}
+                  onPress={() => pickMedia("image")}
                 />
                 <Tool
                   icon="videocam-outline"
-                  label="Video"
+                  label="Add video"
                   active={media.some((m) => m.kind === "video")}
-                  onPress={() => void pickMedia("video")}
+                  onPress={() => pickMedia("video")}
+                />
+              </>
+            )}
+            {focusedKind || isEdit ? null : (
+              <>
+                <Tool
+                  icon="stats-chart-outline"
+                  label="Poll"
+                  active={kind === "poll"}
+                  onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
                 />
                 <Tool
-                  icon="happy-outline"
-                  label="GIF"
-                  active={showGif || media.some((m) => m.kind === "gif")}
+                  icon="ellipsis-horizontal"
+                  label="More options"
+                  active={showMore}
                   onPress={() => {
-                    Keyboard.dismiss();
-                    setShowGif((v) => !v);
+                    setShowMore((v) => !v);
+                    setShowVis(false);
+                    setShowPostAs(false);
                   }}
                 />
               </>
             )}
-
-            <Tool
-              icon="stats-chart-outline"
-              label="Poll"
-              active={kind === "poll"}
-              onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
-            />
-            <Tool
-              icon="help-circle-outline"
-              label="Question"
-              active={kind === "question"}
-              onPress={() => selectKind(kind === "question" ? "update" : "question")}
-            />
-            <Tool
-              icon="trophy-outline"
-              label="Achievement"
-              active={kind === "achievement"}
-              onPress={() => selectKind(kind === "achievement" ? "update" : "achievement")}
-            />
-            <Tool
-              icon="calendar-outline"
-              label="Event"
-              active={kind === "event"}
-              onPress={() => selectKind(kind === "event" ? "update" : "event")}
-            />
-          </ScrollView>
+          </View>
 
           <View style={styles.dockRight}>
-            {charLen > 0 && charLimit - charLen < 80 ? (
-              <Text
-                style={[
-                  styles.aiCount,
+            {charLen > 0 ? (
+              <CharRing
+                used={charLen}
+                limit={charLimit}
+                track={colors.border}
+                color={charLen >= charLimit ? colors.danger : charWarn ? colors.orange : colors.blue}
+                textStyle={[
+                  styles.charCount,
                   charWarn && { color: colors.orange },
                   charLen >= charLimit && { color: colors.danger },
                 ]}
-              >
-                {charLimit - charLen}
-              </Text>
-            ) : draftSaved ? (
+              />
+            ) : null}
+            {charLen > 0 && charLimit - charLen < 80 ? null : draftSaved && !isEdit ? (
               <Text style={styles.savedText}>Saved</Text>
             ) : null}
-            <Touchable
-              onPress={() => void recompose()}
-              disabled={aiBusy}
-              accessibilityLabel="Enhance post with AI"
-              hitSlop={8}
-              style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
-            >
-              {aiBusy ? (
-                <ActivityIndicator size="small" color={colors.ai} />
-              ) : (
-                <Sparkles
-                  size={20}
-                  color={text.trim().length > 0 ? colors.ai : colors.muted3}
-                  strokeWidth={2.2}
-                />
-              )}
-            </Touchable>
-            {draftSaved || media.length > 0 ? (
+            {!isEdit && (draftSaved || media.length > 0) ? (
               <Touchable
                 onPress={discardDraft}
                 hitSlop={8}
                 scaleTo={0.94}
                 haptics="warning"
+                disabled={saving}
                 accessibilityLabel="Discard draft"
                 style={styles.discardBtn}
               >
@@ -1441,34 +1731,14 @@ export default function Create() {
               </Touchable>
             ) : null}
           </View>
-        </View>
+          </View>
+        </Animated.View>
       </View>
 
-      {editing && editing.kind === "image" ? (
-        <MediaEditor
-          visible
-          uri={editing.uri}
-          onClose={() => setEditingId(null)}
-          onDone={(result) => {
-            setMedia((prev) =>
-              prev.map((m) =>
-                m.id === editing.id
-                  ? {
-                      ...m,
-                      uri: result.uri,
-                      filter: result.filter,
-                      style: result.style,
-                      width: result.width ?? m.width,
-                      height: result.height ?? m.height,
-                      edited: true,
-                    }
-                  : m,
-              ),
-            );
-            setEditingId(null);
-          }}
-        />
-      ) : null}
+      <ChatMediaViewer
+        item={previewing ? { url: previewing.uri, isImage: true, name: previewing.fileName } : null}
+        onClose={() => setPreviewId(null)}
+      />
 
       {/* Shown when the profile is not complete enough to post — the fields it
           lists are the ones the database actually enforces. */}
@@ -1478,6 +1748,83 @@ export default function Create() {
         onClose={() => setGateOpen(false)}
       />
     </Animated.View>
+  );
+}
+
+/** Progress ring for the character limit; the count appears in the last 80. */
+function CharRing({
+  used,
+  limit,
+  color,
+  track,
+  textStyle,
+}: {
+  used: number;
+  limit: number;
+  color: string;
+  track: string;
+  textStyle: object;
+}) {
+  const size = 26;
+  const sw = 2.5;
+  const rad = (size - sw) / 2;
+  const circ = 2 * Math.PI * rad;
+  const frac = Math.min(1, used / limit);
+  const left = limit - used;
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 4 }}
+      accessibilityLabel={`${left} characters left`}
+    >
+      {left < 80 ? <Text style={textStyle}>{left}</Text> : null}
+      <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={rad} stroke={track} strokeWidth={sw} fill="none" />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={rad}
+          stroke={color}
+          strokeWidth={sw}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circ} ${circ}`}
+          strokeDashoffset={circ * (1 - frac)}
+        />
+      </Svg>
+    </View>
+  );
+}
+
+function AttachChip({
+  icon,
+  label,
+  tint,
+  active,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  tint: string;
+  active?: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <Touchable
+      onPress={onPress}
+      haptics="selection"
+      scaleTo={0.95}
+      selected={active}
+      accessibilityLabel={label}
+      style={[styles.attachChip, active && { borderColor: tint, backgroundColor: tint + "1F" }]}
+    >
+      <View style={[styles.attachDot, { backgroundColor: tint + "26" }]}>
+        <AppIcon name={icon} size={15} color={tint} strokeWidth={2.2} />
+      </View>
+      <Text style={[styles.attachText, active && { color: tint }]}>{label}</Text>
+      {active ? <Check size={14} color={tint} strokeWidth={2.6} /> : null}
+    </Touchable>
   );
 }
 
@@ -1584,7 +1931,8 @@ const useStyles = createThemedStyles((c) => ({
   },
   postBtn: {
     backgroundColor: c.blue,
-    paddingHorizontal: 18,
+    overflow: "hidden" as const,
+    paddingHorizontal: 20,
     paddingVertical: 8,
     borderRadius: 999,
     minWidth: 72,
@@ -1599,8 +1947,8 @@ const useStyles = createThemedStyles((c) => ({
     color: "#fff",
     fontSize: TYPE.body,
     lineHeight: LINE.body,
-    fontFamily: FONT.semibold,
-    letterSpacing: -0.2,
+    fontFamily: FONT.bold,
+    letterSpacing: -0.1,
   },
 
   scroll: {
@@ -1639,63 +1987,8 @@ const useStyles = createThemedStyles((c) => ({
     paddingLeft: 60,
   },
 
-  card: {},
-  cardHead: {},
-  cardBody: {},
   /* Post as — you or one of your businesses */
-  /* RFQ expiry presets */
-  expiryBlock: { paddingTop: 4, gap: 8 },
-  expiryLabel: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-    color: c.muted,
-  },
-  expiryRow: { flexDirection: "row" as const, gap: 8 },
-  expiryChip: {
-    flex: 1,
-    minHeight: 40,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderRadius: 12,
-    borderCurve: "continuous" as const,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.bg,
-  },
-  expiryChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
-  expiryChipText: { fontSize: 14, fontWeight: "700" as const, color: c.muted },
-  expiryChipTextOn: { color: c.blue },
-  expiryHint: { fontSize: 12, color: c.muted3 },
-  needBizCard: {
-    alignItems: "center",
-    gap: 6,
-    padding: 16,
-    marginBottom: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.surface,
-  },
-  needBizTitle: { fontSize: 15, fontWeight: "800" as const, color: c.text },
-  needBizCopy: { fontSize: 13, lineHeight: 19, color: c.muted, textAlign: "center" },
-  needBizBtn: {
-    marginTop: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: c.blue,
-  },
-  needBizBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 
-  postAsRow: {},
-  postAsLabel: {},
-  postAsChips: {},
-  postAsChip: {},
-  postAsChipOn: {},
-  postAsChipText: {},
-  postAsChipTextOn: {},
   authorName: {
     flexShrink: 1,
     minWidth: 0,
@@ -1733,6 +2026,10 @@ const useStyles = createThemedStyles((c) => ({
     overflow: "hidden" as const,
     boxShadow: shadow(0, 8, 20, "#111827", 0.08),
   },
+  moreMenu: {
+    marginHorizontal: 12,
+    marginTop: 6,
+  },
   visItem: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1759,45 +2056,8 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 1,
   },
 
-  typeChipsScroll: {
-    marginBottom: 6,
-    marginHorizontal: -2,
-  },
-  typeChips: {
-    gap: 6,
-    paddingVertical: 2,
-    paddingRight: 8,
-  },
-  typeSlot: { flexDirection: "row" as const, alignItems: "center" as const },
-  typeDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 16,
-    backgroundColor: c.border,
-    marginHorizontal: 2,
-  },
   /* Keeps the row's rhythm where a divider is suppressed next to the selected
      tab, so chips do not shift as the selection moves. */
-  typeDividerGhost: {
-    width: StyleSheet.hairlineWidth,
-    height: 16,
-    backgroundColor: "transparent",
-    marginHorizontal: 2,
-  },
-  typeChip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: "transparent",
-  },
-  typeChipText: {
-    fontSize: 12.5,
-    fontWeight: "700" as const,
-    color: c.muted,
-    letterSpacing: -0.15,
-  },
 
   headline: {
     marginTop: 6,
@@ -1820,94 +2080,60 @@ const useStyles = createThemedStyles((c) => ({
     paddingRight: 4,
   },
 
-  /* Media — 2-up grid inside the card (reference) */
-  mediaGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
+  /* Media — one row of rounded thumbnails + an add tile */
+  mediaRow: {
     gap: 8,
-    marginTop: 10,
+    paddingTop: 10,
+    paddingRight: 4,
   },
-  mediaCell: {
-    width: "48.5%",
-    flexGrow: 1,
-    aspectRatio: 1,
-    borderRadius: 16,
+  mediaThumb: {
+    width: 92,
+    height: 92,
+    borderRadius: 14,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
   },
-  mediaCellSolo: {
-    width: "100%",
-    aspectRatio: 4 / 3,
-  },
+  mediaThumbPress: { width: "100%" as const, height: "100%" as const },
   mediaImg: {
     width: "100%",
     height: "100%",
   },
   mediaBadge: {
     position: "absolute" as const,
-    left: 10,
-    bottom: 10,
+    left: 6,
+    bottom: 6,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
     backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
   },
-  gifTag: {},
   mediaBadgeText: {
     color: "#fff",
-    fontSize: 11,
-    fontWeight: "800" as const,
-  },
-  // 48dp-class pill so the per-image editor is an easy, obvious one-hand tap.
-  mediaEdit: {
-    position: "absolute" as const,
-    right: 10,
-    bottom: 10,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 5,
-    minHeight: 40,
-    paddingHorizontal: 13,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.64)",
-  },
-  mediaEditText: {
-    color: "#fff",
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: "800" as const,
   },
   mediaRemove: {
     position: "absolute" as const,
-    top: 10,
-    right: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    top: 5,
+    right: 5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.6)",
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  /* "Add more image/video" outline pill (reference) */
-  addMoreBtn: {
-    marginTop: 12,
-    flexDirection: "row" as const,
+  mediaAdd: {
+    width: 92,
+    height: 92,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed" as const,
+    borderColor: c.border,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 7,
-    borderWidth: 1.5,
-    borderColor: c.blue,
-    borderRadius: 999,
-    paddingVertical: 13,
-  },
-  addMoreText: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.blue,
-    letterSpacing: -0.2,
   },
 
   /* Blocks */
@@ -1959,6 +2185,31 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "500" as const,
     color: c.text,
   },
+  /* Edit mode poll */
+  editPollQInput: {
+    flex: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    backgroundColor: c.inputBg,
+  },
+  editPollQ: { fontSize: 15, fontWeight: "700" as const, color: c.text },
+  editPollRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    backgroundColor: c.inputBg,
+  },
+  editPollText: { flex: 1, fontSize: 14, color: c.text },
+  editPollVotes: { fontSize: 12, color: c.muted, fontWeight: "600" as const },
+  editPollNote: { fontSize: 12, lineHeight: 17, color: c.muted },
   pollRemove: {
     width: 32,
     height: 32,
@@ -2077,7 +2328,6 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.surface,
     gap: 8,
   },
-  gifTrayDocked: {},
   gifRow: {
     gap: 10,
     paddingBottom: 4,
@@ -2099,28 +2349,7 @@ const useStyles = createThemedStyles((c) => ({
     textAlign: "center" as const,
   },
 
-  headerWrap: {},
-  grabberWrap: {},
-  grabber: {},
 
-  dockHint: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 4,
-    minHeight: 44,
-  },
-  dockHintText: {
-    fontSize: TYPE.body,
-    lineHeight: LINE.body,
-    color: c.muted3,
-  },
-  aiBtnLabel: {
-    fontSize: 9.5,
-    lineHeight: 11,
-    fontWeight: "800" as const,
-    color: c.muted3,
-    marginTop: 1,
-  },
 
   /* Upload progress bar (reference "Post Uploading") */
   uploadBar: {
@@ -2165,46 +2394,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blue,
   },
 
-  /* Forgiving error banner */
-  errorBanner: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    marginHorizontal: 12,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.orange + "55",
-    backgroundColor: c.softOrange,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "600" as const,
-    color: c.text,
-  },
-  retryBtn: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 5,
-    minWidth: 74,
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: c.orange,
-  },
-  retryText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "800" as const,
-  },
 
-  footer: {},
-  savedPill: {},
   savedText: {
     fontSize: 12,
     fontFamily: FONT.medium,
@@ -2217,20 +2407,54 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
     borderRadius: 20,
   },
-  discardText: {},
 
-  dockWrap: {},
   dock: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
     paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingTop: 10,
+    gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
     backgroundColor: c.surface,
   },
-  dockScroll: { flex: 1 },
+  attachRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  attachChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 7,
+    paddingLeft: 5,
+    paddingRight: 12,
+    height: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.card,
+  },
+  attachDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  attachText: {
+    fontSize: 13,
+    fontFamily: FONT.semibold,
+    color: c.text,
+  },
+  dockFormat: {
+    flexDirection: "row" as const,
+  },
+  dockRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+  },
   dockTools: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -2245,68 +2469,18 @@ const useStyles = createThemedStyles((c) => ({
   toolBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.card,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   toolBtnOn: {
     backgroundColor: c.blueSoft,
+    borderColor: c.blueSoft,
   },
-  toolLabel: {
-    color: c.muted,
-    fontSize: 9.5,
-    lineHeight: 13,
-    fontWeight: "700" as const,
-  },
-  toolLabelOn: { color: c.blue, fontWeight: "900" as const },
 
-  charWrap: {
-    width: 36,
-    height: 44,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginLeft: 2,
-  },
-  /* AI enhance button (right of the tool row) */
-  aiWrap: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    marginLeft: 4,
-    paddingRight: 2,
-  },
-  aiCount: {
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: c.muted3,
-    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
-  },
-  // Stacked like the other tools (icon over label) so "Enhance" never wraps.
-  aiBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  aiBtnOn: {
-    backgroundColor: c.softPurple,
-  },
-  charRing: {
-    width: 22,
-    height: 22,
-    position: "absolute" as const,
-  },
-  charRingTrack: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: 11,
-    borderWidth: 2.5,
-  },
-  charRingFill: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: 11,
-    borderWidth: 2.5,
-  },
   charCount: {
     fontSize: 11,
     fontWeight: "700" as const,

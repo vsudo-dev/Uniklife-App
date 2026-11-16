@@ -37,11 +37,11 @@ git init -q .
 git config user.email check@local
 git config user.name check
 git config core.hooksPath .githooks
-mkdir -p src docs .githooks
+mkdir -p frontend/src docs .githooks
 cp "$HOOK" .githooks/pre-commit
 chmod +x .githooks/pre-commit
 
-printf 'export const a=1;\nexport const b=2;\nexport const c=3;\n' > src/thing.ts
+printf 'export const a=1;\nexport const b=2;\nexport const c=3;\n' > frontend/src/thing.ts
 echo "# log" > CHANGELOG.md
 echo "# readme" > README.md
 echo "keep" > docs/.keep
@@ -81,20 +81,20 @@ check() {
 }
 
 # Hole 2: the rename that moved code out of the watched tree.
-check "code moved out of src/"      BLOCK "git mv src/thing.ts docs/thing.ts"
-check "code moved out of src/ + log" PASS "git mv src/thing.ts docs/thing.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
-check "code moved into src/"        BLOCK "echo z > docs/n.ts && git add -A && git commit -q --no-verify -m x && git mv docs/n.ts src/n.ts"
+check "code moved out of src/"      BLOCK "git mv frontend/src/thing.ts docs/thing.ts"
+check "code moved out of src/ + log" PASS "git mv frontend/src/thing.ts docs/thing.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
+check "code moved into src/"        BLOCK "echo z > docs/n.ts && git add -A && git commit -q --no-verify -m x && git mv docs/n.ts frontend/src/n.ts"
 
 # Hole 1: deletion.
-check "code deleted"                BLOCK "git rm -q src/thing.ts"
-check "code deleted + log"          PASS  "git rm -q src/thing.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
+check "code deleted"                BLOCK "git rm -q frontend/src/thing.ts"
+check "code deleted + log"          PASS  "git rm -q frontend/src/thing.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
 
 # The ordinary cases, so a fix for the holes cannot break them.
-check "code modified"               BLOCK "echo m >> src/thing.ts && git add -A"
-check "code modified + log"         PASS  "echo m >> src/thing.ts && echo a >> CHANGELOG.md && git add -A"
-check "code added"                  BLOCK "echo n > src/new.ts && git add -A"
-check "renamed within src/"         BLOCK "git mv src/thing.ts src/other.ts"
-check "renamed within src/ + log"   PASS  "git mv src/thing.ts src/other.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
+check "code modified"               BLOCK "echo m >> frontend/src/thing.ts && git add -A"
+check "code modified + log"         PASS  "echo m >> frontend/src/thing.ts && echo a >> CHANGELOG.md && git add -A"
+check "code added"                  BLOCK "echo n > frontend/src/new.ts && git add -A"
+check "renamed within src/"         BLOCK "git mv frontend/src/thing.ts frontend/src/other.ts"
+check "renamed within src/ + log"   PASS  "git mv frontend/src/thing.ts frontend/src/other.ts && echo a >> CHANGELOG.md && git add CHANGELOG.md"
 
 # And the cases that must never be blocked, or the gate becomes something
 # people route around with --no-verify out of habit.

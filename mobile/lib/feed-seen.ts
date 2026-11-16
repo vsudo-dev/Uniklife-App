@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
    What you have already been shown — native.
 
-   Mirror of src/lib/feed-seen.ts. This is the mechanism that makes a feed feel
+   Mirror of frontend/src/lib/feed-seen.ts. This is the mechanism that makes a feed feel
    new on every visit, and the one the old ranking was missing: re-rolling a
    random seed each mount only rearranges the same handful of posts, and the
    same twenty cards in a different order still reads as "I've seen this".
@@ -83,6 +83,10 @@ export async function hydrateFeedSeen(): Promise<void> {
 export function markPostSeen(postId: string) {
   if (!postId) return;
   thisSession.add(postId);
+  if (thisSession.size > 2000) {
+    const oldest = thisSession.values().next().value;
+    if (oldest !== undefined) thisSession.delete(oldest);
+  }
   pending.push(postId);
   if (flushTimer) return;
   flushTimer = setTimeout(() => {

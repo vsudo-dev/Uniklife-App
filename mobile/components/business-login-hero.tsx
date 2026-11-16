@@ -6,8 +6,8 @@ import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-/* Bundled, so the mark is on screen before any network call. */
-const MARK = require("../assets/brand-mark.png");
+/* Bundled, so the complete dark-surface lockup is visible immediately. */
+const WORDMARK = require("../assets/uniklife-wordmark-dark.png");
 
 export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   const styles = useStyles();
@@ -16,10 +16,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   const imageWidth = Math.min(180, width * 0.44);
   return <View style={[styles.hero, { paddingTop: safeTop + 18 }]}>
     <View style={styles.brand}>
-      <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
-      <Text style={styles.name} allowFontScaling={false} numberOfLines={1}>
-        Uniklife
-      </Text>
+      <Image source={WORDMARK} style={styles.wordmark} contentFit="contain" accessible accessibilityLabel="Uniklife" />
     </View>
     <View style={styles.editorial}>
       <View style={styles.copy}>
@@ -36,16 +33,8 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
 }
 const useStyles = createThemedStyles(colors => ({
   hero: { backgroundColor: colors.launch, paddingHorizontal: 24, paddingBottom: 24 },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
-  mark: { width: 34, height: 34, borderRadius: 10 },
-  name: {
-    color: colors.white,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "700",
-    paddingRight: 8,
-    flexShrink: 0,
-  },
+  brand: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  wordmark: { width: 164, height: 36 },
   editorial: { flexDirection: "row", alignItems: "center", marginTop: 20, gap: 16 },
   copy: { flex: 1, gap: 10 },
   kicker: {

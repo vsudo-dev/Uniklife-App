@@ -4,7 +4,7 @@
  * WHY THIS SCREEN NEEDS TO EXIST
  *
  * The happy path never reaches here: openAuthSessionAsync intercepts
- * unikbiz://auth-callback, returns the URL to lib/google-auth, and the session is
+ * uniklife://auth-callback, returns the URL to lib/google-auth, and the session is
  * created there. But Android does not guarantee that. Depending on launch mode,
  * whether the Custom Tab ended up in its own task, and whether the app was killed
  * while the user sat on Google's consent screen, the OS can instead deliver the
@@ -32,6 +32,7 @@ import * as Linking from "expo-linking";
 import { parseCallback, parseError } from "@/lib/google-auth";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 export default function AuthCallback() {
   const { colors } = useTheme();
@@ -59,13 +60,13 @@ export default function AuthCallback() {
       try {
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) return setFailed(error.message);
+          if (error) return setFailed(friendlyError(error, "Sign-in did not complete"));
         } else if (access && refresh) {
           const { error } = await supabase.auth.setSession({
             access_token: access,
             refresh_token: refresh,
           });
-          if (error) return setFailed(error.message);
+          if (error) return setFailed(friendlyError(error, "Sign-in did not complete"));
         } else {
           setFailed("Sign-in did not complete");
           return;

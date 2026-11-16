@@ -7,7 +7,7 @@
  * nobody can buy any more.
  *
  * This module is the only place that ordering, naming and colour live on the
- * Expo side; `src/lib/uniklife.ts` mirrors it exactly, and
+ * Expo side; `frontend/src/lib/uniklife.ts` mirrors it exactly, and
  * `uniklife_journey_rank()` mirrors it in Postgres. Three copies of an ordered
  * list is two too many to keep in anyone's head, so each one points at the
  * others.
@@ -185,7 +185,36 @@ export function rowAllowsMember(
   return audienceAllows(readAudience(row), level);
 }
 
-/** Admin-facing summary: "Everyone", "SIP only", "UBM, SIP", "No one". */
+/**
+ * Every level from this one up to VKM.
+ *
+ * The stored shape stays an exact set — this is an editing convenience, not a
+ * second kind of audience. "UBM and above" is far and away the most common
+ * intent ("open it to everyone from UBM up"), and ticking four boxes by hand
+ * invites the mistake of missing one: a course meant for UBM upwards that
+ * silently skips SIP is not a visible bug until a member complains.
+ */
+export function levelsFromBase(base: JourneyKey): JourneyKey[] {
+  const rank = journeyRank(base);
+  return JOURNEY_STAGES.filter((s) => s.rank >= rank).map((s) => s.key);
+}
+
+/**
+ * If this set is exactly "some level and everything above it", which level.
+ *
+ * Null when the set has a gap (BOSS + SIP), is empty, or is a single level —
+ * a single level reads as "SIP only", and calling that "SIP and above" would
+ * put words in an admin's mouth.
+ */
+export function cumulativeBase(levels: JourneyKey[] | null | undefined): JourneyKey | null {
+  const set = dedupeLevels(levels);
+  if (set.length < 2) return null;
+  const base = set[0];
+  const expected = levelsFromBase(base);
+  return expected.length === set.length && expected.every((k, i) => k === set[i]) ? base : null;
+}
+
+/** Admin-facing summary: "Everyone", "SIP only", "UBM and above", "No one". */
 export function describeAudience(audience: Audience | null | undefined): string {
   const a = audience ?? OPEN_AUDIENCE;
   if (a.all !== false) return "Everyone";
@@ -193,5 +222,10 @@ export function describeAudience(audience: Audience | null | undefined): string 
   if (!codes.length) return "No one";
   if (codes.length === 1) return `${codes[0]} only`;
   if (codes.length === JOURNEY_COUNT) return "Everyone";
+  // A contiguous run to the top is how most audiences are actually chosen, and
+  // "UBM and above" is the sentence an admin would say out loud. Spelling all
+  // four out instead makes the reader do the comparison themselves.
+  const base = cumulativeBase(a.levels);
+  if (base) return `${journeyStage(base)?.code ?? base.toUpperCase()} and above`;
   return codes.join(", ");
 }

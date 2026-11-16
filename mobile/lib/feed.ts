@@ -1,4 +1,5 @@
 import { currentUserId } from "@/lib/auth-cache";
+import { hasHashtag, normalizeHashtag } from "@/lib/hashtags";
 import { supabase } from "@/lib/supabase";
 import {
   emptyReactionCounts,
@@ -225,6 +226,43 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
   return posts[0] ?? null;
 }
 
+/**
+ * Posts carrying one hashtag, newest first — the tag screen behind a tapped
+ * `#tag`. Mirrors frontend/src/lib/hashtag-feed.ts: the database narrows with
+ * a case-insensitive `ilike '%#tag%'` (which also matches longer tags), then
+ * each row is checked with the shared tokeniser so `#ubm` never lists `#ubmx`.
+ * RLS decides visibility, exactly as for the feed. `offset` counts rows, not
+ * posts. Null when the read fails.
+ */
+export async function fetchHashtagPosts(
+  tag: string,
+  offset = 0,
+  limit = 20,
+): Promise<{ posts: FeedPost[]; nextOffset: number; hasMore: boolean } | null> {
+  if (!supabase) return null;
+  const t = normalizeHashtag(tag);
+  if (!t) return null;
+  const pattern = `%#${t.replace(/[\%_]/g, (c) => `\${c}`)}%`;
+  const { data, error } = await supabase
+    .from("posts")
+    .select(
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, event_id, community_id, business_id,
+       author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+       business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
+       media:post_media(id, kind, url, label, position)`,
+    )
+    .is("deleted_at", null)
+    .ilike("text", pattern)
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) return null;
+  const rows = (data ?? []) as Record<string, unknown>[];
+  const matched = rows.filter((r) => hasHashtag(s(r.text), t));
+  const posts = matched.map((r) => mapPostRow(r));
+  await enrich(posts, matched);
+  return { posts, nextOffset: offset + rows.length, hasMore: rows.length === limit };
+}
+
 function mapPostRow(r: Record<string, unknown>): FeedPost {
   const text = s(r.text).trim();
   const kind = s(r.kind, "update");
@@ -366,8 +404,8 @@ async function attachReactions(posts: FeedPost[]) {
     p.reaction_counts = r.counts;
     p.reactors = r.reactors;
     p.my_reaction = r.myReaction;
-    // Keep like_count in sync with live reaction total when available
-    if (r.total > 0) p.like_count = r.total;
+    // B-14: like_count stays the server column. The reaction list is capped,
+    // so its total undercounts busy posts and must not overwrite the real count.
   }
 }
 
@@ -450,35 +488,6 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
     }
   }
   return {};
-}
-
-/**
- * Author edit — updates post text and stamps edited_at (web parity: posts.edited_at).
- * Scoped to the author via author_id so RLS + the filter both enforce ownership.
- * Returns the new edited_at ISO on success so the card can show an "Edited" marker.
- */
-export async function editPostRemote(
-  postId: string,
-  text: string,
-): Promise<{ editedAt?: string; error?: string }> {
-  if (!supabase) return { error: "Cloud is offline" };
-  if (!/^[0-9a-f-]{36}$/i.test(postId)) return { error: "This post can’t be edited yet" };
-
-  const uid = await currentUserId();
-  if (!uid) return { error: "Sign in to edit this post" };
-
-  const body = text.trim();
-  const editedAt = new Date().toISOString();
-
-  const { error } = await supabase
-    .from("posts")
-    // Keep a single space for media-only posts so NOT NULL / non-empty checks pass.
-    .update({ text: body || " ", edited_at: editedAt })
-    .eq("id", postId)
-    .eq("author_id", uid);
-
-  if (error) return { error: error.message };
-  return { editedAt };
 }
 
 export type ReportSubjectType =

@@ -1,3 +1,4 @@
+import { useSurfaces } from "@/lib/surfaces";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -21,7 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { AppIcon, Sparkles, ArrowRight } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useTheme } from "@/providers/theme-provider";
-import { useSession } from "@/providers/session-provider";
+import { useMemberLevel } from "@/lib/use-member-level";
 import type { AppColors } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import {
@@ -70,8 +71,8 @@ function openCard(card: FeedFlipCard) {
  */
 export function FeedFlipRail() {
   const { colors, isDark } = useTheme();
-  const { me } = useSession();
-  const userLevel = (me as unknown as { uniklife_journey?: string })?.uniklife_journey || null;
+  const userLevel = useMemberLevel();
+  const communitiesOn = useSurfaces().communities;
 
   const [config, setConfig] = useState<FeedPromoConfig | null>(null);
 
@@ -87,8 +88,12 @@ export function FeedFlipRail() {
   }, []);
 
   const cards = useMemo(
-    () => (config ? enabledFlipCards(config, { userLevel }) : []),
-    [config, userLevel],
+    () =>
+      (config ? enabledFlipCards(config, { userLevel }) : []).filter(
+        // Communities is opt-in (lib/surfaces.ts): drop cards that open it.
+        (c) => communitiesOn || !/^\/(community|communities)(\/|\?|$)/i.test(toMobilePath(c.href ?? "")),
+      ),
+    [config, userLevel, communitiesOn],
   );
 
   const cardW = CARD_W;

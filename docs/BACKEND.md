@@ -18,9 +18,9 @@ Storage + Realtime + Edge Functions).
 ## 1. Where we are today
 
 The whole app is a faithful, fully-interactive **front-end** with **zero backend**.
-All state lives in one dependency-free client store — `src/lib/store.ts` —
+All state lives in one dependency-free client store — `frontend/src/lib/store.ts` —
 persisted to `localStorage` (`ub-store-v1`) and hydrated post-mount by
-`StoreHydrator`. Seed data is in `src/lib/mock.ts`.
+`StoreHydrator`. Seed data is in `frontend/src/lib/mock.ts`.
 
 **This is the entire integration surface.** Every screen reads through
 `useStore(selector)` and writes through exported actions (`toggleLike`,
@@ -29,7 +29,7 @@ and the UI needs almost no change. We do it action-by-action, so the app keeps
 working throughout.
 
 ```
-UI components ──useStore()/ actions──►  src/lib/store.ts  ──► localStorage   (today)
+UI components ──useStore()/ actions──►  frontend/src/lib/store.ts  ──► localStorage   (today)
                                                           └─► Supabase        (target)
 ```
 
@@ -142,7 +142,7 @@ After `0001`+`0002` are applied and `.env.local` is filled:
 npm install @supabase/supabase-js @supabase/ssr
 ```
 
-**`src/lib/supabase/client.ts`** (browser)
+**`frontend/src/lib/supabase/client.ts`** (browser)
 ```ts
 "use client";
 import { createBrowserClient } from "@supabase/ssr";
@@ -153,7 +153,7 @@ export const supabase = createBrowserClient(
 );
 ```
 
-**`src/lib/supabase/server.ts`** (Server Components / Route Handlers)
+**`frontend/src/lib/supabase/server.ts`** (Server Components / Route Handlers)
 ```ts
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
@@ -179,7 +179,7 @@ The store's public surface stays identical; only the body of each action changes
 Reactions today:
 
 ```ts
-// today — src/lib/store.ts
+// today — frontend/src/lib/store.ts
 export function toggleLike(id: string) {
   updatePost(id, (p) => ({ ...p, liked: !p.liked /* … */ }));   // localStorage
 }
@@ -234,7 +234,7 @@ Each phase is independently shippable; unmigrated features keep running on the s
 
 - **Never expose the service-role key to the browser** — Edge Functions / server only.
 - RLS is the security boundary; every table has policies in `0002`. New tables must ship with policies.
-- Keep SQL enums in sync with the `src/lib/mock.ts` unions.
+- Keep SQL enums in sync with the `frontend/src/lib/mock.ts` unions.
 - Money as `numeric`, never float. Store amounts in INR; format in the UI.
 - India-first: phone OTP, GSTIN, WhatsApp, Razorpay.
 

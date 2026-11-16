@@ -37,6 +37,7 @@ import {
 } from "@/lib/feedback";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { ConfirmDialogHost, alertDialog, confirmDialog } from "@/components/ui/confirm-dialog";
 
 type ToastItem = ToastInput & { id: string };
 
@@ -58,14 +59,6 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const g = glassChrome(isDark);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [confirmState, setConfirmState] = useState<{
-    input: ConfirmInput;
-    resolve: (v: boolean) => void;
-  } | null>(null);
-  const [dialogState, setDialogState] = useState<{
-    input: DialogInput;
-    resolve: () => void;
-  } | null>(null);
 
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -94,17 +87,29 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     [dismissToast],
   );
 
-  const showConfirm = useCallback((input: ConfirmInput) => {
-    return new Promise<boolean>((resolve) => {
-      setConfirmState({ input, resolve });
-    });
-  }, []);
+  const showConfirm = useCallback(
+    (input: ConfirmInput) =>
+      confirmDialog({
+        title: input.title,
+        message: input.message,
+        confirmLabel: input.confirmLabel,
+        cancelLabel: input.cancelLabel,
+        icon: input.icon,
+        tone: input.tone === "danger" ? "destructive" : "default",
+      }),
+    [],
+  );
 
-  const showDialog = useCallback((input: DialogInput) => {
-    return new Promise<void>((resolve) => {
-      setDialogState({ input, resolve });
-    });
-  }, []);
+  const showDialog = useCallback(
+    (input: DialogInput) =>
+      alertDialog({
+        title: input.title,
+        message: input.message,
+        okLabel: input.buttonLabel || "Got it",
+        tone: input.tone === "danger" ? "destructive" : "default",
+      }),
+    [],
+  );
 
   useEffect(() => {
     registerFeedbackHost({ showToast, showConfirm, showDialog });
@@ -114,16 +119,6 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       timers.current.clear();
     };
   }, [showToast, showConfirm, showDialog]);
-
-  function closeConfirm(value: boolean) {
-    confirmState?.resolve(value);
-    setConfirmState(null);
-  }
-
-  function closeDialog() {
-    dialogState?.resolve();
-    setDialogState(null);
-  }
 
   const toneColor = useCallback(
     (tone: ToastTone | ConfirmInput["tone"] | undefined) => {
@@ -265,151 +260,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         })}
       </View>
 
-      {/* ── Confirm sheet ─────────────────────────────────────────── */}
-      <Modal
-        visible={!!confirmState}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => closeConfirm(false)}
-      >
-        <View style={s.sheetRoot}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => closeConfirm(false)}
-          />
-          {confirmState ? (
-            <View
-              style={[
-                s.sheet,
-                { paddingBottom: Math.max(insets.bottom, 16) + 8 },
-              ]}
-            >
-              <View style={s.sheetHandle} />
-              <View
-                style={[
-                  s.sheetIcon,
-                  {
-                    backgroundColor: toneSoft(
-                      confirmState.input.tone ?? "brand",
-                    ),
-                  },
-                ]}
-              >
-                <AppIcon
-                  name={
-                    (confirmState.input.icon as string) ||
-                    (confirmState.input.tone === "danger"
-                      ? "trash-outline"
-                      : confirmState.input.tone === "warning"
-                        ? "warning-outline"
-                        : "help-circle-outline")
-                  }
-                  size={24}
-                  color={toneColor(confirmState.input.tone ?? "brand")}
-                  strokeWidth={2}
-                />
-              </View>
-              <Text style={s.sheetTitle}>{confirmState.input.title}</Text>
-              {confirmState.input.message ? (
-                <Text style={s.sheetMsg}>{confirmState.input.message}</Text>
-              ) : null}
-              <View style={s.sheetActions}>
-                <Pressable
-                  style={({ pressed }) => [
-                    s.sheetBtnGhost,
-                    pressed && { opacity: 0.8 },
-                  ]}
-                  onPress={() => closeConfirm(false)}
-                >
-                  <Text style={s.sheetBtnGhostText}>
-                    {confirmState.input.cancelLabel || "Cancel"}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [
-                    s.sheetBtnPrimary,
-                    {
-                      backgroundColor: toneColor(
-                        confirmState.input.tone ?? "brand",
-                      ),
-                    },
-                    pressed && { opacity: 0.9 },
-                  ]}
-                  onPress={() => closeConfirm(true)}
-                >
-                  <Text style={s.sheetBtnPrimaryText}>
-                    {confirmState.input.confirmLabel || "Confirm"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-        </View>
-      </Modal>
-
-      {/* ── Single-button dialog ──────────────────────────────────── */}
-      <Modal
-        visible={!!dialogState}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={closeDialog}
-      >
-        <Pressable style={s.backdropCenter} onPress={closeDialog}>
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={s.dialogCard}
-          >
-            {dialogState ? (
-              <>
-                <View
-                  style={[
-                    s.sheetIcon,
-                    {
-                      backgroundColor: toneSoft(
-                        dialogState.input.tone ?? "info",
-                      ),
-                      alignSelf: "center",
-                    },
-                  ]}
-                >
-                  <AppIcon
-                    name={TOAST_ICONS[dialogState.input.tone ?? "info"]}
-                    size={24}
-                    color={toneColor(dialogState.input.tone ?? "info")}
-                    weight="Filled"
-                  />
-                </View>
-                <Text style={[s.sheetTitle, { textAlign: "center" }]}>
-                  {dialogState.input.title}
-                </Text>
-                {dialogState.input.message ? (
-                  <Text style={[s.sheetMsg, { textAlign: "center" }]}>
-                    {dialogState.input.message}
-                  </Text>
-                ) : null}
-                <Pressable
-                  style={[
-                    s.sheetBtnPrimary,
-                    {
-                      marginTop: 16,
-                      backgroundColor: toneColor(
-                        dialogState.input.tone ?? "info",
-                      ),
-                    },
-                  ]}
-                  onPress={closeDialog}
-                >
-                  <Text style={s.sheetBtnPrimaryText}>
-                    {dialogState.input.buttonLabel || "Got it"}
-                  </Text>
-                </Pressable>
-              </>
-            ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {/* Confirm / single-button dialogs: the shared branded card. */}
+      <ConfirmDialogHost />
     </ToastCtx.Provider>
   );
 }

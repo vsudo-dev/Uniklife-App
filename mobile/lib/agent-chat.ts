@@ -1,7 +1,7 @@
 /**
  * Named agents as conversations — native.
  *
- * Mirror of src/lib/agent-chat.ts. Venu Kalyan already exists on the Unik AI
+ * Mirror of frontend/src/lib/agent-chat.ts. Venu Kalyan already exists on the Unik AI
  * screen; this makes him reachable the other way round, as a pinned thread at
  * the top of Messages that behaves like every other thread in the list.
  *

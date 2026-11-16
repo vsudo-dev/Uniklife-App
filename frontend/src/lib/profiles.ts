@@ -1,0 +1,365 @@
+"use client";
+
+import { slugify } from "@/lib/entities";
+import { supabase } from "@/lib/supabase/client";
+import type { TrustLevel } from "@/lib/trust";
+import { readJourneyState, type JourneyKey } from "@/lib/uniklife";
+import { dedupeIdentityLines } from "@/lib/identity-lines";
+
+export { dedupeIdentityLines };
+
+export type PublicProfile = {
+  id: string;
+  handle: string;
+  name: string;
+  role: string;
+  company: string;
+  city: string;
+  /** Long-form about (about column preferred, then bio). */
+  bio: string;
+  headline: string;
+  about: string;
+  avatarUrl?: string;
+  coverUrl?: string;
+  verified: boolean;
+  trust?: number;
+  trustLevel?: TrustLevel;
+  website?: string;
+  email?: string;
+  phone?: string;
+  availableForWork?: boolean;
+  /** Skills / interest tags (from interests / personalization). */
+  skills: string[];
+  /** Certifications (profiles.certifications, 0255) — already in the select("*"). */
+  certifications: string[];
+  /** Onboarding goals (looking_for). */
+  lookingFor: string[];
+  languages: string[];
+  industry?: string;
+  responseTime?: string;
+  /** Member since (ISO). */
+  joinedAt?: string;
+  /** Uniklife programme reached, null when not enrolled. */
+  uniklifeJourney: JourneyKey | null;
+  uniklifeEnrolled: boolean;
+};
+
+export type PublicConnectionPeer = {
+  id: string;
+  name: string;
+  handle: string;
+  role: string;
+  company: string;
+  city: string;
+  avatarUrl?: string;
+  verified: boolean;
+};
+
+export type PublicProfileNetwork = {
+  connectionCount: number;
+  peers: PublicConnectionPeer[];
+};
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+
+function asStringArray(v: unknown): string[] {
+  if (Array.isArray(v)) {
+    return v
+      .map((x) => (typeof x === "string" ? x.trim() : String(x ?? "").trim()))
+      .filter(Boolean);
+  }
+  if (typeof v === "string" && v.trim()) {
+    try {
+      const parsed = JSON.parse(v) as unknown;
+      if (Array.isArray(parsed)) return asStringArray(parsed);
+    } catch {
+      return v
+        .split(/[,;|]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+function clampTrustLevel(n: number): TrustLevel {
+  if (n <= 0) return 0;
+  if (n >= 6) return 6;
+  return n as TrustLevel;
+}
+
+function mapProfile(r: Row): PublicProfile {
+  const about = s(r.about) || s(r.bio);
+  const bio = s(r.bio) || about;
+  const interests = asStringArray(r.interests);
+  const lookingFor = asStringArray(r.looking_for);
+  const languages = asStringArray(r.languages);
+  // Prefer explicit skills if present; otherwise interests / looking_for tags
+  const skillsRaw = asStringArray(r.skills);
+  const skills =
+    skillsRaw.length > 0
+      ? skillsRaw
+      : Array.from(new Set([...interests, ...lookingFor])).slice(0, 16);
+
+  const trustRaw =
+    typeof r.trust_score === "number" ? r.trust_score : Number(r.trust_score);
+  const trust = Number.isFinite(trustRaw) && trustRaw > 0 ? trustRaw : undefined;
+  const levelRaw =
+    typeof r.trust_level === "number" ? r.trust_level : Number(r.trust_level);
+  const trustLevel =
+    Number.isFinite(levelRaw) && levelRaw >= 0
+      ? clampTrustLevel(Math.round(levelRaw))
+      : undefined;
+
+  return {
+    id: s(r.id),
+    handle: s(r.handle) || slugify(s(r.name, "member")),
+    name: s(r.name, "Member"),
+    role: s(r.role),
+    company: s(r.company),
+    city: s(r.city),
+    bio,
+    headline: s(r.headline),
+    about,
+    avatarUrl: s(r.avatar_url) || undefined,
+    coverUrl: s(r.cover_url) || undefined,
+    verified: r.verified === true,
+    trust,
+    trustLevel,
+    website: s(r.website) || undefined,
+    email: s(r.email) || undefined,
+    phone: s(r.phone) || undefined,
+    availableForWork: r.available_for_work === true,
+    skills: skills ?? [],
+    certifications: asStringArray(r.certifications),
+    lookingFor: lookingFor ?? [],
+    languages: languages ?? [],
+    industry: s(r.industry) || undefined,
+    responseTime: s(r.response_time) || undefined,
+    joinedAt: s(r.created_at) || undefined,
+    ...(() => {
+      const j = readJourneyState(r);
+      return { uniklifeJourney: j.journey, uniklifeEnrolled: j.enrolled };
+    })(),
+  };
+}
+
+/** Path to a person's profile page (own profile → /profile).
+ * Prefer current @handle — never name-slug (those freeze after username renames).
+ */
+export function profilePath(opts: {
+  id?: string | null;
+  name?: string | null;
+  handle?: string | null;
+  selfId?: string | null;
+  selfName?: string | null;
+}): string {
+  const selfId = opts.selfId || null;
+  if (selfId && opts.id && selfId === opts.id) return "/profile";
+  const handle = (opts.handle || "").trim().replace(/^@+/, "");
+  if (handle) return `/profile/${encodeURIComponent(handle)}`;
+  if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) return `/profile/${opts.id}`;
+  // No handle/id — avoid slugify(name) which creates stale raju-style URLs
+  return "/explore";
+}
+
+/**
+ * Public profile columns — everything a profile page renders EXCEPT email and
+ * phone. Since migration 0285 anon has no SELECT on those two columns (a
+ * `select *` would fail), and contact details come only from
+ * profile_contact(), which applies the owner's show_email/show_phone switches.
+ */
+const PUBLIC_PROFILE_COLUMNS =
+  "id, handle, name, role, company, city, bio, headline, about, avatar_url, cover_url, verified, trust_score, trust_level, response_time, available_for_work, website, languages, skills, certifications, looking_for, interests, industry, created_at, uniklife_enrolled, uniklife_journey";
+
+/** Merge the caller-visible contact details (self / staff / connected+opted-in). */
+async function withContact(profile: PublicProfile): Promise<PublicProfile> {
+  if (!supabase || !profile.id) return profile;
+  try {
+    const { data } = await supabase.rpc("profile_contact", { p_user_id: profile.id });
+    const row = (Array.isArray(data) ? data[0] : data) as { email?: string | null; phone?: string | null } | null;
+    return { ...profile, email: row?.email || undefined, phone: row?.phone || undefined };
+  } catch {
+    return profile;
+  }
+}
+
+/**
+ * Load a public profile by uuid or **current** handle only.
+ * Old handles / name-slugs do not resolve (after username change only the new @handle works).
+ */
+export async function fetchPublicProfile(
+  key: string,
+): Promise<{ profile: PublicProfile | null; error?: string }> {
+  const sb = supabase;
+  if (!sb) return { profile: null, error: "Service unavailable" };
+  const raw = decodeURIComponent(key || "").trim();
+  if (!raw) return { profile: null, error: "Missing profile" };
+
+  // UUID — always valid permanent link
+  if (/^[0-9a-f-]{36}$/i.test(raw)) {
+    const { data, error } = await sb.from("profiles").select(PUBLIC_PROFILE_COLUMNS).eq("id", raw).maybeSingle();
+    if (error) return { profile: null, error: error.message };
+    if (!data) return { profile: null };
+    return { profile: await withContact(mapProfile(data as Row)) };
+  }
+
+  // Canonical handle only (normalized). No name-slug / fuzzy / old-alias match.
+  const { normalizeUsername } = await import("@/lib/usernames");
+  const handle = normalizeUsername(raw.replace(/^@+/, ""));
+  if (!handle) return { profile: null };
+
+  const { data, error } = await sb
+    .from("profiles")
+    .select(PUBLIC_PROFILE_COLUMNS)
+    .eq("handle", handle)
+    .maybeSingle();
+
+  if (error) return { profile: null, error: error.message };
+  if (!data) return { profile: null };
+  return { profile: await withContact(mapProfile(data as Row)) };
+}
+
+/**
+ * Connection count + a short public sample of who they are connected with.
+ * Only `connected` edges; peers are other profile rows.
+ */
+export async function fetchPublicProfileNetwork(
+  profileId: string,
+  opts?: { limit?: number },
+): Promise<PublicProfileNetwork> {
+  const empty: PublicProfileNetwork = { connectionCount: 0, peers: [] };
+  const sb = supabase;
+  if (!sb || !profileId) return empty;
+
+  const limit = Math.min(Math.max(opts?.limit ?? 8, 1), 24);
+
+  try {
+    // Two simple eq filters instead of one OR + HEAD count.
+    // Avoids flaky 503s on PostgREST `or=(requester_id…,addressee_id…)` HEAD.
+    const [asReq, asAdd] = await Promise.all([
+      sb
+        .from("connections")
+        .select("requester_id, addressee_id, created_at")
+        .eq("state", "connected")
+        .eq("requester_id", profileId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+      sb
+        .from("connections")
+        .select("requester_id, addressee_id, created_at")
+        .eq("state", "connected")
+        .eq("addressee_id", profileId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+
+    // Soft-fail: if one side 503s, still use the other
+    const edges = [
+      ...(!asReq.error && asReq.data ? asReq.data : []),
+      ...(!asAdd.error && asAdd.data ? asAdd.data : []),
+    ] as Row[];
+
+    if (asReq.error && asAdd.error) return empty;
+
+    // Newest first across both directions
+    edges.sort((a, b) => {
+      const ta = Date.parse(s(a.created_at)) || 0;
+      const tb = Date.parse(s(b.created_at)) || 0;
+      return tb - ta;
+    });
+
+    const otherIdsAll = [
+      ...new Set(
+        edges
+          .map((r) => {
+            const req = s(r.requester_id);
+            const add = s(r.addressee_id);
+            if (req === profileId) return add;
+            if (add === profileId) return req;
+            return "";
+          })
+          .filter((id) => id && id !== profileId),
+      ),
+    ];
+
+    const connectionCount = otherIdsAll.length;
+    const otherIds = otherIdsAll.slice(0, limit);
+
+    if (!otherIds.length) {
+      return { connectionCount, peers: [] };
+    }
+
+    const { data: people } = await sb
+      .from("profiles")
+      .select("id, handle, name, role, company, city, avatar_url, verified")
+      .in("id", otherIds);
+
+    const byId = new Map((people ?? []).map((p) => [s((p as Row).id), p as Row]));
+    const peers: PublicConnectionPeer[] = [];
+    for (const id of otherIds) {
+      const r = byId.get(id);
+      if (!r) continue;
+      peers.push({
+        id: s(r.id),
+        name: s(r.name, "Member"),
+        handle: s(r.handle) || slugify(s(r.name, "member")),
+        role: s(r.role),
+        company: s(r.company),
+        city: s(r.city),
+        avatarUrl: s(r.avatar_url) || undefined,
+        verified: r.verified === true,
+      });
+    }
+
+    return { connectionCount, peers };
+  } catch {
+    return empty;
+  }
+}
+
+/** Build short factual summary bullets from profile + business signals (no invented claims). */
+export function buildPublicProfileSummary(
+  profile: PublicProfile,
+  opts?: {
+    businessCount?: number;
+    connectionCount?: number;
+  },
+): string[] {
+  const role = profile.role || "Business professional";
+  const where = [profile.company, profile.industry, profile.city].filter(Boolean);
+  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Uniklife`;
+
+  // The headline only earns a bullet when it adds something the identity line
+  // does not already carry; otherwise the summary opens by repeating itself.
+  const lines: string[] = dedupeIdentityLines([identity, profile.headline]);
+
+  if (lines.length === 1 && profile.about?.trim()) {
+    const snippet = profile.about.trim().replace(/\s+/g, " ");
+    lines.push(snippet.length > 140 ? `${snippet.slice(0, 137)}…` : snippet);
+  }
+
+  const signals: string[] = [];
+  if (opts?.businessCount && opts.businessCount > 0) {
+    signals.push(
+      opts.businessCount === 1
+        ? "1 business on Uniklife"
+        : `${opts.businessCount} businesses on Uniklife`,
+    );
+  }
+  if (opts?.connectionCount && opts.connectionCount > 0) {
+    signals.push(
+      `${opts.connectionCount.toLocaleString("en-IN")} connection${opts.connectionCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (profile.availableForWork) signals.push("Open to opportunities");
+  const lookingFor = profile.lookingFor ?? [];
+  if (lookingFor.length > 0) {
+    signals.push(`Looking for: ${lookingFor.slice(0, 3).join(", ")}`);
+  }
+  if (signals.length) lines.push(signals.join(" · "));
+
+  return lines.slice(0, 4);
+}
+

@@ -1,7 +1,7 @@
 /**
  * District registry — the administrative list, as Uniklife recognises it.
  *
- * A verbatim mirror of the web app's `src/lib/districts.ts`. It is pure data and
+ * A verbatim mirror of the web app's `frontend/src/lib/districts.ts`. It is pure data and
  * pure functions (no web-only imports), duplicated here the same way the legal
  * and onboarding catalogues are, so the mobile communities screen can resolve a
  * member's city → their district community exactly the way web does. Keep the

@@ -5,7 +5,65 @@
     "strict": true,
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
-    "paths": { "@/*": ["./*"] }
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@uniklife/tracker-core": [
+        "../frontend/packages/tracker-core/src"
+      ],
+      "@uniklife/tracker-data": [
+        "../frontend/packages/tracker-data/src"
+      ],
+      "@uniklife/tracker-adapter-supabase": [
+        "../frontend/packages/tracker-adapter-supabase/src"
+      ],
+      "@uniklife/tracker-adapter-gateway": [
+        "../frontend/packages/tracker-adapter-gateway/src"
+      ],
+      "@uniklife/tracker-ui-native": [
+        "../frontend/packages/tracker-ui-native/src"
+      ],
+      "@supabase/supabase-js": [
+        "./node_modules/@supabase/supabase-js"
+      ],
+      "@expo/vector-icons": [
+        "./node_modules/@expo/vector-icons"
+      ],
+      "expo-image-picker": [
+        "./node_modules/expo-image-picker"
+      ],
+      "expo-haptics": [
+        "./node_modules/expo-haptics"
+      ],
+      "expo-audio": [
+        "./node_modules/expo-audio"
+      ],
+      "expo-linear-gradient": [
+        "./node_modules/expo-linear-gradient"
+      ],
+      "expo-sensors": [
+        "./node_modules/expo-sensors"
+      ],
+      "react-native-reanimated": [
+        "./node_modules/react-native-reanimated"
+      ],
+      "react-native-svg": [
+        "./node_modules/react-native-svg"
+      ]
+    }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts",
+    "../frontend/packages/tracker-core/src/**/*.ts",
+    "../frontend/packages/tracker-data/src/**/*.ts",
+    "../frontend/packages/tracker-data/src/**/*.tsx",
+    "../frontend/packages/tracker-adapter-supabase/src/**/*.ts",
+    "../frontend/packages/tracker-adapter-gateway/src/**/*.ts",
+    "../frontend/packages/tracker-ui-native/src/**/*.ts",
+    "../frontend/packages/tracker-ui-native/src/**/*.tsx"
+  ]
 }

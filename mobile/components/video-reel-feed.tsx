@@ -23,6 +23,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { LinkifiedText } from "@/components/linkified-text";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { key, update } from "@/lib/query-cache";
 import { useMe } from "@/lib/me";
@@ -39,6 +40,7 @@ import type { FeedPost, PostMedia, Profile, ReactionKind } from "@/lib/types";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 /** Optional live reaction state, so a reel opened from a feed card stays in
  *  sync with that card's reaction (and writes back to it). */
@@ -63,7 +65,7 @@ function postUrl(postId: string) {
     process.env.EXPO_PUBLIC_APP_URL ||
     process.env.EXPO_PUBLIC_WEB_URL ||
     process.env.EXPO_PUBLIC_SITE_URL ||
-    "https://unikbiz.com"
+    "https://app.uniklife.com"
   ).replace(/\/$/, "");
   return `${origin}/post/${encodeURIComponent(postId)}`;
 }
@@ -431,7 +433,9 @@ function ReelCard({
           </Touchable>
 
           {reel.post.text?.trim() ? (
-            <Text style={styles.caption} numberOfLines={3}>{reel.post.text.trim()}</Text>
+            <Text style={styles.caption} numberOfLines={3}>
+              <LinkifiedText text={reel.post.text.trim()} linkStyle={{ color: "#fff", textDecorationLine: "underline" }} />
+            </Text>
           ) : null}
           <Text style={styles.engagementSummary}>
             {compactCount(likes)} likes · {compactCount(commentCount)} comments
@@ -568,7 +572,7 @@ function CommentsSheet({
       .single();
     setSending(false);
     if (error) {
-      toastError("Couldn’t add comment", error.message);
+      toastError("Couldn’t add comment", friendlyError(error));
       return;
     }
     const name = me.name;
@@ -672,7 +676,7 @@ function ShareSheet({
       toastSuccess("Shared to your feed");
       onClose();
     } catch (e: any) {
-      toastError(e?.message || "Could not share");
+      toastError(friendlyError(e, "Could not share"));
     } finally {
       setBusy(false);
     }

@@ -99,13 +99,13 @@ needs its own planned release with member communication in front of it.
 2. Enrol in **Play App Signing** so Google holds the app signing key. Your
    upload key can then be rotated if it leaks; the app signing key cannot be,
    which is the point.
-3. Update `public/.well-known/assetlinks.json` — see §1.3.
+3. Update `frontend/public/.well-known/assetlinks.json` — see §1.3.
 4. Cut the release, warn members, and keep the old sideload channel alive until
    uptake is high enough.
 
 ### 1.3 Deep links will break the moment signing changes
 
-`public/.well-known/assetlinks.json` pins exactly one SHA-256:
+`frontend/public/.well-known/assetlinks.json` pins exactly one SHA-256:
 `FA:C6:17:45:…`, which is the debug key. Android App Links verify against that
 file, so a build signed with anything else stops opening `unikbiz.com` links
 until the file is redeployed.

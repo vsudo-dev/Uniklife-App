@@ -1,0 +1,6 @@
+# SUPABASE_URL             <- .env.local's NEXT_PUBLIC_SUPABASE_URL
+# SUPABASE_SERVICE_ROLE_KEY <- .env.local's SUPABASE_SERVICE_ROLE_KEY
+# SUPABASE_ANON_KEY         <- .env.local's NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+SUPABASE_URL=https://tbajavepfxxgncnfunvz.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=paste-the-service-role-key-here
+SUPABASE_ANON_KEY=paste-the-publishable-key-here

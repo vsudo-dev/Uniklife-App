@@ -32,12 +32,14 @@ import {
   StyleSheet,
   Text,
   View,
+  type Insets,
   type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
 import { sheet } from "@/lib/sheet";
+import { fontFor } from "@/lib/design";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   useAnimatedStyle,
@@ -94,8 +96,8 @@ export type TouchableProps = BaseProps & {
   scaleTo?: number;
   /** Opacity at full press. `1` disables dimming. */
   dimTo?: number;
-  /** Uniform hitSlop — pass a number for small icon-ish targets. */
-  hitSlop?: number;
+  /** Uniform hitSlop or Insets. */
+  hitSlop?: number | Insets;
   accessibilityRole?: "button" | "link" | "tab" | "checkbox" | "radio" | "switch" | "none";
   /** Measure the control — e.g. to position a segmented underline. */
   onLayout?: (e: LayoutChangeEvent) => void;
@@ -318,7 +320,14 @@ export function Btn({
           {
             color: ink,
             fontSize: dims.font,
-            fontWeight: variant === "ghost" ? "700" : "800",
+            /* fontFamily, not fontWeight. This style is inline, so it never
+               passes through `applyInter()` in lib/sheet.ts — a bare weight
+               here falls back to the system face, which meant the single most
+               prominent text on any screen ("Enroll", "Join", "Pay ₹…") was
+               rendering in Roboto/SF while the card text just above it was
+               Inter. On Android the 800 was also being synthesised into the
+               smeared fake-bold lib/design.ts exists to avoid. */
+            fontFamily: fontFor(variant === "ghost" ? 700 : 800),
             letterSpacing: -0.2,
           },
           labelStyle,

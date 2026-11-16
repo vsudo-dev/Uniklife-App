@@ -18,7 +18,7 @@
 | **Version** | `3.0.0` (package.json) | app `1.1.2` · Android `versionCode 4` · package `1.0.0` |
 | **Deploy target** | Cloudflare (OpenNext + Wrangler) | EAS Build (Android app-bundle / APK, iOS) + in-app APK update |
 | **Backend** | Supabase (client SDK + Edge Functions) | Same Supabase project |
-| **Approx. size** | ~237 `.tsx`, ~86 `.ts` under `src/` | ~81 `.tsx`, ~50 `.ts` under `mobile/` |
+| **Approx. size** | ~237 `.tsx`, ~86 `.ts` under `frontend/src/` | ~81 `.tsx`, ~50 `.ts` under `mobile/` |
 
 Both clients are **live-data first** — content comes from Supabase over Realtime; there is
 no bundled mock content in normal operation.
@@ -28,10 +28,10 @@ no bundled mock content in normal operation.
 ## 2. Shared backend (context)
 
 Both apps talk to the same Supabase project. The real backend logic lives in
-**Supabase Edge Functions** (`supabase/functions/`), called directly from the clients —
+**Supabase Edge Functions** (`backend/supabase/functions/`), called directly from the clients —
 *not* through Next.js API routes.
 
-- **78 SQL migrations** (`supabase/migrations/0001…0078`) define schema, RLS, RPCs, triggers, cron.
+- **78 SQL migrations** (`backend/supabase/migrations/0001…0078`) define schema, RLS, RPCs, triggers, cron.
 - **14 Edge Functions:** `ai-gateway`, `api-gateway`, `auth-otp`, `checkout`, `verify-payment`,
   `payments-webhook`, `comm-gateway`, `send-notification`, `storage`, `verify-gst`,
   `integrations`, `integrations-dispatch`, `admin-ops`, plus `_shared`.
@@ -48,19 +48,19 @@ Backend detail: [docs/BACKEND.md](BACKEND.md), [docs/DATABASE.md](DATABASE.md),
 
 ## 3. Web — overview
 
-- **Location:** repo root, source under [src/](../src/).
+- **Location:** repo root, source under [frontend/src/](../src/).
 - **Config:** [next.config.ts](../next.config.ts), [open-next.config.ts](../open-next.config.ts),
   [wrangler.jsonc](../wrangler.jsonc), [postcss.config.mjs](../postcss.config.mjs).
-- **Entry:** [src/app/layout.tsx](../src/app/layout.tsx) (Geist fonts, dynamic SEO metadata,
-  JSON-LD, GA4, theme-init inline script, `PwaRoot`). [src/app/page.tsx](../src/app/page.tsx)
+- **Entry:** [frontend/src/app/layout.tsx](../src/app/layout.tsx) (Geist fonts, dynamic SEO metadata,
+  JSON-LD, GA4, theme-init inline script, `PwaRoot`). [frontend/src/app/page.tsx](../src/app/page.tsx)
   redirects `/` → `/login` (**login-first entry**).
 
-## 4. Web — route map (`src/app/`)
+## 4. Web — route map (`frontend/src/app/`)
 
 Four route groups plus a standalone `admin/` tree.
 
 ### `(app)` — signed-in application shell
-Wrapped in `AuthGate → NavProvider → AppShell` ([src/app/(app)/layout.tsx](../src/app/(app)/layout.tsx)).
+Wrapped in `AuthGate → NavProvider → AppShell` ([frontend/src/app/(app)/layout.tsx](../src/app/(app)/layout.tsx)).
 
 | Route | Purpose |
 |---|---|
@@ -88,15 +88,15 @@ Wrapped in `AuthGate → NavProvider → AppShell` ([src/app/(app)/layout.tsx](.
 
 ### `(auth)` — authentication
 `login`, `signup`, `otp` (**email OTP login**), `forgot`, `onboarding`
-([src/app/(auth)/](../src/app/(auth)/)).
+([frontend/src/app/(auth)/](../src/app/(auth)/)).
 
 ### `(public)` — legal / store-compliance (SEO-indexable)
 `legal` (hub), `terms`, `privacy`, `refund`, `faq`, `delete-account` (Google Play
-Data-Safety deletion). All render from [src/lib/legal-content.ts](../src/lib/legal-content.ts).
+Data-Safety deletion). All render from [frontend/src/lib/legal-content.ts](../src/lib/legal-content.ts).
 
 ### `admin/` — platform ops console
 Single catch-all `admin/[[...slug]]` renders sections from
-[src/components/admin/nav.ts](../src/components/admin/nav.ts). Groups:
+[frontend/src/components/admin/nav.ts](../src/components/admin/nav.ts). Groups:
 - **Platform:** Overview, Users, Businesses, Marketplace, Communities, Learning, Events
 - **Trust & Ops:** Moderation, CRM, Support, Security, Staff & roles, Audit Logs
 - **Growth:** Analytics, AI, Communications, Monetization, Invite & earn, Notifications
@@ -104,12 +104,12 @@ Single catch-all `admin/[[...slug]]` renders sections from
   discovery, Reports, API & Integrations
 
 ### API routes
-Only **one** Next.js route handler: [src/app/api/translate/route.ts](../src/app/api/translate/route.ts)
+Only **one** Next.js route handler: [frontend/src/app/api/translate/route.ts](../src/app/api/translate/route.ts)
 (server-side Google translate proxy, 12 Indian languages, 8k-char cap). Plus dynamic
 [robots.ts](../src/app/robots.ts), [sitemap.ts](../src/app/sitemap.ts), and
 `llms.txt` (AI sitemap). Everything else is served by Supabase Edge Functions.
 
-## 5. Web — component library (`src/components/`)
+## 5. Web — component library (`frontend/src/components/`)
 
 Organized by domain (~35 folders):
 
@@ -135,7 +135,7 @@ Organized by domain (~35 folders):
 
 ## 6. Web — state & data layer
 
-- **Central store — [src/lib/store.ts](../src/lib/store.ts) (~5,300 lines).** A dependency-free
+- **Central store — [frontend/src/lib/store.ts](../src/lib/store.ts) (~5,300 lines).** A dependency-free
   vanilla store via `useSyncExternalStore` with a stable-reference selector cache (built for
   React 19). Holds feed, products, businesses, events, communities, courses, RFQs, messaging
   (Messenger-style floating dock, max 3 windows), notifications, UI state, plan/billing, locale.
@@ -143,42 +143,42 @@ Organized by domain (~35 folders):
     `localStorage` (`ub-store-v5`), never content — avoids stale flashes on reload.
   - Optimistic actions (reactions, comments, polls, saves, share, edit/delete, create) that
     sync to Supabase; writes force sign-in (RLS ties `author_id` to `auth.uid()`).
-- **Supabase clients — [src/lib/supabase/](../src/lib/supabase/):**
+- **Supabase clients — [frontend/src/lib/supabase/](../src/lib/supabase/):**
   - `client.ts` — single shared client, `null` when env missing (graceful degrade), realtime 20/s.
   - `auth.ts` — password sign-in, sign-up (handle/phone/country), local-scope sign-out, device register.
   - `live.ts` — the hydration engine: parallel slice fetch → row→UI mapping → one realtime
     channel over ~19 tables that debounce-refetch on change.
-- **Boot** — [src/components/layout/store-hydrator.tsx](../src/components/layout/store-hydrator.tsx)
+- **Boot** — [frontend/src/components/layout/store-hydrator.tsx](../src/components/layout/store-hydrator.tsx)
   connects `live.ts` once per tab, refetches on `pageshow`/visibility/online.
-- **Server fetchers** — [src/lib/data.ts](../src/lib/data.ts) for detail routes (anon key + RLS
+- **Server fetchers** — [frontend/src/lib/data.ts](../src/lib/data.ts) for detail routes (anon key + RLS
   public read, `generateStaticParams`).
-- **Domain libs** — ~75 files in [src/lib/](../src/lib/) (auth, business, marketplace, feed,
+- **Domain libs** — ~75 files in [frontend/src/lib/](../src/lib/) (auth, business, marketplace, feed,
   learning, messaging, monetization, media, maps/geo, i18n, integrations).
 
 ## 7. Web — key libraries
 
 - **`maplibre-gl`** — directory map (OSM light / CARTO dark tiles), business logo pins;
-  used only in [src/components/maps/map-canvas.tsx](../src/components/maps/map-canvas.tsx).
+  used only in [frontend/src/components/maps/map-canvas.tsx](../src/components/maps/map-canvas.tsx).
 - **`lucide-react`** — the icon system across the web app.
 - **`heic2any`** — iPhone HEIC/HEIF → WebP in the client upload pipeline ([image-compress.ts](../src/lib/image-compress.ts)).
 - **`geist`** — GeistSans/Mono fonts.
 - **Razorpay** — loaded via allowed CDN script (no npm package); paired with `checkout`/
   `verify-payment`/`payments-webhook` edge functions.
 - **hls.js** — runtime-loaded for video playback.
-- *Note:* `reicon-react` is a declared dependency but not imported in `src/` (icons are lucide;
+- *Note:* `reicon-react` is a declared dependency but not imported in `frontend/src/` (icons are lucide;
   reicon is used by the mobile app).
 
 ## 8. Web — styling, PWA & security
 
 - **Tailwind v4, CSS-first.** No `tailwind.config`; everything in
-  [src/app/globals.css](../src/app/globals.css) (~4,100 lines): `@theme` token blocks, a
+  [frontend/src/app/globals.css](../src/app/globals.css) (~4,100 lines): `@theme` token blocks, a
   `dark` variant on `[data-theme]`, and a "Color System v3.2" (light-first, WCAG-AA ink levels,
   feature-owned module colors, motion system).
 - **Theming** — `data-theme` set by an inline boot script; runtime toggle via [theme.ts](../src/lib/theme.ts).
-- **PWA** — [public/manifest.webmanifest](../public/manifest.webmanifest) (standalone, shortcuts,
-  10 icons), [public/sw.js](../public/sw.js) (`unikbiz-pwa-v6`, network-first app shell,
+- **PWA** — [frontend/public/manifest.webmanifest](../public/manifest.webmanifest) (standalone, shortcuts,
+  10 icons), [frontend/public/sw.js](../public/sw.js) (`unikbiz-pwa-v6`, network-first app shell,
   offline fallback, bypasses Supabase/auth), install prompt + standalone/offline detection via
-  [src/components/pwa/](../src/components/pwa/).
+  [frontend/src/components/pwa/](../src/components/pwa/).
 - **Security** — full security-header set + Report-Only CSP in [next.config.ts](../next.config.ts)
   (allowlists Supabase REST+WS, map tiles, Razorpay, GA4, translate, jsDelivr).
 
@@ -214,7 +214,7 @@ Organized by domain (~35 folders):
   `system_settings` remote config, and feature parity with web. Path alias `@/*` → `mobile/*`.
 - **Config:** [mobile/app.json](../mobile/app.json), [mobile/eas.json](../mobile/eas.json),
   [mobile/package.json](../mobile/package.json).
-  - App name **Uniklife**, slug `unikbiz`, scheme `unikbiz`, iOS/Android package `com.unikbiz.app`.
+  - App name **Uniklife**, slug `uniklife`, scheme `uniklife`, iOS/Android package `com.uniklife.app`.
   - Portrait-locked at root; `typedRoutes` enabled; splash `#09111F`.
   - Android permission `REQUEST_INSTALL_PACKAGES` (for in-app APK updates); iOS `UIBackgroundModes: audio`.
 - **EAS profiles:** `development` (dev client), `preview` (Android APK / internal),
@@ -357,7 +357,7 @@ stays addressable in-app.
 - **Push notifications (mobile):** the `expo-notifications` plugin and `pushNotifications`
   feature flag exist, but no client-side push-token registration/handler is wired yet;
   notification *data* already flows through the shared Supabase `notifications` table.
-- **`reicon-react` (web)** is a declared dependency but unused in `src/` — web icons are lucide;
+- **`reicon-react` (web)** is a declared dependency but unused in `frontend/src/` — web icons are lucide;
   reicon is the mobile icon set (`reicon-react-native`).
-- **Web mock layer:** `src/lib/mock.ts` still defines types/seeds, but seeds are no longer
+- **Web mock layer:** `frontend/src/lib/mock.ts` still defines types/seeds, but seeds are no longer
   injected into the store — both clients run **live-data first**.

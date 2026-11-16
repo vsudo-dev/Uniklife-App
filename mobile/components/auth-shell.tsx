@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { gradientFor } from "@/lib/color";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -21,6 +22,7 @@ import Animated, {
   withSequence,
   withSpring,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { shadow } from "@/lib/shadow";
@@ -65,6 +67,10 @@ export function AuthShell({
       -1,
       true,
     );
+    return () => {
+      cancelAnimation(orbit);
+      cancelAnimation(breathe);
+    };
   }, [breathe, orbit]);
 
   useEffect(() => {
@@ -76,6 +82,7 @@ export function AuthShell({
         false,
       );
     }
+    return () => cancelAnimation(progress);
   }, [busy, progress]);
 
   const orbitStyle = useAnimatedStyle(() => ({
@@ -141,7 +148,7 @@ export function AuthShell({
         >
           <AnimatedView style={[styles.brandMotion, brandStyle]}>
             <LinearGradient
-              colors={[colors.blue, colors.launchMid]}
+              colors={gradientFor(colors.blue)}
               style={styles.brandMark}
             >
               <Text style={styles.brandMarkText}>U</Text>

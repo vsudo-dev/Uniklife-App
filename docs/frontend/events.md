@@ -8,12 +8,12 @@ The Events feature is a two-route section of the Next.js `(app)` route group:
 
 | Route | Page file | Renders | Data source |
 | --- | --- | --- | --- |
-| `/events` | `src/app/(app)/events/page.tsx` | `EventsScreen` (`src/components/events/events-screen.tsx`) | `useStore((s) => s.events)` — the Zustand store, seeded from the mock `events` array |
-| `/event/[slug]` | `src/app/(app)/event/[slug]/page.tsx` | `EventDetail` (`src/components/events/event-detail.tsx`) | Server-side lookup of the mock `events` array by slug |
+| `/events` | `frontend/src/app/(app)/events/page.tsx` | `EventsScreen` (`frontend/src/components/events/events-screen.tsx`) | `useStore((s) => s.events)` — the Zustand store, seeded from the mock `events` array |
+| `/event/[slug]` | `frontend/src/app/(app)/event/[slug]/page.tsx` | `EventDetail` (`frontend/src/components/events/event-detail.tsx`) | Server-side lookup of the mock `events` array by slug |
 
-- The list route shows a hero banner plus a grid of upcoming events (rendered via `EventCard`, `src/components/events/event-card.tsx`).
+- The list route shows a hero banner plus a grid of upcoming events (rendered via `EventCard`, `frontend/src/components/events/event-card.tsx`).
 - The detail route is a static, pre-rendered page (`generateStaticParams`) with a hero and an 8-tab experience.
-- The `EventItem` type and the seed `events` array live in `src/lib/mock.ts:311-335`. `slugify` lives in `src/lib/entities.ts:48-53`.
+- The `EventItem` type and the seed `events` array live in `frontend/src/lib/mock.ts:311-335`. `slugify` lives in `frontend/src/lib/entities.ts:48-53`.
 - The detail page is heavily "synthesized": Agenda, Speakers, Networking matches, Sponsors, Resources, community channels, and organizer analytics are all hardcoded constants inside `event-detail.tsx` (lines 55-94) and are NOT part of the `EventItem` data model.
 
 Routing detail (`event/[slug]/page.tsx:7-8`):
@@ -135,7 +135,7 @@ A slug matches either `slugify(title)` OR the raw `id`. `generateStaticParams` e
 
 ## 3. Frontend Data Model
 
-### Event (`EventItem`) — `src/lib/mock.ts:311-328`
+### Event (`EventItem`) — `frontend/src/lib/mock.ts:311-328`
 The authoritative persisted entity. Optional fields marked ✓.
 
 | field | type | example value | optional | shown where / notes |
@@ -159,7 +159,7 @@ The authoritative persisted entity. Optional fields marked ✓.
 
 Distinct `category` values in seed data: `Conference`, `Networking`, `Webinar`, `Expo`. Distinct `mode`: `In-person`, `Online`.
 
-### Person — `src/lib/mock.ts:6-14`
+### Person — `frontend/src/lib/mock.ts:6-14`
 Referenced by Speakers, Networking matches, and the business card. Not owned by Events but linked.
 
 | field | type | example value | optional | notes |
@@ -329,19 +329,19 @@ An `Event` links to other entities as follows:
 
 ## 7. Current Mock Data Inventory (Phase 2 removal checklist)
 
-**Canonical mock data (`src/lib/mock.ts`):**
+**Canonical mock data (`frontend/src/lib/mock.ts`):**
 - `EventItem` type — `mock.ts:311-328`
 - `events` seed array (4 events e1–e4) — `mock.ts:330-335`
 - `Person` type — `mock.ts:6-14`
 - `me` (current user) — `mock.ts:16-23`
 - `people` (8 people referenced by speakers/matches) — `mock.ts:25-34`
 
-**Store wiring (`src/lib/store.ts`):**
+**Store wiring (`frontend/src/lib/store.ts`):**
 - `events: EventItem[]` state field — `store.ts:356`; initialized `[]` at `:475`; seeded from mock via `seedEvents` (imported `:9`) at `:1532` (`events: [...seedEvents]`), unioned by `title` at `:1559` / `:1642`.
 - `registered` / `bookmarks` state — `store.ts:363,366`; `toggleRegister` `:1276-1280`; `toggleEntityBookmark` `:1304-1308`.
 - Event creation path (`openComposer("event")`) prepends to `s.events` and calls `persistEventToSupabase` — `store.ts:963-988`, insert at `:1183`.
 
-**Inline hardcoded arrays inside `src/components/events/event-detail.tsx` (must become tables/seed data):**
+**Inline hardcoded arrays inside `frontend/src/components/events/event-detail.tsx` (must become tables/seed data):**
 - `AGENDA` (6 agenda items) — `event-detail.tsx:57-64`
 - `SPEAKERS` (4 speakers) — `event-detail.tsx:66-71`
 - `MatchType` union + `MATCHES` (4 networking matches) — `event-detail.tsx:73-79`

@@ -11,14 +11,20 @@ import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Rocket, X, CheckCircle2, Download } from "@/components/ui/app-icon";
 import { shadow } from "@/lib/shadow";
-import { downloadAndInstall, type AndroidRelease, type CurrentVersion } from "@/lib/app-update";
+import { openStoreUpdate, type AndroidRelease, type CurrentVersion } from "@/lib/app-update";
 import { toastError } from "@/lib/feedback";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
 /**
- * Update bottom sheet — shown when a newer APK is published to R2. Streams the
- * download progress, then hands the APK to the Android package installer.
+ * Update bottom sheet — shown when a newer release is published.
+ *
+ * It shows a progress bar because on the sideload build the APK really is
+ * downloaded here, and it is ~160 MB: a bare spinner for that long reads as a
+ * hang. On the Play build `openStoreUpdate` opens the listing and returns
+ * immediately, so `pct` simply stays null and the spinner is the right
+ * affordance. One component, both routes, decided by whether progress is
+ * ever reported.
  */
 export function UpdateSheet({
   visible,
@@ -35,8 +41,8 @@ export function UpdateSheet({
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [launched, setLaunched] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
 
   if (!release) return null;
 
@@ -47,18 +53,17 @@ export function UpdateSheet({
 
   async function update() {
     setBusy(true);
-    setProgress(0);
-    const res = await downloadAndInstall(release!, setProgress);
+    setPct(null);
+    const res = await openStoreUpdate(release!, (f) => setPct(f));
     setBusy(false);
+    setPct(null);
     if (!res.ok) {
-      toastError("Update failed", res.error || "Try again.");
+      toastError("Couldn’t start the update", res.error || "Try again.");
       return;
     }
-    // Installer is now in the foreground; keep the sheet in a "handed off" state.
     setLaunched(true);
   }
 
-  const pct = Math.round(progress * 100);
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={busy ? undefined : onClose}>
@@ -96,18 +101,11 @@ export function UpdateSheet({
           </ScrollView>
         ) : null}
 
-        {busy ? (
-          <View style={s.progressBlock}>
-            <View style={s.progressTrack}>
-              <View style={[s.progressFill, { width: `${Math.max(pct, 4)}%` }]} />
-            </View>
-            <Text style={s.progressText}>Downloading… {pct}%</Text>
-          </View>
-        ) : launched ? (
+        {launched ? (
           <View style={s.launchedBlock}>
             <CheckCircle2 size={18} color={colors.green} fill={colors.green} />
             <Text style={s.launchedText}>
-              Follow the on-screen installer to finish. If prompted, allow installs from Uniklife.
+              Finish installing from your downloads, then reopen Uniklife.
             </Text>
           </View>
         ) : null}
@@ -126,7 +124,11 @@ export function UpdateSheet({
                 disabled={busy}
               >
                 {busy ? (
-                  <ActivityIndicator color="#fff" size="small" />
+                  pct === null ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Text style={s.updateText}>{Math.round(pct * 100)}%</Text>
+                  )
                 ) : (
                   <>
                     <Download size={16} color="#fff" strokeWidth={2.2} />
@@ -142,6 +144,12 @@ export function UpdateSheet({
           )}
         </View>
 
+        {busy && pct !== null ? (
+          <View style={s.track}>
+            <View style={[s.fill, { width: `${Math.round(pct * 100)}%` }]} />
+          </View>
+        ) : null}
+
         {release.mandatory && !launched ? (
           <Text style={s.mandatory}>This is a required update.</Text>
         ) : null}
@@ -152,6 +160,14 @@ export function UpdateSheet({
 
 const useStyles = createThemedStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)" },
+  track: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    overflow: "hidden",
+    marginTop: 12,
+  },
+  fill: { height: "100%", borderRadius: 2, backgroundColor: colors.blue },
   sheet: {
     position: "absolute",
     left: 0,
@@ -194,15 +210,6 @@ const useStyles = createThemedStyles((colors) => ({
   noteRow: { flexDirection: "row", gap: 9, alignItems: "flex-start" },
   noteDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.blue, marginTop: 6 },
   noteText: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 19 },
-  progressBlock: { marginTop: 18, gap: 8 },
-  progressTrack: {
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: colors.bg,
-    overflow: "hidden",
-  },
-  progressFill: { height: "100%", borderRadius: 999, backgroundColor: colors.blue },
-  progressText: { color: colors.muted, fontSize: 12, fontWeight: "700", textAlign: "center" },
   launchedBlock: {
     flexDirection: "row",
     gap: 8,

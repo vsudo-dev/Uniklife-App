@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Universal live search — native mirror of the web src/lib/search.ts.
+   Universal live search — native mirror of the web frontend/src/lib/search.ts.
 
    Queries Supabase for everything the signed-in user can see under RLS:
    people, businesses, communities, events and
@@ -68,7 +68,13 @@ function scoreMatch(q: string, ...fields: string[]): number {
 /** Live multi-entity search. Returns only rows RLS allows for the session. */
 export async function liveSearch(
   rawQuery: string,
-  opts?: { selfId?: string | null; limitPerKind?: number },
+  opts?: {
+    selfId?: string | null;
+    limitPerKind?: number;
+    /** Include communities. Off unless the caller passes `surfaces.communities`
+        — the section is opt-in (lib/surfaces.ts), so no query fires for it. */
+    communities?: boolean;
+  },
 ): Promise<SearchResults> {
   const query = rawQuery.trim();
   if (query.length < 2) return { query, hits: [], byKind: EMPTY_BY() };
@@ -101,19 +107,23 @@ export async function liveSearch(
         )
         .order("trust_score", { ascending: false })
         .limit(limit),
-      sb
-        .from("businesses")
-        .select(
-          "id, slug, name, category, industry, city, verified, trust_score, logo_url, blurb, status, published",
-        )
-        .eq("status", "active")
-        .eq("published", true)
-        .or(
-          `name.ilike.${pat},category.ilike.${pat},industry.ilike.${pat},city.ilike.${pat},blurb.ilike.${pat},slug.ilike.${pat}`,
-        )
-        .order("trust_score", { ascending: false })
-        .limit(limit),
-      sb
+      /* Businesses go through the same universal search as the directory
+         (search_directory, 0264): name, category, city, district, business
+         phone, and the OWNER's name and mobile in any format — so "8184839498"
+         or "+91 81848 39498" finds the business. The raw query is passed, not
+         `safe`, because the RPC does its own digit normalisation. */
+      Promise.resolve(
+        sb.rpc("search_directory", { p_q: query, p_limit: limit, p_offset: 0 }),
+      ).then(
+        (res) => ({
+          data: (Array.isArray(res.data) ? res.data : []) as Record<string, unknown>[],
+          error: res.error,
+        }),
+        () => ({ data: [] as Record<string, unknown>[], error: null }),
+      ),
+      !opts?.communities
+        ? Promise.resolve({ data: [] as Record<string, unknown>[], error: null })
+        : sb
         .from("communities")
         .select("id, slug, name, category, location, member_count, blurb")
         .neq("hidden", true)
@@ -183,12 +193,16 @@ export async function liveSearch(
       });
     }
 
+    const digits = query.replace(/\D/g, "");
     for (const r of bizRes.data ?? []) {
       const id = s(r.id);
       if (!id) continue;
+      const status = s(r.status, "active");
+      if (status === "deleted" || status === "suspended" || status === "draft") continue;
       const name = s(r.name);
       const slug = s(r.slug) || id;
-      const category = s(r.industry) || s(r.category);
+      // The business's own category text first; industry only as a fallback.
+      const category = s(r.category) || s(r.industry);
       const city = s(r.city);
       byKind.business.push({
         id,
@@ -198,7 +212,10 @@ export async function liveSearch(
         href: `/business/${encodeURIComponent(slug)}`,
         imageUrl: s(r.logo_url) || undefined,
         score:
-          scoreMatch(query, name, category, city, s(r.blurb), slug) +
+          // The RPC also matches owner name / mobile, which scoreMatch cannot
+          // see — such a hit still deserves a place, a mobile number most of all.
+          (scoreMatch(query, name, category, city, s(r.blurb), slug) ||
+            (digits.length >= 4 ? 60 : 25)) +
           (r.verified === true ? 10 : 0) +
           Math.min(15, n(r.trust_score) / 6),
       });
@@ -298,8 +315,9 @@ export const SEARCH_GROUP_ORDER: SearchKind[] = [
  * enough on its own — typing a course name would still list courses and open a
  * course page. Kinds with no entry here are always searchable.
  */
-export const SEARCH_KIND_GATE: Partial<Record<SearchKind, "learning">> = {
+export const SEARCH_KIND_GATE: Partial<Record<SearchKind, "learning" | "communities">> = {
   course: "learning",
+  community: "communities",
 };
 
 export const SEARCH_GROUP_LABEL: Record<SearchKind, string> = {

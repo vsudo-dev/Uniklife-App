@@ -20,6 +20,10 @@ export type PublicProfile = {
   coverUrl?: string;
   verified: boolean;
   trust?: number;
+  /** profiles.trust_level, 0–6 (mirrors web). Undefined when absent. */
+  trustLevel?: number;
+  /** profiles.response_time — typical reply speed, free text. */
+  responseTime?: string;
   website?: string;
   email?: string;
   phone?: string;
@@ -108,6 +112,12 @@ function mapProfile(r: Row): PublicProfile {
       : Array.from(new Set([...interests, ...lookingFor])).slice(0, 16);
   const certifications = asStringArray(r.certifications);
   const trustRaw = n(r.trust_score);
+  const levelRaw =
+    typeof r.trust_level === "number" ? r.trust_level : Number(r.trust_level);
+  const trustLevel =
+    r.trust_level != null && Number.isFinite(levelRaw) && levelRaw >= 0
+      ? Math.min(6, Math.round(levelRaw))
+      : undefined;
 
   return {
     id: s(r.id),
@@ -123,6 +133,8 @@ function mapProfile(r: Row): PublicProfile {
     coverUrl: s(r.cover_url) || undefined,
     verified: r.verified === true,
     trust: trustRaw > 0 ? trustRaw : undefined,
+    trustLevel,
+    responseTime: s(r.response_time) || undefined,
     website: s(r.website) || undefined,
     email: s(r.email) || undefined,
     phone: s(r.phone) || undefined,
@@ -170,6 +182,27 @@ export function profilePath(opts: {
   if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) return `/profile/${opts.id}`;
   return "/(tabs)/home";
 }
+/**
+ * Public profile columns — everything a profile page renders EXCEPT email and
+ * phone. Since migration 0285 anon has no SELECT on those two columns (a
+ * `select *` would fail), and contact details come only from
+ * profile_contact(), which applies the owner's show_email/show_phone switches.
+ */
+const PUBLIC_PROFILE_COLUMNS =
+  "id, handle, name, role, company, city, bio, headline, about, avatar_url, cover_url, verified, trust_score, trust_level, response_time, available_for_work, website, languages, skills, certifications, looking_for, interests, industry, created_at, uniklife_enrolled, uniklife_journey";
+
+/** Merge the caller-visible contact details (self / staff / connected+opted-in). */
+async function withContact(profile: PublicProfile): Promise<PublicProfile> {
+  if (!supabase || !profile.id) return profile;
+  try {
+    const { data } = await supabase.rpc("profile_contact", { p_user_id: profile.id });
+    const row = (Array.isArray(data) ? data[0] : data) as { email?: string | null; phone?: string | null } | null;
+    return { ...profile, email: row?.email || undefined, phone: row?.phone || undefined };
+  } catch {
+    return profile;
+  }
+}
+
 
 export async function fetchPublicProfile(
   key: string,
@@ -179,30 +212,30 @@ export async function fetchPublicProfile(
   if (!raw) return { profile: null, error: "Missing profile" };
 
   if (/^[0-9a-f-]{36}$/i.test(raw)) {
-    const { data, error } = await supabase.from("profiles").select("*").eq("id", raw).maybeSingle();
+    const { data, error } = await supabase.from("profiles").select(PUBLIC_PROFILE_COLUMNS).eq("id", raw).maybeSingle();
     if (error) return { profile: null, error: error.message };
     if (!data) return { profile: null };
-    return { profile: mapProfile(data as Row) };
+    return { profile: await withContact(mapProfile(data as Row)) };
   }
 
   const handle = raw.toLowerCase();
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select(PUBLIC_PROFILE_COLUMNS)
     .eq("handle", handle)
     .maybeSingle();
   if (error) return { profile: null, error: error.message };
   if (!data) {
     const { data: soft } = await supabase
       .from("profiles")
-      .select("*")
+      .select(PUBLIC_PROFILE_COLUMNS)
       .ilike("handle", handle)
       .limit(1)
       .maybeSingle();
-    if (soft) return { profile: mapProfile(soft as Row) };
+    if (soft) return { profile: await withContact(mapProfile(soft as Row)) };
     return { profile: null };
   }
-  return { profile: mapProfile(data as Row) };
+  return { profile: await withContact(mapProfile(data as Row)) };
 }
 
 export async function fetchMyProfile(userId: string): Promise<PublicProfile | null> {
@@ -259,7 +292,7 @@ export async function updateMyProfile(
   }
   // undefined means "this edit did not touch Uniklife"; null means "clear the stage".
   if (patch.uniklifeEnrolled !== undefined) body.uniklife_enrolled = !!patch.uniklifeEnrolled;
-  if (patch.uniklifeJourney !== undefined) body.uniklife_journey = patch.uniklifeJourney ?? null;
+  // uniklife_journey is never sent: levels change only by purchase or staff grant (0260).
 
   const { error } = await supabase.from("profiles").update(body).eq("id", userId);
   return error ? { error: error.message } : {};

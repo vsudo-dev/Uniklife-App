@@ -1,7 +1,7 @@
 /**
  * The posting gate, on native.
  *
- * Mirror of src/lib/post-gate.ts. The rule itself is a database trigger
+ * Mirror of frontend/src/lib/post-gate.ts. The rule itself is a database trigger
  * (migration 0119) and `business_profile_status` is the one definition both
  * platforms read, so this file can never show requirements the server does not
  * enforce.

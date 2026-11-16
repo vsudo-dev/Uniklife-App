@@ -1,7 +1,7 @@
 /**
  * Particle-burst geometry for the reaction button.
  *
- * Deliberately duplicated from src/lib/reaction-burst.ts rather than shared: the
+ * Deliberately duplicated from frontend/src/lib/reaction-burst.ts rather than shared: the
  * two apps have no common module boundary, and the alternative — reaching into
  * ../src from the Expo bundler — pulls Next-only code into the RN graph.
  *

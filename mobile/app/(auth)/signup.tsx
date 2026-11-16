@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { OtpCodeInput } from "@/components/otp-code-input";
 import {
   ChevronLeft,
   Gift,
@@ -59,6 +60,7 @@ import { haptic } from "@/lib/haptics";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSignupOpen } from "@/lib/signup-gate";
 
 /* Two steps: who you are, and proof the address is yours. The nine
    personalisation steps between them asked a business-networking product's
@@ -72,6 +74,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Signup() {
   const { colors } = useTheme();
+  const signupOpen = useSignupOpen();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { patchMe, refreshMe } = useSession();
@@ -260,18 +263,52 @@ export default function Signup() {
 
   const pwScore = scorePassword(password);
 
+  /*
+     The gate, at the one place every route into signup passes through.
+
+     Hiding the link on the sign-in screen is not enough on its own: a deep
+     link, a notification payload or a restored navigation state all land
+     straight here, and the server would otherwise refuse only at the very last
+     step — after the whole wizard had been filled in. Mirrors the web, where
+     the signup screen is the enforcement point for the same reason.
+  */
+  if (signupOpen === false) {
+    return (
+      <View style={[s.page, { paddingTop: insets.top, justifyContent: "center", padding: 24 }]}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.text, marginBottom: 8 }}>
+          Invitation only
+        </Text>
+        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.muted, marginBottom: 20 }}>
+          Accounts are created by the Uniklife team. Ask your contact to add your email
+          address, then sign in with that same address — using the code we email you, or
+          with Google.
+        </Text>
+        <Touchable
+          onPress={() => router.replace("/(auth)/login")}
+          style={{
+            backgroundColor: colors.blue,
+            borderRadius: 14,
+            paddingVertical: 14,
+            alignItems: "center",
+          }}
+          accessibilityLabel="Go to sign in"
+        >
+          <Text style={{ color: "#fff", fontSize: 15, fontWeight: "800" }}>Go to sign in</Text>
+        </Touchable>
+      </View>
+    );
+  }
+
   return (
     <View style={[s.page, { paddingTop: insets.top }]}>
-      {/* ── Header: back · progress · skip all ── */}
-      {true ? (
-        <View style={s.header}>
-          <Touchable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
-            <ChevronLeft size={22} color={colors.text} strokeWidth={2.4} />
-          </Touchable>
-          <Progress value={(step + 1) / STEPS.length} />
-          <View style={s.iconBtn} />
-        </View>
-      ) : null}
+      {/* ── Header: back · progress ── */}
+      <View style={s.header}>
+        <Touchable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
+          <ChevronLeft size={22} color={colors.text} strokeWidth={2.4} />
+        </Touchable>
+        <Progress value={(step + 1) / STEPS.length} />
+        <View style={s.iconBtn} />
+      </View>
 
       <KeyboardAvoidingView style={s.fill} behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
         <Animated.View
@@ -490,12 +527,13 @@ export default function Signup() {
               title="Enter the 6-digit code"
               sub={`We sent a code to ${email.trim().toLowerCase()}.`}
             />
-            <OtpRow
+            <OtpCodeInput
               value={code}
               onChange={(v) => {
                 setCode(v);
                 if (v.length === 6) void submitVerify(v);
               }}
+              onComplete={() => void submitVerify(code)}
             />
             {busy ? (
               <View style={s.verifyBusy}>
@@ -553,36 +591,6 @@ function Progress({ value }: { value: number }) {
     <View style={s.track}>
       <Animated.View style={[s.trackFill, style]} />
     </View>
-  );
-}
-
-function OtpRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const ref = useRef<TextInput>(null);
-  return (
-    <Touchable style={s.otpRow} onPress={() => ref.current?.focus()}>
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const char = value[i] ?? "";
-        const active = i === value.length;
-        return (
-          <View key={i} style={[s.otpCell, (char || active) && { borderColor: colors.blue }]}>
-            <Text style={s.otpChar}>{char}</Text>
-          </View>
-        );
-      })}
-      <TextInput
-        ref={ref}
-        value={value}
-        onChangeText={(t) => onChange(t.replace(/[^\d]/g, "").slice(0, 6))}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={6}
-        autoFocus
-        style={s.otpHidden}
-      />
-    </Touchable>
   );
 }
 
@@ -667,20 +675,6 @@ const useStyles = createThemedStyles((c) => ({
   consentLink: { fontWeight: "800", textDecorationLine: "underline" },
   loginLink: { textAlign: "center", fontWeight: "800", fontSize: 14, color: c.blue, marginTop: 6 },
 
-  /* OTP */
-  otpRow: { flexDirection: "row", gap: 9, marginTop: 4 },
-  otpCell: {
-    flex: 1,
-    height: 58,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: c.hairline,
-    backgroundColor: c.card2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  otpChar: { fontSize: 24, fontWeight: "900", color: c.text },
-  otpHidden: { position: "absolute", width: 1, height: 1, opacity: 0 },
   verifyBusy: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14 },
   verifyBusyText: { fontSize: 14, fontWeight: "700", color: c.muted },
   verifyActions: { flexDirection: "row", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },

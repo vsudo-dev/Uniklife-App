@@ -28,7 +28,8 @@ export const EXPLORE_3D_ASSETS: Partial<Record<ExploreIllustrationId, any>> = {
   leaderboard: require("@/assets/explore/leaderboard.webp"),
   "business-live": require("@/assets/explore/directory.webp"),
   "event-live": require("@/assets/explore/events.webp"),
-  more: require("@/assets/explore/ai.webp"),
+  /* No "more" entry: reusing ai.webp put the Unik AI object on the More tile
+     too. It falls through to its own drawn grid scene below. */
 };
 
 export type ExploreIllustrationId =
@@ -39,6 +40,10 @@ export type ExploreIllustrationId =
   | "learning"
   | "leaderboard"
   | "refer"
+  /* No 3D asset for this one, so it falls through to the drawn scene below —
+     which is why EXPLORE_3D_ASSETS is Partial. Reusing the communities render
+     would have put the same object on two tiles side by side. */
+  | "channels"
   | "more"
   | "business-live"
   | "event-live";
@@ -66,6 +71,13 @@ export const ILLUSTRATION_CONFIG: Record<ExploreIllustrationId, IllustrationConf
     darkGradient: ["#064E3B", "#115E59"],
     glowColor: "rgba(18, 183, 106, 0.35)",
     badgeColor: "#14406E",
+  },
+  channels: {
+    accent: "#4338CA",
+    gradient: ["#A5B4FC", "#4338CA"],
+    darkGradient: ["#1E1B4B", "#4338CA"],
+    glowColor: "rgba(67, 56, 202, 0.35)",
+    badgeColor: "#4338CA",
   },
   events: {
     accent: "#8A6A1F",
@@ -136,6 +148,25 @@ function SceneSvg({
   const vb = 48;
 
   switch (id) {
+    case "channels":
+      return (
+        <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
+          <Defs>
+            <SvgGradient id={`${uid}-horn`} x1="16" y1="10" x2="38" y2="34" gradientUnits="userSpaceOnUse">
+              <Stop offset="0%" stopColor="#A5B4FC" />
+              <Stop offset="100%" stopColor="#4338CA" />
+            </SvgGradient>
+          </Defs>
+          <Ellipse cx="24" cy="42.5" rx="13" ry="3" fill="#4338CA" opacity="0.2" />
+          <Path
+            d="M34 11.5a2 2 0 0 1 3.2 1.6v21.8a2 2 0 0 1-3.2 1.6l-8.2-6.2a8 8 0 0 0-4.8-1.6H20V19.3h1a8 8 0 0 0 4.8-1.6L34 11.5Z"
+            fill={`url(#${uid}-horn)`}
+          />
+          <Path d="M10 20.8a3 3 0 0 1 3-3h5.6v12.4H13a3 3 0 0 1-3-3v-6.4Z" fill="#818CF8" />
+          <Path d="M15 31.6h4.4l1.7 5.4a2 2 0 0 1-1.9 2.6h-.6a2 2 0 0 1-1.9-1.4L15 31.6Z" fill="#6366F1" />
+          <Path d="M31.4 15.6 34 13.6v5.2l-2.6-1.4v-1.8Z" fill="#FFFFFF" opacity="0.5" />
+        </Svg>
+      );
     case "directory":
     case "business-live":
       return (

@@ -10,6 +10,9 @@
  * is right here); otherwise it is an RSVP. Either way there is one button, and
  * once you are in it says so.
  */
+import { eventCheckoutUrl } from "@/lib/enrol";
+import { useEnrolCheckout, useOnAppForeground } from "@/lib/use-enrol";
+import { EnrolSheet, type EnrolOutcome } from "@/components/enrol/enrol-sheet";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -19,6 +22,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/avatar";
+import { RichText } from "@/components/rich-text";
 import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
 import { PhotoField } from "@/components/photo-field";
@@ -80,6 +84,8 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
+import { LinearGradient } from "expo-linear-gradient";
+import { AccentChip, GradientIcon, useVivid } from "@/components/ui/premium";
 
 function whenLabel(iso: string | null): string {
   if (!iso) return "Date to be announced";
@@ -116,6 +122,7 @@ type Detail = {
 export default function EventDetailScreen() {
   const { colors } = useTheme();
   const s = useStyles();
+  const coral = useVivid("coral");
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const headerHeight = glassHeaderHeight(insets.top);
@@ -169,6 +176,7 @@ export default function EventDetailScreen() {
   const isScanner = detail?.scanner ?? false;
 
   const [busy, setBusy] = useState(false);
+  const [registerSheet, setRegisterSheet] = useState(false);
   const [held, setHeld] = useState<Held | null>(null);
   const [showTicket, setShowTicket] = useState(false);
   const [viewing, setViewing] = useState<ChatMediaItem | null>(null);
@@ -237,35 +245,66 @@ export default function EventDetailScreen() {
     if (sale.ticketTypes[0]) setTypeId((cur) => cur || sale.ticketTypes[0].id);
   }, [openDates, sale.ticketTypes]);
   const type = sale.ticketTypes.find((t) => t.id === typeId);
+  const { enrol: openCheckout } = useEnrolCheckout(async () => {
+    await refresh();
+  });
+  useOnAppForeground(() => void refresh());
 
-  async function registerWithTicket() {
-    if (!event) return;
-    if (!userId) return toastInfo("Sign in required", "Sign in to register for this event.");
-    if (!occId || !typeId) return;
+  /* `quiet`: called from the register sheet, which shows the outcome itself. */
+  async function registerWithTicket(quiet = false): Promise<EnrolOutcome> {
+    if (!event) return { kind: "handoff" };
+    if (!userId) {
+      if (!quiet) toastInfo("Sign in required", "Sign in to register for this event.");
+      return { kind: "error", message: "Sign in to register for this event." };
+    }
+    if (!occId || !typeId) return { kind: "error", message: "Pick a date and ticket first." };
+    /* Paid tickets: web checkout in the system browser (no gateway SDK in the
+       app). The return deep link lands on /enrol-return, then back here. */
+    if (type && type.priceAmount > 0) {
+      setBusy(true);
+      try {
+        await openCheckout({ url: eventCheckoutUrl({ ticketTypeId: typeId, qty, occurrenceId: occId, eventSlug: String(slug) }) });
+      } finally {
+        setBusy(false);
+      }
+      return { kind: "handoff" };
+    }
     setBusy(true);
     const res = await registerForOccurrence({ occurrenceId: occId, ticketTypeId: typeId, quantity: qty });
     setBusy(false);
-    if (!res.ok) return toastError("Could not register", registerProblem(res.reason, res));
+    if (!res.ok) {
+      const message = registerProblem(res.reason, res);
+      if (!quiet) toastError("Could not register", message);
+      return { kind: "error", message };
+    }
     if (res.state === "confirmed") {
       if (registration !== "going") bumpGoing(1, "going");
       setHeld(null);
       setShowTicket(true);
-      toastSuccess("You're in", "Your ticket is ready below.");
+      if (!quiet) toastSuccess("You're in", "Your ticket is ready below.");
       await refresh();
-      return;
+      return { kind: "done" };
     }
     setHeld({ orderId: res.orderId, amount: res.amountTotal, link: type?.paymentLinkUrl ?? null, expires: res.holdExpiresAt });
+    return { kind: "handoff" };
   }
 
-  async function registerRsvp() {
-    if (!event) return;
-    if (!userId) return toastInfo("Sign in required", "Sign in to register for this event.");
+  async function registerRsvp(quiet = false): Promise<EnrolOutcome> {
+    if (!event) return { kind: "handoff" };
+    if (!userId) {
+      if (!quiet) toastInfo("Sign in required", "Sign in to register for this event.");
+      return { kind: "error", message: "Sign in to register for this event." };
+    }
     setBusy(true);
     const res = await setEventRsvp(event.id, "going");
     setBusy(false);
-    if (res.error) return toastError("Could not register", res.error);
+    if (res.error) {
+      if (!quiet) toastError("Could not register", res.error);
+      return { kind: "error", message: res.error };
+    }
     bumpGoing(registration === "going" ? 0 : 1, "going");
-    toastSuccess("You're in");
+    if (!quiet) toastSuccess("You're in");
+    return { kind: "done" };
   }
 
   async function cancelRegistration() {
@@ -427,16 +466,33 @@ export default function EventDetailScreen() {
           {event.coverUrl ? (
             <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
-            <View style={s.coverFallback}>
+            <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.coverFallback}>
               <Text style={s.coverDay}>{parts.day}</Text>
               <Text style={s.coverMonth}>{parts.month}</Text>
-            </View>
+            </LinearGradient>
           )}
-          {countdown.status === "live" ? (
-            <View style={s.liveTag}>
-              <Text style={s.liveTagText}>Live now</Text>
-            </View>
-          ) : null}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(0,0,0,0.25)", "rgba(0,0,0,0)", "rgba(0,0,0,0.55)"]}
+            locations={[0, 0.4, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={s.coverTop}>
+            {countdown.status === "live" ? <AccentChip label="Live now" tone="coral" icon="radio" solid /> : <View />}
+            {event.coverUrl ? (
+              <View style={s.coverBadge}>
+                <Text style={s.coverBadgeDay}>{parts.day}</Text>
+                <Text style={s.coverBadgeMonth}>{parts.month}</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={s.coverChips}>
+            {event.category ? <AccentChip label={event.category} tone="violet" solid /> : null}
+            <AccentChip label={online ? "Online" : "In person"} tone="blue" icon={online ? "videocam" : "location"} solid />
+            {countdown.status !== "live" && countdown.status !== "ended" && countdown.headline ? (
+              <AccentChip label={countdown.headline} tone="amber" icon="time" solid />
+            ) : null}
+          </View>
         </Animated.View>
 
         <View style={s.body}>
@@ -467,10 +523,10 @@ export default function EventDetailScreen() {
 
           <View style={s.facts}>
             <View style={s.fact}>
-              <View style={s.dateSquare}>
+              <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.dateSquare}>
                 <Text style={s.dateMonth}>{parts.month || "TBA"}</Text>
                 <Text style={s.dateDay}>{parts.day}</Text>
-              </View>
+              </LinearGradient>
               <View style={s.factCopy}>
                 <Text style={s.factTitle}>
                   {weekday ? `${weekday}, ` : ""}
@@ -481,9 +537,7 @@ export default function EventDetailScreen() {
             </View>
             <View style={s.factDivider} />
             <View style={s.fact}>
-              <View style={s.iconSquare}>
-                {online ? <Video size={20} color={colors.events} strokeWidth={2} /> : <MapPin size={20} color={colors.events} strokeWidth={2} />}
-              </View>
+              <GradientIcon name={online ? "videocam" : "location"} tone="blue" size={48} />
               <View style={s.factCopy}>
                 <Text style={s.factTitle}>{online ? "Online event" : event.venue || event.city || "Venue to be announced"}</Text>
                 <Text style={s.factSub}>{online ? "The joining link is on your ticket once you register." : event.venue && event.city ? event.city : event.category || ""}</Text>
@@ -509,7 +563,7 @@ export default function EventDetailScreen() {
               onOcc={setOccId}
               onType={setTypeId}
               onQty={setQty}
-              onRegister={() => void (ticketed ? registerWithTicket() : registerRsvp())}
+              onRegister={() => setRegisterSheet(true)}
               onCancel={() => void cancelRegistration()}
               onReleaseHold={async () => {
                 if (!held) return;
@@ -542,7 +596,15 @@ export default function EventDetailScreen() {
 
           <View style={s.section}>
             <Text style={s.sectionTitle}>About</Text>
-            <Text style={s.about}>{event.about || (isHost ? "Add a description from Manage on the web so people know what to expect." : "No description yet.")}</Text>
+            {event.about ? (
+              <RichText text={event.about} />
+            ) : (
+              <Text style={s.about}>
+                {isHost
+                  ? "Add a description from Manage on the web so people know what to expect."
+                  : "No description yet."}
+              </Text>
+            )}
           </View>
 
           {event.gallery.length > 0 ? (
@@ -672,12 +734,48 @@ export default function EventDetailScreen() {
             <Text style={s.stickyPrice}>{ticketed && type && type.priceAmount > 0 ? formatPaise(type.priceAmount * qty) : "Free"}</Text>
             <Text style={s.stickyMeta} numberOfLines={1}>{whenLabel(event.startsAt ?? null)}</Text>
           </View>
-          <Touchable style={s.stickyBtn} onPress={() => void (ticketed ? registerWithTicket() : registerRsvp())} disabled={busy} haptics="medium" accessibilityLabel="Register">
-            {busy ? <ActivityIndicator color={onColor(colors.events)} /> : <Check size={17} color={onColor(colors.events)} strokeWidth={2.4} />}
+          <Touchable style={s.stickyBtn} onPress={() => setRegisterSheet(true)} disabled={busy} haptics="medium" accessibilityLabel="Register">
+            <LinearGradient colors={coral} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 16 }]} />
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Check size={17} color="#FFFFFF" strokeWidth={2.4} />}
             <Text style={s.stickyBtnText}>{busy ? "Saving…" : "Register"}</Text>
           </Touchable>
         </View>
       ) : null}
+
+      <EnrolSheet
+        visible={registerSheet}
+        onClose={() => setRegisterSheet(false)}
+        item={{
+          title: event.title || "Event",
+          eyebrow: ticketed && type ? `Ticket · ${type.name}` : "Event",
+          coverUrl: event.coverUrl || null,
+          icon: "calendar",
+          tone: "coral",
+          priceLabel:
+            ticketed && type && type.priceAmount > 0
+              ? `${qty > 1 ? `${qty} × ` : ""}${formatPaise(type.priceAmount * qty)}`
+              : qty > 1 && ticketed ? `${qty} × Free` : "Free",
+          meta: whenLabel((ticketed ? openDates.find((o) => o.id === occId)?.startsAt : null) ?? event.startsAt ?? null),
+          perks: [
+            { icon: online ? "videocam" : "location", label: online ? "Joining link on your ticket" : event.venue || event.city || "Venue to be announced" },
+            ...(ticketed ? [{ icon: "qr-code" as const, label: "QR ticket to show at the door" }] : []),
+            { icon: "calendar-outline", label: "Add it to your calendar in one tap" },
+          ],
+        }}
+        ctaLabel={ticketed && type && type.priceAmount > 0 ? `Continue to payment · ${formatPaise(type.priceAmount * qty)}` : "Confirm registration"}
+        paid={!!(ticketed && type && type.priceAmount > 0)}
+        run={() => (ticketed ? registerWithTicket(true) : registerRsvp(true))}
+        blocked={!userId ? { title: "Sign in required", body: "Sign in to register for this event.", icon: "person-circle" } : null}
+        success={{
+          title: "You're in!",
+          body: ticketed ? "Your ticket is ready on the event page." : "This event is on your schedule.",
+          ctaLabel: ticketed ? "View ticket" : "Add to calendar",
+          onCta: () => {
+            if (ticketed) setShowTicket(true);
+            else void addToCalendar();
+          },
+        }}
+      />
 
       <ChatMediaViewer item={viewing} onClose={() => setViewing(null)} />
     </View>
@@ -883,18 +981,25 @@ const useStyles = createThemedStyles((c) => ({
   notFoundCopy: { marginTop: 6, color: c.muted, fontSize: 14, textAlign: "center" as const },
 
   cover: {
-    marginHorizontal: 16,
-    aspectRatio: 4 / 3,
-    borderRadius: 22,
+    marginHorizontal: 12,
+    /* 16:9 — the one event-cover ratio shared with the web hero and cards,
+       so the single uploaded banner crops identically everywhere. */
+    aspectRatio: 16 / 9,
+    borderRadius: 28,
+    padding: 14,
+    justifyContent: "space-between" as const,
     borderCurve: "continuous" as const,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
   },
-  coverFallback: { flex: 1, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.12) },
-  coverDay: { color: c.events, fontSize: 56, fontWeight: "900" as const, letterSpacing: -2 },
-  coverMonth: { color: c.events, fontSize: 14, fontWeight: "800" as const, letterSpacing: 2, textTransform: "uppercase" as const },
-  liveTag: { position: "absolute" as const, top: 12, left: 12, backgroundColor: c.green, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  liveTagText: { color: "#fff", fontSize: 11, fontWeight: "900" as const },
+  coverFallback: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" as const, justifyContent: "center" as const },
+  coverTop: { flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "flex-start" as const },
+  coverChips: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6 },
+  coverBadge: { width: 56, paddingVertical: 6, borderRadius: 16, alignItems: "center" as const, backgroundColor: "rgba(255,255,255,0.95)" },
+  coverBadgeDay: { color: "#0B1626", fontSize: 22, lineHeight: 24, fontWeight: "900" as const },
+  coverBadgeMonth: { color: "#F43F5E", fontSize: 10, fontWeight: "900" as const, letterSpacing: 1, textTransform: "uppercase" as const },
+  coverDay: { color: "#FFFFFF", fontSize: 64, fontWeight: "900" as const, letterSpacing: -2 },
+  coverMonth: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" as const, letterSpacing: 2, textTransform: "uppercase" as const },
 
   body: { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
   title: { color: c.text, fontSize: 27, lineHeight: 32, fontWeight: "900" as const, letterSpacing: -0.7 },
@@ -907,19 +1012,21 @@ const useStyles = createThemedStyles((c) => ({
   alertTitle: { color: c.danger, fontSize: 13, fontWeight: "800" as const },
   alertBody: { color: c.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
 
-  facts: { borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+  facts: { borderRadius: 20, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, shadowColor: "#0B1626", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.06, shadowRadius: 14, elevation: 2 },
   fact: { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, padding: 12 },
   factDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginHorizontal: 12 },
   factCopy: { flex: 1, minWidth: 0 },
   factTitle: { color: c.text, fontSize: 15, fontWeight: "800" as const },
   factSub: { color: c.muted3, fontSize: 12.5, marginTop: 2 },
-  dateSquare: { width: 48, height: 48, borderRadius: 12, overflow: "hidden" as const, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.card },
-  dateMonth: { backgroundColor: c.card2, color: c.muted3, fontSize: 9, fontWeight: "800" as const, letterSpacing: 1, textAlign: "center" as const, paddingVertical: 2, textTransform: "uppercase" as const },
-  dateDay: { flex: 1, color: c.text, fontSize: 17, fontWeight: "900" as const, textAlign: "center" as const, textAlignVertical: "center" as const, paddingTop: 3 },
+  dateSquare: { width: 48, height: 48, borderRadius: 15, overflow: "hidden" as const },
+  dateMonth: { backgroundColor: "rgba(0,0,0,0.12)", color: "#FFFFFF", fontSize: 9, fontWeight: "800" as const, letterSpacing: 1, textAlign: "center" as const, paddingVertical: 2, textTransform: "uppercase" as const },
+  dateDay: { flex: 1, color: "#FFFFFF", fontSize: 17, fontWeight: "900" as const, textAlign: "center" as const, textAlignVertical: "center" as const, paddingTop: 3 },
   iconSquare: { width: 48, height: 48, borderRadius: 12, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.card },
 
-  card: { padding: 14, borderRadius: 18, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, gap: 10 },
-  cardIn: { borderColor: alpha(c.events, 0.35) },
+  card: { padding: 16, borderRadius: 20, borderCurve: "continuous" as const, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, gap: 10, shadowColor: "#0B1626", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.06, shadowRadius: 14, elevation: 2 },
+  /* No shadow on the tinted state: Android paints an elevation shadow THROUGH a
+     translucent fill, which showed as a grey box inside the green border. */
+  cardIn: { borderColor: alpha(c.green, 0.5), borderWidth: 1.5, backgroundColor: alpha(c.green, 0.04), elevation: 0, shadowOpacity: 0 },
   eyebrow: { color: c.muted3, fontSize: 11, fontWeight: "800" as const, letterSpacing: 0.6, textTransform: "uppercase" as const },
   mutedCopy: { color: c.muted, fontSize: 13.5, lineHeight: 19 },
   fieldLabel: { color: c.muted3, fontSize: 11.5, fontWeight: "800" as const },
@@ -940,7 +1047,7 @@ const useStyles = createThemedStyles((c) => ({
   qtyText: { color: c.text, fontSize: 15, fontWeight: "900" as const, minWidth: 18, textAlign: "center" as const },
 
   inRow: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 12 },
-  inIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.events, 0.12) },
+  inIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: alpha(c.green, 0.14) },
   inTitle: { color: c.text, fontSize: 17, fontWeight: "900" as const, letterSpacing: -0.3 },
   inSub: { color: c.muted, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
   inActions: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, flexWrap: "wrap" as const, gap: 10 },
@@ -959,19 +1066,19 @@ const useStyles = createThemedStyles((c) => ({
 
   goingRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10 },
   faces: { flexDirection: "row" as const },
-  face: { marginLeft: -8, borderRadius: 16, borderWidth: 2, borderColor: c.card },
+  face: { marginLeft: -10, borderRadius: 18, borderWidth: 2.5, borderColor: c.card },
   goingLine: { flex: 1, color: c.muted, fontSize: 13, lineHeight: 17 },
 
   section: { gap: 8 },
-  sectionTitle: { color: c.muted, fontSize: 12.5, fontWeight: "800" as const },
+  sectionTitle: { color: c.text, fontSize: 17, fontWeight: "900" as const, letterSpacing: -0.3 },
   about: { color: c.text, fontSize: 14.5, lineHeight: 21 },
   grid: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6 },
   gridItem: { width: "32%" as const, aspectRatio: 1, borderRadius: 12, overflow: "hidden" as const, backgroundColor: c.card2 },
   play: { position: "absolute" as const, top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: "rgba(0,0,0,0.25)" },
 
-  links: { flexDirection: "row" as const, gap: 18, paddingHorizontal: 2 },
-  link: { paddingVertical: 4 },
-  linkText: { color: c.muted, fontSize: 13, fontWeight: "800" as const },
+  links: { flexDirection: "row" as const, gap: 10 },
+  link: { flex: 1, minHeight: 44, alignItems: "center" as const, justifyContent: "center" as const, borderRadius: 14, backgroundColor: c.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border },
+  linkText: { color: c.text, fontSize: 13.5, fontWeight: "800" as const },
 
   scanBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 46, borderRadius: 14, backgroundColor: c.events },
   scanBtnText: { color: onColor(c.events), fontSize: 14, fontWeight: "900" as const },
@@ -996,13 +1103,18 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 12,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 12,
     backgroundColor: c.tabBar,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
+    shadowColor: "#0B1626",
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 12,
   },
-  stickyPrice: { color: c.text, fontSize: 15, fontWeight: "900" as const },
+  stickyPrice: { color: c.text, fontSize: 18, fontWeight: "900" as const, letterSpacing: -0.3 },
   stickyMeta: { color: c.muted3, fontSize: 11.5, marginTop: 1 },
-  stickyBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 48, paddingHorizontal: 22, borderRadius: 16, backgroundColor: c.events },
-  stickyBtnText: { color: onColor(c.events), fontSize: 15, fontWeight: "900" as const },
+  stickyBtn: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 50, paddingHorizontal: 26, borderRadius: 16, overflow: "hidden" as const },
+  stickyBtnText: { color: "#FFFFFF", fontSize: 15.5, fontWeight: "900" as const },
 }));

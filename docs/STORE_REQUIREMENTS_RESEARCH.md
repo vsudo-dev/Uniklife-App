@@ -68,7 +68,7 @@ Per the project's own record ([`unikbiz-apk-signing-debt` memory](../CHANGELOG.m
 
 - Play App Signing splits the keys: an **upload key** you hold ("Must be an RSA key of 2048 bits or more"), and an **app signing key** Google holds and uses to sign the APKs delivered to users ("Google-generated keys are RSA 4096-bit. Custom keys must be RSA 2048-bit or higher"). Source: [Use Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=en).
 - Because the Play-delivered build will be signed with a *different* key than the sideloaded builds, **every existing user must uninstall and reinstall** to move to the Play version. Android will refuse the install otherwise (signature mismatch). This is unavoidable, and it is worse than the pre-existing debt because a public debug key must never be uploaded as a custom app signing key.
-- Any API provider keyed to a certificate fingerprint must be re-registered against the Google-held key: Google "signs the final APK, so you must register the Google-held app signing key fingerprint with your API providers." **This includes `public/.well-known/assetlinks.json`** for the Android App Links deep-link setup, which the project currently pins to the debug keystore's SHA-256. Deep links will break on the Play build until assetlinks.json carries the Play app signing certificate fingerprint.
+- Any API provider keyed to a certificate fingerprint must be re-registered against the Google-held key: Google "signs the final APK, so you must register the Google-held app signing key fingerprint with your API providers." **This includes `frontend/public/.well-known/assetlinks.json`** for the Android App Links deep-link setup, which the project currently pins to the debug keystore's SHA-256. Deep links will break on the Play build until assetlinks.json carries the Play app signing certificate fingerprint.
 
 ### BLOCKER 5 — If the Play account is a *personal* account, production is 14+ days away minimum
 
@@ -153,7 +153,7 @@ Source: [Use Play App Signing](https://support.google.com/googleplay/android-dev
 - **App signing key** — Google holds it in Google KMS; signs the APKs that reach users. "Google-generated keys are RSA 4096-bit. Custom keys must be RSA 2048-bit or higher."
 - You may upload your own existing key as the app signing key, but **do not** — the existing key here is React Native's *public* debug keystore, which is compromised by definition. Let Google generate a fresh app signing key and mint a brand-new private upload key.
 
-**Consequence of the prior self-signed distribution** (see BLOCKER 4): sideloaded installs cannot be upgraded in place by the Play build. Plan for a forced uninstall/reinstall migration, and re-publish `public/.well-known/assetlinks.json` with the Play app signing certificate SHA-256 (Play Console → Setup → App signing shows it) so Android App Links keep working.
+**Consequence of the prior self-signed distribution** (see BLOCKER 4): sideloaded installs cannot be upgraded in place by the Play build. Plan for a forced uninstall/reinstall migration, and re-publish `frontend/public/.well-known/assetlinks.json` with the Play app signing certificate SHA-256 (Play Console → Setup → App signing shows it) so Android App Links keep working.
 
 ### 3.4 Store-listing compliance items
 
@@ -357,7 +357,7 @@ Extra concurrency: **$50 each**, up to 5 extra on Starter/Production, unlimited 
 1. **Remove** the APK self-updater and `REQUEST_INSTALL_PACKAGES` from `mobile/` (both `AndroidManifest.xml` and `app.json` permissions array). Replace with a Play-Store deep-link nudge.
 2. **Apply for a D-U-N-S number** (free, slow) — gates Apple organisation enrolment and the Play organisation account.
 3. **Create a Google Play organisation developer account** ($25) and an **Apple Developer Program organisation** membership ($99/yr).
-4. Generate a **fresh upload keystore**; opt in to Play App Signing with a Google-generated app signing key. Re-publish `public/.well-known/assetlinks.json` with the Play app signing SHA-256.
+4. Generate a **fresh upload keystore**; opt in to Play App Signing with a Google-generated app signing key. Re-publish `frontend/public/.well-known/assetlinks.json` with the Play app signing SHA-256.
 5. `npx expo prebuild -p ios` (never without `-p ios`), add `Info.plist` usage strings, run an EAS iOS build on an **Xcode 26+** image.
 6. Complete Data safety, privacy policy, IARC questionnaire, Apple privacy nutrition labels and age-rating answers.
 7. Audit UGC surfaces for Apple 1.2: in-app report, in-app block, content filtering, published contact info.

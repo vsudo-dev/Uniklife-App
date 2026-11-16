@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Post translation — native mirror of the web src/lib/translate.ts.
+   Post translation — native mirror of the web frontend/src/lib/translate.ts.
 
    Detects the script/language of free-text posts and translates into the
    viewer's chosen language. React Native has no CORS wall, so we call Google's

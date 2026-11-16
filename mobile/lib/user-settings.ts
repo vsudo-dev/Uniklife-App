@@ -1,9 +1,9 @@
 /**
- * Account settings — port of web `src/lib/user-settings.ts` for React Native.
+ * Account settings — port of web `frontend/src/lib/user-settings.ts` for React Native.
  */
-import { currentUserEmail, currentUserId } from "@/lib/auth-cache";
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
-import type { LocaleId, NativeLangId } from "@/lib/i18n";
+import { timezoneForCountry, toCountry, toOfferedLang, type LocaleId, type NativeLangId } from "@/lib/i18n";
 
 export type UserSettings = {
   userId: string;
@@ -47,21 +47,6 @@ export type UserSettings = {
 type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const b = (v: unknown, fb = false) => (typeof v === "boolean" ? v : fb);
-
-const LOCALES = new Set([
-  "en",
-  "te",
-  "hi",
-  "ta",
-  "kn",
-  "ml",
-  "mr",
-  "gu",
-  "pa",
-  "bn",
-  "or",
-  "ur",
-]);
 
 export function defaultUserSettings(userId = ""): UserSettings {
   return {
@@ -130,11 +115,14 @@ function mapRow(r: Row): UserSettings {
     marketingConsent: b(r.marketing_consent, false),
     analyticsConsent: b(r.analytics_consent, true),
     aiTrainingConsent: b(r.ai_training_consent, false),
-    locale: (LOCALES.has(locale) ? locale : "en") as LocaleId,
-    nativeLang: (LOCALES.has(native) ? native : "te") as NativeLangId,
+    // Only en/te are offered; anything else saved earlier (hi, ta, …) reads as English.
+    locale: toOfferedLang(locale) as LocaleId,
+    nativeLang: toOfferedLang(native) as NativeLangId,
     currency: s(r.currency, "INR"),
-    timezone: s(r.timezone, "Asia/Kolkata"),
-    region: s(r.region, "India"),
+    // The zone follows the country (India → Asia/Kolkata by default); a zone
+    // saved from the old free picker is ignored so the two can never disagree.
+    timezone: timezoneForCountry(r.region as string | null),
+    region: toCountry(r.region as string | null),
     numberFormat: numFmt === "intl" ? "intl" : "in",
     dateFormat: s(r.date_format, "DD/MM/YYYY"),
     measure: s(r.measure, "Metric"),
@@ -385,103 +373,6 @@ export async function revokeOtherSessions(): Promise<{
   return { ok: true, count: typeof data === "number" ? data : undefined };
 }
 
-export async function changePassword(
-  newPassword: string,
-): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Cloud is offline" };
-  if (newPassword.length < 8)
-    return { ok: false, error: "Password must be at least 8 characters" };
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  return error ? { ok: false, error: error.message } : { ok: true };
-}
-
-export type PaymentRow = {
-  id: string;
-  planKey: string;
-  cycle: string;
-  amountInr: number;
-  status: string;
-  createdAt: string;
-};
-
-export async function listMyPayments(limit = 20): Promise<PaymentRow[]> {
-  if (!supabase) return [];
-  const uid = await currentUserId();
-  if (!uid) return [];
-  const { data, error } = await supabase
-    .from("payments")
-    .select("id, plan_key, cycle, amount_inr, status, created_at")
-    .eq("user_id", uid)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error || !data) return [];
-  return (data as Row[]).map((r) => ({
-    id: s(r.id),
-    planKey: s(r.plan_key),
-    cycle: s(r.cycle),
-    amountInr:
-      typeof r.amount_inr === "number" ? r.amount_inr : Number(r.amount_inr) || 0,
-    status: s(r.status),
-    createdAt: s(r.created_at),
-  }));
-}
-
-export type PlanId = "free" | "pro" | "max";
-export type BillingCycle = "monthly" | "yearly";
-
-export async function loadUserSubscription(): Promise<{
-  planKey: string;
-  cycle: BillingCycle;
-  status: string;
-  periodEnd: string | null;
-} | null> {
-  if (!supabase) return null;
-  const uid = await currentUserId();
-  if (!uid) return null;
-  const email = (await currentUserEmail() || "").toLowerCase();
-
-  if (email) {
-    const { data: comps } = await supabase
-      .from("complimentary_memberships")
-      .select("plan_key, expires_at, active")
-      .eq("email", email)
-      .eq("active", true)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    const comp = (comps ?? [])[0] as
-      | { plan_key: string; expires_at: string | null; active: boolean }
-      | undefined;
-    if (comp?.active) {
-      const expired =
-        comp.expires_at && new Date(comp.expires_at).getTime() < Date.now();
-      if (!expired) {
-        return {
-          planKey: s(comp.plan_key, "pro"),
-          cycle: "monthly",
-          status: "comp",
-          periodEnd: comp.expires_at,
-        };
-      }
-    }
-  }
-
-  const { data } = await supabase
-    .from("user_subscriptions")
-    .select("plan_key, cycle, status, current_period_end")
-    .eq("user_id", uid)
-    .maybeSingle();
-  if (!data) {
-    return { planKey: "free", cycle: "monthly", status: "active", periodEnd: null };
-  }
-  const row = data as Row;
-  return {
-    planKey: s(row.plan_key, "free"),
-    cycle: (s(row.cycle, "monthly") as BillingCycle) || "monthly",
-    status: s(row.status, "active"),
-    periodEnd: s(row.current_period_end) || null,
-  };
-}
-
 /** Security score — same weights as web. */
 export function securityScore(
   settings: UserSettings,
@@ -517,4 +408,30 @@ export async function requestAccountDeletion(
     p_reason: reason ?? null,
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/* ---------------------------------------------------------------------------
+   Member code — mirror of the web helper in `frontend/src/lib/user-settings.ts`.
+
+   `profiles.id` is a uuid nobody reads out and `handle` is user-editable, so
+   neither answers "which account is this?" on a support call. Migration 0239
+   added `profiles.member_code` plus a trigger that fills it on insert;
+   `ensure_member_code()` covers any row older than the trigger, so the caller
+   never has to know which case it is in.
+--------------------------------------------------------------------------- */
+
+export async function loadMemberCode(userId?: string | null): Promise<string> {
+  const uid = userId ?? currentUserId();
+  if (!uid || !supabase) return "";
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("member_code")
+    .eq("id", uid)
+    .maybeSingle();
+
+  if (!error && data?.member_code) return String(data.member_code);
+
+  const { data: made } = await supabase.rpc("ensure_member_code", { uid });
+  return typeof made === "string" ? made : "";
 }

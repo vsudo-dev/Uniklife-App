@@ -7,10 +7,10 @@
 The Business Profile is the public detail page for a single business. It renders a hero/header, a set of stats, and a tabbed body (Overview, Products, Services, Gallery, Reviews, Team, Certificates, Contact).
 
 **Files:**
-- Route: `/business/[slug]` — `src/app/(app)/business/[slug]/page.tsx`
-- Component: `src/components/business/business-profile.tsx` (~480 lines) — renders everything.
-- Data: `src/lib/mock.ts` — `Business` type + `businesses[]` (lines 177–200), `Product` type + `products[]` (lines 152–175).
-- Slug helper: `slugify()` in `src/lib/entities.ts:48-53`.
+- Route: `/business/[slug]` — `frontend/src/app/(app)/business/[slug]/page.tsx`
+- Component: `frontend/src/components/business/business-profile.tsx` (~480 lines) — renders everything.
+- Data: `frontend/src/lib/mock.ts` — `Business` type + `businesses[]` (lines 177–200), `Product` type + `products[]` (lines 152–175).
+- Slug helper: `slugify()` in `frontend/src/lib/entities.ts:48-53`.
 
 **Slug resolution** (`page.tsx:7-8`): `findRaw(slug)` looks up a business by matching **either** `slugify(b.name) === slug` **or** `b.id === slug`; returns `null` → `notFound()` (`page.tsx:26`).
 - `generateStaticParams()` pre-builds a static page per business using `slugify(b.name)` (`page.tsx:10-12`).
@@ -276,13 +276,13 @@ All server-side effects (chat, enquiry, bookmark) go through `@/lib/store` helpe
 
 ## 7. Current Mock Data Inventory (removal checklist for Phase 2)
 
-**In `src/lib/mock.ts`:**
+**In `frontend/src/lib/mock.ts`:**
 - `Business` type — lines 177–191.
 - `businesses[]` (6 rows) — lines 193–200.
 - `Product` type — lines 154–166; `ProductIcon` — line 152.
 - `products[]` (6 rows) — lines 168–175. (`catalogue` is derived from this by name match.)
 
-**Hardcoded inside `src/components/business/business-profile.tsx`:**
+**Hardcoded inside `frontend/src/components/business/business-profile.tsx`:**
 - `TEAM` (4 members) — lines 40–45.
 - `SERVICES` (3 services) — lines 47–51.
 - Cover gradient (no image) — line 95.

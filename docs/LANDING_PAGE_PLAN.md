@@ -1,7 +1,7 @@
 # Landing Page — Plan
 
 > **Source of truth for content:** [`USER_GUIDE.md`](USER_GUIDE.md).
-> **Source of truth for structure:** [`src/lib/landing.ts`](../src/lib/landing.ts).
+> **Source of truth for structure:** [`frontend/src/lib/landing.ts`](../src/lib/landing.ts).
 >
 > This is a plan, not a copy deck. It decides *what the page says, in what order,
 > and which parts are a publish versus a deploy* — then sequences the work.
@@ -64,11 +64,11 @@ blocks stored in the database and rendered by
 [`landing-renderer.tsx`](../src/components/marketing/landing-renderer.tsx):
 
 ```
-src/lib/landing.ts          ← block types + DEFAULT_LANDING (the page that ships)
+frontend/src/lib/landing.ts          ← block types + DEFAULT_LANDING (the page that ships)
         ↓
 Admin → CMS landing builder ← reorder / hide / rewrite, then Publish
         ↓
-src/app/page.tsx            ← force-dynamic, reads the published layout per request
+frontend/src/app/page.tsx            ← force-dynamic, reads the published layout per request
 ```
 
 **Twelve block types exist today:**
@@ -643,7 +643,7 @@ Plus the two lines that reverse the risk:
 **"14-day refund."** · **"Delete your account any time — including without signing in."**
 
 **Implementation note:** the card values must read from the same catalogue the
-pricing screen uses (`src/lib/plans.ts`), not be re-typed into landing content.
+pricing screen uses (`frontend/src/lib/plans.ts`), not be re-typed into landing content.
 Two hand-maintained copies of a price is how a homepage ends up contradicting the
 checkout.
 
@@ -790,7 +790,7 @@ block below, and everything below inherits it.
 
 ### Phase 2 — The mechanism `[CODE]`
 - [ ] `dealFlow` block, end to end
-- [ ] `pricingTeaser` block, reading from `src/lib/plans.ts`
+- [ ] `pricingTeaser` block, reading from `frontend/src/lib/plans.ts`
 - [ ] Insert both, republish
 
 ### Phase 3 — Proof & conversion `[CODE]`
@@ -897,6 +897,6 @@ a blocked one. That is fixed — this plan must not regress it.
 ---
 
 *Related:* [`USER_GUIDE.md`](USER_GUIDE.md) (the content source) ·
-[`src/lib/landing.ts`](../src/lib/landing.ts) (block types + defaults) ·
-[`src/components/marketing/`](../src/components/marketing/) (renderer + frames) ·
+[`frontend/src/lib/landing.ts`](../src/lib/landing.ts) (block types + defaults) ·
+[`frontend/src/components/marketing/`](../src/components/marketing/) (renderer + frames) ·
 [`CHANGELOG.md`](../CHANGELOG.md)

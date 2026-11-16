@@ -16,8 +16,16 @@ import {
   View,
 } from "react-native";
 import { sheet } from "@/lib/sheet";
+import { LinearGradient } from "expo-linear-gradient";
+
+/** Same colour at zero alpha (gradients through "transparent" go grey on Android). */
+function fadeFrom(c: string): string {
+  return /^#[0-9a-f]{6}$/i.test(c) ? `${c}00` : "transparent";
+}
 import { Touchable } from "@/components/ui/press";
 import { LinkifiedText } from "@/components/linkified-text";
+import { RichText } from "@/components/rich-text";
+import { hasMarkdown, markdownToPlain } from "@/lib/markdown";
 import { Sparkles, Globe } from "@/components/ui/app-icon";
 import {
   detectLang,
@@ -36,6 +44,7 @@ export function PostTranslate({
   onLongPress,
   collapsible = false,
   insetX = 0,
+  surface,
 }: {
   text: string;
   textStyle?: StyleProp<TextStyle>;
@@ -48,6 +57,12 @@ export function PostTranslate({
    * where that is.
    */
   insetX?: number;
+  /**
+   * The colour actually behind the text. The "…more" label masks the tail of
+   * line two, so its patch must match the real surface — a feed row sits on
+   * the page background, a boxed card on the card colour. Defaults to card.
+   */
+  surface?: string;
 }) {
   const { nativeLang } = useLocale();
   const t = useT();
@@ -114,6 +129,18 @@ export function PostTranslate({
   const toLabel = SOURCE_LANG_LABEL[nativeLang as DetectedLang] ?? nativeLang;
 
   const clamped = collapsible && !expanded;
+  /* Expanding was a one-way door: "…more" set expanded and nothing ever set it
+     back, so a long post ate the feed until you scrolled past it.
+     `lineCount` is measured by the off-screen probe while the text is still
+     clamped and survives the expand, so it still knows the text was long
+     enough to be worth collapsing again. */
+  const canCollapse = collapsible && expanded && lineCount > 2;
+  /* Whether this body carries formatting, and the flattened version the clamped
+     preview shows — a heading and a list do not clamp to two lines the way a
+     paragraph does, and showing the raw source would put literal ** and ## in
+     the feed. Expanding swaps in the real rendering. */
+  const formatted = hasMarkdown(display);
+  const preview = formatted ? markdownToPlain(display) : display;
 
   return (
     <View>
@@ -131,27 +158,61 @@ export function PostTranslate({
             style={textStyle}
             onTextLayout={(e) => setLineCount(e.nativeEvent.lines.length)}
           >
-            {display}
+            {/* The same string the clamped view shows, or the count is taken
+                against text the reader never sees — a body whose markdown
+                collapses to one short line would otherwise still offer
+                "…more". */}
+            {formatted ? preview : display}
           </Text>
         </View>
       ) : null}
 
       <View>
-        <Touchable onLongPress={onLongPress} onPress={clamped ? () => setExpanded(true) : undefined}>
-          <Text style={textStyle} numberOfLines={clamped ? 2 : undefined}>
-            <LinkifiedText text={display} linkStyle={{ color: colors.blue }} />
-          </Text>
-        </Touchable>
+        {!clamped && formatted ? (
+          <View style={{ paddingHorizontal: insetX }}>
+            <RichText text={display} hashtags />
+          </View>
+        ) : (
+          <Touchable onLongPress={onLongPress} onPress={clamped ? () => setExpanded(true) : undefined}>
+            <Text style={textStyle} numberOfLines={clamped ? 2 : undefined}>
+              <LinkifiedText text={formatted ? preview : display} linkStyle={{ color: colors.blue }} />
+            </Text>
+          </Touchable>
+        )}
         {clamped && lineCount > 2 ? (
           <Touchable
             onPress={() => setExpanded(true)}
             hitSlop={8}
-            style={[styles.more, { right: insetX, backgroundColor: colors.card }]}
+            style={[styles.more, { right: insetX }]}
             accessibilityRole="button"
             accessibilityLabel={t("See more")}
           >
+            {/* Soft fade from the text into the surface, then a solid patch
+                under the label — no hard-edged box on any background. */}
+            <LinearGradient
+              colors={[fadeFrom(surface ?? colors.card), surface ?? colors.card]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.moreFade}
+              pointerEvents="none"
+            />
+            <View style={[StyleSheet.absoluteFill, { left: 18, backgroundColor: surface ?? colors.card }]} pointerEvents="none" />
             <Text style={[textStyle, styles.moreText, { color: colors.muted }]}>… </Text>
             <Text style={[textStyle, styles.moreLabel, { color: colors.muted }]}>more</Text>
+          </Touchable>
+        ) : null}
+        {canCollapse ? (
+          /* On its own line rather than tucked against the last word: the end
+             of an expanded post lands anywhere, and a control that moves around
+             is one you have to hunt for. */
+          <Touchable
+            onPress={() => setExpanded(false)}
+            hitSlop={8}
+            style={[styles.less, { paddingHorizontal: insetX }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("Show less")}
+          >
+            <Text style={[styles.lessLabel, { color: colors.muted }]}>{t("Show less")}</Text>
           </Touchable>
         ) : null}
       </View>
@@ -228,6 +289,14 @@ const styles = sheet({
     opacity: 0,
     zIndex: -1,
   },
+  less: {
+    alignSelf: "flex-start",
+    paddingTop: 4,
+  },
+  lessLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
   more: {
     position: "absolute",
     right: 0,
@@ -236,8 +305,9 @@ const styles = sheet({
     alignItems: "baseline",
     // Covers the tail of the second line, so "more" always has room to sit on
     // the end of it instead of colliding with the text underneath.
-    paddingLeft: 14,
+    paddingLeft: 22,
   },
+  moreFade: { position: "absolute", left: 0, top: 0, bottom: 0, width: 18 },
   moreText: { marginTop: 0, paddingHorizontal: 0 },
   moreLabel: { marginTop: 0, paddingHorizontal: 0, fontWeight: "700" },
   byRow: {

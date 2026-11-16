@@ -11,7 +11,7 @@
  *
  * Nothing else. No analytics (members do not measure themselves here), no
  * quoting, no enquiry inbox, no leads. Mirrors web
- * `src/components/business-profiles/business-settings.tsx`.
+ * `frontend/src/components/business-profiles/business-settings.tsx`.
  */
 import { useCallback, useEffect, useState } from "react";
 import {

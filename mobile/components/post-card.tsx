@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
@@ -13,15 +13,15 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, {
-  FadeIn,
-} from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
+import { AnimatedCount, cardEntering, usePop } from "@/components/ui/feed-motion";
 import { Image } from "expo-image";
 import { MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Box, MoreHorizontal, CalendarDays, Users } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
-import { EditPostSheet } from "@/components/edit-post-sheet";
+import { EditedTag } from "@/components/edited-tag";
+import { usePostEditPatch } from "@/lib/post-edit";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { PostMediaCarousel } from "@/components/post-media";
 import { LinkEmbed } from "@/components/link-embed";
@@ -32,7 +32,7 @@ import { PostPoll } from "@/components/post-poll";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
-import { ReactionTray } from "@/components/reaction-tray";
+import { ReactionTray, useReactionTrayDismiss } from "@/components/reaction-tray";
 import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
@@ -54,6 +54,7 @@ import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { confirm, toastError, toastSuccess } from "@/lib/feedback";
+import { friendlyError } from "@/lib/friendly-error";
 
 /** Kind chips — soft badge density (resolved per theme) */
 function kindMetaFor(
@@ -136,9 +137,10 @@ export const PostCard = memo(function PostCard({
   );
   const [reactors, setReactors] = useState<Reactor[]>(post.reactors ?? []);
   const [picker, setPicker] = useState(false);
+  const closePicker = useCallback(() => setPicker(false), []);
+  useReactionTrayDismiss(picker, closePicker);
   const [poll, setPoll] = useState<Poll | undefined>(post.poll);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [liveText, setLiveText] = useState(post.text);
   const [editedAt, setEditedAt] = useState<string | null>(post.edited_at ?? null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -151,6 +153,10 @@ export const PostCard = memo(function PostCard({
   const [deleting, setDeleting] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveStyle, popSave] = usePop();
+  const reduceMotion = useReducedMotion();
+  // Decided once per mount: only a post id never seen before gets the entrance.
+  const [entering] = useState(() => cardEntering(post.id, index ?? 0, reduceMotion));
   const [comments, setComments] = useState(post.comment_count ?? 0);
 
   /**
@@ -165,16 +171,22 @@ export const PostCard = memo(function PostCard({
   const { fire: fireBurst, iconStyle: anim, overlay: burstOverlay } =
     useReactionBurst(burstColor);
 
+  /* A saved edit (from the composer's edit mode) wins over the list's copy
+     until the list refetches — the card updates in place, no reload. */
+  const editPatch = usePostEditPatch(post.id);
+  const liveMedia = editPatch?.media ?? post.media ?? [];
+
   useEffect(() => {
-    setPoll(post.poll);
+    setPoll(editPatch?.poll ?? post.poll);
     setReaction(post.my_reaction ?? null);
     setLikes(post.like_count ?? 0);
     setCounts(post.reaction_counts ?? emptyReactionCounts());
     setReactors(post.reactors ?? []);
     setComments(post.comment_count ?? 0);
-    setLiveText(post.text);
-    setEditedAt(post.edited_at ?? null);
+    setLiveText(editPatch?.text ?? post.text);
+    setEditedAt(editPatch ? editPatch.editedAt : (post.edited_at ?? null));
   }, [
+    editPatch,
     post.id,
     post.poll,
     post.my_reaction,
@@ -210,12 +222,13 @@ export const PostCard = memo(function PostCard({
   const bylineAvatar = biz ? biz.logoUrl : author.avatar_url;
   const bylineVerified = biz ? !!biz.verified : !!author.verified;
   const linkedEvent = post.event;
-  const linkedCommunity = post.community;
+  // Communities is opt-in (lib/surfaces.ts): no "Club" chip or link while it is off.
+  const linkedCommunity = surfaces.communities ? (post.community ?? null) : null;
   const kind = poll ? "poll" : post.kind;
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
   const rawBody = (liveText || "").trim();
   const body = rawBody;
-  const hasMedia = (post.media?.length ?? 0) > 0;
+  const hasMedia = liveMedia.length > 0;
 
   /*
    * The body without the link its own card is already showing.
@@ -333,9 +346,13 @@ export const PostCard = memo(function PostCard({
     : `Post by ${author.name} on Uniklife`;
 
   async function onSave() {
-    // Haptic fires on press in the Touchable; this only owns the state flip.
+    // Haptic fires on press in the Touchable. Optimistic: the icon flips and
+    // pops immediately, then settles on whatever the server reports.
+    const optimistic = !saved;
+    setSaved(optimistic);
+    if (optimistic) popSave();
     const next = await toggleSavedPost(post.id);
-    setSaved(next);
+    if (next !== optimistic) setSaved(next);
   }
 
   async function submitComment() {
@@ -358,7 +375,7 @@ export const PostCard = memo(function PostCard({
     if (error) {
       setComments((c) => Math.max(0, c - 1));
       setCommentDraft(t);
-      toastError("Couldn’t post comment", error.message);
+      toastError("Couldn’t post comment", friendlyError(error));
       return;
     }
     toastSuccess("Comment added");
@@ -368,7 +385,7 @@ export const PostCard = memo(function PostCard({
 
   return (
     <Animated.View
-      entering={FadeIn.delay(Math.min(index * 28, 200)).duration(220)}
+      entering={entering}
       style={[styles.root, isFeed ? styles.feedRow : styles.card]}
     >
       {/* Header — tappable author → profile */}
@@ -379,7 +396,9 @@ export const PostCard = memo(function PostCard({
           scaleTo={0.92}
           accessibilityLabel={biz ? `${bylineName} business page` : `${bylineName} profile`}
         >
-          <Avatar name={bylineName} uri={bylineAvatar} size={36} rounded={!!biz} />
+          <View style={styles.avatarRing}>
+            <Avatar name={bylineName} uri={bylineAvatar} size={38} rounded={!!biz} />
+          </View>
         </Touchable>
         <Touchable
           style={styles.author}
@@ -404,10 +423,15 @@ export const PostCard = memo(function PostCard({
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{relTime(post.created_at)}</Text>
             {editedAt ? (
-              <>
-                <Text style={styles.dot}>·</Text>
-                <Text style={styles.time}>Edited</Text>
-              </>
+              <EditedTag
+                postId={post.id}
+                text={liveText}
+                media={liveMedia}
+                editedAt={editedAt}
+                createdAt={post.created_at}
+                dotStyle={styles.dot}
+                textStyle={styles.time}
+              />
             ) : null}
           </View>
           {author.handle ? (
@@ -450,6 +474,7 @@ export const PostCard = memo(function PostCard({
           collapsible={hasMedia || !!poll}
           /* styles.body's paddingHorizontal — where the text's right edge is. */
           insetX={11}
+          surface={isFeed ? colors.bg : colors.card}
         />
       ) : null}
 
@@ -535,12 +560,12 @@ export const PostCard = memo(function PostCard({
         (() => {
           // Video posts bleed to the screen edges (Instagram-reel look); image
           // posts stay inside the card with rounded corners.
-          const isVideoPost = post.media.some((m) => m.kind === "video");
+          const isVideoPost = liveMedia.some((m) => m.kind === "video");
           const reel = isVideoPost && isFeed;
           return (
             <View style={reel ? styles.mediaVideoReel : isFeed ? styles.mediaBleed : styles.mediaInset}>
               <PostMediaCarousel
-                items={post.media}
+                items={liveMedia}
                 fullBleed={reel}
                 // While the full reel player is open, the inline feed video must
                 // go idle — otherwise the same clip plays in two places at once.
@@ -603,8 +628,16 @@ export const PostCard = memo(function PostCard({
 
       {/*
         Action strip — modern Material thumb-up · compact 36px row
-        long-press → emoji reaction tray
+        long-press → reaction tray
       */}
+      {/* Tap anywhere else on the card closes the open reaction tray. */}
+      {picker ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closePicker}
+          accessibilityLabel="Close reactions"
+        />
+      ) : null}
       <View style={styles.actions}>
         <View style={styles.reactWrap}>
           <Touchable
@@ -619,20 +652,27 @@ export const PostCard = memo(function PostCard({
             accessibilityLabel="React"
             accessibilityHint="Long press for more reactions"
           >
-            <Animated.View style={[styles.actionHit, anim]}>
+            <Animated.View
+              style={[
+                styles.actionHit,
+                reaction
+                  ? [styles.actionHitOn, { backgroundColor: alphaHex(reactionColor(reaction, colors.blue as string), 0.12) }]
+                  : null,
+                anim,
+              ]}
+            >
               {burstOverlay}
-              <ReactGlyph kind={reaction} size={19} mutedColor={colors.muted} />
+              <ReactGlyph kind={reaction} size={18} mutedColor={colors.muted} />
               {reactionTotal > 0 ? (
-                <Text
+                <AnimatedCount
+                  value={reactionTotal}
                   style={[
                     styles.count,
                     reaction
                       ? { color: reactionColor(reaction, colors.muted) }
                       : null,
                   ]}
-                >
-                  {reactionTotal}
-                </Text>
+                />
               ) : null}
             </Animated.View>
           </Touchable>
@@ -651,9 +691,9 @@ export const PostCard = memo(function PostCard({
           accessibilityLabel="Comment"
         >
           <View style={styles.actionHit}>
-            <MessageCircle size={17} color={colors.muted} strokeWidth={2} />
+            <MessageCircle size={18} color={colors.muted} strokeWidth={2} />
             {comments > 0 ? (
-              <Text style={styles.count}>{comments}</Text>
+              <AnimatedCount value={comments} style={styles.count} />
             ) : null}
           </View>
         </Touchable>
@@ -685,14 +725,14 @@ export const PostCard = memo(function PostCard({
           selected={saved}
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
-          <View style={styles.actionHit}>
+          <Animated.View style={[styles.actionHit, saved ? [styles.actionHitOn, { backgroundColor: colors.softBlue }] : null, saveStyle]}>
             <Bookmark
-              size={17}
+              size={18}
               color={saved ? colors.blue : colors.muted}
               fill={saved ? colors.blue : "none"}
               strokeWidth={2}
             />
-          </View>
+          </Animated.View>
         </Touchable>
       </View>
 
@@ -771,7 +811,7 @@ export const PostCard = memo(function PostCard({
                 <Touchable
                   onPress={() => {
                     setMenuOpen(false);
-                    setEditOpen(true);
+                    router.push({ pathname: "/create/post", params: { edit: post.id } });
                   }}
                   scaleTo={1}
                   style={styles.menuItem}
@@ -817,19 +857,6 @@ export const PostCard = memo(function PostCard({
           </View>
         </View>
       </Modal>
-
-      <EditPostSheet
-        visible={editOpen}
-        onClose={() => setEditOpen(false)}
-        postId={post.id}
-        initialText={liveText}
-        allowEmpty={hasMedia || !!poll}
-        onSaved={({ text, editedAt: at }) => {
-          setLiveText(text);
-          setEditedAt(at);
-          toastSuccess("Post updated");
-        }}
-      />
 
       <ReportSheet
         visible={reportOpen}
@@ -926,8 +953,17 @@ function ViewerActionBar({
 }) {
   const { colors } = useTheme();
   const [picker, setPicker] = useState(false);
+  const closePicker = useCallback(() => setPicker(false), []);
+  useReactionTrayDismiss(picker, closePicker);
   return (
     <View style={vb.wrap}>
+      {picker ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closePicker}
+          accessibilityLabel="Close reactions"
+        />
+      ) : null}
       {authorName || caption ? (
         <View style={vb.head}>
           <Avatar name={authorName} uri={avatarUrl ?? undefined} size={32} />
@@ -1092,6 +1128,14 @@ const vb = StyleSheet.create({
   },
 });
 
+/** #RRGGBB + alpha → rgba(); anything else passes through untouched. */
+function alphaHex(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
 const useStyles = createThemedStyles((colors) => ({
   root: {
     backgroundColor: colors.bg,
@@ -1099,8 +1143,8 @@ const useStyles = createThemedStyles((colors) => ({
   /* Full-bleed on the canvas. A 1px rule (not a hairline) so posts don't run
      into each other — hairlineWidth vanished on some Android densities. */
   feedRow: {
-    paddingTop: 14,
-    paddingBottom: 12,
+    paddingTop: 16,
+    paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -1120,6 +1164,12 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 11,
     gap: 0,
   },
+  avatarRing: {
+    padding: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.softBlue,
+  },
   author: { flex: 1, marginLeft: 10, minWidth: 0, justifyContent: "center" },
   nameRow: {
     flexDirection: "row",
@@ -1131,8 +1181,8 @@ const useStyles = createThemedStyles((colors) => ({
   name: {
     color: colors.text,
     fontWeight: "800",
-    fontSize: 14,
-    letterSpacing: -0.2,
+    fontSize: 14.5,
+    letterSpacing: -0.25,
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1155,9 +1205,9 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "500",
   },
   moreBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     marginLeft: 2,
@@ -1255,18 +1305,20 @@ const useStyles = createThemedStyles((colors) => ({
   /* Full-bleed media — edge-to-edge, no side gaps */
   mediaBleed: {
     marginTop: 10,
-    marginHorizontal: 2,
+    marginHorizontal: 11,
     alignSelf: "stretch",
     overflow: "hidden" as const,
-    borderRadius: 6,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   mediaInset: {
     marginTop: 10,
-    marginHorizontal: 2,
+    marginHorizontal: 11,
     overflow: "hidden" as const,
-    borderRadius: 6,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
@@ -1341,8 +1393,14 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 5,
-    minHeight: 22,
+    gap: 6,
+    minHeight: 30,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  /* Filled active state: a soft pill in the action colour behind the glyph. */
+  actionHitOn: {
+    borderCurve: "continuous" as const,
   },
   count: {
     color: colors.muted,

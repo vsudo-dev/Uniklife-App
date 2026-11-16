@@ -27,7 +27,8 @@
  * credit clearing or a payout settling lands on screen without a pull — those
  * are exactly the numbers nobody believes when they only move after a refresh.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { gradientFor } from "@/lib/color";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -67,9 +68,17 @@ import {
   SectionHead,
   StatTile,
 } from "@/components/affiliate/kit";
+import {
+  AccentChip,
+  GradientHero,
+  GradientIcon,
+  StatTile as PremiumStat,
+} from "@/components/ui/premium";
 import { ApplySheet } from "@/components/affiliate/apply-sheet";
 import { LedgerList, PayoutsPanel, dayLabel } from "@/components/affiliate/ledger";
 import { OfferCard } from "@/components/affiliate/offer-card";
+import { ProgressTracker } from "@/components/affiliate/progress-tracker";
+import { LevelCommissionTable } from "@/components/affiliate/level-commissions";
 import { OfferPitchSheet } from "@/components/affiliate/offer-pitch-sheet";
 import {
   formatInr,
@@ -90,6 +99,7 @@ import { key as qkey } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 import { useTheme } from "@/providers/theme-provider";
 
 type Tab = "offers" | "earnings" | "payouts";
@@ -224,7 +234,8 @@ export default function AffiliateScreen() {
   const headerHeight = glassHeaderHeight(insets.top, { tabs: isActive });
   // Room for the sticky join bar, which only exists before someone has joined.
   const joinBarVisible = !!myId && !partner;
-  const bottomPad = Math.max(insets.bottom, 12) + (joinBarVisible ? 92 : 28);
+  const miniInset = useMiniPlayerInset();
+  const bottomPad = Math.max(insets.bottom, 12) + (joinBarVisible ? 92 : 28) + miniInset;
 
   const offers = home.offers;
   const promotable = useMemo(() => offers.filter((o) => o.canPromote).length, [offers]);
@@ -254,7 +265,7 @@ export default function AffiliateScreen() {
       <View style={s.page}>
         <View style={[s.centre, { paddingTop: headerHeight, paddingHorizontal: 28 }]}>
           <LinearGradient
-            colors={[colors.blue, colors.ai]}
+            colors={gradientFor(colors.blue)}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={s.mark}
@@ -307,16 +318,24 @@ export default function AffiliateScreen() {
           </>
         ) : null}
 
+        {/* Membership levels are bought (offline, confirmed by our team) — the
+            same levels a partner earns on, so link straight to them. */}
+        <Touchable
+          onPress={() => router.push("/membership" as never)}
+          accessibilityLabel="Membership levels and prices"
+          style={[s.memberLink, { borderColor: colors.hairline, backgroundColor: colors.card }]}
+        >
+          <AppIcon name="ribbon-outline" size={16} color={colors.blue} />
+          <Text style={[s.memberLinkText, { color: colors.text }]}>Membership levels & prices</Text>
+          <ArrowRight size={16} color={colors.muted} strokeWidth={2} />
+        </Touchable>
+        <View style={{ height: 14 }} />
+
         {/* ------------------------------------------------ not joined yet -- */}
         {!partner ? (
           <>
             <Animated.View entering={FadeIn.duration(280)}>
-              <LinearGradient
-                colors={[colors.blue, colors.ai]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={s.hero}
-              >
+              <GradientHero tone="mint" radius={26}>
                 <View style={s.heroBadge}>
                   <Sparkles size={13} color={colors.white} strokeWidth={2.2} />
                   <Text style={s.heroBadgeText}>PARTNER PROGRAMME</Text>
@@ -325,11 +344,19 @@ export default function AffiliateScreen() {
                   Get paid for the recommendations you already make.
                 </Text>
                 <Text style={s.heroBody}>
-                  Share a course, an event or a cohort with your own people. When
+                  Share a membership level, a course or an event with your own people. When
                   someone buys through your link, a share of that sale is credited
                   to you and paid out to your bank.
                 </Text>
-              </LinearGradient>
+                <View style={s.heroPerks}>
+                  {["No cost to join", "Paid to your bank", "Live tracking"].map((p) => (
+                    <View key={p} style={s.heroPerk}>
+                      <AppIcon name="checkmark-circle" size={13} color={colors.white} />
+                      <Text style={s.heroPerkText}>{p}</Text>
+                    </View>
+                  ))}
+                </View>
+              </GradientHero>
             </Animated.View>
 
             <View style={{ height: 18 }} />
@@ -431,45 +458,50 @@ export default function AffiliateScreen() {
           <>
             {tab === "offers" ? (
               <>
-                <Card>
-                  <View style={s.codeRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.codeLabel}>Your partner code</Text>
-                      <Text style={s.codeValue} numberOfLines={1} adjustsFontSizeToFit>
-                        {partner.code}
-                      </Text>
-                      <Text style={s.codeHint}>
-                        Every link on this screen already carries it.
-                      </Text>
-                    </View>
+                <Animated.View entering={FadeIn.duration(280)}>
+                  <GradientHero tone="mint" radius={26}>
+                    <Text style={s.balLabel}>Cleared balance</Text>
+                    <Text style={s.balValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatInr(home.balances.approvedInr)}
+                    </Text>
+                    <Text style={s.balSub}>
+                      {formatInr(home.balances.pendingInr)} holding ·{" "}
+                      {formatInr(home.balances.paidInr)} paid out
+                    </Text>
                     <Touchable
-                      style={s.codeCopy}
+                      style={s.codePill}
                       onPress={() => copy(partner.code, "Your partner code is on the clipboard.")}
                       haptics="selection"
                       accessibilityLabel="Copy your partner code"
                     >
-                      <Copy size={18} color={colors.blue} strokeWidth={2.2} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.codePillLabel}>Your partner code</Text>
+                        <Text style={s.codePillValue} numberOfLines={1} adjustsFontSizeToFit>
+                          {partner.code}
+                        </Text>
+                      </View>
+                      <View style={s.codePillBtn}>
+                        <Copy size={15} color={colors.white} strokeWidth={2.4} />
+                        <Text style={s.codePillBtnText}>Copy</Text>
+                      </View>
                     </Touchable>
-                  </View>
-                  <View style={s.tiles}>
-                    <StatTile
-                      label="Clicks"
-                      value={String(stats?.clicksTotal ?? 0)}
-                      hint={`${stats?.clicks30d ?? 0} in 30 days`}
-                    />
-                    <StatTile
-                      label="Live offers"
-                      value={String(promotable)}
-                      tone={colors.green}
-                      hint={`of ${offers.length}`}
-                    />
-                    <StatTile
-                      label="Cleared"
-                      value={formatInr(home.balances.approvedInr)}
-                      tone={colors.green}
-                    />
-                  </View>
-                </Card>
+                    <Text style={s.balHint}>Every link on this screen already carries it.</Text>
+                  </GradientHero>
+                </Animated.View>
+                <View style={s.tiles}>
+                  <PremiumStat
+                    label="Clicks"
+                    value={String(stats?.clicksTotal ?? 0)}
+                    tone="blue"
+                    onPress={() => setTab("earnings")}
+                  />
+                  <PremiumStat label="Last 30 days" value={String(stats?.clicks30d ?? 0)} tone="violet" />
+                  <PremiumStat
+                    label={`Live of ${offers.length}`}
+                    value={String(promotable)}
+                    tone="mint"
+                  />
+                </View>
 
                 <View style={{ height: 20 }} />
                 <SectionHead
@@ -490,21 +522,13 @@ export default function AffiliateScreen() {
 
             {tab === "earnings" ? (
               <>
-                <View style={s.tiles}>
-                  <StatTile
-                    label="Cleared"
-                    value={formatInr(home.balances.approvedInr)}
-                    tone={colors.green}
-                  />
-                  <StatTile
-                    label="Holding"
-                    value={formatInr(home.balances.pendingInr)}
-                    tone={colors.orange}
-                    hint="Inside the refund window"
-                  />
-                  <StatTile label="Paid out" value={formatInr(home.balances.paidInr)} />
-                </View>
-                <View style={{ height: 12 }} />
+                <ProgressTracker
+                  balances={home.balances}
+                  conversions={home.conversions}
+                  offers={offers}
+                  stats={stats}
+                />
+                <View style={{ height: 16 }} />
                 <Note icon="time-outline" tone={colors.muted}>
                   A credit is held until the offer&apos;s refund window closes. Only
                   cleared credit can be drawn.
@@ -622,6 +646,7 @@ function OfferList({
   }
   return (
     <>
+      <LevelCommissionTable offers={offers} />
       {offers.map((offer, i) => (
         <OfferCard
           key={offer.id}
@@ -647,24 +672,33 @@ function OfferList({
 function HowItWorks() {
   const { colors } = useTheme();
   const s = useStyles();
-  const steps = [
+  const steps: {
+    icon: ComponentProps<typeof GradientIcon>["name"];
+    tone: ComponentProps<typeof GradientIcon>["tone"];
+    title: string;
+    body: string;
+  }[] = [
     {
-      icon: <ShieldCheck size={17} color={colors.blue} strokeWidth={2.2} />,
+      icon: "shield-checkmark-outline",
+      tone: "blue",
       title: "Apply once",
       body: "Who you are, where money should go, and how you plan to promote. A person reads it.",
     },
     {
-      icon: <Sparkles size={17} color={colors.ai} strokeWidth={2.2} />,
+      icon: "sparkles-outline",
+      tone: "violet",
       title: "Pick your offers",
       body: "Each offer is approved separately, then you get a tracked link for it.",
     },
     {
-      icon: <Clock size={17} color={colors.orange} strokeWidth={2.2} />,
+      icon: "time-outline",
+      tone: "amber",
       title: "Credit holds, then clears",
       body: "A sale is credited immediately and held until the refund window closes.",
     },
     {
-      icon: <Wallet size={17} color={colors.green} strokeWidth={2.2} />,
+      icon: "wallet-outline",
+      tone: "mint",
       title: "Draw it down",
       body: "Request a payout once cleared credit passes ₹1,000. Tax is deducted before transfer.",
     },
@@ -674,15 +708,19 @@ function HowItWorks() {
       <Text style={s.howTitle}>How it works</Text>
       {steps.map((st, i) => (
         <View key={st.title} style={[s.step, i === steps.length - 1 ? { marginBottom: 0 } : null]}>
-          <View style={s.stepIcon}>{st.icon}</View>
-          <View style={{ flex: 1 }}>
+          <View style={s.stepRail}>
+            <GradientIcon name={st.icon} tone={st.tone} size={36} />
+            {i < steps.length - 1 ? <View style={s.stepLine} /> : null}
+          </View>
+          <View style={{ flex: 1, paddingBottom: 10 }}>
+            <Text style={s.stepNum}>STEP {i + 1}</Text>
             <Text style={s.stepTitle}>{st.title}</Text>
             <Text style={s.stepBody}>{st.body}</Text>
           </View>
         </View>
       ))}
       <View style={{ height: 6 }} />
-      <Pill label="No cost to join" tone={colors.green} icon="checkmark-circle-outline" />
+      <AccentChip label="No cost to join" tone="mint" icon="checkmark-circle" />
     </Card>
   );
 }
@@ -690,6 +728,16 @@ function HowItWorks() {
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
   centre: { flex: 1, alignItems: "center", justifyContent: "center" },
+  memberLink: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  memberLinkText: { flex: 1, fontSize: 14, fontWeight: "700" as const },
 
   mark: {
     width: 76,
@@ -742,15 +790,10 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   howTitle: { color: c.text, fontSize: 16, fontWeight: "800", marginBottom: 14 },
-  step: { flexDirection: "row", gap: 12, alignItems: "flex-start", marginBottom: 14 },
-  stepIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: c.card2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  step: { flexDirection: "row", gap: 12, alignItems: "stretch" },
+  stepRail: { alignItems: "center", width: 36 },
+  stepLine: { flex: 1, width: 2, minHeight: 12, marginVertical: 4, borderRadius: 1, backgroundColor: c.border },
+  stepNum: { color: c.muted3, fontSize: 10, fontWeight: "800", letterSpacing: 0.8, marginBottom: 1 },
   stepTitle: { color: c.text, fontSize: 14, fontWeight: "800" },
   stepBody: { color: c.muted, fontSize: 12.5, lineHeight: 18, marginTop: 3 },
 
@@ -777,7 +820,53 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  tiles: { flexDirection: "row", gap: 10, marginTop: 16 },
+  tiles: { flexDirection: "row", gap: 10, marginTop: 12 },
+  heroPerks: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  heroPerk: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: alpha(c.white, 0.18),
+  },
+  heroPerkText: { color: c.white, fontSize: 11.5, fontWeight: "700" },
+  balLabel: {
+    color: alpha(c.white, 0.85),
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+  },
+  balValue: { color: c.white, fontSize: 38, fontWeight: "800", letterSpacing: -1, marginTop: 4 },
+  balSub: { color: alpha(c.white, 0.88), fontSize: 13, marginTop: 2 },
+  balHint: { color: alpha(c.white, 0.8), fontSize: 11.5, marginTop: 8 },
+  codePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 16,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: alpha(c.white, 0.18),
+    borderWidth: 1,
+    borderColor: alpha(c.white, 0.3),
+  },
+  codePillLabel: { color: alpha(c.white, 0.8), fontSize: 10, fontWeight: "700" },
+  codePillValue: { color: c.white, fontSize: 17, fontWeight: "800", letterSpacing: 1 },
+  codePillBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: alpha("#000000", 0.22),
+  },
+  codePillBtnText: { color: c.white, fontSize: 13, fontWeight: "800" },
 
   joinBar: {
     position: "absolute",

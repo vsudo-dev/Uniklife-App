@@ -1,6 +1,6 @@
 /**
  * Per-account "seen it, never again" flags — the Expo mirror of web
- * `src/lib/user-flags.ts`, backed by the same `user_flags` table
+ * `frontend/src/lib/user-flags.ts`, backed by the same `user_flags` table
  * (migration 0133).
  *
  * Contract: once dismissed, dismissed on every device, forever. Device

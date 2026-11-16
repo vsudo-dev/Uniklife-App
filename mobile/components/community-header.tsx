@@ -64,6 +64,7 @@ import {
   type ClubTabId,
 } from "@/components/community-segment";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { monogram, tileColors } from "@/lib/community-face";
 import { useTheme } from "@/providers/theme-provider";
 import { useGoBack } from "@/providers/back-provider";
 import { onColor } from "@/lib/color";
@@ -76,7 +77,7 @@ import { FONT, LINE, TEXT, TYPE } from "@/lib/design";
 const PAID_INK = "#8A6A1F";
 
 const BAR = 54;
-const COVER = 120;
+const COVER = 148;
 const AV = 72;
 const AV_SMALL = 30;
 const AV_OVERLAP = 28;
@@ -153,7 +154,7 @@ export function CommunityHeader({
   onShare: () => void;
   onMore: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const goBack = useGoBack();
@@ -177,8 +178,12 @@ export function CommunityHeader({
    */
   const ink = onColor(colors.blue);
   const tr = translate ?? ((v: string) => v);
-  /* A club with no cover gets the app's own soft blue wash, not a random hue. */
-  const [c0, c1] = [colors.softBlue, colors.card2];
+  /*
+   * A club with no cover gets its own colour, not a grey box — the same
+   * stable-hue gradient + monogram the hub tiles use, so the club is the same
+   * place on the list and on its own page.
+   */
+  const [c0, c1] = tileColors(name, isDark);
 
   const stackStyle = useAnimatedStyle(() => ({
     transform: [
@@ -271,6 +276,10 @@ export function CommunityHeader({
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
+              <View style={s.coverOrb} />
+              <View style={s.coverMonoWrap} pointerEvents="none">
+                <Text style={s.coverMono}>{monogram(name)}</Text>
+              </View>
             </Animated.View>
           )}
           {/* Grounds the avatar and keeps the back button legible on a bright
@@ -443,6 +452,30 @@ const useStyles = createThemedStyles((c) => ({
   coverWrap: {
     overflow: "hidden" as const,
     backgroundColor: c.card2,
+  },
+  coverOrb: {
+    position: "absolute" as const,
+    top: -70,
+    right: -50,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(255,255,255,0.10)",
+  },
+  coverMonoWrap: {
+    position: "absolute" as const,
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  coverMono: {
+    color: "rgba(255,255,255,0.92)",
+    fontSize: 44,
+    fontWeight: "800" as const,
+    letterSpacing: 2,
   },
   body: {
     paddingHorizontal: 16,

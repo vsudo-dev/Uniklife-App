@@ -1,6 +1,6 @@
 /**
  * Pin a business on the map — the mobile counterpart of the web
- * BusinessLocationPicker (src/components/business/business-location-picker.tsx).
+ * BusinessLocationPicker (frontend/src/components/business/business-location-picker.tsx).
  *
  * Four ways to set the pin, because any one of them can fail in the field:
  *  · GPS ("Use my location") — expo-location, not navigator.geolocation, which

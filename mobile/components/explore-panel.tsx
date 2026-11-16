@@ -1,12 +1,31 @@
 /**
- * Explore — FAANG-grade structured discovery home for Uniklife.
+ * Explore — the front door to everything that is not the feed.
  *
- * Architecture:
- *   1. Greeting + Location + Search Shell
- *   2. Featured card — an upcoming event or a business worth knowing
- *   3. 3×3 Symmetric Service Grid (6 primary by default, smoothly expands to 9, balanced 3 per row)
- *   4. "Happening now" live feed with structured cards and formatted currency (₹)
- *   5. Contextual Next-step Nudge
+ * WHAT IS ON IT, TOP TO BOTTOM
+ *
+ *   1. Greeting, location, search
+ *   2. The service grid — the eight doors, six shown, two behind "all"
+ *   3. One featured item — an upcoming event with its cover, or a business
+ *      worth knowing
+ *   4. "Happening now" — a grouped list, not a stack of cards
+ *   5. Courses, in a horizontal rail
+ *   6. One next-step nudge
+ *
+ * WHY IT GOT QUIETER
+ *
+ * The previous version made every "Happening now" item a three-row card: a
+ * coloured kind pill and a timing line, then the avatar and title, then a gold
+ * value badge and a "View Profile →" that looked like a button inside a card
+ * that was already a button. Four of those in a stack, each saying "GST
+ * Verified" once as its timing and again as its badge, is what a page looks
+ * like when every field on the record has been given its own chrome.
+ *
+ * Now a list item is a list item — mark, title, one meta line, chevron — and
+ * only the featured card carries any weight. One type family throughout
+ * (several labels had been rendering in the system font because they set a
+ * weight without a face), one edge treatment per surface (a hairline border, or
+ * a shadow on the single elevated card, never both), and uppercase eyebrows in
+ * exactly one style.
  */
 import { Image } from "expo-image";
 import type { ComponentProps } from "react";
@@ -29,14 +48,11 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSequence,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  AppIcon,
   MapPin,
   ChevronDown,
   ChevronUp,
@@ -52,7 +68,7 @@ import {
   type ExploreIllustrationId,
 } from "@/components/ui/explore-illustrations";
 import { SpringPress } from "@/components/ui/tint-icon";
-import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
+import { SectionIconTile, exploreHue, type SectionIconId } from "@/components/ui/section-icons";
 import { router } from "expo-router";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { FONT, GAP, LIST, TEXT, TYPE } from "@/lib/design";
@@ -85,6 +101,8 @@ import {
 
 const PAD = 16;
 const GRID_GAP = 10;
+/** Course rail card width; the rail snaps to it. */
+const COURSE_W = 200;
 
 
 type Destination = {
@@ -113,6 +131,14 @@ const ALL_DESTINATIONS: Destination[] = [
     hint: "Meet industry peers & grow",
     illustrationId: "communities",
     iconId: "community",
+  },
+  {
+    id: "channels",
+    href: "/channels",
+    title: "Channels",
+    hint: "Level groups & announcements",
+    illustrationId: "channels",
+    iconId: "channels",
   },
   {
     id: "events",
@@ -274,11 +300,13 @@ function buildLiveItems(
       id: `biz-${b.id}`,
       kind: "business" as const,
       title: b.name,
-      category: b.category || b.industry || "Verified Business",
-      city: b.city || "All India",
-      timing: b.gst ? "GST Verified" : b.verified ? "Verified Supplier" : "Member Business",
-      badge: b.verified ? "Verified Supplier" : "Registered Business",
-      cta: "View Profile",
+      category: b.category || b.industry || "",
+      city: b.city || "",
+      /* One trust word, said once. It used to be the "timing" AND the badge,
+         so every card told you a business was verified twice. */
+      timing: b.gst ? "GST verified" : b.verified ? "Verified" : "",
+      badge: "",
+      cta: "View profile",
       href: `/business/${businessPathSlug(b)}`,
       imageUrl: b.logoUrl,
       illustrationId: "business-live" as const,
@@ -298,11 +326,11 @@ function buildLiveItems(
           id: `evt-${eventPick.id}`,
           kind: "event",
           title: eventPick.title,
-          category: eventPick.mode ? (eventPick.mode === "online" ? "Virtual Meet" : "In-Person Event") : "Business Event",
-          city: eventPick.city || (eventPick.mode === "online" ? "Online" : "Networking"),
+          category: eventPick.mode === "online" ? "Online" : "In person",
+          city: eventPick.city || "",
           timing: eventPick.starts_at ? `${longDate(eventPick.starts_at)} · ${shortTime(eventPick.starts_at)}` : "Upcoming",
-          badge: eventPick.attendee_count ? `${eventPick.attendee_count} attending` : eventPick.mode === "online" ? "Virtual Meet" : "Free Entry",
-          cta: "Join Event",
+          badge: eventPick.attendee_count ? `${eventPick.attendee_count} going` : "",
+          cta: "View event",
           href: eventHref(eventPick),
           imageUrl: eventPick.cover_url,
           illustrationId: "event-live" as const,
@@ -384,7 +412,7 @@ export function ExplorePanel({
     setSearchLoading(true);
     let alive = true;
     const handle = setTimeout(() => {
-      void liveSearch(term, { selfId, limitPerKind: 8 }).then((r) => {
+      void liveSearch(term, { selfId, limitPerKind: 8, communities: surfaces.communities }).then((r) => {
         if (!alive) return;
         setResults(r);
         setSearchLoading(false);
@@ -394,7 +422,7 @@ export function ExplorePanel({
       alive = false;
       clearTimeout(handle);
     };
-  }, [query, selfId]);
+  }, [query, selfId, surfaces.communities]);
 
   useEffect(() => {
     let alive = true;
@@ -419,6 +447,7 @@ export function ExplorePanel({
   const localizedTiles: Destination[] = useMemo(() => {
     return ALL_DESTINATIONS.filter((d) => {
       if (d.id === "learning" && !surfaces.learning) return false;
+      if (d.id === "communities" && !surfaces.communities) return false;
       return true;
     }).map((d) => ({
       ...d,
@@ -468,40 +497,32 @@ export function ExplorePanel({
       contentContainerStyle={{ paddingTop: paddingTop + 4, paddingBottom }}
     >
       <Animated.View entering={FadeInDown.duration(240)} style={s.hero}>
-        <View style={s.heroHeader}>
-          <View style={s.heroCopy}>
-            <Text style={s.heroTitle} numberOfLines={1}>
-              {heroTitle} 👋
-            </Text>
-            <Touchable
-              onPress={() => {
-                if (cityLine) go("/directory");
-                else go(mine ? "/(tabs)/profile" : "/businesses/new");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={
-                locationLabel
-                  ? locationLabel
-                  : t("Set your location")
-              }
-              style={s.locationRow}
-            >
-              <MapPin size={13} color={colors.blue} strokeWidth={2} />
-              <Text style={s.locationText} numberOfLines={1}>
-                {locationLabel || t("Set your location")}
-              </Text>
-              <ChevronDown size={11} color={colors.muted3} strokeWidth={2.4} />
-            </Touchable>
-          </View>
-        </View>
+        <Text style={s.heroTitle} numberOfLines={1}>
+          {heroTitle}
+        </Text>
+        <Touchable
+          onPress={() => {
+            if (cityLine) go("/directory");
+            else go(mine ? "/(tabs)/profile" : "/businesses/new");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={locationLabel || t("Set your location")}
+          style={s.locationPill}
+        >
+          <MapPin size={12} color={colors.blue} strokeWidth={2.2} />
+          <Text style={s.locationText} numberOfLines={1}>
+            {locationLabel || t("Set your location")}
+          </Text>
+          <ChevronDown size={11} color={colors.muted3} strokeWidth={2.4} />
+        </Touchable>
 
         {marketSearch ? (
           <View style={s.searchShell}>
-            <Search size={17} color={colors.muted3} strokeWidth={2} />
+            <Search size={16} color={colors.muted3} strokeWidth={2} />
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder={t("Search businesses, clubs, people or a city...")}
+              placeholder={t("Search businesses, people, events or a city")}
               placeholderTextColor={colors.muted3}
               keyboardAppearance={isDark ? "dark" : "light"}
               style={s.searchInput}
@@ -514,7 +535,7 @@ export function ExplorePanel({
                 accessibilityRole="button"
                 accessibilityLabel={t("Clear search")}
               >
-                <XCircle size={18} color={colors.muted3} strokeWidth={2} />
+                <XCircle size={17} color={colors.muted3} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -531,16 +552,6 @@ export function ExplorePanel({
         />
       ) : (
         <>
-          {/* Featured Opportunity / Active Requirement */}
-          {deskReady && leadItem ? (
-            <Animated.View
-              entering={FadeInDown.delay(30).duration(240)}
-              style={s.leadWrap}
-            >
-              <LeadCard item={leadItem} onOpen={() => go(leadItem.href)} />
-            </Animated.View>
-          ) : null}
-
           {/* 3×3 Symmetric Service Tiles Grid */}
           <Animated.View
             entering={FadeInDown.delay(40).duration(240)}
@@ -571,7 +582,7 @@ export function ExplorePanel({
                 accessibilityLabel={showMore ? t("Show less") : t("Explore all services")}
               >
                 <Text style={s.moreToggleText}>
-                  {showMore ? t("Show less") : t("Explore all 9 services")}
+                  {showMore ? t("Show less") : `${t("Explore all")} ${localizedTiles.length} ${t("services")}`}
                 </Text>
                 {showMore ? (
                   <ChevronUp size={13} color={colors.muted} strokeWidth={2.4} />
@@ -582,61 +593,49 @@ export function ExplorePanel({
             ) : null}
           </Animated.View>
 
-          {/* Live Opportunities Feed */}
-          {deskReady && stripItems.length > 0 ? (
-            <Animated.View
-              entering={FadeInDown.delay(110).duration(240)}
-              style={s.liveSection}
-            >
-              <View style={s.liveHead}>
-                <Text style={s.sectionTitle}>{t("Happening now")}</Text>
-                <Touchable
-                  onPress={() => go("/directory")}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("See all")}
-                  style={s.seeAll}
-                  hitSlop={8}
-                >
-                  <Text style={s.seeAllText}>{t("See All")}</Text>
-                  <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                </Touchable>
-              </View>
+          {/* One thing worth your attention, then the rest as a list. */}
+          {deskReady && leadItem ? (
+            <Animated.View entering={FadeInDown.delay(80).duration(240)} style={s.section}>
+              <FeaturedCard item={leadItem} onOpen={() => go(leadItem.href)} />
+            </Animated.View>
+          ) : null}
 
-              <View style={s.liveStack}>
-                {stripItems.map((item) => (
-                  <LiveRow key={item.id} item={item} onOpen={() => go(item.href)} />
+          {deskReady && stripItems.length > 0 ? (
+            <Animated.View entering={FadeInDown.delay(110).duration(240)} style={s.section}>
+              <SectionHeader
+                title={t("Happening now")}
+                actionLabel={t("See all")}
+                onAction={() => go("/directory")}
+              />
+              <View style={s.listCard}>
+                {stripItems.map((item, i) => (
+                  <LiveListRow
+                    key={item.id}
+                    item={item}
+                    last={i === stripItems.length - 1}
+                    onOpen={() => go(item.href)}
+                  />
                 ))}
               </View>
             </Animated.View>
           ) : null}
 
-          {/* LMS Learning Courses Section */}
           {deskReady && courses.length > 0 ? (
-            <Animated.View
-              entering={FadeInDown.delay(125).duration(240)}
-              style={s.learningSection}
-            >
-              <View style={s.learningHead}>
-                <View style={s.learningTitleWrap}>
-                  <Text style={s.sectionTitle}>{t("Learn & Grow")}</Text>
-                  <Text style={s.learningSub}>{t("Practical business courses & skills")}</Text>
-                </View>
-                <Touchable
-                  onPress={() => go("/learning")}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("See all courses")}
-                  style={s.seeAll}
-                  hitSlop={8}
-                >
-                  <Text style={s.seeAllText}>{t("See All")}</Text>
-                  <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
-                </Touchable>
+            <Animated.View entering={FadeInDown.delay(125).duration(240)} style={s.railSection}>
+              <View style={s.railHead}>
+                <SectionHeader
+                  title={t("Learn & grow")}
+                  actionLabel={t("See all")}
+                  onAction={() => go("/learning")}
+                />
               </View>
-
               <Animated.ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.coursesScroll}
+                decelerationRate="fast"
+                snapToInterval={COURSE_W + GRID_GAP}
+                snapToAlignment="start"
               >
                 {courses.map((course) => (
                   <CourseCard
@@ -649,24 +648,21 @@ export function ExplorePanel({
             </Animated.View>
           ) : null}
 
-          {/* Next-Step Action Nudge */}
           {nudge ? (
-            <Animated.View
-              entering={FadeInDown.delay(140).duration(240)}
-              style={s.nudgeWrap}
-            >
+            <Animated.View entering={FadeInDown.delay(140).duration(240)} style={s.nudgeWrap}>
               <SpringPress
                 onPress={() => go(nudge.href)}
                 scaleTo={0.985}
                 style={s.nudge}
                 accessibilityLabel={`${t(nudge.title)}. ${t(nudge.hint)}`}
               >
-                <View style={s.nudgeIcon}>
-                  <ArrowRight size={16} color={colors.white} strokeWidth={2.4} />
-                </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.nudgeTitle}>{t(nudge.title)}</Text>
-                  <Text style={s.nudgeHint}>{t(nudge.hint)}</Text>
+                  <Text style={s.eyebrow}>{t("Next step")}</Text>
+                  <Text style={s.nudgeTitle} numberOfLines={1}>{t(nudge.title)}</Text>
+                  <Text style={s.nudgeHint} numberOfLines={2}>{t(nudge.hint)}</Text>
+                </View>
+                <View style={s.nudgeArrow}>
+                  <ArrowRight size={15} color={colors.white} strokeWidth={2.4} />
                 </View>
               </SpringPress>
             </Animated.View>
@@ -677,9 +673,52 @@ export function ExplorePanel({
   );
 }
 
-const TILE_SPRING = { damping: 16, stiffness: 420, mass: 0.45 };
-const ICON_SPRING = { damping: 12, stiffness: 380, mass: 0.4 };
+const TILE_SPRING = { damping: 18, stiffness: 400, mass: 0.5 };
 
+/** Title on the left, one optional text action on the right. Every section
+    uses this, so no section can grow a subtitle the others do not have. */
+function SectionHeader({
+  title,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  const s = useStyles();
+  const { colors } = useTheme();
+  return (
+    <View style={s.sectionHead}>
+      <View style={s.sectionTitleRow}>
+        <View style={[s.sectionAccent, { backgroundColor: colors.blue }]} />
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      {actionLabel && onAction ? (
+        <Touchable
+          onPress={onAction}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          style={s.seeAll}
+          hitSlop={8}
+        >
+          <Text style={s.seeAllText}>{actionLabel}</Text>
+          <ChevronRight size={14} color={colors.blue} strokeWidth={2.4} />
+        </Touchable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A door out of Explore.
+ *
+ * One spring on one value. The previous press ran a scale on the tile plus a
+ * squash-then-bounce sequence on the icon, three shared values per tile with
+ * eight tiles on screen — and the bounce on a 52px icon read as a stutter more
+ * often than as delight. The tint change on press-in is what tells the finger
+ * it landed.
+ */
 function CategoryTile({
   tile,
   width,
@@ -692,43 +731,20 @@ function CategoryTile({
   onPress: () => void;
 }) {
   const s = useStyles();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const reduced = useReducedMotion();
   const [held, setHeld] = useState(false);
   const scale = useSharedValue(1);
-  const iconScale = useSharedValue(1);
-  const iconY = useSharedValue(0);
-
-  const tileMotion = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-  const iconMotion = useAnimatedStyle(() => ({
-    transform: [{ translateY: iconY.value }, { scale: iconScale.value }],
-  }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const down = () => {
-    haptic("medium");
+    haptic("selection");
     setHeld(true);
-    if (reduced) {
-      scale.value = 0.96;
-      return;
-    }
-    scale.value = withSpring(0.92, TILE_SPRING);
-    iconScale.value = withSequence(
-      withTiming(0.86, { duration: 70 }),
-      withSpring(1.1, ICON_SPRING),
-    );
-    iconY.value = withSequence(
-      withTiming(4, { duration: 70 }),
-      withSpring(-3, ICON_SPRING),
-    );
+    scale.value = reduced ? 0.97 : withSpring(0.95, TILE_SPRING);
   };
-
   const up = () => {
     setHeld(false);
     scale.value = withSpring(1, TILE_SPRING);
-    iconScale.value = withSpring(1, TILE_SPRING);
-    iconY.value = withSpring(0, TILE_SPRING);
   };
 
   return (
@@ -741,16 +757,9 @@ function CategoryTile({
       android_ripple={null}
       style={{ width, height }}
     >
-      <Animated.View
-        style={[
-          s.tile,
-          { width, height, backgroundColor: colors.card },
-          tileMotion,
-        ]}
-      >
-        <Animated.View style={[s.tileIconWrap, iconMotion]}>
-          <SectionIconTile id={tile.iconId} size={52} radius={16} pressed={held} />
-        </Animated.View>
+      <Animated.View style={[s.tile, { width, height }, motion]}>
+        <View pointerEvents="none" style={[s.tileWash, { backgroundColor: exploreHue(tile.iconId, colors.card, isDark).well }]} />
+        <SectionIconTile id={tile.iconId} size={52} radius={17} pressed={held} variant="gradient" />
         <Text style={s.tileLabel} numberOfLines={1}>
           {tile.title}
         </Text>
@@ -782,155 +791,116 @@ function LiveMark({ item, size }: { item: LiveItem; size: number }) {
   );
 }
 
+/** "GST verified · Textiles · Surat" — the facts, once, in one line. */
+function metaLine(item: LiveItem): string {
+  return [item.timing, item.category, item.city].filter(Boolean).join(" · ");
+}
+
 /**
- * Featured Opportunity / Active Requirement Lead Card.
+ * The one card on the page that carries weight.
+ *
+ * An event with a cover gets the cover, because a photo of the venue is the
+ * most honest thing the page can show about it. Everything else is a row with
+ * a mark — never a cropped business logo stretched into a banner.
  */
-function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
+function FeaturedCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
   const { colors } = useTheme();
   const s = useStyles();
-
-  const kindTag =
-    item.kind === "business"
-      ? { label: "FEATURED BUSINESS", color: colors.blue, bg: colors.blueSoft, icon: "business" as const }
-      : { label: "UPCOMING EVENT", color: colors.gold, bg: colors.softGold, icon: "calendar" as const };
+  const t = useT();
+  const cover = item.kind === "event" && item.imageUrl ? item.imageUrl : null;
+  const kindLabel = item.kind === "event" ? t("Upcoming event") : t("Business to know");
 
   return (
     <SpringPress
       onPress={onOpen}
       scaleTo={0.985}
-      style={s.lead}
-      accessibilityLabel={`${kindTag.label}: ${item.title}. ${item.city}. ${item.badge}`}
+      style={s.featured}
+      accessibilityLabel={`${kindLabel}: ${item.title}. ${metaLine(item)}`}
     >
-      <View style={s.leadTop}>
-        <View style={[s.leadBadge, { backgroundColor: kindTag.bg }]}>
-          <View style={[s.leadDot, { backgroundColor: kindTag.color }]} />
-          <Text style={[s.leadBadgeText, { color: kindTag.color }]}>{kindTag.label}</Text>
-        </View>
-        <Text style={s.leadWhen} numberOfLines={1}>
-          {item.timing}
-        </Text>
-      </View>
-
-      <View style={s.leadBody}>
-        <LiveMark item={item} size={48} />
-        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-          <Text style={s.leadTitle} numberOfLines={2}>
-            {item.title}
-          </Text>
-          <View style={s.leadMetaRow}>
-            {item.city ? (
-              <View style={s.leadMetaItem}>
-                <MapPin size={11} color={colors.muted3} strokeWidth={2} />
-                <Text style={s.leadMetaText} numberOfLines={1}>
-                  {item.city}
-                </Text>
-              </View>
-            ) : null}
-            {item.category ? (
-              <View style={s.leadMetaItem}>
-                <Text style={s.leadMetaDot}>·</Text>
-                <Text style={s.leadMetaText} numberOfLines={1}>
-                  {item.category}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </View>
-
-      <View style={s.leadFooter}>
-        <View style={[s.budgetPill, { backgroundColor: colors.softGold }]}>
-          <Text style={s.budgetText}>{item.badge}</Text>
-        </View>
-
-        <View style={s.leadActions}>
-          <View style={[s.leadPrimary, { backgroundColor: colors.blue }]}>
-            <Text style={s.leadPrimaryText} numberOfLines={1}>
-              {item.cta}
+      {cover ? (
+        <View style={s.featuredCover}>
+          <Image
+            source={{ uri: cover }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={160}
+            cachePolicy="memory-disk"
+            recyclingKey={cover}
+          />
+          <LinearGradient
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.62)"]}
+            locations={[0.35, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={s.featuredCoverText}>
+            <Text style={s.featuredCoverEyebrow}>{kindLabel}</Text>
+            <Text style={s.featuredCoverTitle} numberOfLines={2}>
+              {item.title}
             </Text>
-            <ArrowRight size={13} color="#FFF" strokeWidth={2.4} style={{ marginLeft: 4 }} />
           </View>
         </View>
+      ) : null}
+
+      <View style={s.featuredBody}>
+        {!cover ? <LiveMark item={item} size={46} /> : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {!cover ? (
+            <>
+              <Text style={s.eyebrow}>{kindLabel}</Text>
+              <Text style={s.featuredTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+            </>
+          ) : null}
+          <Text style={s.metaText} numberOfLines={1}>
+            {metaLine(item) || (item.kind === "event" ? t("Upcoming") : t("Member business"))}
+            {item.badge ? `  ·  ${item.badge}` : ""}
+          </Text>
+        </View>
+        <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
       </View>
     </SpringPress>
   );
 }
 
-/**
- * Structured Live Opportunity Card for "Happening now".
- */
-function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
+/** A row in "Happening now". A list item, so it looks like one. */
+function LiveListRow({
+  item,
+  last,
+  onOpen,
+}: {
+  item: LiveItem;
+  last: boolean;
+  onOpen: () => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
-
-  const kindTag =
-    item.kind === "business"
-      ? { label: "BUSINESS", color: colors.blue, bg: colors.blueSoft, icon: "business" as const }
-      : { label: "EVENT", color: colors.gold, bg: colors.softGold, icon: "calendar" as const };
-
   return (
     <SpringPress
       onPress={onOpen}
       scaleTo={0.985}
-      style={s.liveCard}
-      accessibilityLabel={`${kindTag.label}: ${item.title}. ${item.city}. ${item.badge}`}
+      hapticKind="selection"
+      style={s.rowPress}
+      accessibilityLabel={`${item.title}. ${metaLine(item)}`}
     >
-      {/* 1. Header Bar: Tag & Timing */}
-      <View style={s.liveCardHeader}>
-        <View style={[s.liveKindPill, { backgroundColor: kindTag.bg }]}>
-          <AppIcon name={kindTag.icon} size={11} color={kindTag.color} strokeWidth={2.2} />
-          <Text style={[s.liveKindText, { color: kindTag.color }]}>
-            {kindTag.label}
-          </Text>
-        </View>
-        <Text style={s.liveTimingText} numberOfLines={1}>
-          {item.timing}
-        </Text>
-      </View>
-
-      {/* 2. Main Content Body: Avatar/Icon + Title + Category + City */}
-      <View style={s.liveCardBody}>
-        <View style={s.liveCardAvatarWrap}>
-          <LiveMark item={item} size={44} />
-        </View>
-
-        <View style={s.liveCardInfo}>
-          <Text style={s.liveCardTitle} numberOfLines={2}>
+      <View style={[s.row, !last && s.rowBorder]}>
+        <LiveMark item={item} size={40} />
+        <View style={s.rowBody}>
+          <Text style={s.rowTitle} numberOfLines={1}>
             {item.title}
           </Text>
-          <View style={s.liveCardMetaRow}>
-            {item.city ? (
-              <View style={s.liveCardMetaItem}>
-                <MapPin size={11} color={colors.muted3} strokeWidth={2} />
-                <Text style={s.liveCardMetaText} numberOfLines={1}>
-                  {item.city}
-                </Text>
-              </View>
-            ) : null}
-            {item.category ? (
-              <View style={s.liveCardMetaItem}>
-                <Text style={s.liveCardDot}>·</Text>
-                <Text style={s.liveCardMetaText} numberOfLines={1}>
-                  {item.category}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          {metaLine(item) ? (
+            <Text style={s.rowHint} numberOfLines={1}>
+              {metaLine(item)}
+            </Text>
+          ) : null}
         </View>
-      </View>
-
-      {/* 3. Footer: Value Metric Badge + Action Button */}
-      <View style={s.liveCardFooter}>
-        <View style={[s.liveValueBadge, { backgroundColor: colors.softGold }]}>
-          <Text style={s.liveValueText} numberOfLines={1}>
+        {item.badge ? (
+          <Text style={s.rowTrail} numberOfLines={1}>
             {item.badge}
           </Text>
-        </View>
-
-        <View style={s.liveCtaBtn}>
-          <Text style={s.liveCtaText}>{item.cta}</Text>
-          <ArrowRight size={12} color={colors.blue} strokeWidth={2.4} />
-        </View>
+        ) : null}
+        <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
       </View>
     </SpringPress>
   );
@@ -995,26 +965,24 @@ function CourseCard({
 
       <View style={s.courseBody}>
         {course.category ? (
-          <Text style={s.courseCategory} numberOfLines={1}>
-            {course.category.toUpperCase()}
+          <Text style={s.eyebrow} numberOfLines={1}>
+            {course.category}
           </Text>
         ) : null}
         <Text style={s.courseTitle} numberOfLines={2}>
           {course.title}
         </Text>
-        <Text style={s.courseMentor} numberOfLines={1}>
-          {course.mentorName ? `by ${course.mentorName}` : "Uniklife Academy"}
+        {/* One line, not a bordered footer that was empty for most courses. */}
+        <Text style={s.metaText} numberOfLines={1}>
+          {[
+            course.mentorName ? `by ${course.mentorName}` : "Uniklife Academy",
+            course.learnerCount
+              ? `${course.learnerCount > 999 ? `${(course.learnerCount / 1000).toFixed(1)}k` : course.learnerCount} learners`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </Text>
-        <View style={s.courseFooter}>
-          {course.learnerCount ? (
-            <Text style={s.courseLearners}>
-              {course.learnerCount > 999
-                ? `${(course.learnerCount / 1000).toFixed(1)}k`
-                : course.learnerCount}{" "}
-              learners
-            </Text>
-          ) : null}
-        </View>
       </View>
     </SpringPress>
   );
@@ -1188,60 +1156,74 @@ function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
 }
 
 const useStyles = createThemedStyles((c) => ({
+  /* One uppercase label style for the whole page. Face set explicitly: a
+     weight alone falls back to the system font, which is how half the pills
+     on this screen had been rendering outside Inter. */
+  eyebrow: {
+    fontSize: 10.5,
+    lineHeight: 14,
+    fontFamily: FONT.semibold,
+    letterSpacing: 0.7,
+    textTransform: "uppercase" as const,
+    color: c.muted3,
+  },
+  /* The one-line facts under a title. */
+  metaText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: FONT.regular,
+    color: c.muted,
+    marginTop: 3,
+  },
+
   hero: {
     paddingHorizontal: PAD,
-    paddingTop: 2,
-    paddingBottom: 4,
-  },
-  heroHeader: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-  },
-  heroCopy: {
-    flex: 1,
-    minWidth: 0,
+    paddingTop: 4,
+    paddingBottom: 2,
   },
   heroTitle: {
-    fontSize: 20,
-    lineHeight: 25,
+    fontSize: 22,
+    lineHeight: 28,
     fontFamily: FONT.bold,
     color: c.text,
     letterSpacing: -0.5,
   },
-  locationRow: {
-    marginTop: 3,
+  locationPill: {
+    marginTop: 6,
+    alignSelf: "flex-start" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 3,
-    alignSelf: "flex-start" as const,
+    gap: 4,
+    paddingLeft: 8,
+    paddingRight: 7,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: c.card2,
   },
   locationText: {
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 16,
     fontFamily: FONT.medium,
-    color: c.muted,
-    maxWidth: 220,
+    color: c.text,
+    maxWidth: 200,
   },
   searchShell: {
     marginTop: 12,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 9,
-    minHeight: 46,
-    paddingHorizontal: 14,
-    borderRadius: 14,
+    minHeight: 44,
+    paddingHorizontal: 13,
+    borderRadius: 13,
     borderCurve: "continuous" as const,
     backgroundColor: c.inputBg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
   },
   searchInput: {
     ...TEXT.body,
     flex: 1,
     fontSize: 13.5,
     color: c.text,
-    paddingVertical: 10,
+    paddingVertical: 9,
   },
 
   gridSection: {
@@ -1253,31 +1235,45 @@ const useStyles = createThemedStyles((c) => ({
     flexWrap: "wrap" as const,
     gap: GRID_GAP,
   },
+  tileWash: {
+    position: "absolute" as const,
+    top: -30,
+    right: -30,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+  },
+  sectionTitleRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    flexShrink: 1,
+  },
+  sectionAccent: {
+    width: 4,
+    height: 16,
+    borderRadius: 2,
+  },
   tile: {
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingTop: 14,
+    paddingBottom: 11,
     paddingHorizontal: 4,
+    overflow: "hidden" as const,
     borderRadius: 22,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     alignItems: "center" as const,
-    justifyContent: "flex-start" as const,
-    gap: 8,
+    justifyContent: "center" as const,
+    gap: 9,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.hairline,
-  },
-  tileIconWrap: {
-    width: 58,
-    height: 58,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
   },
   tileLabel: {
     fontSize: 12.5,
     lineHeight: 16,
     fontFamily: FONT.semibold,
     color: c.text,
-    letterSpacing: -0.15,
+    letterSpacing: -0.1,
     textAlign: "center" as const,
     paddingHorizontal: 2,
   },
@@ -1286,320 +1282,104 @@ const useStyles = createThemedStyles((c) => ({
     alignSelf: "center" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
+    gap: 3,
     paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: c.card2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    paddingHorizontal: 10,
   },
   moreToggleText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontFamily: FONT.medium,
     color: c.muted,
   },
 
-  leadWrap: {
-    marginTop: 12,
-    paddingHorizontal: PAD,
-  },
-  lead: {
-    padding: 14,
+  featured: {
     borderRadius: 18,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
-    borderWidth: 1,
-    borderColor: c.border,
-    boxShadow: shadow(0, 6, 16, "#000", 0.04),
+    overflow: "hidden" as const,
+    /* The single elevated surface on the page: a shadow and no border. Every
+       other card is a hairline border and no shadow. */
+    boxShadow: shadow(0, 6, 18, "#000", 0.06),
   },
-  leadTop: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
+  featuredCover: {
+    height: 150,
+    backgroundColor: c.card2,
+    justifyContent: "flex-end" as const,
   },
-  leadBadge: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderCurve: "continuous" as const,
+  featuredCoverText: {
+    padding: 14,
+    gap: 3,
   },
-  leadDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  leadBadgeText: {
-    fontSize: 10,
-    fontWeight: "700" as const,
-    letterSpacing: 0.5,
+  featuredCoverEyebrow: {
+    fontSize: 10.5,
+    lineHeight: 14,
+    fontFamily: FONT.semibold,
+    letterSpacing: 0.7,
     textTransform: "uppercase" as const,
+    color: "rgba(255,255,255,0.82)",
   },
-  leadWhen: {
-    fontSize: 12,
-    fontFamily: FONT.medium,
-    color: c.muted3,
+  featuredCoverTitle: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontFamily: FONT.semibold,
+    color: "#FFFFFF",
+    letterSpacing: -0.3,
   },
-  leadBody: {
+  featuredBody: {
     flexDirection: "row" as const,
-    gap: 12,
-    marginTop: 10,
     alignItems: "center" as const,
+    gap: 12,
+    padding: 14,
   },
-  leadAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-  },
-  leadTitle: {
-    fontSize: 14.5,
+  featuredTitle: {
+    fontSize: 15,
     lineHeight: 20,
     fontFamily: FONT.semibold,
     color: c.text,
     letterSpacing: -0.2,
-  },
-  leadMetaRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
     marginTop: 2,
-  },
-  leadMetaItem: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
-  },
-  leadMetaText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: FONT.regular,
-    color: c.muted,
-  },
-  leadMetaDot: {
-    fontSize: 12,
-    color: c.muted3,
-    marginHorizontal: 2,
-  },
-  leadFooter: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-  },
-  budgetPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderCurve: "continuous" as const,
-  },
-  budgetText: {
-    fontSize: 12.5,
-    fontFamily: FONT.bold,
-    color: c.blue,
-    letterSpacing: -0.1,
-  },
-  leadActions: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-  },
-  leadPrimary: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    height: 34,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderCurve: "continuous" as const,
-  },
-  leadPrimaryText: {
-    fontSize: 12.5,
-    fontWeight: "600" as const,
-    color: "#FFF",
-  },
-
-  liveSection: {
-    marginTop: 18,
-    paddingHorizontal: PAD,
-  },
-  liveHead: {
-    marginBottom: 10,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
   },
   seeAll: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 3,
+    gap: 1,
   },
   seeAllText: {
     fontSize: 12.5,
-    fontFamily: FONT.semibold,
+    fontFamily: FONT.medium,
     color: c.blue,
   },
-  liveStack: {
-    gap: 10,
-  },
-  liveCard: {
-    padding: 14,
-    borderRadius: 18,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: 1,
-    borderColor: c.border,
-    gap: 10,
-    boxShadow: shadow(0, 2, 8, "#000", 0.03),
-  },
-  liveCardHeader: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-  },
-  liveKindPill: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 6,
-    borderCurve: "continuous" as const,
-  },
-  liveKindText: {
-    fontSize: 10.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-  },
-  liveTimingText: {
+  rowTrail: {
     fontSize: 11.5,
-    fontFamily: FONT.regular,
+    fontFamily: FONT.medium,
     color: c.muted3,
-  },
-  liveCardBody: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-  },
-  liveCardAvatarWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-    backgroundColor: c.card2,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  liveCardAvatar: {
-    width: "100%",
-    height: "100%",
-  },
-  liveCardInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  liveCardTitle: {
-    fontSize: 14,
-    lineHeight: 19,
-    fontFamily: FONT.semibold,
-    color: c.text,
-    letterSpacing: -0.15,
-  },
-  liveCardMetaRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 2,
-  },
-  liveCardMetaItem: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
-  },
-  liveCardMetaText: {
-    fontSize: 11.5,
-    fontFamily: FONT.regular,
-    color: c.muted3,
-  },
-  liveCardDot: {
-    fontSize: 11.5,
-    color: c.muted3,
-    marginHorizontal: 2,
-  },
-  liveCardFooter: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    marginTop: 2,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-  },
-  liveValueBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderCurve: "continuous" as const,
-  },
-  liveValueText: {
-    fontSize: 12,
-    fontFamily: FONT.bold,
-    color: c.blue,
-  },
-  liveCtaBtn: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-  },
-  liveCtaText: {
-    fontSize: 12.5,
-    fontFamily: FONT.semibold,
-    color: c.blue,
+    maxWidth: 88,
   },
 
-  /* LMS Courses Section */
-  learningSection: {
-    marginTop: 22,
-    paddingLeft: PAD,
+  /* Horizontal rails: the header is inset, the scroller bleeds to the edge. */
+  railSection: {
+    marginTop: GAP.section,
   },
-  learningHead: {
-    marginBottom: 12,
-    paddingRight: PAD,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-  },
-  learningTitleWrap: {
-    gap: 2,
-  },
-  learningSub: {
-    fontSize: 12,
-    color: c.muted,
-    fontFamily: FONT.regular,
+  railHead: {
+    paddingHorizontal: PAD,
   },
   coursesScroll: {
-    gap: 12,
-    paddingRight: PAD,
-    paddingBottom: 4,
+    gap: GRID_GAP,
+    paddingHorizontal: PAD,
+    paddingBottom: 2,
   },
   courseCard: {
-    width: 220,
-    borderRadius: 18,
+    width: COURSE_W,
+    borderRadius: 16,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
-    borderWidth: 1,
-    borderColor: c.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
     overflow: "hidden" as const,
-    boxShadow: shadow(0, 3, 10, "#000", 0.04),
   },
   courseCoverWrap: {
     width: "100%",
-    height: 110,
+    height: 104,
     position: "relative" as const,
     backgroundColor: c.card2,
   },
@@ -1643,23 +1423,17 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 3,
     borderRadius: 6,
     borderCurve: "continuous" as const,
-    boxShadow: shadow(0, 1, 4, "#000", 0.1),
   },
   coursePlanText: {
     fontSize: 10,
-    fontWeight: "800" as const,
-    letterSpacing: 0.3,
+    lineHeight: 13,
+    fontFamily: FONT.semibold,
+    letterSpacing: 0.5,
     textTransform: "uppercase" as const,
   },
   courseBody: {
     padding: 12,
-    gap: 3,
-  },
-  courseCategory: {
-    fontSize: 9.5,
-    fontWeight: "800" as const,
-    letterSpacing: 0.5,
-    color: c.muted,
+    gap: 2,
   },
   courseTitle: {
     fontSize: 13.5,
@@ -1669,63 +1443,31 @@ const useStyles = createThemedStyles((c) => ({
     letterSpacing: -0.15,
     minHeight: 36,
   },
-  courseMentor: {
-    fontSize: 11.5,
-    fontFamily: FONT.regular,
-    color: c.muted,
-    marginTop: 2,
-  },
-  courseFooter: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-  },
-  courseRatingRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
-  },
-  courseRatingText: {
-    fontSize: 11.5,
-    fontFamily: FONT.bold,
-    color: c.text,
-  },
-  courseLearners: {
-    fontSize: 11,
-    fontFamily: FONT.regular,
-    color: c.muted3,
-  },
 
   section: {
     marginTop: GAP.section,
     paddingHorizontal: PAD,
   },
   sectionHead: {
-    marginBottom: GAP.label,
-    gap: 2,
+    marginBottom: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
   },
   sectionTitle: {
     fontSize: 16,
     lineHeight: 21,
-    fontFamily: FONT.bold,
+    fontFamily: FONT.semibold,
     color: c.text,
     letterSpacing: -0.3,
   },
-  sectionSub: {
-    ...TEXT.body,
-    color: c.muted,
-  },
   listCard: {
     backgroundColor: c.card,
-    borderRadius: 18,
+    borderRadius: 16,
     borderCurve: "continuous" as const,
     overflow: "hidden" as const,
-    borderWidth: 1,
-    borderColor: c.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
   searchGroup: { marginBottom: GAP.label },
   searchGroupLabel: {
@@ -1755,12 +1497,12 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: LIST.iconGap,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 64,
+    paddingVertical: 11,
+    minHeight: 62,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
+    borderBottomColor: c.hairline,
   },
   rowBody: { flex: 1, minWidth: 0 },
   rowTitle: {
@@ -1782,20 +1524,10 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 24,
     gap: 4,
     backgroundColor: c.card,
-    borderRadius: 18,
-    borderCurve: "continuous" as const,
-    borderWidth: 1,
-    borderColor: c.border,
-  },
-  emptyIcon: {
-    width: 50,
-    height: 50,
     borderRadius: 16,
     borderCurve: "continuous" as const,
-    backgroundColor: c.inputBg,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
   emptyTitle: {
     ...TEXT.emphasis,
@@ -1806,22 +1538,9 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted,
     textAlign: "center" as const,
   },
-  emptyBtn: {
-    marginTop: GAP.label,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: c.softMint,
-  },
-  emptyBtnText: {
-    ...TEXT.rowTitle,
-    fontSize: 13,
-    color: c.green,
-    paddingHorizontal: 4,
-  },
 
   nudgeWrap: {
-    marginTop: 16,
+    marginTop: GAP.section,
     marginHorizontal: PAD,
     marginBottom: 8,
   },
@@ -1830,29 +1549,32 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 12,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 16,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
-    borderWidth: 1,
-    borderColor: c.border,
-    boxShadow: shadow(0, 4, 12, "#000", 0.04),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.hairline,
   },
-  nudgeIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  nudgeArrow: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     backgroundColor: c.blue,
   },
   nudgeTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
+    lineHeight: 19,
     fontFamily: FONT.semibold,
     color: c.text,
+    letterSpacing: -0.15,
+    marginTop: 2,
   },
   nudgeHint: {
     fontSize: 12,
     lineHeight: 16,
+    fontFamily: FONT.regular,
     marginTop: 1,
     color: c.muted,
   },

@@ -17,6 +17,7 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  cancelAnimation,
 } from "react-native-reanimated";
 import { mix } from "@/lib/color";
 import { useTheme } from "@/providers/theme-provider";
@@ -65,6 +66,7 @@ export function Skeleton({
       -1,
       true,
     );
+    return () => cancelAnimation(pulse);
   }, [pulse, reduce]);
 
   const base = colors.card2;

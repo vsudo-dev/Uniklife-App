@@ -8,9 +8,20 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  Easing,
+  FadeOut,
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withTiming,
+  type EntryAnimationsValues,
+  type SharedValue,
 } from "react-native-reanimated";
+import { ArrowUp } from "@/components/ui/app-icon";
 import {
   Calendar,
   Image as Image2,
@@ -23,8 +34,8 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
+import { dismissReactionTrays } from "@/components/reaction-tray";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
-import { FreeAccessBanner } from "@/components/free-access-banner";
 import { PromoBanner } from "@/components/promo-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
@@ -37,6 +48,7 @@ import {
 } from "@/components/feed-filter-sheet";
 import type { HomePane } from "@/components/home-segment";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import { useSystemUI } from "@/providers/system-ui-provider";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
@@ -53,6 +65,7 @@ import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
 import { key, peek, put } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import type { FeedEvent, FeedPost } from "@/lib/types";
+import { useMiniPlayerInset } from "@/components/lms-mini-player";
 
 /** Open create tab with post type / media intent pre-selected. */
 function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" }) {
@@ -73,6 +86,7 @@ export default function Home() {
   const surfaces = useSurfaces();
 
   const insets = useSafeAreaInsets();
+  const miniInset = useMiniPlayerInset();
   const scrollY = useSharedValue(0);
   const paneProgress = useSharedValue(0);
   const headerH = xTopBarHeight(insets.top);
@@ -476,6 +490,44 @@ export default function Home() {
     [pane, barHidden, prevY, scrollY, sysScrollY, feedY, exploreY, activePane],
   );
 
+  /**
+   * "New posts" pill. A background refresh (focus, TTL) can land posts the
+   * reader has not seen while they are deep in the feed; instead of yanking the
+   * list, a pill slides in under the header and jumps to the top on tap — the
+   * X / Threads pattern. Seeded silently on the first payload; hides itself once
+   * the reader is back near the top.
+   */
+  const listRef = useAnimatedRef<Animated.FlatList<FeedPost>>();
+  const knownIds = useRef<Set<string> | null>(null);
+  const [newCount, setNewCount] = useState(0);
+  useEffect(() => {
+    if (!posts.length) return;
+    if (!knownIds.current) {
+      knownIds.current = new Set(posts.map((p) => p.id));
+      return;
+    }
+    let fresh = 0;
+    for (const p of posts) {
+      if (!knownIds.current.has(p.id)) {
+        knownIds.current.add(p.id);
+        fresh += 1;
+      }
+    }
+    if (fresh > 0 && feedY.value > 600) setNewCount((n) => n + fresh);
+  }, [posts, feedY]);
+  useAnimatedReaction(
+    () => feedY.value < 120,
+    (nearTop, was) => {
+      if (nearTop && was === false) runOnJS(setNewCount)(0);
+    },
+  );
+  const jumpToTop = useCallback(() => {
+    haptic("light");
+    setNewCount(0);
+    barHidden.value = 0;
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, [barHidden, listRef]);
+
   return (
     <View style={styles.page}>
       <PanePager
@@ -483,13 +535,17 @@ export default function Home() {
         onIndexChange={(i) => switchPane(i === 0 ? "feed" : "explore")}
         progress={paneProgress}
         onOverscroll={(dir) => {
-          if (dir === 1) {
+          // Communities is surface-gated off for now — see lib/surfaces.ts.
+          // A swipe into a page that immediately bounces you back is worse
+          // than the gesture doing nothing.
+          if (dir === 1 && surfaces.communities) {
             haptic("page");
             router.navigate("/communities" as never);
           }
         }}
       >
       <Animated.FlatList
+        ref={listRef}
         style={styles.paneFill}
         data={filtered}
         extraData={`${pane}:${filter}:${activePostId ?? "none"}`}
@@ -518,6 +574,7 @@ export default function Home() {
           </>
         )}
         onScroll={onFeedScroll}
+        onScrollBeginDrag={dismissReactionTrays}
         onViewableItemsChanged={onFeedViewableItemsChanged}
         viewabilityConfig={feedViewability}
         scrollEventThrottle={16}
@@ -530,9 +587,6 @@ export default function Home() {
         maxToRenderPerBatch={4}
         ListHeaderComponent={
           <>
-            {/* Outside the For-you branch: a giveaway the member is already
-                receiving should not be hidden by which tab they left the feed on. */}
-            <FreeAccessBanner />
             {filter === "foryou" ? (
               <>
               <PromoBanner placement="home" />
@@ -601,7 +655,7 @@ export default function Home() {
         }
         contentContainerStyle={{
           paddingTop: headerH,
-          paddingBottom: 96 + insets.bottom,
+          paddingBottom: glassTabBarHeight(insets.bottom) + 16 + miniInset,
         }}
         refreshControl={
           features.pullToRefresh ? (
@@ -609,6 +663,7 @@ export default function Home() {
               refreshing={refreshing}
               onRefresh={async () => {
                 haptic("light");
+                setNewCount(0);
                 setRefreshing(true);
                 setShuffleSeed(Math.floor(Math.random() * 1e9));
                 await refreshFeed();
@@ -649,11 +704,18 @@ export default function Home() {
       <ExplorePanel
         style={styles.paneFill}
         paddingTop={headerH}
-        paddingBottom={96 + insets.bottom}
+        paddingBottom={glassTabBarHeight(insets.bottom) + 16 + miniInset}
         onScroll={onExploreScroll}
         scrollY={exploreY}
       />
       </PanePager>
+
+      {/* Right-edge tap target for Communities — makes the overscroll swipe
+          discoverable without interfering with the gesture itself. Hidden
+          along with the gesture above while surface.communities is off. */}
+      {surfaces.communities ? (
+        <SwipeAffordance onPress={() => router.navigate("/communities" as never)} />
+      ) : null}
 
       {/* X-style collapsing top bar — menu · wordmark · search + bell · capsule */}
       <XTopBar
@@ -669,6 +731,16 @@ export default function Home() {
         scrollY={scrollY}
         paneProgress={paneProgress}
       />
+
+      {newCount > 0 && pane === "feed" ? (
+        <NewPostsPill
+          count={newCount}
+          top={headerH + 10}
+          lift={headerH - insets.top}
+          hidden={barHidden}
+          onPress={jumpToTop}
+        />
+      ) : null}
 
       <FeedFilterSheet
         visible={filtersOpen}
@@ -686,6 +758,86 @@ export default function Home() {
     </View>
   );
 }
+
+const pillIn = (_v: EntryAnimationsValues) => {
+  "worklet";
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: -18 }, { scale: 0.92 }] },
+    animations: {
+      opacity: withTiming(1, { duration: 180 }),
+      transform: [
+        { translateY: withTiming(0, { duration: 340, easing: Easing.bezier(0.2, 0.9, 0.25, 1.15) }) },
+        { scale: withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }) },
+      ],
+    },
+  };
+};
+
+/** Floating "N new posts" pill — follows the header as it slides away. */
+function NewPostsPill({
+  count,
+  top,
+  lift,
+  hidden,
+  onPress,
+}: {
+  count: number;
+  top: number;
+  lift: number;
+  hidden: SharedValue<number>;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const reduce = useReducedMotion();
+  const follow = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: withTiming(hidden.value ? -lift : 0, {
+          duration: reduce ? 0 : 260,
+          easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+        }),
+      },
+    ],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[pillStyles.wrap, { top }, follow]}
+      entering={reduce ? undefined : pillIn}
+      exiting={reduce ? undefined : FadeOut.duration(160)}
+    >
+      <Touchable
+        onPress={onPress}
+        scaleTo={0.94}
+        style={[pillStyles.pill, { backgroundColor: colors.blue }]}
+        accessibilityLabel={`${count} new post${count === 1 ? "" : "s"}. Jump to top.`}
+      >
+        <ArrowUp size={15} color="#fff" strokeWidth={2.4} />
+        <Text style={pillStyles.label}>
+          {count > 9 ? "9+" : count} new post{count === 1 ? "" : "s"}
+        </Text>
+      </Touchable>
+    </Animated.View>
+  );
+}
+
+const pillStyles = StyleSheet.create({
+  wrap: { position: "absolute", left: 0, right: 0, alignItems: "center", zIndex: 20 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  label: { color: "#fff", fontSize: 13, fontWeight: "700" },
+});
 
 function ComposerAction({
   icon: Icon,
@@ -911,3 +1063,51 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 20,
   },
 }));
+
+/* ── Swipe affordance ─────────────────────────────────────────────────────
+   A narrow right-edge touch target that navigates to Communities. The
+   overscroll gesture is invisible; this makes the destination discoverable
+   without interfering with the pager's gesture detector. */
+function SwipeAffordance({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Touchable
+      onPress={onPress}
+      hitSlop={{ top: 20, bottom: 20, left: 12, right: 12 }}
+      style={sAffordance.affordance}
+      accessibilityLabel="Communities — swipe or tap here"
+      accessibilityHint="Swipe right to open Communities"
+    >
+      <View style={sAffordance.affordanceTrack}>
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+        <View style={[sAffordance.affordanceDot, { backgroundColor: colors.muted }]} />
+      </View>
+    </Touchable>
+  );
+}
+
+const sAffordance = StyleSheet.create({
+  affordance: {
+    position: "absolute",
+    right: 0,
+    top: "50%",
+    transform: [{ translateY: -24 }],
+    width: 20,
+    zIndex: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  affordanceTrack: {
+    width: 4,
+    gap: 4,
+    alignItems: "center",
+    borderRadius: 2,
+    paddingVertical: 12,
+  },
+  affordanceDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+});

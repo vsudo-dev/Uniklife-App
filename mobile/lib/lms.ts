@@ -1,6 +1,8 @@
 /* LMS data layer — same cloud tables as web (courses, modules, lessons, enrollments). */
 
+import { ENROLL_TIMEOUT_MS, enrollResultFromError, withTimeout, type EnrollResult } from "@/lib/lms-enroll";
 import { supabase } from "@/lib/supabase";
+import { isEmbedOnly, resolveDirect, resolveEmbed } from "@/lib/video-embed";
 import {
   audienceAllows,
   describeAudience,
@@ -9,7 +11,7 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
-export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload" | "secure" | "drive_stream";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
 export type CourseStatus = "draft" | "published" | "archived";
 export type ResourceKind = "file" | "link" | "download" | "slide";
@@ -39,6 +41,18 @@ export type LmsLesson = {
   isPreview: boolean;
   position: number;
   resources: LmsResource[];
+  /**
+   * Sequential unlock: the lesson before this one is not finished yet.
+   * A locked lesson still carries its title, type, duration and position, but
+   * `contentUrl`, `bodyMd` and its resources are empty — the database does not
+   * return them, which is what makes this a lock rather than a hidden button.
+   */
+  locked: boolean;
+  lockReason: string | null;
+  /** Drip: when the schedule releases it (ISO), null when unscheduled. See 0252. */
+  availableAt?: string | null;
+  /** Sequential: the lesson that has to be finished first. */
+  blockedBy?: string | null;
 };
 
 export type LmsModule = {
@@ -57,15 +71,46 @@ export type LmsModule = {
  * visibility. If they disagree a member sees a course they cannot enrol in.
  */
 export function courseAllowsLevel(
-  course: { audience: Audience },
+  course: { id?: string; audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
   level: JourneyKey | null | undefined,
+  /** The member's membership + batch (+ unexpired programme ids). null = not known yet, which never blocks. */
+  membership?: { tierKey: string; batchId: string | null; groupIds?: string[]; grantedCourseIds?: string[] } | null,
 ): boolean {
-  return audienceAllows(course.audience, level);
+  // Migration 0284: a direct, unexpired per-member grant for this course always passes.
+  if (course.id && membership?.grantedCourseIds?.includes(course.id)) return true;
+  // Migration 0282: access = (level AND membership AND batch) OR (in a selected special programme).
+  if (membership && course.audienceGroups?.length && membership.groupIds?.some((g) => course.audienceGroups!.includes(g))) return true;
+  if (course.audienceNone?.length) return !membership; // a rule is "No one": only programme members (unknown never blocks)
+  if (!audienceAllows(course.audience, level)) return false;
+  if (!membership) return true;
+  if (course.audienceTiers?.length && !course.audienceTiers.includes(membership.tierKey)) return false;
+  if (course.audienceBatches?.length && (!membership.batchId || !course.audienceBatches.includes(membership.batchId))) return false;
+  return true;
 }
 
 /** Human label for a course’s audience — for badges and locked copy. */
-export function courseAudienceLabel(course: { audience: Audience }): string {
-  return describeAudience(course.audience);
+export function courseAudienceLabel(
+  course: { audience: Audience; audienceTiers?: string[]; audienceBatches?: string[]; audienceGroups?: string[]; audienceNone?: string[] },
+  /** Optional display names: tier key -> name, batch id -> code, group id -> name. */
+  names?: { tiers?: Record<string, string>; batches?: Record<string, string>; groups?: Record<string, string> },
+): string {
+  const pretty = (k: string) => k.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const groups = course.audienceGroups ?? [];
+  const groupText = groups.length
+    ? names?.groups
+      ? `${groups.map((g) => names.groups![g] ?? "…").join(" or ")} programme members`
+      : "special programme members"
+    : "";
+  // A rule set to "No one" (0282): only the programme grants access.
+  if (course.audienceNone?.length) return groupText ? `Only ${groupText}` : "No one";
+  // "Everyone" only when nothing narrows it; batch codes already read like "BOSS 19 …", so no "batch" suffix.
+  const narrowed = !!(course.audienceTiers?.length || course.audienceBatches?.length);
+  const parts = course.audience.all !== false && narrowed ? [] : [describeAudience(course.audience)];
+  if (course.audienceTiers?.length) parts.push(`${course.audienceTiers.map((t) => names?.tiers?.[t] ?? pretty(t)).join(" / ")} membership`);
+  if (course.audienceBatches?.length)
+    parts.push(names?.batches ? `members in ${course.audienceBatches.map((b) => names.batches![b] ?? "…").join(" or ")}` : "selected batches");
+  const left = parts.join(" · ");
+  return groupText ? `${left}, or ${groupText}` : left;
 }
 
 export type LmsCourseShell = {
@@ -79,8 +124,26 @@ export type LmsCourseShell = {
   category: string;
   price: number;
   isFree: boolean;
+  /** Finish a lesson to open the next. Off by default. See migration 0236. */
+  sequentialUnlock: boolean;
+  /** Drip v2 (0258): self-paced (drip from enrolment) or a cohort (drip from cohortStartAt). */
+  releaseMode: "self_paced" | "cohort";
+  /** Cohort courses: when the course starts for everyone (ISO). Null = no start gate. */
+  cohortStartAt: string | null;
+  /** A chapter opens only when the previous chapter's lessons are complete. */
+  chapterSequential: boolean;
+  /** Percent of a video a learner must watch before it can be completed (0 = none). */
+  minWatchPct: number;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
   audience: Audience;
+  /** Extra limit on top of the level: only these memberships (empty = any). Migration 0276. */
+  audienceTiers: string[];
+  /** Special programmes (0280): non-empty = only members of these access groups see it. */
+  audienceGroups: string[];
+  /** Explicit "No one" per rule ('level' | 'tier' | 'batch'), 0282. Non-empty = only programme members. */
+  audienceNone: string[];
+  /** Extra limit: only these batches, by id (empty = any). */
+  audienceBatches: string[];
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -130,6 +193,7 @@ export const LEARN = {
 
 export function detectVideoProvider(url: string): VideoProvider {
   const u = url.toLowerCase();
+  if (u.startsWith("drive://")) return "drive_stream";
   if (u.includes("youtube.com") || u.includes("youtu.be")) return "youtube";
   if (u.includes("vimeo.com")) return "vimeo";
   if (u.includes("drive.google.com") || u.includes("docs.google.com")) return "gdrive";
@@ -143,6 +207,18 @@ export function resolvePlayback(
 ): { mode: "iframe" | "video" | "link"; src: string } {
   if (!url) return { mode: "link", src: "" };
   const p = provider || detectVideoProvider(url);
+
+  // Encrypted lesson: played natively; the real stream URL comes from the server.
+  if (p === "secure" || p === "drive_stream") return { mode: "video", src: url };
+
+  // Recognised by what the link IS, whatever provider was picked: Google Drive, Loom,
+  // Wistia, Dailymotion, … are player pages (the WebView embeds them); a Dropbox share
+  // link is rewritten to the file itself.
+  const direct = resolveDirect(url);
+  if (direct) return { mode: "video", src: direct };
+  const embed = resolveEmbed(url);
+  if (embed && isEmbedOnly(embed)) return { mode: "iframe", src: embed.src };
+  if (embed && p !== "mp4" && p !== "upload") return { mode: "iframe", src: embed.src };
 
   if (p === "youtube") {
     const id =
@@ -204,6 +280,9 @@ function mapLesson(r: Record<string, unknown>, resources: LmsResource[] = []): L
     isPreview: r.is_preview === true,
     position: n(r.position),
     resources: resources.sort((a, b) => a.position - b.position),
+    // Mapped from a row the database returned, so by definition readable.
+    locked: false,
+    lockReason: null,
   };
 }
 
@@ -219,7 +298,16 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
+    sequentialUnlock: r.sequential_unlock === true,
+    releaseMode: r.release_mode === "cohort" ? "cohort" : "self_paced",
+    cohortStartAt: s(r.cohort_start_at) || null,
+    chapterSequential: r.chapter_sequential === true,
+    minWatchPct: Math.max(0, Math.min(100, n(r.min_watch_pct))),
     audience: readAudience(r),
+    audienceTiers: Array.isArray(r.audience_tiers) ? (r.audience_tiers as unknown[]).map(String) : [],
+    audienceGroups: Array.isArray(r.audience_groups) ? (r.audience_groups as unknown[]).map(String) : [],
+    audienceNone: Array.isArray(r.audience_none) ? (r.audience_none as unknown[]).map(String) : [],
+    audienceBatches: Array.isArray(r.audience_batches) ? (r.audience_batches as unknown[]).map(String) : [],
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",
@@ -238,7 +326,7 @@ export async function fetchPublishedCourses(): Promise<LmsCourseShell[]> {
     .select("*")
     .is("deleted_at", null)
     .eq("status", "published")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false }).limit(300);
   if (error || !data) {
     // Fallback keeps the published filter — never leak draft/archived courses.
     const { data: plain } = await supabase
@@ -314,12 +402,64 @@ async function fetchCourseTree(
     resByLesson.set(lid, list);
   }
 
+  /*
+    The curriculum comes from `course_curriculum`, not from the rows above.
+
+    With sequential unlock on, the `lessons` read policy returns only the
+    lessons this learner has reached, so building the list from it alone would
+    make the rest of the course disappear rather than appear locked. Structure
+    and lock state come from the function (it answers for every lesson and
+    carries no content); content is merged in from the rows the database was
+    willing to return. A lesson the function lists but the table withheld is
+    exactly a locked one. Mirrors the web path in frontend/src/lib/lms.ts.
+  */
+  const { data: curriculumRows } = await sb.rpc("course_curriculum", { p_course: courseId });
+  const byId = new Map(lessons.map((l) => [s(l.id), l]));
+
   const lessonsByMod = new Map<string, LmsLesson[]>();
-  for (const l of lessons) {
-    const mid = s(l.module_id);
+  const pushLesson = (mid: string, lesson: LmsLesson) => {
     const list = lessonsByMod.get(mid) ?? [];
-    list.push(mapLesson(l, resByLesson.get(s(l.id)) ?? []));
+    list.push(lesson);
     lessonsByMod.set(mid, list);
+  };
+
+  if (Array.isArray(curriculumRows) && curriculumRows.length) {
+    for (const raw of curriculumRows as Record<string, unknown>[]) {
+      const id = s(raw.lesson_id);
+      const mid = s(raw.module_id);
+      const full = byId.get(id);
+      if (full && raw.unlocked === true) {
+        pushLesson(mid, { ...mapLesson(full, resByLesson.get(id) ?? []), locked: false, lockReason: null, availableAt: s(raw.available_at) || null });
+        continue;
+      }
+      pushLesson(mid, {
+        id,
+        moduleId: mid,
+        title: s(raw.lesson_title),
+        type: (s(raw.lesson_type) || "video") as LessonType,
+        description: "",
+        durationLabel: s(raw.duration_label),
+        contentUrl: "",
+        videoProvider: null,
+        posterUrl: "",
+        bodyMd: "",
+        isPreview: raw.is_preview === true,
+        position: n(raw.lesson_position),
+        resources: [],
+        locked: true,
+        lockReason: s(raw.lock_reason) || "Locked",
+        availableAt: s(raw.available_at) || null,
+        blockedBy: s(raw.blocked_by) || null,
+      });
+    }
+  } else {
+    for (const l of lessons) {
+      pushLesson(s(l.module_id), {
+        ...mapLesson(l, resByLesson.get(s(l.id)) ?? []),
+        locked: false,
+        lockReason: null,
+      });
+    }
   }
 
   return {
@@ -518,13 +658,38 @@ export async function fetchCoursesProgress(
   return out;
 }
 
+/**
+ * Enrol the member in a course. Idempotent: an existing enrolment is success.
+ *
+ * Checks for the row first because the level and paid gates are BEFORE INSERT
+ * triggers that fire even when the row already exists; then a plain insert, so
+ * no UPDATE is ever attempted. Never throws and never hangs past
+ * ENROLL_TIMEOUT_MS, so a caller's "Enrolling…" flag always clears.
+ */
+export async function enrollInCourseResult(userId: string, courseId: string): Promise<EnrollResult> {
+  if (!supabase || !userId || !courseId) return { ok: false, error: "Sign in to enrol." };
+  const sb = supabase;
+  const timedOut = { data: null, error: { code: "timeout", message: "" } };
+  try {
+    const existing = await withTimeout(
+      sb.from("enrollments").select("course_id").eq("user_id", userId).eq("course_id", courseId).maybeSingle(),
+      ENROLL_TIMEOUT_MS,
+      timedOut,
+    );
+    if (existing.data) return { ok: true, already: true };
+    const { error } = await withTimeout(
+      sb.from("enrollments").insert({ user_id: userId, course_id: courseId }),
+      ENROLL_TIMEOUT_MS,
+      timedOut,
+    );
+    return enrollResultFromError(error);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error && e.message ? e.message : "Could not enrol. Try again in a moment." };
+  }
+}
+
 export async function enrollInCourse(userId: string, courseId: string): Promise<boolean> {
-  if (!supabase || !userId || !courseId) return false;
-  const { error } = await supabase.from("enrollments").upsert({
-    user_id: userId,
-    course_id: courseId,
-  });
-  return !error;
+  return (await enrollInCourseResult(userId, courseId)).ok;
 }
 
 export async function markLessonComplete(userId: string, lessonId: string): Promise<boolean> {
@@ -558,7 +723,7 @@ export async function recordLessonView(input: {
       const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       const { data: existing } = await supabase
         .from("lesson_views")
-        .select("id, watched_seconds")
+        .select("id, watched_seconds, completed")
         .eq("user_id", input.userId)
         .eq("lesson_id", input.lessonId)
         .gte("created_at", since)
@@ -571,7 +736,9 @@ export async function recordLessonView(input: {
           .from("lesson_views")
           .update({
             watched_seconds: Math.max(prev, row.watched_seconds),
-            completed: row.completed || false,
+            // Never un-complete (web fixed the same bug): a later partial flush
+            // used to write false over an earlier true.
+            completed: row.completed || existing.completed === true,
             updated_at: row.updated_at,
           })
           .eq("id", existing.id);
@@ -638,30 +805,6 @@ export async function fetchLearningLeaderboard(limit = 20): Promise<LearningLead
   });
 }
 
-export async function syncLearningScore(input: {
-  userId: string;
-  points: number;
-  streak: number;
-  longestStreak?: number;
-  lessonsCompleted: number;
-  coursesCompleted: number;
-}): Promise<boolean> {
-  if (!supabase || !input.userId) return false;
-  const { error } = await supabase.from("learning_scores").upsert(
-    {
-      user_id: input.userId,
-      points: input.points,
-      streak: input.streak,
-      longest_streak: input.longestStreak ?? input.streak,
-      lessons_completed: input.lessonsCompleted,
-      courses_completed: input.coursesCompleted,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-  return !error;
-}
-
 export function lessonTypeIcon(
   type: LessonType,
 ): "play-circle-outline" | "document-text-outline" | "help-circle-outline" | "clipboard-outline" | "create-outline" | "ribbon-outline" {
@@ -682,6 +825,134 @@ export function lessonTypeIcon(
 }
 
 export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string {
-  if (c.isFree || !c.price) return "Free";
+  if (c.isFree || !c.price) return "Bonus";
   return `₹${c.price.toLocaleString("en-IN")}`;
+}
+
+/**
+ * What a locked lesson says, in words a learner can act on — the same copy on
+ * web and mobile (mirrored in mobile/lib/lms.ts and frontend/src/lib/lms.ts).
+ *
+ *   not enrolled         "Enroll to unlock"
+ *   drip schedule        "Opens in 3 days · Sat, 12 Oct"   (0252)
+ *   sequential           "Finish “Intro to pricing” first" (0236)
+ */
+export function lessonLockCopy(
+  lesson: Pick<LmsLesson, "locked" | "lockReason" | "availableAt" | "blockedBy" | "isPreview">,
+  opts: {
+    enrolled: boolean;
+    lessons?: Pick<LmsLesson, "id" | "title">[];
+    /** Chapters with their lesson ids, to name the chapter a lesson waits on (0258). */
+    modules?: { title: string; lessons: { id: string }[] }[];
+    /** Cohort start (course.cohortStartAt when releaseMode is "cohort"). */
+    cohortStartAt?: string | null;
+    now?: Date;
+  },
+): { label: string; kind: "enroll" | "scheduled" | "sequence" | "other" } | null {
+  if (!opts.enrolled && !lesson.isPreview) return { label: "Enrol to unlock", kind: "enroll" };
+  if (!lesson.locked) return null;
+  if (lesson.lockReason === "scheduled" && lesson.availableAt) {
+    if (cohortNotStarted(opts.cohortStartAt, opts.now)) {
+      return { label: `Starts ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+    }
+    return { label: `Opens ${releaseLabel(lesson.availableAt, opts.now)}`, kind: "scheduled" };
+  }
+  if (lesson.lockReason === "finish the previous chapter") {
+    const mod = lesson.blockedBy
+      ? opts.modules?.find((m) => m.lessons.some((l) => l.id === lesson.blockedBy))
+      : undefined;
+    return {
+      label: mod?.title ? `Finish “${mod.title}” first` : "Finish the previous chapter first",
+      kind: "sequence",
+    };
+  }
+  if (lesson.blockedBy) {
+    const prev = opts.lessons?.find((l) => l.id === lesson.blockedBy);
+    return { label: prev ? `Finish “${prev.title}” first` : "Finish the previous lesson first", kind: "sequence" };
+  }
+  const r = lesson.lockReason || "Locked";
+  return { label: r.charAt(0).toUpperCase() + r.slice(1), kind: "other" };
+}
+
+/** True when a cohort start date is set and still in the future (0258). */
+export function cohortNotStarted(cohortStartAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!cohortStartAt) return false;
+  const at = new Date(cohortStartAt).getTime();
+  return !Number.isNaN(at) && at > now.getTime();
+}
+
+/**
+ * Minimum-watch rule (0258): may this lesson be marked complete yet?
+ * Only video lessons are gated; `watchedRatio` is the furthest point reached (0..1).
+ */
+export function watchRequirementMet(
+  lessonType: string,
+  minWatchPct: number | null | undefined,
+  watchedRatio: number,
+): boolean {
+  const pct = Math.max(0, Math.min(100, minWatchPct ?? 0));
+  if (lessonType !== "video" || pct <= 0) return true;
+  return watchedRatio + 1e-6 >= pct / 100;
+}
+
+/** "today at 6:00 PM", "tomorrow", "in 3 days · Sat, 12 Oct", "on 2 Dec". */
+export function releaseLabel(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "soon";
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(at) - day(now)) / 86_400_000);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const date = at.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  if (days <= 14) return `in ${days} days · ${date}`;
+  return `on ${date}`;
+}
+
+
+/**
+ * The picture that stands for a lesson wherever one is needed — the lock
+ * screen / notification media controls (Android and iOS), the mini player and
+ * the lesson list. One rule so they never disagree:
+ *
+ *   1. the lesson's own poster
+ *   2. the course cover
+ *   3. a frame from the video itself, where the host publishes one:
+ *        Bunny Stream  https://vz-….b-cdn.net/<videoId>/thumbnail.jpg
+ *        YouTube       https://img.youtube.com/vi/<id>/hqdefault.jpg
+ *
+ * Without (3), a lesson with no poster and a course with no cover showed a
+ * generic music note on the lock screen. Always https + jpg, which both
+ * platforms' media sessions can draw.
+ */
+export function lessonArtwork(
+  contentUrl: string | null | undefined,
+  posterUrl?: string | null,
+  coverUrl?: string | null,
+): string | null {
+  const poster = posterUrl?.trim();
+  if (poster) return poster;
+  const cover = coverUrl?.trim();
+  if (cover) return cover;
+  const url = (contentUrl || "").trim();
+  if (!url) return null;
+  const yt =
+    url.match(/(?:youtu\.be\/|\/v\/|embed\/|watch\?v=|shorts\/|live\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+    url.match(/[?&]v=([a-zA-Z0-9_-]{6,})/)?.[1];
+  if (yt) return `https://img.youtube.com/vi/${yt}/hqdefault.jpg`;
+  // Bunny Stream: pull zone host + video GUID (playlist.m3u8, play_720p.mp4, …).
+  const bunny = url.match(/^https:\/\/(vz-[a-z0-9-]+\.b-cdn\.net)\/([0-9a-f-]{36})\//i);
+  if (bunny) return `https://${bunny[1]}/${bunny[2]}/thumbnail.jpg`;
+  return null;
+}
+
+/** A published course hidden from the caller by its audience rule (0282): its title, so a shared
+    link says "only for selected members" instead of "not found". null = missing / visible / error.
+    Mirrors frontend/src/lib/lms.ts. */
+export async function fetchRestrictedCourseStub(slug: string): Promise<{ title: string } | null> {
+  if (!supabase || !slug) return null;
+  const { data, error } = await supabase.rpc("course_restricted_stub", { p_slug: slug });
+  if (error || !data) return null;
+  const d = data as { title?: string };
+  return d.title ? { title: d.title } : null;
 }

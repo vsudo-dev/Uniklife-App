@@ -87,7 +87,7 @@ A scheduler (`pg_cron` / `pg_partman`) pre-creates the next partition — **migr
 - **Read replicas:** analytics, search, reporting.
 - **Backup:** hourly WAL, daily backup, weekly snapshot, monthly archive, cross-region, **PITR**.
 - **DR:** hot standby, automatic failover, backup validation, recovery drills.
-- **Migrations:** SQL migrations in `supabase/migrations` (CI → review → deploy → rollback). Additive &
+- **Migrations:** SQL migrations in `backend/supabase/migrations` (CI → review → deploy → rollback). Additive &
   online — never a downtime migration.
 
 ---

@@ -1,21 +1,9117 @@
 # Changelog
 
-All notable product and engineering changes for Unikbiz.
+All notable product and engineering changes for Uniklife.
 
 Format: **newest first**. Dates use the project session day. Every session adds
 its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-11-16 — Repository branded Uniklife
+## 2026-11-16 — Repository branded Uniklife; feature branch merged to main
 
 ### Changed
 
-- README title is now **Uniklife V3 — Web** and the product document is renamed `UNIKBIZ V3.pdf` → `UNIKLIFE V3.pdf` (file renamed only, content unchanged), so the GitHub front page shows the Uniklife name. The repository itself is now `vefever/Uniklife-App`.
+- `main` now carries all the work from `feature/clubs-and-requirement-redesign` (137 commits, through app 2.0.2), so the GitHub front page shows the current code.
+- README title is **Uniklife V3**, and the archived product document is renamed `archive/UNIKBIZ V3.pdf` → `archive/UNIKLIFE V3.pdf` (file renamed only, content unchanged).
 
 ### Key files
 
-- `README.md`, `UNIKLIFE V3.pdf`
+- `README.md`, `archive/UNIKLIFE V3.pdf`
+
+---
+
+## 2026-11-16 — Code home moves to the Uniklife-App repository
+
+### Changed
+
+- The platform's GitHub repository is now **`vefever/Uniklife-App`** (the former
+  `Unikbiz-Pro`, renamed on GitHub with its full history). Local `origin` points
+  there and both `main` and the feature branch track it. A short-lived duplicate
+  `vefever/Uniklife` repo was created and then removed by the owner.
+- Branch protection on `main` is not available: GitHub requires Pro for
+  protection on private repositories.
+
+---
+
+## 2026-10-23 (late) — Play directly from Google Drive in our own player, with edge caching (0288, drive-proxy Worker), app 2.0.2
+
+### Added: "Stream from Drive (cached)"
+- A lesson can now play **straight from Google Drive in Uniklife's own player** (web `<video>` / mobile expo-video) — no Google iframe, and the file does **not** need to be shared publicly. Provider `drive_stream`, `content_url = drive://<fileId>?owner=<adminUuid>`; the real URL is requested per play from the `lesson-stream` edge function, which applies the same `lesson_access_state()` gate as every other lesson video and signs a short-lived (default 2 h, max 6 h) token bound to the lesson, file and owner. The player re-asks at 80% of the lifetime, which re-checks access.
+- **New Worker `unikbiz-drive` at `drive.uniklife.dev`** (`backend/drive-proxy`): serves HTTP Range requests from Drive in **aligned 4 MiB blocks cached in the Cloudflare Cache API** (key `fileId/version/blockSize/index`, version = md5 or modifiedTime so an edited file never serves stale bytes, 7-day TTL, single-flight coalescing per isolate, backoff on Drive 429/403/5xx, first block fetched before headers so Drive trouble becomes a real 503 + Retry-After). `Range: bytes=N-` is answered to the end of the file (ExoPlayer/AVPlayer treat a short 206 as end of video). Optional R2 second tier (`R2_TIER=on`, default off). Design estimate for a 1 GB lesson: ~3,000 Drive media requests for 5,000 viewers with a warm edge cache (about 256 with the R2 tier) versus up to 1.3 million with no cache — estimates, not measurements.
+- **Security:** token audience `unikbiz-drive` with its own secret (a media-worker token cannot be replayed here); registry table `drive_stream_files` (written only by `google-drive` `register_stream`, requires `drive.manage`; `lesson-stream` refuses unregistered files, so a staff member who can edit lessons cannot point a lesson at an arbitrary Drive file); the Worker gets a short-lived Drive access token from the `google-drive` edge function (`proxy_token`), never the refresh token. **The Worker authenticates to that action with a NEW dedicated secret `DRIVE_PROXY_SECRET`** (not the general `INTERNAL_FUNCTION_SECRET`, which was changed from the agent's draft to keep blast radius small). Tokens ride the URL query, so Worker invocation logs are switched off.
+- Admin dialog: after a pick the choices are **Stream from Drive (cached)** (default), **Import a copy to R2** (no longer starts automatically) and Google's own player (secondary link). A format check warns/blocks (MP4, M4V, WebM allowed; MOV warns; MKV, AVI, WMV blocked) and shows size, duration and dimensions. The lesson editor gained a panel with **Check stream** (reads one byte through the Worker), **Preview** and **Reconnect Google**.
+- **Risks (documented in `docs/DRIVE_STREAMING.md`):** Drive is not a CDN — Google quotas and per-file limits still apply on a cold cache and Google may throttle or flag heavy streaming of one account's file; use "Import a copy to R2" for the biggest lessons. Single point of failure: revoked connection, the 7-day Testing-status refresh-token expiry (publish the consent screen) or the picking admin being deleted stops every lesson that admin owns. Not DRM. Revoking a member's access can take up to the token lifetime to apply. Codec problems (HEVC, moov at end) cannot be detected from Drive metadata.
+- **Not yet verified against real Google/Cloudflare** — the central assumption (a server-side `drive.file` token can read a Picker-picked file with `alt=media` + Range) must be tested with one real file before relying on it. **Older app builds (2.0.1 and earlier) cannot play `drive_stream` lessons** — ship app 2.0.2 first.
+
+### Database / deploy
+- `0288_drive_stream.sql` — **applied and pushed** (rehearsed in begin/rollback first: constraint ok, `drive_stream_files` RLS forced, no anon/authenticated privileges; no existing lesson violated the widened `video_provider` check).
+- **Deployed:** Worker `unikbiz-drive` (version `50108ea5-e31c-499f-8aa5-388d492bda96`, custom domain `drive.uniklife.dev`); edge functions `google-drive` and `lesson-stream`; web (Cloudflare version `92266c17-1a36-4179-85c7-5d63e2b31eb7`). Secrets set (names only): Supabase `DRIVE_JWT_SECRET`, `DRIVE_PROXY_SECRET`, `DRIVE_PROXY_BASE_URL`; Worker `JWT_SECRET`, `DRIVE_PROXY_SECRET`. Smoke tests: Worker answers 401 `token_required` / `invalid_token` without a pass; `proxy_token` answers 401 without a secret and 403 with a wrong one. Worker `ALLOWED_ORIGINS` now includes `https://app.uniklife.com`; `SUPABASE_URL` set to `https://api.uniklife.dev`.
+- Key files: `backend/drive-proxy/*` (new), `backend/supabase/functions/google-drive/index.ts`, `backend/supabase/functions/lesson-stream/index.ts`, `backend/supabase/functions/_shared/drive-stream.ts` (new), `backend/supabase/migrations/0288_drive_stream.sql`, `frontend/src/lib/{drive-stream,google-drive,lms}.ts`, `frontend/src/components/admin/{drive-stream-panel,google-drive-dialog,lms-admin}.tsx`, `frontend/src/components/learning/{native-media-player,lesson-player}.tsx`, `mobile/lib/{lms,secure-stream}.ts`, `mobile/providers/player-provider.tsx`, `mobile/app/course/[slug].tsx`, `docs/DRIVE_STREAMING.md`.
+
+### Release 2.0.2 (219) — Play Store
+- **Built on EAS and accepted by Google Play** (production track), submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/46e98367-d233-44a0-bfac-326489dff16f. Carries mobile playback of `drive_stream` lessons. Built on EAS with `appVersionSource: local`; `versionCode` 219 (must exceed 218). Runtime version unchanged (1.6.1).
+
+---
+
+## 2026-10-23 (later) — Drive connected: own-player flow, save fix (0287)
+
+### Fixed: false "GOOGLE_PICKER_APP_ID should be the numeric project number" warning
+- The check `isPickerAppId` used `/^d{6,}$/` (the backslash was lost, so it tested for the letter "d" instead of digits) and warned even though the server value is the correct numeric project number `53190945882`. Now `/^d{6,}$/`, with a regression test (`frontend/src/lib/google-drive-client.test.ts`, registered in `vitest.config.mts`). Web deployed (Cloudflare version `+process.argv[1]+`). Key files: `frontend/src/lib/google-drive-client.ts`.
+
+### Fixed: a video picked from Google Drive did not save to the lesson
+- **Root cause:** the `lessons` write policy `p_les_write` (0002) only lets the course's `author_id` write. The owner opened a course authored by someone else ("Test Upload"), pressed save, and Postgres updated **0 rows with no error**; `updateLesson` returned `!error`, so the UI said "Lesson saved" while the row still held the old uploaded video. A second cause: the old `applyDriveChoice` only set React state inside the Edit Episode modal and needed "Save Episode", which never happened because the dialog was blocked during the copy.
+- **Fix:** `updateLesson` now uses `.update().select("id")` and reports failure when 0 rows change (no more false success). **0287** (`lessons_staff_write`, applied) adds `p_les_staff_write`: staff with `learning.edit` can write lessons of any course (owners and super admins pass). A pick or finished copy now writes `type`, `content_url`, `video_provider`, `duration_label` to the lesson immediately, merges into the open draft (typed-but-unsaved text is kept), shows "Video saved to lesson" and refreshes the list/preview.
+
+### Changed: Drive video plays in our own player, not Google's
+- Owner feedback: the Drive iframe player (Google's play button and pop-out icon) is not wanted. Picking or uploading a Drive video now **automatically imports a copy to Cloudflare R2** and, when done, switches the lesson to the R2 URL with provider `upload` — indistinguishable from "Upload video file", played by our player on web and mobile. The previous video stays until the copy finishes; a failed copy offers Retry and leaves the lesson untouched. A finished or running copy of the same file is reused ("Use the copied video" / "Resume copy"). Google's Drive player is now only a secondary link ("Use Google's Drive player instead (for very large files)").
+- Streaming Drive bytes through our own proxy was considered and rejected (Drive API and per-file download quotas, edge-function time/bandwidth limits, the admin's token would serve every member).
+- **Progress bar sat at 0% with "( of 99.8 MB)":** `formatBytes(0)` returned an empty string and the bar only moved after a whole 8 MiB step; closing the dialog also cancelled the copy (the job stalled at 96%). Now real percent, MB of MB, speed and ETA, transient errors retried, and only the explicit "Stop copy" cancels. The owner's first copy (Boss @ - HYD.mp4) had in fact finished: `https://storage.uniklife.dev/videos/drive-imports/…/boss---hyd.mp4` (HEAD 200, video/mp4, range support).
+- **Google Picker:** now sets three views (videos, My Drive, Shared with me), app id, origin, locale, size, max one item; warns when `GOOGLE_PICKER_APP_ID` is not numeric. Broken thumbnails and the classic look are Google-side (third-party cookies / multiple signed-in accounts, cannot be restyled); a hint was added under the button.
+
+### Operations
+- Drive connected by the owner on 2026-10-23 using the existing Google Cloud project 53190945882 with its own Web OAuth client (separate from the member sign-in client), picker mode, redirect `https://app.uniklife.com/google-drive/callback`. Secrets set on Supabase (names only recorded here). **The client secret was pasted into a chat — reset it in Google Cloud and set the new one once Drive is confirmed working.**
+- `0287_lessons_staff_write.sql` applied and pushed (rehearsed first; signed-out insert on `lessons` still refused by RLS). `google-drive` edge function redeployed (new `import_active` action; `import_start` idempotent for a running job). **Web deployed** to Cloudflare, version `7ff33cae-f4d4-40ce-a9e7-ae5537de40a6`.
+- Key files: `frontend/src/lib/google-drive.ts` (+ test), `frontend/src/lib/google-drive-client.ts`, `frontend/src/components/admin/google-drive-dialog.tsx`, `frontend/src/components/admin/lms-admin.tsx`, `frontend/src/lib/lms.ts`, `backend/supabase/functions/google-drive/index.ts`, `backend/supabase/migrations/0287_lessons_staff_write.sql`
+
+---
+
+## 2026-10-23 — Security hardening (0285), Google Drive for LMS (0286), data-load and leak fixes, app 2.0.1
+
+- **Release 2.0.1 (218) built on EAS and accepted by Google Play** (production track). Submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/370def90-ad56-4013-afb5-0fd33844918f.
+- **Brand cleanup — Uniklife only.** Only two user-facing "Unikbiz" strings remained: the certificate share message (now "on Uniklife") and the About page sentence saying Uniklife is "sometimes written as Unik Biz" (removed). Everything else (domains, URLs, storage keys, JWT issuer/audience, Worker/bucket/package names, user-agent regexes) is a technical identifier and was left on purpose. JSON-LD `alternateName` still lists "Unik Biz" for search disambiguation. Owner decisions pending: a Uniklife domain (DNS, mail SPF/DKIM, redirects, app links), legal-entity name in the legal pages, the mail provider sender name.
+
+### Changed: folder rename preparation (Unikbiz → Uniklife)
+- The project folder rename could not complete while the editor, terminals and the Claude session were open inside it (Windows: "in use"); it must be done by the owner after closing them. Prepared: `backend/supabase/functions/user-sync/__tests__/roundtrip.mjs` hard-coded `C:/Projects/Unikbiz/.env.local`; it now resolves `frontend/.env.local` (or the repo root) relative to the file, so it survives the rename. Claude memory notes were copied to the new folder key. After renaming, Android local builds need a clean first build (saved build files hold the old path).
+
+### Security
+- **Every member's email and phone were readable without signing in** (found by audit, confirmed live: anon `GET /rest/v1/profiles?select=email,phone` returned 200 and 4,983 members were visible). Cause: `p_profiles_read using (true)` (0002) plus default anon table grants, never narrowed. **Fixed by 0285**: anon can no longer select `profiles.email` / `phone` (now 401); new `profile_contact(uuid)` returns contact details only to the member themselves, staff, or a connected member for the fields the owner switched on (`show_email` / `show_phone`, which were never enforced before and default to off — many contact rows will now be blank for connections). Web and mobile `fetchPublicProfile` now select explicit public columns and read contact through the RPC instead of `select("*")`.
+- **Still open (not fixed):** any signed-in member can read every member's email and phone straight from the table, because about 15 admin screens and the member's own profile load still read those columns directly. Phase 2 is written as a commented block at the bottom of 0285; those callers must move to `profile_contact()` / admin RPCs first.
+- Business verification evidence (`verifications.evidence`: GSTIN, PAN) was readable by everyone; now subject owner or staff only. `purge_old_notifications()` and `login_throttle_sweep()` were callable by anon and members; now service-role only. `login_throttle_record(…, true)` let a script clear its own lockout for any identifier; a success now only clears the caller's own row.
+- Open redirect after login: `/login?next=/\evil.com` was read by browsers as `//evil.com`. `safeNext` and `safeNextPath` now reject backslashes and control characters.
+- Lower-priority items noted, not fixed: auth-otp throttles per identity not per IP; `/api/translate` is an unauthenticated proxy; `/api/hooks/razorpay` forwards to a function that no longer exists; `has_platform_permission(perm, uid)` is callable by anon; mcp-admin checks staff status only at login.
+- Verified safe: all tables since 0217 have RLS; secret-holding tables have no anon/member access; all 20 edge functions do their own auth; payment webhooks verify HMAC in constant time; no service-role key in client bundles.
+
+### Added: Google Drive for the LMS (super admin / owner)
+- **Connect Google Drive** (permission `drive.manage`, dangerous-flagged, owners and super admins), **Pick from Google Drive** in the lesson editor (search, folders, thumbnails, sharing status), **upload to Drive** straight from the browser (resumable, 8 MiB chunks, pause/resume/cancel, retries), one-click "anyone with the link" sharing behind an explicit confirmation (not DRM), and **Import to Cloudflare R2** (chunked, resumable job) so popular videos don't hit Google's viewer quotas. Intentional exception to "all uploads go to R2", for admin LMS videos only.
+- Members never sign in to Google; playback is the existing Drive `/preview` embed (web CSP already allowed Drive; mobile WebView mapped). Web and mobile show **"Video is busy — Retry"** if an embed has not loaded after 8 s.
+- Modes via `GOOGLE_DRIVE_MODE`: `internal` (Workspace, no verification or expiry — recommended), `picker` (`drive.file` + Google Picker), `readonly` (`drive.readonly`, restricted scope — Google verification needed for Production). Testing status expires refresh tokens after 7 days. Setup in `docs/GOOGLE_DRIVE_SETUP.md`.
+- Refresh tokens are AES-256-GCM encrypted and never sent to the browser; OAuth code flow with PKCE and a user-bound state; every action checks `drive.manage`; connect, disconnect, upload, share and import are audit-logged.
+- **Not usable yet:** needs the Google Cloud OAuth client and function secrets (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `GOOGLE_TOKEN_ENC_KEY`, `GOOGLE_DRIVE_MODE`; picker mode also `GOOGLE_PICKER_API_KEY`, `GOOGLE_PICKER_APP_ID`). Never run against real Google — only the pure parts are unit-tested and the function is type-checked.
+
+### Changed: data loads and caching (web)
+- Window focus used to run a full hydrate (about 25 requests) on every devtools or alt-tab switch; now at most one per 60 s, and it joins an in-flight hydrate (`refetchIfStale`). Tab return, Explore and Communities mounts share the same 60 s gate; the 90 s background poll skips when a hydrate ran in the last 72 s.
+- Hourly token refresh re-ran profile, businesses, settings, `hydrateMessaging` (reopening every DM channel) and a full hydrate (about 30 requests an hour per tab); now it only re-registers the device when the user is unchanged.
+- The `business_members` owner upsert ran on every hydrate; now once per user per tab session. Communities and courses select only mapped columns (fall back to `*` on error). Business and post pages deduplicate their lookup with React `cache()`. Public directory and category counts are cached for 5 minutes (`lib/ttl-cache.ts`).
+- Not done: `force-dynamic` → ISR on public pages (the OpenNext incremental cache is read-only; needs KV or R2 first); events, posts and own-business reads still `select("*")`.
+
+### Fixed: leaks and UX
+- **Web:** translation cache grew unbounded (now capped at 300); failed comment saves stayed on screen (now rolled back with a toast); raw backend errors shown to users ("duplicate key value…", "JWT expired", "Failed to fetch") now go through `friendlyError()` at the toast choke points on web and mobile; "Enroll" → "Enrol"; feed comment input labelled. The admin **Payments** tab had no permission entry so it was hidden from everyone but super admins (`money/payments` → `finance.view_revenue`; also fixes the failing `admin-nav` test).
+- **Mobile:** crash screen showed the JS error and stack trace to production users (now dev builds only); inbox and affiliate realtime channels reused one topic name so a quick remount could leave a dead channel (unique names now); foreground refetches of remote config and notifications throttled to 30 s; reanimated loops cancelled on unmount (skeletons, typing dots, auth screens, chat pulse); feed-seen session set capped at 2,000; course list limited to 300; windowing props added to the Unik AI and Notifications lists.
+- Not done: narrowing the 52 mobile `select("*")` calls (needs per-table schema checks; one wrong column once emptied a profile tab); abort-on-unmount for screen fetches; a global redirect to sign-in on session expiry; a fast double-tap on web comments can post twice; offline spinner timeouts, modal focus traps and keyboard-avoid were not audited.
+
+### Database
+- `0285_security_hardening.sql` and `0286_google_drive.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback: 12 of 12 checks for 0285 (anon denied email, phone, verifications, purge and `profile_contact`; members still read profiles, own contact works, a stranger's is hidden, foreign throttle reset refused); the 0286 tables have RLS forced with no anon or member privileges. Live checks after apply: anon email/phone → 401, `google_drive_connections` → 401, `verifications` → 401.
+- **Edge function** `google-drive` deployed (answers "Sign in first" to non-staff). **Web deployed** to Cloudflare, version `ef91897d-436f-4a11-8eec-9e1f1721fcd7`.
+- Release 2.0.1 (218) for Google Play carries the mobile fixes above.
+
+---
+
+## 2026-10-08 — Mobile dev script alias
+
+### Added
+- Added `"dev": "expo start"` script to `mobile/package.json` so running `npm run dev` in the mobile directory starts the Expo development server directly.
+- Key files: `mobile/package.json`
+
+---
+
+## 2026-10-08 — Login as (view / edit), Give access now (0284), plain-words course access editor
+
+### Added: "Login as (view only)" — see the app exactly as a member does
+- **User management → Login as (view only)** (users list rows and the user detail page; it replaces the old "Login as" quick action that only showed a toast). Opens a full-screen view of that member's **Profile, Learning, Events and Access** with a banner "Viewing as {name} — read-only preview" and Exit. Learning uses the real course cards grouped into *Has access* / *Visible but locked (with reason)* / *Hidden from them*, with the access source and valid-till.
+- **Read-only by design, not a real login.** No member session or token is created. A real session swap would make every click act as the member (posting, paying, messaging) and leave a credential to leak. Every member action inside the view is disabled.
+- **Edit mode** (permission `users.edit_as`): edit the member's profile, level, membership/batch/validity, special programmes and course enrolments inline. Every edit reuses the existing admin path, runs as the staff member and is audit-logged with old → new. Banner turns amber: "Editing as {name} — changes are logged under your name". Posting, commenting, messaging, reacting and paying stay blocked.
+- **Permissions:** `users.view_as` ("View app as a member (read-only)") and `users.edit_as` ("Edit a member while viewing as them"), both flagged dangerous so they are never part of a bundle. Owners and super admins have both; admins grant them to selected staff one by one in the role builder. Every Login-as opens an audit row (who viewed whom, when).
+- **Course editor → "Preview as member…"**: pick a member and check exactly what they get for this course, lesson by lesson (uses the saved rules).
+- Profile tab is a faithful rebuild of the member's profile, not the live component (that component edits whoever is signed in and could overwrite the admin's own profile).
+
+### Added: "Give access now" — direct course access for one member
+- In **Login as → Edit → Learning**, every hidden or locked course card has **Give access now**: choose valid till (never, or a date — end of that day IST) and an optional reason. The member is enrolled and every lesson opens immediately. Before, "Grant enrolment" alone could not help on batch- or programme-limited courses: the enrolment was created but the lessons stayed locked because the member was outside the batch.
+- Granted cards show **"Direct access · till …"** with **Remove access**; the Access tab lists every direct grant. Courses the member can already open keep working Grant / Remove enrolment buttons — no dead buttons.
+- Rule is now **(level AND membership AND batch) OR special programme OR an unexpired direct grant**, on web, mobile and in the database. An expired grant keeps the course visible but locked ("access expired"). Removing a grant keeps the enrolment row; the normal rules then decide access.
+- Only staff with `users.edit_as` or `learning.write` can grant or remove; every change is audit-logged with old → new.
+- Note: an admin set a special programme on **BOSS Offline** on 6 Oct, so it is now programme-only and no longer listed for signed-out visitors (expected; not caused by this change).
+
+### Database
+- `backend/supabase/migrations/0284_member_course_access.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback on live: ordinary member → 42501; batch-blocked member passes after a grant, gets all lessons open, can read the course and their own grant; past date → `grant_expired`; revoke → blocked again; anon has no execute or select, authenticated cannot write the table. Live checks after apply: anon call to `admin_grant_course_access` and anon select on `course_access_grants` both return 42501.
+- New table `course_access_grants` (RLS on, no write policies — RPC only); new `admin_grant_course_access`, `admin_revoke_course_access`, internal `course_grant_state` / `course_grant_visible`; grant added as an OR in `course_audience_block`, `p_course_read`, `lesson_access_state`, `course_curriculum`, `purchasable_catalog`, `ai_platform_search`, `course_restricted_stub`, `admin_view_as_member`.
+- **Web deployed** (Cloudflare version `76f67856-c283-4e57-84e8-8c1cdf57e56c`). Mobile mirror ships with the next app release.
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx`, `frontend/src/lib/view-as.ts`, `frontend/src/lib/my-membership.ts`, `frontend/src/lib/lms.ts`, `mobile/lib/my-membership.ts`, `mobile/lib/lms.ts`
+
+### Fixed: Login as (owner testing on live)
+- **Preview didn't cover the page; the People table showed through on top and the banner was clipped to an eye icon.** The preview was rendered inside the table row, so its fixed positioning was trapped by an ancestor (most likely the button's press-scale transform). It now renders through a portal on `document.body`, full screen, above the admin drawers and below modals/toasts, with page scroll locked while open.
+- **Owner couldn't see the Edit switch.** Owners' permission lists are built at page load from `platform_permissions`; sessions opened before 0283 lacked the two new keys. A `useViewAsCan` hook now passes owners and super admins regardless (the server still checks every call).
+- **Actions column broke on every row** ("Login as (view only)" in four lines, icons shrunk to dots, the Inspect icon over "Courses", a stray dot). The cell had no no-wrap rule, so adding a fourth button squeezed everything. Now one line, buttons can't shrink, "Login as" + eye icon with a tooltip; icon-only below 1280px.
+- Profile tab no longer shows the member's own self-prompts ("Add your role and headline"); empty covers use the member profile's default brand cover.
+- Web deployed (Cloudflare version `2408a751-e753-421b-b879-243d74e9556c`). Not yet re-checked in a browser.
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx`, `frontend/src/components/admin/view-as/preview-as-member-picker.tsx`, `frontend/src/components/admin/users-admin.tsx`, `frontend/src/components/admin/user-detail.tsx`
+
+### Changed: course access editor in plain words
+- "Who can see & join this course?" — **1. Which levels? 2. Which memberships? 3. Which batches?**, then **Also give it to a special programme?**, each with a one-line hint and ⓘ tooltips. Chips renamed to **Any level / Any membership / Any batch / None**.
+- **Common setups** one-tap presets: Everyone · Only certain batches · Only a special programme · Staff only (draft).
+- Bottom line **"Who gets this course: …"** built from the real choices (red when only staff). Fixes the old summary that said "Open to: Everyone · batch 18 …" (contradictory, with a duplicated "batch") and the level hint that wrongly said every member sees the course.
+
+### Security notes
+- Known gap (pre-existing, not changed): admin-ops accepts any `admin.access` holder for member, programme and enrolment writes, so `users.edit_as` narrows edits in the UI only. Tightening admin-ops changes what existing staff can do — awaiting an owner decision.
+
+### Database
+- `backend/supabase/migrations/0283_view_as_member.sql` — **applied and pushed**, ledger up to date. Rehearsed first inside begin/rollback: a non-holder was rejected (42501), anon has no execute. Live check: a signed-out call to `admin_view_as_member` returns 42501. Adds the two permission rows, `course_audience_visible_for` (service-role only), `admin_view_as_member` and `admin_view_as_log_edit` (both check the permission and write the audit log).
+- **Web deployed** to Cloudflare (version `d23ce06f-2869-41c9-9ea7-f0781aa95546`).
+- Key files: `frontend/src/components/admin/view-as/view-as-screen.tsx` (new), `frontend/src/components/admin/view-as/preview-as-member-picker.tsx` (new), `frontend/src/lib/view-as.ts` (new), `frontend/src/components/admin/{users-admin,user-detail,lms-admin,audience-picker,course-membership-audience}.tsx`, `frontend/src/lib/lms.ts`, `frontend/src/components/learning/learning-screen.tsx`, `mobile/lib/lms.ts`
+
+---
+
+## 2026-10-06 — Programme-only courses (0282), import template, Play release 1.6.6
+
+### Added
+- **Download template** button in the special-programme CSV import window (Admin → People → Batches & plans → Special programmes → Import CSV). The file has the columns the importer already recognises — `email`, `mobile`, `name`, `valid till`, `programme` — so they map automatically, plus two example rows (one email+mobile with a date, one mobile-only with a blank date that takes the programme default) pre-filled with the programme name. **Deployed** to Cloudflare (version `963a74c2-43c0-4a20-b0c8-21d135198dc4`).
+- Key files: `frontend/src/components/admin/special-programmes-admin.tsx`
+
+### Release 2.0.0 (217) — Play Store
+- **Built on EAS and accepted by Google Play** (production track, release status completed). Build https://expo.dev/accounts/uniklife01/projects/uniklife/builds/75703799-ffe4-4925-9f19-2336a92e46ed, submission https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/8aefc089-c4cd-4307-9118-dcef14654b0f.
+- The 1.6.6 EAS build (versionCode 212) built fine but **Google Play rejected it**: Play already had versionCode **216** (from 1.6.1, built 28 Sep), and the EAS remote counter had drifted back to 211, so the upload would have downgraded existing users. The counter can only be changed interactively.
+- Fix: `eas.json` now uses `appVersionSource: "local"` and production `autoIncrement: false` — **version name and versionCode come from `mobile/app.json` and must be bumped by hand for every store build** (versionCode must exceed everything ever uploaded to Play). This release is **2.0.0 (217)** with the same code as 1.6.6; runtimeVersion 1.6.1.
+- Member-facing release notes (long form + Play 500-char version): `docs/RELEASE_NOTES_2.0.0.md`.
+- iOS: 2.0.0 is equally valid for the App Store, but iOS submission is not configured (`eas.json` submit.ios still has placeholder Apple IDs).
+
+### Security
+- **Batch- and membership-limited courses were visible to everyone.** The course read policy (`p_course_read`) only hid special-programme courses, so a course limited to a batch or membership still showed in the catalogue, search, AI search (`ai_platform_search`), the anon-callable `course_curriculum` and `purchasable_catalog` — signed-out visitors included — and its previews played for anyone. `lesson_access_state` (also used by the secure video Worker) did not re-check batch/membership, so enrolled members who left the batch kept watching.
+
+### Changed: "No one" + special-programme-only courses
+- New access rule: **(level AND membership AND batch) OR member of a selected special programme** (within valid-till); staff and the course author always. Special programme changed from a narrowing AND to a granting OR (no live course used a programme, so nothing changed for existing data).
+- **"No one"** added to Who can enrol, Membership and Batch in the admin course editor, stored explicitly in `courses.audience_none` (empty still means "all"). No one + a programme = programme-only course. Picking the first programme on an open course sets Level to No one automatically.
+- Editor reorganised into one "Who can see & enrol" section with a live summary ("Only BOSS programme members", red "No one can enrol (staff only)").
+- A shared link to a hidden course shows its title and "only for selected members" instead of "not found" (`course_restricted_stub`), on web and mobile.
+- Already-enrolled members keep lessons only while they still match programme / membership / batch / No one; level is not re-checked after enrolment (unchanged).
+- **Live effect:** "BOSS Online" (one batch) and "UBM 3 Days Offline Recording" (two batches) are now hidden from, and locked for, everyone outside those batches.
+
+### Database
+- `backend/supabase/migrations/0282_course_exclusive_access.sql` — **applied and pushed**, ledger repaired, up to date. Verified as a signed-out visitor: only "Ultimate Business Mastery Bonuses" and "BOSS Offline" are listed; the stub returns `{title:"BOSS Online", restricted:true}`. Signed-in checks with a batch member / non-member / programme member still to do. Web deployed (Cloudflare version `ef37fb16-8e91-4356-9a23-17233057ebc2`).
+- Key files: `frontend/src/lib/lms.ts`, `frontend/src/lib/my-membership.ts`, `frontend/src/components/admin/{audience-picker,course-membership-audience,lms-admin}.tsx`, `frontend/src/components/learning/course-detail.tsx`, `mobile/lib/lms.ts`, `mobile/lib/my-membership.ts`, `mobile/app/course/[slug].tsx`. Mobile part reaches users with the next OTA/app release.
+
+---
+
+## 2026-10-05 — Special programmes, online enrolment payments (Razorpay / Cashfree / Instamojo), level ladder, "Bonus" courses
+
+**Status: built and checked locally, NOT live.** Migrations `0280` and `0281` are **not applied**. The edge functions are **not deployed**. No gateway secrets are set. Paid event registration on web now routes to the new enrol flow, so **do not deploy the web app before the backend**.
+
+### Release 1.6.6 (221) — local sideload APK, NOT published
+Fourth test build of the day: Unik AI fixes from testing 1.6.5. Not uploaded to R2, manifest untouched, `runtimeVersion` still 1.6.0.
+
+### Fixed: Unik AI (mobile, feedback on 1.6.5)
+- **Answers froze mid-sentence with Stop stuck on screen.** The stream reader had no timeout, so a stalled upstream (socket open, no data) waited forever; a mid-answer network error also discarded the partial text. `streamAiAnswer` now has a 30 s inactivity watchdog and every ending (done, close, error, malformed frame, timeout, Stop) keeps what was written and resets the composer; cut-off answers show "Answer interrupted · Retry".
+- **"Talk to …" persona pill rendered as a huge grey capsule** — a nested horizontal ScrollView inherited flex-grow inside the bottom-anchored empty state. Now a wrapping row of compact pills.
+- **History drawer stopped ~200 px short** with its retention note over the composer — it now uses an explicit full screen height with the note inside the drawer. Row pencil/trash icons replaced by tap-to-open plus long-press / ⋯ menu (Rename, Delete); the open chat is highlighted.
+- Suggestion cards show up to three lines instead of truncating.
+- Key files: `mobile/app/ai/index.tsx`, `mobile/components/ai-history-sheet.tsx`, `mobile/lib/ai-history.ts`
+
+### Deployed (late 2026-10-05) — backend + web live; payments waiting on keys
+- **Database:** `0280_special_programmes.sql` and `0281_enrol_payments.sql` **applied and pushed**; ledger repaired, `db push --dry-run` reports up to date. 0280 went in during a begin/rollback rehearsal — its own `begin…commit` ended the outer transaction, so it committed for real (atomically, and it was about to be applied anyway). Lesson: rehearse migrations that carry their own transaction control separately. New tables `access_groups`, `access_group_members`, `payment_settings`, `payment_events`, `buyer_referrals` all have RLS on and no anon select. `boss_owned_by_default` stays **false** (owner decision: existing members pay unless given access).
+- **Edge functions deployed:** enrol-checkout, enrol-verify, enrol-payment-webhook, events-payment-webhook, admin-ops, admin-import.
+- **Web deployed** to Cloudflare Workers (version `7e508faa-e9d6-4cd4-b41c-7bbb6f1720a1`); unikbiz.com returns 200.
+- **Paid enrolment and paid event registration fail until gateway secrets are set** (Razorpay / Cashfree / Instamojo), webhook URLs are registered and a sandbox payment is run — owner to add keys. Mobile app changes are NOT shipped (no OTA, no APK publish).
+
+### Release 1.6.5 (220) — local sideload APK, NOT published
+Third on-device test build of the day. Not uploaded to R2, update manifest untouched, `runtimeVersion` still 1.6.0 (bump before public release). No new native dependencies.
+
+### Changed: Unik AI is now a chat-first assistant (mobile)
+Modelled on ChatGPT / Gemini / Claude / Grok mobile, focused on business. The navy hero + module grid dashboard is gone: a greeting with the member's first name, four business suggestion cards and "Talk to {persona}" pills sit above a composer pinned at the bottom. The six modules and four agents moved into a "+" Tools sheet (choosing one sets a chip and pre-fills the prompt instead of sending immediately). History is a left drawer with search, date groups, rename (in-app prompt) and delete. Answers gain a Share action.
+- **Stop now works** — `streamAiAnswer` takes an abort signal; Stop keeps what was written so far, and new chat / opening another thread cancels an in-flight answer so a late reply can't land in the wrong chat.
+- **Regenerate kept the persona's voice only sometimes** — it skipped streaming and answered as plain Unik AI mid-persona; it now uses the same path as a normal send.
+- Earlier keyboard and scroll stability fixes kept.
+- Key files: `mobile/app/ai/index.tsx`, `mobile/components/ai-history-sheet.tsx`, `mobile/lib/ai-history.ts`
+
+### Fixed: mobile (feedback on 1.6.4)
+- **Grey box inside the "You're in" event registration card.** The card kept the base card's Android `elevation` while the registered style made its fill almost transparent; Android draws elevation shadows through translucent fills. Registered state now has no shadow.
+- **Pale ghost strip behind the status bar when scrolling** (event page and every `GlassHeader` screen). The header slid its whole height away, exposing the translucent status-bar band; it now slides only its row and keeps the band covered.
+- **"Could not enroll — this is a paid course" on the Learning page.** The hub's Enrol buttons never checked price and attempted a free enrolment, which the database refused. Paid courses now open the course page with the Enrol sheet (`?enrol=1`); a `purchase_required` result is caught as a backstop. The featured button showed "Bonus" for paid courses — it now shows the real price.
+- User-facing "Enroll" standardised to "Enrol".
+- Key files: `mobile/app/event/[slug].tsx`, `mobile/components/glass-header.tsx`, `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/lib/lms-enroll.ts`, `mobile/lib/lms.ts`
+
+### Release 1.6.4 (219) — local sideload APK, NOT published
+Second on-device test build of the day, carrying the device-feedback round below. Not uploaded to R2, update manifest untouched, `runtimeVersion` still 1.6.0 (bump before any public release — the expo-video PiP patch is native). No new native dependencies in this round.
+
+### Changed: device-feedback round on 1.6.3 (mobile)
+- **One brand fill.** Some surfaces were a heavy navy→dark gradient, others flat navy. Now one treatment everywhere — brand colour with a light sheen (`gradientFor` in `lib/color.ts`, `BrandFill` / `useBrandGradient` in `components/ui/premium.tsx`) — driving primary buttons, chat bubbles/composer, auth, heroes; hand-rolled navy gradients removed. The `vivid*` accents were desaturated (violet now a muted indigo). Note: white on the dark-mode brand blue #1D9BF0 is only ~3:1 — a brand decision, left as is.
+- **LMS colours** moved off loud violet onto the brand blue; amber kept only for XP/streak. **Certificates** are now credential-style cards (seal, issued date, copyable credential ID, Share, View) with an "On the way" group for in-progress courses; no Download because nothing generates a certificate file. **LMS leaderboard**: your-rank card, 2·1·3 podium, clean list.
+- **Profile** rebuilt (research: LinkedIn/Instagram/Threads patterns): 3:1 cover, unclipped avatar badge, one aligned action row, quiet stat row, profile-strength card without the broken ring, shortcuts as one list card, modern settings gear. Other members' profiles share the same pieces.
+- **Edit profile** redesigned (new `components/profile/profile-editor.tsx`): live cover/avatar preview, grouped inset cards, labelled inputs with counts, sticky Save, unsaved-changes guard. Same fields and save payload. Profile cover is now 3:1 so the size hint matches what is shown.
+- **Post composer shows formatting as you type** — bold looks bold, italic looks italic, lists show bullets — with no `**`/`*` markers on screen; the stored text is still the same Markdown the feed renders. Built in JS on a nested-Text input (`lib/rich-compose.ts`, `components/composer/rich-input.tsx`): `react-native-enriched` was the best native option but does not yet support RN 0.86, and Expensify live-markdown cannot hide markers. Limits: bold+italic together not supported (the feed renderer can't nest them), Android may draw italic upright, the counter counts Markdown characters.
+- **Photo picking is now minimal:** picking no longer opens the full-screen editor (crop / zoom / filters / frame styles); media shows as a row of thumbnails with × and a "+" tile, tap to preview. `components/composer/media-editor.tsx` is now unused.
+- **New in-app dialogs** replace native `Alert.alert` and the old confirm sheet everywhere (`components/ui/confirm-dialog.tsx`: confirm / alert / choose / prompt), same on Android and iOS; the ~50 existing `confirm()`/`dialog()` callers inherit it.
+
+### Fixed: mobile
+- **White patch behind "… more" in the feed.** `post-translate.tsx` hard-coded `colors.card` (white) while feed rows sit on `colors.bg`; it now fades into the actual surface.
+- **Grey box behind the active bottom tab** — the translucent "active pill" added earlier; removed.
+- **Renaming an AI conversation did nothing on Android** — it used `Alert.prompt`, which is iOS-only. Now an in-app text prompt on both platforms.
+- Key files: `mobile/lib/theme.ts`, `mobile/lib/color.ts`, `mobile/components/ui/premium.tsx`, `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/components/glass-tab-bar.tsx`, `mobile/components/post-translate.tsx`, `mobile/components/post-card.tsx`, `mobile/app/(tabs)/profile.tsx`, `mobile/app/profile/[key].tsx`, `mobile/components/profile/*`, `mobile/components/photo-field.tsx`, `mobile/app/create/post.tsx`, `mobile/components/composer/format-bar.tsx`, `mobile/components/composer/rich-input.tsx` (new), `mobile/lib/rich-compose.ts` (new), `mobile/components/ui/confirm-dialog.tsx` (new), `mobile/providers/feedback-provider.tsx`, `mobile/components/ai-history-sheet.tsx`
+
+### Fixed: Android back did not close the lesson player settings panel
+- **Cause:** the panel is drawn inside the player, not as a Modal, so nothing routed the back button to it. Inline, back left the lesson; in full screen the player sits in a Modal whose `onRequestClose` took back first and exited full screen.
+- **Fix:** new `mobile/lib/player-back.ts` interceptor stack. The settings panel registers itself while open; both the screen-level back handler and the full-screen Modal ask it first, so back now closes settings and only then falls through.
+- Key files: `mobile/lib/player-back.ts` (new), `mobile/components/player/native-cinema.tsx`, `mobile/components/lesson-player.tsx`
+
+### Added: Cloudflare releases + Supabase/Cloudflare architecture & cost research (docs only)
+- `docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md` now has one scored table of Cloudflare releases **1 Sep – 5 Oct 2026**, each with its concrete use (or not) for Uniklife and a cost note. New highlights: Workers Cache `invalidate()` (makes edge caching safe), search-yes / AI-training-no content signal, 30-day analytics retention, `hash_in_range()` for percentage rollouts. Gap: early-September non-Workers changelog entries may be missing.
+- New `docs/CLOUDFLARE_SUPABASE_ARCHITECTURE_COST_2026-10.md`: keep Postgres, Auth, RLS, edge functions and Realtime in Supabase; use Cloudflare for edge-caching public lists/pages, Analytics Engine for charts, Queues and image resizing later. At 5,000 members both options cost ~US$35–45/month — Cloudflare buys speed and lower DB load, not savings, until ~25k members (~US$110 hybrid vs ~165–213 Supabase-only). Biggest found cost/load driver: `frontend/src/lib/supabase/live.ts` reloads ~25 queries on every window focus.
+- Nothing implemented. Estimates, not measurements — egress and peak realtime connections should be checked on the Supabase Usage page.
+
+### Release 1.6.3 (218) — local sideload APK, NOT published
+Built locally with `assembleSideloadRelease` for on-device testing of everything in today's mobile entries. **Not uploaded to R2, update manifest untouched.** `runtimeVersion` left at 1.6.0 — bump it before any public release, because the expo-video PiP patch is native (an OTA must not reach a 1.6.0 shell expecting it, and vice versa). Version bumped in `android/app/build.gradle` (on disk only, gitignored) and `app.json`.
+
+### Changed: post composer (mobile) + Meetup/Webinar removed (mobile + web)
+- **Formatting toolbar:** the B / I / • / 1. / # letters are now stroke icons in a floating pill with grouped dividers and a lit-up state for formats applied at the cursor; it rides the keyboard frame by frame. Formatting output (`lib/text-format.ts`) unchanged.
+- **Post button** is a gradient with press feedback; the character limit is a filling ring (orange near, red at the limit).
+- **Photo / Video / Poll chips** now sit at the top of the sheet, right after "Posting as" and the audience selector (still also in the bottom bar).
+- **"Meetup" and "Webinar" event categories removed for users** on mobile and web create flows (they were offered to everyone with no staff check). Existing events with those categories still display; the staff admin event manager keeps them.
+- Key files: `mobile/components/composer/format-bar.tsx`, `mobile/app/create/post.tsx`, `mobile/lib/composer.ts`, `frontend/src/components/create/create-sheets.tsx`, `frontend/src/components/layout/command-palette.tsx`
+
+### Changed: mobile redesign, round 2 — leaderboard, affiliate tracker, notifications, enrol, event covers
+**Status: `tsc` clean in mobile/ and frontend/, NOT seen on a device, nothing committed or deployed. No migration needed.**
+- **Leaderboard:** gold hero with counting totals, top-3 podium (gold/silver/bronze rings, trophy), your-rank card plus a sticky rank pill on scroll, top-10 badges. No movement arrows or week/month filters — the data has no previous rank or period.
+- **Affiliate Earnings tab — real progress tracker** (new `components/affiliate/progress-tracker.tsx`): lifetime total with cleared/holding/paid split, this month vs last, "N× course worth" line from the cheapest real course; progress to the real ₹1,000 payout minimum and "clearing soon" dates; round-number milestones (labelled as goals, there are no tiers); 30-day / 6-month earnings chart; clicks → sales → holding → cleared → paid funnel with rates; offers ranked by earnings. **Needs backend for:** signups per link, clicks over time, and history beyond the newest 100 sales (screen says when capped).
+- **Channels unread counts (app):** real per-room badges (99+ cap), bold unread titles, "N unread" in the header, live updates. Uses the existing `conversation_participants.unread_count` that the message trigger already maintains — the web Channels screen already showed it. Falls back to the activity dot if unreadable.
+- **One event cover for desktop and mobile:** 16:9, recommended 1920×1080, everywhere. Mobile had shown 4:3 and both platforms' upload presets cropped event covers to 3:1, so one image looked different on each. Admin uploads are centre-cropped to 1920×1080.
+- **WebP for image uploads:** web converts every raster upload to WebP (it used to keep the original JPG/PNG when WebP wasn't smaller); mobile now tries WebP on iOS too, falling back to JPEG if the iOS encoder refuses. GIF, SVG, video and documents are never converted. The storage gateway already accepted `image/webp` — no deploy needed beyond the normal web/app release.
+- **In-app notifications:** new floating banner (sender avatar + type badge, swipe up to dismiss, auto-dismiss with progress, up to three stacked, one haptic) replaces the plain toast; notifications screen grouped Today / Yesterday / This week / Earlier, All/Unread toggle, tinted unread rows, swipe to clear, skeleton and empty states.
+- **Enrol:** one bottom sheet for course enrol, event registration and membership levels — summary and "What you get", in-button loading, plain-language block reasons (level, access ended, pending payment with cancel, signed out), in-sheet errors with retry, success tick with the next step. Paid items hand over to the same checkout; the payment-return screen got a success animation. Previously one tap acted instantly and every outcome was a disappearing toast. **The web course page still has that old behaviour** (not changed).
+
+### Fixed: mobile notifications
+- **Message notifications opened the sender's profile instead of the chat.** The trigger writes them as entity `chat`, which the router had no case for, so it fell back to the profile.
+- **Tapping a notification in the system tray lost its type and sender**, so many landed on Home. The push payload now carries both.
+- **Tapping a tray notification that launched the app went nowhere** — it arrived before the listener existed. The launch tap is now picked up.
+- Leftover quote notices from the removed marketplace were tappable dead ends; now hidden. Opening a notice from the banner or tray now marks it read.
+
+### Key files (round 2)
+- `mobile/app/leaderboard/index.tsx`, `mobile/app/refer/index.tsx`, `mobile/components/affiliate/progress-tracker.tsx` (new)
+- `mobile/lib/rooms.ts`, `mobile/app/channels.tsx`
+- `mobile/app/event/[slug].tsx`, `mobile/app/events/index.tsx`, `mobile/lib/image-upload.ts`, `mobile/lib/image-compress.ts`, `mobile/lib/tracker.tsx`, `mobile/components/photo-field.tsx`, `frontend/src/lib/image-presets.ts`, `frontend/src/lib/image-compress.ts`, `frontend/src/components/admin/event-manager.tsx`
+- `mobile/components/notice-banner.tsx` (new), `mobile/providers/notifications-provider.tsx`, `mobile/lib/notifications.ts`, `mobile/lib/push.ts`, `mobile/app/notifications.tsx`
+- `mobile/components/enrol/enrol-sheet.tsx` (new), `mobile/app/course/[slug].tsx`, `mobile/app/membership.tsx`, `mobile/app/enrol-return.tsx`
+
+### Changed: mobile premium UI/UX redesign (Android + iOS)
+**Status: type-checks clean (`tsc` 0 errors), NOT yet seen on a device, nothing committed.** JS changes can ship by OTA; the PiP fix below needs a new native build.
+
+The colour theme is unchanged; a set of supporting **engagement accents** (`vivid*` blue/violet/coral/mint/amber pairs, tuned per light/dark) was added for heroes, stats, chips and icons, plus shared premium blocks (gradient hero, gradient icon, stat tile, accent chip, section header, card). Same features and data everywhere — presentation only, unless listed under Fixed.
+- **Profiles (own + others):** gradient cover, gradient-ringed avatar, three stat tiles, gradient Edit/Message/Connect pills, skeleton loading. Tapping the Posts stat on your own profile opens the Posts tab.
+- **Settings:** gradient account card with security score, colourful per-section icons, quick-jump chips, new **Danger zone** at the bottom holding Sign out and Delete account (Delete moved out of "Privacy & data").
+- **Events:** featured "Up next / Live now" card, date-badge rows, Live/Today/Free/Going chips; event overview with date badge, countdown, green registered state, coral Register bar; tickets wallet summary and status chips.
+- **Explore / feed / icons:** gradient Explore tiles, refined post cards (pill action buttons, filled active states), feed rail headers, active-tab pill.
+- **Feed motion:** first-appearance fade/rise for posts, optimistic bookmark with spring pop, rolling like/comment counts, "N new posts" pill, smoother hide-on-scroll top bar; all off under reduce-motion.
+- **LMS:** "Continue learning" hero, Streak/XP/Lessons/Courses tiles that count up, course level/completed chips, per-lesson done/locked/current icons; "+N XP" float, completion sparks and streak-rise flame while learning.
+- **Unik AI:** gradient welcome, full-width answers, Copy/Regenerate, composer pinned above the keyboard. **Channels:** your level pinned on top, gradient room avatars, last-activity times (true unread counts need a DB change — rooms have no per-user unread state).
+- **Affiliate:** earnings hero with copyable code, stat tiles, step timeline, offer cards with "Earn …" chip, credit ledger as a timeline.
+- **Directory:** clearer category/district switcher and tiles with counts, richer result cards. Map unchanged (OpenStreetMap).
+- **Business icons:** one shared avatar — the logo when present, otherwise a fixed per-category gradient + icon.
+- **Business page:** premium profile layout — cover, identity card with logo ring, Message/Follow/Call, stat tiles (incl. follower count, fetched before but never shown), then tabs; skeleton load and pull-to-refresh.
+
+### Fixed: mobile
+- **Unik AI screen jumped.** Cause: on edge-to-edge Android the keyboard event arrives only after the keyboard finishes, so the composer snapped up late; padding also swapped at the same moment; every streamed token triggered an animated scroll (and dragged readers back down); the streaming and finished answer used different layouts. Now the composer follows the keyboard frame by frame, auto-scroll only while you're at the bottom, and one stable answer layout.
+- **LMS vibration kept buzzing during lessons.** Cause: the XP card's haptic effect re-ran on every video progress tick (new inline `onDone` each render), re-vibrating and never dismissing. Also: simultaneous awards replaced each other (stale state), haptics could fire with the app in the background, and 25/50/75 % milestones vibrated as hard as finishing a course. Each award now vibrates once, awards queue, haptics only fire while the app is active, milestones are a light tick.
+- **Lesson player chevron opened full screen instead of the mini player.** It was wired to the full-screen toggle; it now minimises to the mini player (still exits full screen when in full screen).
+- **No play/pause in the Android picture-in-picture window.** Cause: expo-video enters PiP with no RemoteActions, and many OEM skins don't derive buttons from the media session. Added rewind 10 s / play-pause / forward 10 s actions via a patch-package patch. **expo-video was linked as a prebuilt AAR, which silently ignores source patches — `expo.autolinking.android.buildFromSource: ["^expo-video$"]` was added to `mobile/package.json` and must stay while the patch exists.** Needs a new native build; iOS shows these controls natively.
+- **Directory:** switching category/district views lost your selection; the map ignored the chosen district; "Open Now" disagreed between list and map; "Near Me" without location measured from the centre of India; Android back left the screen instead of stepping back; the empty-state button cleared the wrong thing.
+- **Business page:** tabs sat above the business's own name; every refocus blanked the page to a spinner.
+
+### Key files
+- `mobile/lib/theme.ts`, `mobile/components/ui/premium.tsx` (new), `mobile/components/ui/feed-motion.tsx` (new), `mobile/components/profile/profile-premium.tsx` (new), `mobile/components/business/business-avatar.tsx` (new)
+- `mobile/app/(tabs)/profile.tsx`, `mobile/app/profile/[key].tsx`, `mobile/app/settings.tsx`, `mobile/components/settings/primitives.tsx`
+- `mobile/app/events/index.tsx`, `mobile/app/event/[slug].tsx`, `mobile/app/tickets/index.tsx`
+- `mobile/app/(tabs)/home.tsx`, `mobile/components/post-card.tsx`, `feed-rails.tsx`, `explore-panel.tsx`, `glass-tab-bar.tsx`, `x-top-bar.tsx`, `ui/section-icons.tsx`
+- `mobile/components/learning-hub.tsx`, `mobile/app/course/[slug].tsx`, `mobile/components/xp-burst.tsx`, `mobile/lib/haptics.ts`, `mobile/components/lesson-player.tsx`, `mobile/components/player/native-cinema.tsx`, `player-chrome.tsx`
+- `mobile/app/ai/index.tsx`, `ai-history-sheet.tsx`, `ai-markdown.tsx`, `mobile/app/channels.tsx`
+- `mobile/app/refer/index.tsx`, `mobile/components/affiliate/offer-card.tsx`, `ledger.tsx`
+- `mobile/app/directory/index.tsx`, `mobile/app/business/[slug].tsx`, `mobile/app/businesses/index.tsx`
+- `mobile/patches/expo-video+57.0.5.patch` (new), `mobile/package.json` (postinstall patch-package, buildFromSource), `mobile/package-lock.json`
+
+### Added: special programmes (restricted LMS courses)
+- Staff create a **special programme** (People → Batches & plans → Special programmes) and add people three ways:
+  - search and pick them;
+  - from the Users screen's bulk bar ("Add to special programme…", including "select all N matching");
+  - a **CSV import** matched to existing accounts by **email first, then mobile number**. The mobile match ignores spaces, a leading 0 and +91.
+- The CSV import **never creates accounts**. A preview lists matched / already in the programme / not found / conflict / bad date before anything is saved, and the not-found rows can be downloaded.
+- Each person has their own **valid till** date. A blank cell keeps the stored date, and re-importing the same file changes nothing.
+- In the course editor, "Special programme: only these groups" makes the course **invisible** to everyone except members and staff, on the website, in the app and in the database.
+  - Access ends on the member's date for those courses only. Their batch, membership and other courses are untouched.
+  - Learners see a "Special programme" badge and an "access ends / ended on …" notice. Staff see "Only visible to …".
+- **Why not batches:** a member can only be in one batch and has one LMS end date. A special programme would have pulled people out of their cohort, or cut off all their courses when it ended.
+
+### Added: online enrolment payments
+- Tapping **Enrol** on a level, a course or a paid event ticket opens checkout on app.uniklife.com. From the app, it opens in the browser, because Google Play requires Play Billing for in-app digital purchases.
+- The server creates a **payment link** with the gateway switched on in **Admin → Money → Payments**. Exactly one is active: Razorpay, Cashfree or Instamojo. The panel shows whether each gateway's keys are set and gives the webhook URLs to copy.
+- After paying, a **thank-you page** shows what was unlocked, with **Back to App**. The app confirms the payment and opens the course, Membership or the ticket.
+- **Access switches on automatically.** The gateway webhook (signature-checked) is the main path. The thank-you page also asks the gateway directly, so access does not depend on a late webhook. Both paths are idempotent and check the amount against the price stored on the server.
+- **Level ladder:** BOSS, then UBM, MSGB, SIP, VKM, in order, each at its own full price. The database refuses skipping a level or re-enrolling in one you hold.
+- **Affiliate:** commission goes to the **direct referrer only**. That is the first partner whose link led to a confirmed enrolment, and they are credited on every later level and course that person enrols in. No upline payouts, in line with the Direct Selling Rules 2021. Web and app Refer pages show a per-level "what you earn" table.
+- **Wording:** learner-facing "Buy / Purchase" became **"Enrol / Enrolment"** ("Enrol · ₹X", "My enrolments", "Enrolment pending"), and events say "Register · ₹X".
+
+### Security
+- A non-member can no longer pay their way into a special-programme course. Both the purchase request and checkout check the programme list.
+- Gateway secrets live only in function secrets. `?return=` only accepts the app's own deep links or our own site, so it can't redirect elsewhere.
+- The events webhook ignores enrolment payments, so it can't confirm the wrong ticket hold.
+
+### Database
+- `backend/supabase/migrations/0280_special_programmes.sql` (**not pushed**): `access_groups`, `access_group_members`, `courses.audience_groups`, and visibility, lesson and enrolment enforcement.
+- `backend/supabase/migrations/0281_enrol_payments.sql` (**not pushed**):
+  - new tables `payment_settings`, `payment_events` and `buyer_referrals`;
+  - gateway columns on `purchase_requests`;
+  - ladder checks;
+  - `enrol_gateway_confirm`.
+- Both were checked in a local PGlite sandbox with stub tables, not against the live database.
+
+### Before going live
+1. Apply 0280 and 0281.
+2. Set these secrets:
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_ENROL_WEBHOOK_SECRET`;
+   - `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`;
+   - `INSTAMOJO_CLIENT_ID`, `INSTAMOJO_CLIENT_SECRET`, `INSTAMOJO_SALT`, `INSTAMOJO_ENV`.
+3. Deploy enrol-checkout, enrol-verify, enrol-payment-webhook, admin-ops and events-payment-webhook.
+4. Register the webhook URLs in each gateway dashboard.
+5. Run a sandbox payment per gateway.
+
+Decide whether existing BOSS members count as already owning BOSS (`payment_settings.boss_owned_by_default`). See `docs/enrol-payments.md` and `docs/special-programmes.md`.
+
+### Changed
+- **Courses with no charge are labelled "Bonus" instead of "Free"** on the website and in the app. This covers:
+  - course cards and the price on the course page;
+  - the enrol buttons, which read "Enroll · Bonus";
+  - the mobile "Bonus Masterclass" line;
+  - the admin course list and the editor toggle, which reads "Bonus course (no charge)".
+- Paid courses still show their ₹ price.
+- The small badge on preview lessons inside a course now reads "Preview", so it isn't mistaken for the course price.
+- Events, plans and "Free preview" lessons are unchanged. Only the display text changed; the `is_free` data did not.
+
+### Key files
+- Web:
+  - `frontend/src/lib/{data,lms}.ts`, `frontend/src/lib/supabase/live.ts`
+  - `frontend/src/app/(app)/course/[slug]/page.tsx`
+  - `frontend/src/components/learning/{course-detail,learning-screen}.tsx`
+  - `frontend/src/components/admin/lms-admin.tsx`
+- Mobile:
+  - `mobile/lib/lms.ts`
+  - `mobile/app/course/[slug].tsx`
+  - `mobile/components/learning-hub.tsx`
+
+## 2026-10-03 — UX/UI audit batch 1: icons, feed, viewer, directory map (web + mobile)
+
+A four-role audit (UI/UX designer, full-stack web, backend, director sign-off) of icons and UX across Feed, Learning, Directory/map, Explore, Profile and the sidebar. Only minimal fixes were approved. Not deployed; not yet tested on a device.
+
+### Fixed
+- **Web: 20 icons drew twice.** The icon generator misread glyph files that list the filled shape first, so chevrons, map pins, the Learning cap, the calendar, the spinner and others drew filled and outline stacked. The generator also pointed at a package folder that no longer exists. Both fixed and `icons.tsx` regenerated. Megaphone, rotate-left, read receipts, offline cloud, help buoy and QR code now map to the right glyphs.
+- **Saved, liked, wishlisted and starred states now fill** on web (new `*Filled` exports) and mobile (`AppIcon` honours `solid`/`fill`). Before, only the colour changed.
+- **Business category icons: one concept per category on both platforms.** Construction is a ruler (it was the Settings gear). Healthcare is a hospital, Finance a wallet, Hospitality an airplane, Chemicals a flask, Agriculture a leaf, Logistics a truck, Manufacturing a factory and Media a megaphone. "Car care" no longer counts as Health, and "digital marketing" goes to Media. Explore on web uses the same categories, so an empty category is no longer called Manufacturing.
+- **Web image viewer:** you can type 0, -, + and = and use the arrow keys in its comment box, and focus moves into the viewer and back out.
+- **Mobile feed:** posted documents show as an "Open" card, not a black image. Like counts are no longer overwritten by a capped count. The viewer's own reaction is fetched separately on web and mobile, so it no longer disappears on busy feeds.
+- **Mobile full-screen video** plays only the video on screen, with a poster (Android decoder limit).
+- **Map:**
+  - Pins use the category tile colours on both platforms.
+  - On mobile, a business with only one coordinate no longer gets a pin at longitude 0.
+  - On web, 0,0 or very rough GPS is no longer used as "your location".
+- **Learning:** "See all" on web filters to that category instead of jumping to the top. On mobile, the Learning tab hides when Learning is switched off.
+- **Errors look like errors:** Directory and Explore on both platforms show an error with Retry instead of "0 businesses".
+- **Sidebar:** Support goes to `/contact` instead of Settings. Unread counts are read out by screen readers.
+- **Web profiles** show certifications. Mobile profiles now map the trust level and response time (not displayed yet).
+
+### Changed
+- **Mobile icon consistency:**
+  - Directory is the storefront icon in the drawer, the tab bar and Explore.
+  - Affiliate is a wallet, and Membership a diamond (it was the Leaderboard trophy).
+  - Explore's hand-drawn section icons are replaced with the app's icon set.
+  - In Learning, Discover is a compass and Progress a trend line.
+  - Tracker is no longer the "message read" double tick.
+  - Wrong fallback mappings are fixed, e.g. LockKeyhole showed an open lock.
+- **Reactions:**
+  - Mobile shows vector icons instead of emoji, and the labels match web (Support and Interested).
+  - The mobile tray closes when you scroll, tap outside, pick a reaction or open another tray.
+  - The web tray works from the keyboard and shows labels on touch screens.
+- **Mobile full-screen image:**
+  - Swipe down closes it, with the background fading (Instagram/X style).
+  - It shows a loading spinner, and "Couldn't load" with Retry on failure.
+  - The buttons have larger tap targets.
+- **Mobile Directory map:**
+  - Near me uses a crosshair, so it no longer shares the Directions icon.
+  - The "Map" link is bigger and uses a map icon.
+  - The Closest sort uses a location pin.
+  - The buttons and category chips are bigger.
+  - The unused "satellite" mode is removed.
+- **Web:**
+  - Emoji and "✓" characters are replaced with icons, or removed, in Learning headings, tabs and toasts and in the player.
+  - WhatsApp uses its own chat icon.
+  - On profiles, GST uses a verified badge, Exporter a ship, and Posts a newspaper.
+  - The Directory tabs read "List / Map".
+  - Icon-only buttons have aria-labels.
+
+### Deferred items, now done (same day)
+- **Map tiles stay on OpenStreetMap (open source only).** For a few hours the maps used CARTO basemaps, but CARTO now requires an API key and covered the map in "API KEY REQUIRED" watermarks. Both platforms are back on tile.openstreetmap.org, and dark mode is a colour filter again. The mobile Directory map WebView now has a `baseUrl`, so its tile requests carry the Referer OSM requires. The location pin picker no longer uses CARTO for dark mode either. When tiles or the map library fail to load, both platforms show "Map tiles unavailable" with Retry. Web no longer loads fonts from the demotiles server, since the map draws no text.
+- **Web image viewer** gets visible zoom out, reset (shows the %) and zoom in buttons.
+- **Web map:** the "active business pins" badge hides while a business is selected.
+- **Web bottom nav** reads "Explore", matching the sidebar.
+- **Reactions (web):** if saving a reaction fails, the post goes back to how it was and an error shows. The old fallback deleted your existing reaction before re-inserting it, so a second failure lost it.
+- **Web Explore** gets a Channels tile (megaphone icon, matching mobile).
+- **Mobile chat image viewer** gets swipe-down-to-close, the same as the feed viewer.
+- Key files: `frontend/src/components/{media/media-viewer,maps/map-canvas,maps/map-view,layout/bottom-nav,ui/section-icons,explore/explore-screen}.tsx`, `frontend/src/lib/store.ts`, `mobile/lib/businesses.ts`, `mobile/app/directory/index.tsx`, `mobile/components/chat-media-viewer.tsx`. Not tested on a device or in a browser.
+
+### Mobile build: Release 1.6.2 (217), local sideload APK only
+- Built locally (`assembleSideloadRelease`) with the batch-1 audit fixes, the deferred items and the OpenStreetMap map fix. **Not uploaded to R2, and the in-app update manifest was not changed**, so no member is offered it. Versions bumped in `mobile/app.json` and `mobile/android/app/build.gradle`, which had drifted (1.6.1/215 vs 1.6.1/216). Output: `mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` (~167 MB).
+
+### Notes
+- Ticket and both sidebar panel open/close icons changed shape on web after regeneration, because the installed icon package has newer glyphs. Check them visually.
+- Web lint did not run, because there is no `eslint.config.*`. Type checks pass on web and mobile.
+
+### Key files
+- Web:
+  - `frontend/scripts/generate-icons.mjs`, `frontend/src/components/ui/icons.tsx`
+  - `frontend/src/lib/{business-categories,geo,nav,profiles,reactions,store}.ts`
+  - `components/media/media-viewer.tsx`
+  - `components/feed/{post-card,reaction-picker,reaction-summary}.tsx`
+  - `components/learning/*`, `components/explore/explore-screen.tsx`, `components/directory/directory-screen.tsx`
+  - `components/maps/{map-view,map-canvas}.tsx`, `components/profile/*`, `components/layout/{sidebar,bottom-nav}.tsx`
+- Mobile:
+  - `mobile/components/ui/{app-icon,section-icons,explore-illustrations}.tsx`
+  - `mobile/lib/{business-categories,businesses,feed,reactions,profiles}.ts`
+  - `mobile/components/{post-media,post-card,reaction-icons,reaction-tray,home-menu-sheet,glass-tab-bar,learning-hub}.tsx`
+  - `mobile/app/(tabs)/{_layout,home,profile}.tsx`, `mobile/app/directory/index.tsx`
+- No migration.
+
+## 2026-10-02 — Account control: hold, deactivate, ban, restore, delete
+
+### Import: new memberships are created automatically
+
+**Deployed 2026-10-02:** `admin-import` edge function redeployed; web screen ships with the web deploy. No migration.
+
+#### Changed
+- A membership name in an import sheet that does not exist yet (say "Platinum") is now **created automatically**, like new batches, instead of failing the row. It starts with **no time limit** (members keep unlimited access) until staff set its months in People → Batches & plans; the result says so. New option on the import screen, *Create memberships that do not exist yet* (on by default). The test run lists the memberships it would create so a typo can be caught first.
+- Guardrails against a mis-mapped column minting memberships: the cell must look like a name (2–40 characters, letters/digits/spaces — a URL, a number or a sentence fails the row), at most 25 memberships in total, and "Platinum Plus" / "platinum-plus" / " PLATINUM  PLUS " are always one. If a membership cannot be created the chunk stops before any account is touched. Each creation is audit-logged ("Membership created (import)").
+- With the option off, an unknown membership fails its row as before. A *level* cell that is neither a level nor a membership still fails (a typo like MSCB must never demote anyone).
+
+#### Key files
+`backend/supabase/functions/_shared/membership.ts` (`ensureTier`, `tierKeyOf`, `tierNameOk`), `admin-import/index.ts`, `frontend/src/components/admin/user-import.tsx`. Verified on the live project with throwaway data (17 new checks + the 48-check members suite, all passing, cleaned up to baseline).
+
+---
+
+### Cloudflare releases research (documentation only)
+
+No code, database or edge-function change; nothing to deploy. A decision pack — nothing adopted.
+
+#### Added
+- **`docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md`** — everything Cloudflare shipped 15 Sep – 2 Oct 2026
+  (Birthday Week), scored for Uniklife, with status (GA/beta), pricing, limits, risks, market and DPDP
+  context, and a prioritised shortlist with open questions. Sourced from Cloudflare's blog/changelog and
+  third-party comparisons; benchmarks are Cloudflare's own and flagged as such.
+- Findings worth acting on if approved: Worker Previews (no CI/staging today), already-enabled web Worker
+  observability, `mcp-admin` pinned to `workers-oauth-provider` 0.10.3 vs the new v1, AI Gateway in front
+  of the existing `ai-gateway` function. K2, Basin and KV Instant are deferred (beta / not needed at ~4,900 members).
+
+#### Key files
+`docs/CLOUDFLARE_RELEASES_RESEARCH_2026-10.md`, `CHANGELOG.md`.
+
+### Complete platform guide (documentation only)
+
+No code, database or edge-function change; nothing to deploy.
+
+#### Added
+- **`docs/UNIKLIFE_COMPLETE_GUIDE.md`** — one document covering every member web section, every
+  Android screen, every admin section, the backend functions and workers, the database domains,
+  levels and access, LMS, events, tracker, sales and affiliate, notifications, integrations and
+  security. Built from a fresh read of the code (five parallel surveys) plus the changelog since
+  2026-09-11, not from the older docs.
+- The guide has a closing section listing which older documents are now stale and the known gaps
+  (placeholder admin actions, non-scannable imported guests, unconfirmed FCM push, etc.).
+
+#### Why
+`PLATFORM_DOCUMENTATION.md` was verified on 2026-08-19 and still describes Free/Pro/Max plans, the
+pricing page, the marketplace and RFQs — all removed since. A reader needed one correct picture.
+No PDF was built.
+
+#### Key files
+`docs/UNIKLIFE_COMPLETE_GUIDE.md`, `CHANGELOG.md`.
+
+### Admin panel UX: search, shortcuts, navigation, layout fixes
+
+Web only — no database or edge-function change. Verified in a real browser as a throwaway super-admin (12/12 UX checks; all 39 admin pages load with no console errors); deployed with the web release.
+
+Worked as three passes — a first-time-user UX read of every screen (browser crawl of all 39
+admin pages plus screenshots), a "what would break / what is unbuilt" engineering pass, and a
+product call on what to ship now. Research: Linear / Vercel / Stripe-style command palettes
+(Ctrl/Cmd+K, shortcuts shown inline, global search in the top bar, breadcrumbs, a create action).
+
+#### Added
+- **Ctrl/⌘ K (or /) command palette.** The top-bar "Search users, businesses, logs…" box was a
+  placeholder that only showed a "coming online" message. It now opens a real palette: type to
+  jump to any page or tab you have permission for, run common actions (Add a member, Import
+  members, Members waiting for approval, LMS access ended / ending soon, Add a batch), or find a
+  member by name, email, phone or handle. Recent pages are remembered.
+- **Go-to shortcuts:** `g` then `o p c b l n m f s a` jump to Overview, People, Community,
+  Business, Learning, Content, Communications, Money, Settings, Security; `g x` back to the app;
+  `?` opens a cheat sheet. Shortcuts are ignored while typing in a field or when a dialog is open.
+  The sidebar shows each section's key on hover.
+- **Breadcrumb** in the header (Admin / People / Batches & plans) and a "Skip to content" link.
+- **Alerts bell is real:** shows how many members are waiting for approval and opens them.
+- **Deep links:** `?action=add-member|import|add-batch` and `?q=` on People screens (used by the
+  palette, usable in bookmarks).
+- Tests: `admin-nav.test.ts` (every nav tab has a permission entry), `admin-commands.test.ts`.
+
+#### Fixed
+- **Batches & plans tab was invisible to everyone except a super-admin:** it had no entry in the
+  tab-permission table, which fails closed. It now uses the member-list permission (changes are still
+  enforced server-side by `users.write`). A test now guards every tab.
+- **Search icons overlapped the placeholder text** in 11 admin search boxes (the left-padding
+  utility lost to the `.input` rule). They use the project's `input-search-sm` class now.
+- **New filter dropdowns on Members were full-width blocks**; now compact.
+- **Members table:** the Actions column scrolled out of view once batch/LMS columns were added; it
+  now stays pinned at the right.
+- **Batches & plans cards** showed meaningless trend arrows (a misused delta); now plain counts
+  coloured by status.
+- **Repeated titles:** a merged section showed its name in the breadcrumb, a big heading and again
+  as the tab. The big heading is gone (its description line stays).
+- **Phone layout:** Overview, Analytics and Members scrolled sideways at 390px (the shared Panel card could not shrink inside a grid; the Members filter strips could not wrap). Fixed once in Panel and the strips; all pages measured at 0px overflow.
+- **One page heading per screen:** inner section headings are now level-2 (the shell owns the single level-1), and two unlabelled fields (community sort, llms.txt) got labels.
+- **Icon-only buttons now have names** for screen readers and tooltips: delete (providers, templates, gateways), refresh (events), copy / open (SEO addresses), approve / block (staff devices — 200 on one screen).
+- **Courses table:** "Tier / Price" renamed "Price · Who can enrol" (there are no tiers to buy any
+  more), and a course open to nobody is shown in red with an explanation.
+
+#### Key files
+`frontend/src/components/admin/admin-shell.tsx`, `admin-commands.ts`, `admin-command-palette.tsx`,
+`sections.tsx`, `users-admin.tsx`, `batches-admin.tsx`, `lms-admin.tsx`,
+`frontend/src/lib/platform-rbac.ts`, `frontend/src/app/globals.css`, `frontend/src/app/admin/layout.tsx`.
+
+---
+
+### Batches, membership tiers and LMS validity
+
+**Deployed 2026-10-02:** migrations `0276`–`0279` applied to the live database (ledger
+recorded); `admin-import` and `admin-ops` edge functions deployed. Web screens ship with the web deploy. Mobile OTA/APK **not** published.
+
+#### Added
+- **Batches** (code, name, start date, validity in months or a fixed end date) and admin-editable
+  **membership tiers** (seeded General = no limit, Gold = 6 months, Diamond = 12 months; staff can
+  add or change tiers). A member's LMS end date is the **later** of their batch end and tier end.
+- **Import and Add Member** accept batch, membership tier, valid-until date and validity months;
+  unknown tiers fail the row, unknown batches are created (option, default on). Sheets whose
+  "Batch" column really holds levels (BOSS/UBM…) or whose level column holds Diamond/Gold are
+  recognised from the values.
+- **Bulk update** for existing members (level, batch, membership, end date / months / remove limit /
+  recalculate) via `admin-ops` `bulk_update_members`, with a per-member audit entry; batch and
+  tier create / edit / delete / recalculate actions.
+- **Enforcement:** lessons of an expired member are hidden by row-level rules ("access expired");
+  new enrolments are blocked when expired; courses can be limited to tiers and batches
+  (`courses.audience_tiers`, `audience_batches`; none selected = everyone).
+- Every member has a membership row (0279, backfilled for all 4,914; new signups get one by a
+  trigger that can never block signup).
+
+#### Fixed
+- **Re-import no longer erases data:** a blank level cell used to demote an existing member to BOSS,
+  and a blank business-name cell renamed the business to the person's name. Blanks now keep the
+  stored value; filled cells update it.
+
+#### Database
+- `0276_batches_tiers_validity.sql`, `0277_safe_reimport_and_months.sql`,
+  `0278_membership_results_and_stats.sql`, `0279_membership_row_for_everyone.sql` — all applied.
+  Existing members stay unlimited (no end dates were set).
+
+#### Key files
+`backend/supabase/functions/_shared/membership.ts`, `admin-import/index.ts`, `admin-ops/index.ts`,
+`frontend/src/lib/csv.ts`, `frontend/src/lib/admin-membership.ts`,
+`frontend/src/components/admin/user-import.tsx`.
+
+#### Admin screens and learner views (this build)
+- **Users screen:** new "Batch / Membership" and "LMS access" columns; filters for batch (incl.
+  "No batch"), membership and LMS access (ended / ends within 30 days / no limit); the CSV export
+  now includes `batch`, `membership_tier`, `valid_until` (re-importable). The list, the export
+  and the new "Select all N matching" now share **one** filter definition — the export used to
+  ignore the Business Owners, SIP & VKM and AI segments and exported everyone.
+- **Bulk update:** select members (or every match across pages) → *Level / Batch / Membership*:
+  level, batch (existing, none, or a new one), membership, and LMS end (recalculate, date, months,
+  remove limit). Every control starts on "No change"; a confirmation lists exactly what will happen.
+  A selection is cleared when filters change so it can never be applied under a different filter.
+- **Add Member:** batch (or new batch), membership and an optional end-date override.
+- **People → Batches & plans:** create / edit / delete batches and memberships, member counts per
+  batch and membership, ended and ending-soon counts, "Members" link (opens the Users screen
+  filtered to that batch), Recalculate with confirmation, and a prompt to recalculate after changing
+  a batch's rule. General cannot be deleted or deactivated; in-use batches/memberships refuse deletion.
+- **Member detail → Member level:** a Batch, membership & LMS access panel (current values, where the
+  date came from, edit).
+- **Courses:** *Limit by membership and batch* under *Who can enrol* (none selected = all). A member
+  must pass level AND membership AND batch.
+- **Learners (web + mobile):** courses a member's membership/batch does not allow are filtered or
+  locked with a clear message; an expired member sees "Your LMS access ended on …" on the learning
+  hub and course page, and cannot start new enrolments.
+- **Tests:** `membership-rules.test.ts` (audience rule, labels, validity helpers); vitest now has the
+  `@` alias. Live PostgREST filter strings were verified against the database with a throwaway user.
+- **Docs:** `docs/lms-batches-and-validity.md` (model, precedence rule, safeguards, limits, market notes).
+
+#### Not changed / limits
+Existing members have no end dates (unlimited) until staff set them. Mobile OTA/APK **not**
+published, so the mobile pieces above reach phones only with the next mobile release.
+
+---
+
+---
+
+#### Account control (earlier today)
+
+**Deployed 2026-10-02:** migration `0272_account_control.sql` applied to the live
+database and recorded in the ledger (`db push --dry-run` → up to date); edge
+function `admin-ops`; web on Cloudflare via `npm run cf:deploy`.
+
+### Added — Secure lesson video (**deployed 2026-10-02**; mobile update NOT yet published)
+
+**What is live:** migration 0275 applied and recorded; private R2 buckets
+`unikbiz-lms-hls`, `unikbiz-lms-keys`, `unikbiz-lms-raw` (7-day expiry) — r2.dev
+public URL disabled and no custom domains, checked; Worker `unikbiz-media` on
+`media.uniklife.dev` (version `81f4aa5d`; workers.dev off); the same signing secret set
+on the Worker and as `MEDIA_JWT_SECRET` on Supabase (never printed or written to a
+file); edge function `lesson-stream`; web app (see below). Existing lessons were not
+touched (54 before and after: 51 mp4, 3 none). Rollback for the web app: previous live
+version `95295f4e-bd59-4cd0-8bff-105ccb573d29`.
+
+**Proven on production** (31 checks, then everything removed): a throwaway enrolled
+member and a non-enrolled one on a hidden draft course. Enrolled member got tokens;
+non-enrolled refused 403 "not enrolled"; signed-out 401; a normal lesson refused 400;
+the live Worker served master / variant / key / segment, the segment was encrypted and
+decrypted to valid video with the served key and playlist IV; CORS only for the real
+site; segment token cannot open playlists and vice versa; tampered token 401; another
+lesson's path 403; second segment request an edge-cache hit; mobile mode returned baked
+playlists; **after the enrolment was deleted the same member was refused again, in web
+and mobile mode**; and ffmpeg (a plain HLS client) played the production mobile URL to
+a valid 20 s file. Cleanup verified against the baseline (0 test users / profiles /
+courses / audit rows left; test objects deleted from both buckets).
+
+**Existing players re-checked** (the changed web player bundled and run in headless
+Edge): an ordinary MP4 and a plain public HLS stream both play, with no watermark /
+quality menu / right-click block, and picture-in-picture still available (10 checks).
+
+**Still open:** the app update (see the mobile bullet) is committed in the repo but NOT
+published; `upload-to-r2.mjs` has not been run against real R2 (it needs R2 S3 keys; the
+test upload used wrangler); no real lesson has been set to Secure video yet.
+
+A lesson can now be set to **Secure video**: encrypted adaptive-bitrate HLS in
+private Cloudflare R2, with no file URL to copy. Full guide, deploy steps, cost and
+security checklist: [`docs/secure-lesson-video.md`](docs/secure-lesson-video.md).
+
+- **Who can watch** is decided by the same rule as the rest of the LMS
+  (`lesson_access_state`: enrolment, drip release, sequential unlock, free preview;
+  staff with learning.view may preview), checked again every ~4 minutes — so
+  removing an enrolment stops the video within about 5 minutes.
+- **`lesson-stream` edge function** signs two short-lived tokens (playlists ≤ 1 h,
+  segments + the AES key ≤ 5 min). **`backend/media-worker`** (Cloudflare Worker at
+  `media.uniklife.dev`) is the only reader of the private buckets: allow-listed paths
+  only, verifies signature / audience / expiry / token type / lesson / maximum
+  lifetime, edge-caches segments without the token, never caches the key.
+- **Encoding**: `backend/scripts/lms-video/transcode.sh` makes a 360 / 480 / 720 /
+  1080p ladder (rungs above the source skipped) with aligned GOPs, AES-128 with a
+  random key and IV per video, the key kept outside the HLS folder. It checks its own
+  output by decrypting a segment of every rung. `upload-to-r2.mjs` pushes HLS to the
+  video bucket and the key to a separate bucket (right cache headers, refuses a video
+  without its key); `setup-r2.mjs` creates the buckets with a 7-day expiry on raw uploads.
+- **Player** (existing Uniklife player, not a second one): starts on 480p, quality menu,
+  a drifting email watermark that repairs itself if removed, no right-click / picture-in-
+  picture / download. Admin → episode editor has a **Secure video** provider with the
+  lesson id, the exact commands and a **Check upload** button.
+- **Mobile app plays secure lessons too.** ExoPlayer / AVPlayer can't add a token to
+  each request, so the app asks `lesson-stream` in "embed" mode and the Worker returns
+  playlists with tokens baked in (variant URIs carry the playlist token; segments and
+  the key carry a Worker-minted token, default 30 min). The shared `PlayerProvider`
+  fetches the stream, then asks again at 75% of that life and swaps the source in place
+  at the same position and play state; if access has been removed it pauses and shows
+  why ("Enrol in this course to watch this lesson."). The app draws the same drifting
+  email watermark and turns picture-in-picture off for these lessons. Trade-off: mobile
+  tokens sit in URLs and a revoked enrolment takes up to ~23 min to bite (web: ~5);
+  tune with `EMBED_TTL_SECONDS` / `MEDIA_EMBED_TTL_SECONDS`. Web on iPhone Safari
+  needs iOS 17.1+; the app does not.
+- Departures from the original brief, and why: the existing hls.js player was extended
+  instead of adding video.js; the token service is the edge function (real enrolment
+  data) rather than a separate Express app; segment tokens are refreshed by the player
+  because a 5-minute token baked into a long playlist would expire mid-lesson.
+- **Testing done**: 28 Worker tests (16 web + 12 mobile/embed: playlist rewriting, baked
+  token type / lifetime / lesson / IP inheritance); 14 tests of the app's refresh logic
+  (fake clock, player, server); **ffmpeg, a plain HLS client with no token logic like
+  ExoPlayer/AVPlayer, played the rewritten playlist through the live local Worker**
+  (variants, key, decrypt → valid 20 s video); transcode on a
+  generated sample including decryption of every rung; the real Worker under
+  `wrangler dev --local` (headers, cache miss → hit, key never cached, range, CORS,
+  decrypting a served segment); the actual `secure-stream.ts` in headless Edge
+  (plays, 480p start, quality switch, expired token → refresh → recovers, revoked
+  access → stops with a message). **Not tested**: the edge function itself (no Deno
+  here), the deployed Worker, real R2, iOS Safari, the web player's quality menu and
+  watermark rendering, and the **app's React Native code on a phone or emulator** (it
+  type-checks; its refresh logic is tested as above). Check on a staging lesson, on
+  Android and iOS, after deploying.
+- **Done**: all of the switch-on steps except publishing the app (done with wrangler /
+  the Supabase CLI; `setup-r2.mjs` was replaced by `wrangler r2 bucket create` + a
+  lifecycle rule). To use it: set an episode's provider to Secure video, then
+  `transcode.sh` and upload.
+
+### Added
+
+- **Account control tab** on a member's full profile (Admin → Users → open a
+  member → *Account control*). One place for everything that restricts or removes
+  a member:
+  - **Put on hold** — temporary, for a review or dispute. Blocked from signing in,
+    hidden from the directory, all data kept.
+  - **Deactivate** — account closed but kept; can be reactivated any time.
+  - **Ban** — permanent block for abuse or fraud; can still be lifted.
+  - **Restore access / Approve** — lifts any of the above.
+  - **Delete member permanently** — in a separate danger zone. Needs a reason and
+    the member's email typed in; says exactly what is removed (sign-in account,
+    profile and content tied to it) and what is kept (businesses, with the owner
+    cleared; payment records, unlinked).
+  Each action opens a dialog listing exactly what it will do and asks for a
+  reason (required for anything that blocks someone). The current state, and the
+  last change with its reason, are shown at the top.
+- New status **Deactivated** (shown next to Active / Pending / On hold / Banned in
+  the user filters and badges). The internal value `suspended` is displayed as
+  "On hold".
+
+- **Quick view (member side panel) is easier to leave and does more.** Clicking
+  anywhere outside the panel now closes it, as does Escape; a **Back** button sits
+  at the top left next to the close icon. New one-tap shortcuts: **Email**,
+  **Call** (tel link), **WhatsApp** (10-digit numbers get +91) and **Copy ID**,
+  plus Business and Joined rows in the contact card. Key file:
+  `frontend/src/components/admin/users-admin.tsx`.
+  - **Follow-up fix, same day:** the first version rendered inside the page, so
+    the admin's sticky top bar covered the panel's header — the Back button and
+    title were hidden and the top bar and sidebar stayed bright above the
+    backdrop. The panel and backdrop are now rendered at the top of the document
+    (like dialogs), the page behind no longer scrolls while it is open, and the
+    Manage Courses dialog still opens above it.
+
+- **Businesses get the same controls** (Admin → Business & Directory):
+  - Clicking a row opens a **Quick view** side panel (Back button, closes on an
+    outside click or Escape, Email / Call / WhatsApp / Copy ID shortcuts, details,
+    owner, counts, "Open full details"). **Manage** goes straight to the full page.
+  - The full page is now tabs: **Overview**, **Activity**, **Notes**, **Business
+    control**. **Edit details** (header and Overview) opens a form for name,
+    category, industry, type, years, city, district, address, phone, email,
+    website, GSTIN, MSME, exporter and About; values are validated and the
+    before → after is logged.
+  - **Business control** has Put on hold, Deactivate, Delete (hide, restorable),
+    Restore / Activate, and a separate **Delete permanently** danger zone that
+    needs a reason and the business name typed in (checked again on the server).
+    Reasons are required for anything that hides a listing. Only the business is
+    touched, never the owner's account.
+  - New business status **Deactivated**. `suspended` is shown as "On hold".
+  - Header buttons for Suspend / Delete / Restore / Delete forever are gone (they
+    were plain confirm boxes with no reason recorded). "Approve & verify" no
+    longer silently re-activates a suspended business; it only activates drafts.
+- **Notes are now saved.** The member Notes tab kept notes in browser memory, so
+  they vanished on refresh and were invisible to other staff. Notes (members and
+  businesses) are stored in the new `admin_notes` table, shared between staff,
+  with edit, pin and delete. Every add, edit, pin and delete is written to the
+  platform audit log against that member or business; an edit keeps the previous
+  text and a delete keeps the deleted text in the log, so nothing a note said is
+  lost.
+- **Activity log on every member and business.** The Activity tab now shows who
+  did each thing, when, the reason, and for edits "field: before → after" (and the
+  before / after text for notes). It reads the same audit log as Security & Audit,
+  so the entries show in both places. Member detail edits now record before →
+  after in the same fields.
+
+### Fixed
+
+- **Google Drive lesson videos showed "This content is blocked. Contact the site owner
+  to fix the issue." (and Loom, Wistia, Dailymotion, Streamable, Facebook, Bunny,
+  Cloudflare Stream and Vidyard would have).** Cause: the site's Content-Security-Policy
+  `frame-src` — the list of sites a page may embed — did not include
+  `drive.google.com` (nor those others), so the browser refused the frame. Reproduced in
+  a real browser against the live site (*"Framing 'https://drive.google.com/' violates the
+  following Content Security Policy directive: frame-src …"*). Fixed in two layers:
+  - **The policy**: `frame-src` is now built from one list, `FRAME_HOSTS` in
+    `frontend/src/lib/video-embed.ts`, which also decides what the player can embed — so
+    "supported" and "allowed" cannot drift apart again. Checked in a browser: under the
+    policy live before this fix 9 of those services were blocked; under the new one all
+    are allowed, and an unrelated site (the control) is still blocked. Re-checked against
+    the live site after deploying.
+  - **The player**: Drive and the services above only offer a player page, and the learner
+    player had no mode for that (a Drive link was handed to a plain `<video>` tag, which
+    can never work). They now play in their own frame with an "Open in a new tab" link, and
+    Drive shows the one thing that usually goes wrong: the file must be shared as
+    "Anyone with the link". No watch-progress for these (a cross-origin frame doesn't
+    report it) — the learner marks the lesson complete.
+  - **Link recognition** (`video-embed.ts`, 47 tests): every common Drive shape (view,
+    open?id=, uc?id=, /u/0/, docs.google.com/file, pasted without https, stray spaces;
+    folders and Google Docs are correctly not treated as video); Vimeo including
+    **unlisted links with their hash** (previously refused by Vimeo) and showcase /
+    channel / group links; YouTube (watch, youtu.be, shorts, live, embed, m., nocookie);
+    Loom, Wistia, Dailymotion (incl. dai.ly), Streamable, Facebook, Bunny Stream,
+    Cloudflare Stream, Vidyard; Dropbox share links rewritten to the file itself. Link
+    look-alikes (`drive.google.com.evil.example`) are rejected. A link is recognised by
+    what it is, so a Drive link filed under the wrong provider still works. No database
+    change: these save under the existing `url` / `gdrive` providers.
+  - Also fixed while testing: a Vimeo showcase link took the showcase number for the video.
+  - Web deployed 2026-10-02 (version `4e5c0b84`). The app has the same recognition in its
+    code (`mobile/lib/video-embed.ts`) but **that is not published** — see below.
+- **App build on this machine is blocked by Windows, not by the code.** A local
+  `assembleSideloadRelease` bundled the JavaScript successfully (4,443 modules, so today's
+  app changes compile) and then failed at the Hermes step: *"hermesc.exe was blocked by
+  your organization's Device Guard policy"*. Smart App Control is ON, and
+  `node_modules/hermes-compiler/.../hermesc.exe` is unsigned. Nothing was uploaded or
+  published (`publish-apk.mjs` was not run). Options are in the session notes: turn Smart
+  App Control off (one-way in Windows), build on EAS in the cloud, or build on a machine
+  without it.
+  **Resolved the same day:** after Smart App Control was turned off by the owner, the local
+  `assembleSideloadRelease` succeeded (4 min 30 s): `app-sideload-release.apk`, versionName
+  1.6.1, versionCode 215, 166 MB, JavaScript compiled to Hermes bytecode. It contains the
+  secure-video player, the Drive / Loom / Vimeo-hash link recognition and the admin work.
+  Built locally only — **not uploaded to R2 and not published** (no manifest change).
+- **People cards counted the page, not the platform.** With 4,914 members the
+  Business Owners card said 49 and SIP & VKM said 5, because both (and Avg Trust)
+  were counted from the 50 members on screen. Real figures: 4,911 owners, 94 SIP &
+  VKM; average trust is genuinely 0 for everyone. The cards now come from one
+  server-side count (`admin_people_stats()`, migration 0274, staff-only). The
+  **Level** filter and the Business Owners, SIP & VKM and AI Power Users segments
+  had the same flaw — they filtered only the loaded page — and are now applied in
+  the query. (The owners filter must name the `owner_id` relationship; without it
+  PostgREST answers 300 because `businesses` links to `profiles` twice.)
+- **An owner could lift a hold on their own business, or verify it.** Owners may
+  update their own business row and nothing locked `status` or `verified`; a
+  normal profile re-save sends `status: active`. A trigger now keeps hold /
+  deactivation and verification staff-only. It preserves the old value instead of
+  raising, so an owner's ordinary save still works. Verified with a rolled-back
+  probe as an owner: a suspended business stayed suspended and unverified.
+- **A hold or ban never actually stopped anyone.** `account_status` was only a
+  label — it hid members from a few lists, but a "suspended" or "banned" member
+  could still sign in and use the app. Hold, deactivate and ban now also set an
+  auth-level ban (`banned_until`), which refuses new sign-ins and session
+  refreshes; an existing session ends within about an hour. Restoring lifts it.
+  Nobody was affected before the change: all 4,914 members were active and none
+  were banned in auth.
+- **A member could set their own account status through the API** (the
+  owner-update policy has no column restriction), so a "pending" member could
+  approve themselves. Status changes are now locked to staff with `users.write`,
+  the service role, or a SQL session (same pattern as the level lock in 0260).
+  Verified with a rolled-back probe as a normal member: refused.
+- Status changes no longer write straight to the table from the browser and the
+  screen no longer shows a member as restricted before the server has accepted
+  it. The silent fall-back to a label-only "soft delete" when the edge function
+  was unreachable is gone.
+
+### Changed
+
+- Deleting a member now requires a reason, the typed email (checked again on the
+  server) and the `users.delete` permission; `users.ban` alone no longer allows a
+  delete. Active platform staff and your own account cannot be held, deactivated,
+  banned or deleted — remove the staff access first.
+- The old "Delete profile" button and dialog in the profile header, the
+  Suspend / Ban entries in the quick-action row, and the Suspend / Remove buttons
+  in the quick-inspector drawer are removed. The drawer points to the Account
+  control tab instead (Approve for pending members stays).
+- The *Restricted* segment now includes deactivated members.
+
+### Database
+
+0272–0275 are **applied to the live database and recorded in the ledger**
+(`db push --dry-run` → up to date). No existing data changed.
+
+- `0272_account_control.sql` — widens the `account_status` check to include
+  `deactivated` and adds the `trg_profile_status_lock` trigger.
+- `0273_business_control_and_notes.sql` — widens `businesses.status` to include
+  `deactivated`; adds `trg_business_status_lock`; creates `admin_notes` (RLS on, no
+  policies, all grants revoked from anon / authenticated — reachable only through
+  the `admin-ops` edge function).
+- `0274_admin_people_stats.sql` — `admin_people_stats()`, staff-checked inside,
+  execute revoked from anon.
+- `0275_secure_lesson_video.sql` — allows `lessons.video_provider = 'secure'`.
+  **Applied and recorded** (the 54 existing lessons unchanged).
+
+### Key files
+
+`backend/supabase/migrations/0272_account_control.sql`,
+`backend/supabase/functions/admin-ops/index.ts` (`set_account_state`, stricter
+`delete_user_profile`),
+`frontend/src/components/admin/user-account-control.tsx` (new),
+`frontend/src/components/admin/user-detail.tsx`,
+`frontend/src/components/admin/users-admin.tsx`,
+`frontend/src/components/admin/data.ts`,
+`frontend/src/lib/admin-users.ts`;
+businesses, notes and activity: `backend/supabase/migrations/0273_*.sql`,
+`0274_*.sql`, `frontend/src/components/admin/businesses-admin.tsx`,
+`business-control.tsx`, `business-edit-modal.tsx`, `business-quick-view.tsx`,
+`admin-notes-panel.tsx`, `activity-timeline.tsx` (all new except the first),
+`frontend/src/lib/admin-ops.ts`, `admin-notes.ts`, `admin-business.ts` (new).
+
+---
+
+## 2026-10-01 — Admin can edit a member's details
+
+**Deployed 2026-10-02** together with the account-control work above (the first
+`admin-ops` deploy on 2026-10-01 was refused with 403 because the CLI was logged
+into a different Supabase account; it was re-authenticated since). No migration of
+its own.
+
+### Added
+
+- **Edit a member** (Admin → Users → open a member): an **Edit details** button
+  in the header actions and an **Edit** button on the Profile tab open a form for
+  name, sign-in email, phone, handle, city, district, business name, business
+  type, website, bio, trust score and the verified flag. Previously every one of
+  these was read-only.
+- **Edit a linked business** from the member's Businesses tab: name, category,
+  city, phone, email, GSTIN. Status, verification and deletion deliberately stay
+  on Admin → Businesses.
+- **Verify / Unverify** in the header was a toast that saved nothing; it now
+  really flips the member's verified flag.
+
+### Changed
+
+- New `update_user_details` action in `admin-ops`. Email and phone are also the
+  member's login in `auth.users`, which the browser cannot change, so the edit
+  goes through the service role (needs `users.write`). It checks the email and
+  handle are not already taken, changes auth first, then the profile, and rolls
+  the auth email back if the profile write fails so the two never disagree. A
+  phone the auth layer rejects is saved on the profile with a warning rather
+  than blocking the edit. Every edit is audit-logged with old and new values.
+- Business edits use the existing `businesses.write` row-level policy (direct
+  update plus an audit entry), so no new server code was needed.
+- Profile tab now shows district and business type.
+
+### Key files
+
+`backend/supabase/functions/admin-ops/index.ts`,
+`frontend/src/lib/admin-user.ts`,
+`frontend/src/components/admin/user-edit-modals.tsx` (new),
+`frontend/src/components/admin/user-detail.tsx`.
+
+---
+
+## 2026-09-29 — Post formatting and hashtags
+
+**Deployed 2026-09-29:** web on Cloudflare version `3f396db5`; mobile OTA update group `49c7a838` (runtime 1.6.0, Android + iOS); edge function `auth-otp`; migrations 0268 and 0269 applied. `npm run ota` now passes `--environment production`, which newer eas-cli requires in non-interactive mode.
+
+### Fixed — Admin MCP sign-in said "Incorrect email or password" for every failure
+
+Connecting the admin MCP server to ChatGPT, the owner got "Incorrect email or
+password" with the right password. The sign-in page mapped *every* non-OK reply
+from Supabase's password grant to that message, so a key problem, a disabled
+provider or rate limiting all looked like a wrong password. The website's
+publishable key was checked and still works against Supabase Auth. Now:
+- "Incorrect email or password" appears only for `invalid_credentials`.
+- Unconfirmed email and rate limiting get their own message.
+- Anything else shows "Sign-in service error (status code)" and is logged, so
+  the real cause is visible.
+
+The page and tool text now say **Uniklife Admin** instead of "Unikbiz Admin
+MCP". `backend/mcp-admin/src/login.ts`, `backend/mcp-admin/src/mcp-server.ts`.
+Deployed the `unikbiz-admin-mcp` Worker, version `64a84b8a`.
+
+### Changed — Create is four choices: Update, Photo, Video, Poll (web)
+
+By the owner's call, creating a post offers only **Update · Photo · Video ·
+Poll** everywhere on the web:
+- **The + menu** had eight options (Requirement, Achievement, Question,
+  Product, Event, Community…) and read like a form catalogue on a phone.
+- **The feed's "Share a business update…" box** had Media, Requirement,
+  Achievement, Poll and Event.
+- **The composer's own type switcher** is now Update and Poll.
+
+**Photo** and **Video** are an Update that opens straight into the photo or
+video picker. This works through a new `pick` option on `openComposer` and
+`composer.pick` in the store. Requirement, event, product and community pages
+elsewhere keep working; they are just no longer offered from Create. The app
+is unchanged.
+
+`frontend/src/components/layout/create-menu.tsx`,
+`frontend/src/components/feed/composer.tsx`,
+`frontend/src/components/feed/composer-modal.tsx`, `frontend/src/lib/store.ts`.
+Deployed as web `96db2fc8`.
+
+### Fixed — Venu Kalyan (Unik AI) wrote poor Tenglish
+
+Members reported that Venu's Telugu-in-English replies read badly. Reviewing
+the persona and real replies showed the prompt itself taught the mistakes:
+- misspellings such as "ardham avtundi", "clear ga cheppanu", "ayinaa" and
+  "annamaata";
+- inconsistent vowel doubling ("chaalaa" vs "chala");
+- no guidance on the dative, so replies said "meeru … help kavali" instead of
+  "meeku … kavali", "vere edanna" and "repu nunche".
+
+Migration `0271_venu_persona_tenglish.sql` rewrites the greeting and the
+LANGUAGE section:
+- **Business words stay English.** Business terms stay in English, and no
+  bookish Telugu (vyapaaram, abhivruddhi).
+- **Spelling guide.** One common WhatsApp-style spelling per word: chala,
+  kani, ela, enti, ippudu, tarvata, cheyyandi, kavali, edaina…
+- **Grammar rules:**
+  - meeku for need/have/understand;
+  - meeru with respectful -andi verbs;
+  - question endings;
+  - leda for "or";
+  - case endings on English nouns ("customers ki", "team tho").
+- **A wrong → right list** built from real replies.
+- **No Hindi words**, and "garu" with the member's name.
+- **Four good example lines, corrected signature lines, and a final re-read
+  check.**
+
+Frameworks, programs and guardrails are unchanged. **Applied to the live DB
+and recorded.** It takes effect on the next message, with no deploy (the
+gateway reads the persona per request).
+
+### Changed — Lighter "+" composer on phones (web)
+
+- **One GIF button.** The tool row had both "GIF" (search tray) and "Upload
+  GIF", whose icon looked like a second photo button. It is now Photo · Video ·
+  GIF · Document, and the Photo picker also accepts GIF files, so nothing is
+  lost.
+- **Requirement is one question first.** The blue banner repeating "Requirement
+  — describe what you need…" under a header that already says it is gone.
+  Quantity, Budget, Deliver to and Closes in fold behind **"+ Add details ·
+  quantity, budget, location, deadline"**, and open automatically when any has a
+  value (e.g. when editing).
+`frontend/src/components/feed/composer-modal.tsx`. Deployed as web `d6f13b3f`.
+
+### Fixed — Directory map was a blank grey box on phones (mobile web)
+
+**Follow-up (the first fix was not enough):** reproduced at phone size in a real browser; the map element was still 0px tall because `maplibre-gl.css` sets `.maplibregl-map { position: relative }` on the very element, silently overriding the `absolute inset-0` classes. The container now sets `position: absolute; inset: 0` inline, which the stylesheet cannot override. Verified: map 378×535 at Pixel 7 size with tiles and cluster bubbles drawn. Deployed as web `5a612f2c`.
+
+On a phone, Directory → Maps showed an empty grey panel: no tiles, no zoom
+controls, only the pin count. Cause: on phones the map's box was a stretched
+flex child (`flex-1`) with no definite height. The map element inside sized
+itself `h-full`, which resolves to 0px against a non-definite height, so
+MapLibre created a zero-height map and drew nothing. Three changes:
+- The phone box now has a fixed height (`shrink-0`; `flex-1` only from `lg`).
+- The map element fills its box with `absolute inset-0` instead of percentage
+  heights.
+- A `ResizeObserver` calls `map.resize()` when the box changes (rotation,
+  sheets, rail), which MapLibre never did on its own.
+
+The business profile map already sits in a positioned, fixed-height box, so
+it is unaffected. `frontend/src/components/maps/map-view.tsx`,
+`frontend/src/components/maps/map-canvas.tsx`. Deployed as web `dbdc9db9`.
+
+### Fixed — Map pins piled in a square block; cluster counts showed as bare numbers
+
+- **Businesses without an exact address filled a square.** Migration 0264 pinned
+  them at their city centre plus an offset made of two *independent* random
+  numbers for latitude and longitude, so every city became a perfect ~3 km
+  square. In Hyderabad (~1,500 businesses) that was one packed block.
+  Migration `0270_natural_city_spread.sql` changes three things:
+  - It makes the offset polar: a stable angle and distance per business,
+    weighted towards the centre so a city looks dense in the middle and thins
+    out.
+  - It sizes the spread by place: ~11 km for Hyderabad/Secunderabad/Rangareddy/
+    Medchal, ~6 km for large cities, ~3.5 km for towns.
+  - It corrects longitude for latitude so the spread is a circle on the ground.
+
+  All 4,902 approximate pins were re-placed. The Hyderabad spread went from
+  0.027° to 0.198° of latitude. Businesses with real coordinates were not
+  touched. Eight businesses whose city isn't in `place_centroids` (e.g. "Other
+  State") still have no pin, as before. The only side effect is that
+  `updated_at` bumped on those rows. No notifications or events fire (checked
+  every trigger on `businesses`). **Applied to the live DB and recorded.** The
+  app reads the same coordinates, so it improves with no update.
+- **Cluster counts showed as bare numbers over city names.** The bubble styles
+  lived in `globals.css`. A tab opened before a deploy keeps its old global
+  stylesheet but lazy-loads the new map code, so the bubbles had no style. The
+  styles moved to `frontend/src/components/maps/map-bubbles.css`, imported by
+  `map-canvas.tsx` and `map-view.tsx`, so they always arrive with the map.
+  Deployed as web `28e899e9`.
+
+### Fixed — Directory "Maps" on phones (mobile web) and the empty tab-bar slot
+
+- **Naming.** Our own map was labelled "Google Map" / "Interactive Google
+  Maps view" / "Loading Google Maps…". It is now **Maps**, "Interactive map",
+  "Loading map…" and "Live map". Buttons that really open Google Maps (Open in
+  Google Maps, the Google/Apple/Waze chooser) keep the name, since that is
+  where they go.
+- **The map was pushed off-screen on phones.** The Maps tab stacked search,
+  category chips and a 40%-height business list above the map, so a phone saw
+  only the list. On phones the list is now hidden and the map fills the
+  remaining screen (min 380px). Places and businesses open as the bottom
+  sheets described below. The Directory tab remains the list, and the desktop
+  rail is unchanged.
+- **Empty fifth tab.** The mobile-web bottom bar had an empty cell at the right.
+  Workspace had been removed and nothing replaced it. **Directory** now fills
+  it, matching the app.
+
+`frontend/src/components/directory/directory-screen.tsx`,
+`frontend/src/components/maps/map-view.tsx`,
+`frontend/src/components/layout/bottom-nav.tsx`. Deployed as web `d7e7dafc` together with the map work below.
+
+### Added — Directory map: click to zoom, place lists, business preview, animation (web)
+
+Most bulk-imported businesses sit on their city or district centre (0264), so hundreds of pins stacked on one point and a cluster click could zoom forever without ever splitting. The Directory's map view now:
+
+- **Groups businesses that share one spot into a "place" bubble.** Clicking it opens that place's business list — "Hyderabad · 312 businesses" — with logo or initials, name, category and a link to each business page. The list is scrollable and loads 40 at a time.
+- **Flies to a cluster's area** when clicked (about 0.75 s, eased). When zooming in would not split it any further, it opens the list instead of zooming again.
+- **Clicking a single business** flies to it and selects it. On desktop the left rail shows the full profile as before. On phones a preview card slides up from the bottom with logo, name, category, city/district, verified badge, "View business", and Call/WhatsApp when the business has a phone number.
+- **Animation:** cluster and place bubbles pop in and pulse gently on hover. They grow with their business count, in the brand navy-to-gold colours. The selected business gets a gold ring.
+- **Reset view** flies back to Andhra Pradesh and Telangana, which is also the opening view. When the category, verified/open filters or search change, the map flies to fit the results, and back home when they are cleared. Zoom +/- and "Near me" now animate the real camera. Before, they fed a stale focus point.
+- **List sync:** hovering a row in the rail lights up its pin, or the bubble that contains it. A new "show on map" pin button on each row flies there.
+- **Phones (375–390 px):** the place list and preview are bottom sheets over the map, and the rail list is capped at 40% of the screen height.
+- Reduced-motion users get instant camera moves and no pop or pulse.
+- **Performance:** one map instance. Only the on-screen clusters are HTML bubbles, synced at most once per frame; single pins stay on the GPU. Listeners and markers are cleaned up when the map unmounts. Switching map style keeps the current camera.
+
+### Key files
+
+- `frontend/src/components/maps/map-canvas.tsx`
+- `frontend/src/components/maps/map-view.tsx`
+- `frontend/src/app/globals.css` (`.umap-*` bubble and sheet styles)
+
+### Fixed — Course enrollment stuck on "Enrolling…" (web + app)
+
+**Deployed 2026-09-29:** web `f7755e75`, app OTA group `6540179a` (runtime 1.6.0, Android + iOS). `npm run ota` is fixed: it now runs `mobile/scripts/ota.mjs`, which joins the message words back together (npm on Windows split them, so eas published nothing and exited quietly), passes `--environment production --non-interactive`, defaults the message to the last commit subject, and fails loudly unless eas prints an update group. Verified: OTA group `e222629f`. No migration: the database side was checked on the live DB and is sound (`enrollments` PK `(course_id, user_id)`, own-row RLS policy for all commands, level and paid gates as BEFORE INSERT triggers; no member has lesson progress or views without an enrollment row). The faults were all in the clients.
+
+Root causes:
+
+- **The "Enrolling…" flag had no `finally`** (app course screen and Learning hub). It was set, then the enroll call awaited, then cleared. A thrown or hung request (e.g. a stalled token refresh on a phone) left the button on "Enrolling…" / "Please wait…" for good.
+- **The app's course screen forgot the enrolment.** The course bundle (course + "am I enrolled") is cached; enrolling set local state only, so the next revalidation or a revisit within the cache window put "Enroll" back. The hub updated its own cache but not the course screen's, and the course screen did not update the hub's.
+- **The web Learning catalogue un-enrolled people.** After a successful enroll it called `toggleEnroll`, which *flips* the store flag and writes again: for a course already marked in the store it deleted the enrollment row that had just been inserted; otherwise it inserted a duplicate and silently failed.
+- **The web course page reloaded itself on every enrolment change** (`load` depended on the store's enrolled map), briefly resetting the button to the stale store value, and never wrote the new enrolment into the store, so "My learning" and catalogue cards lagged.
+- **Every refusal read as a network error.** The enroll call returned a bare boolean, so the level gate ("not open to BOSS members"), the paid gate and a duplicate row all showed "Enrollment failed — check your connection". It also used an upsert, which on an existing row needs an UPDATE and still fires the insert gates.
+
+What changed:
+
+- New `enrollInCourseResult` (web + app): checks for an existing row first (already enrolled = success), then a plain insert; a duplicate (23505) is success; gate errors become readable messages; never throws and gives up after 15 s. `enrollInCourse` stays as a boolean wrapper.
+- Every enroll button now uses `try/finally`, shows "Enrolling…" only while the request is in flight, is disabled meanwhile, and shows the real error in a toast.
+- **Starting a free course enrolls automatically.** Pressing Start / Continue, the cover play button, or any lesson in the curriculum while not enrolled enrolls silently and opens that lesson (the app no longer asks "Lesson locked — Enroll?"). Paid courses still go to the purchase request; level-gated courses still show the "This course is for …" message; drip/sequence locks still apply.
+- Enrolled state is written everywhere at once: web store (`markEnrolled`, which never toggles), app course cache and Learning-hub cache.
+
+### Key files
+
+- `frontend/src/lib/lms-enroll.ts` (new, + `lms-enroll.test.ts`, registered in `vitest.config.mts`), `mobile/lib/lms-enroll.ts` (mirror)
+- `frontend/src/lib/lms.ts`, `mobile/lib/lms.ts` — `enrollInCourseResult`
+- `frontend/src/lib/store.ts` — `markEnrolled`
+- `frontend/src/components/learning/course-detail.tsx`, `frontend/src/components/learning/learning-screen.tsx`
+- `mobile/app/course/[slug].tsx`, `mobile/components/learning-hub.tsx`
+- JS only; ships to the app over the air. No migration (none written, none applied).
+
+### Added — Edit post rebuilt (web + app)
+
+The owner found editing a post "very simple and hard to understand". The
+brief was to work the way LinkedIn, Facebook and X do.
+
+**What was wrong before.** Editing a post did not open the composer. On web it
+opened a small separate dialog with a plain textarea, an audience row and four
+requirement fields that were no longer saved anywhere. There was no formatting
+toolbar, no media, Save was enabled before anything changed, and closing threw
+edits away without asking. On a poll it overwrote the poll question with the
+post text. On the app it was a text-only bottom sheet with no media and no
+audience. Neither kept any history: "Edited" was a bare word.
+
+**What works now.**
+- **Edit opens the same composer you post with**, pre-filled: web through the
+  store (`openEditComposer`), app through `create/post?edit=<id>`. The header
+  says "Edit post" and the button says "Save". Text, formatting toolbar,
+  hashtags and audience all work as they do when creating a post. Existing
+  photos and videos appear as removable tiles, and you can add more within the
+  usual 10, uploaded to R2 through the storage gateway. You cannot change the
+  post type or "Post as" while editing. On the app, draft auto-save is off in
+  edit mode, so an edit never overwrites your unfinished new post.
+- **Polls:** until the first vote, the question and options can still be
+  edited. After someone votes they are read-only, with a note saying why. The
+  text around the poll can always be edited.
+- **Save stays disabled until something actually changes.** This uses a
+  shared, tested diff, `post-edit-diff.ts`. Saving shows a spinner and then
+  "Post updated". The card, the post page and the media viewer update in place
+  with no reload: an optimistic update, then a reconcile from the database
+  (web), or a live patch every mounted card picks up (app). If the save fails,
+  the web card rolls back. Likes, comments, the original time and the post's
+  place in the feed are not touched.
+- **"Discard changes?"** appears when you close with unsaved edits by X,
+  backdrop or Esc on web, and by X or Android back on the app.
+- **"· Edited" label.** It appears only when the text or media changed. A
+  change of audience alone saves quietly. Hovering (web) shows the edit time.
+  Clicking or tapping, including a long-press on the app, opens **Edit
+  history**, which anyone who can see the post can open. It lists versions
+  newest first with their times, text and media thumbnails, with the current
+  version on top. On the app it is a RootOverlay sheet that covers the tab bar.
+- Only the author sees "Edit post". The database already limits edits to the
+  author: `p_post_write` allows an update only when `author_id = auth.uid()`
+  (checked read-only on the live database). Staff with `moderation.write` can
+  also update posts for moderation, but the UI gives them no edit entry.
+
+### Database — `0269_post_edit_history.sql` (applied to live DB and recorded, 2026-09-29; verified: RLS on, trigger present, only authenticated SELECT granted)
+
+Review fix before applying: the draft let authors INSERT rows into
+`post_edits` directly, which would have let them forge "earlier versions" a
+post never had. The insert grant and policy were removed. Only the SECURITY
+DEFINER trigger writes history, and no client code inserts.
+
+
+- New `post_edits` table (post, editor, previous text, previous media as JSON,
+  time). Row-level security is on. The broad default grants are revoked, and
+  only select and insert are granted to signed-in users. A version can be read
+  exactly when the post itself can be read (an EXISTS on `posts` under the
+  reader's own RLS). Only the author can insert one for their own post. Nobody
+  can update or delete a version; versions go only when the post is deleted.
+- A `BEFORE UPDATE OF text, edited_at` trigger (security definer, fixed
+  search_path) records the previous text and a snapshot of `post_media`, and
+  sets `edited_at` from the server clock. Because it is a trigger, an edit made
+  from any client is recorded and cannot be skipped. Changes to counters,
+  audience or moderation fields do not fire it.
+- **Until it is applied:** editing works fully and the "Edited" label shows.
+  The history sheet shows only the current version and says "Earlier versions
+  weren't recorded", with no errors.
+
+### Removed
+
+- `frontend/src/components/feed/edit-post-modal.tsx`,
+  `mobile/components/edit-post-sheet.tsx` and the mobile `editPostRemote`,
+  all replaced by the composer's edit mode.
+
+### Key files
+
+- `backend/supabase/migrations/0269_post_edit_history.sql` (new, applied)
+- `frontend/src/lib/post-edit-diff.ts` + `.test.ts` (new, added to vitest.config.mts), `frontend/src/lib/post-edits.ts` (new)
+- `frontend/src/lib/store.ts` (`openEditComposer`, `editPost` rewritten), `frontend/src/lib/polls.ts` (`updatePostPoll`)
+- `frontend/src/components/feed/composer-modal.tsx`, `edited-label.tsx` (new), `post-card.tsx`, `frontend/src/components/media/media-viewer.tsx`
+- `mobile/app/create/post.tsx`, `mobile/lib/post-edit.ts` (new), `mobile/lib/post-edit-diff.ts` (new, mirror), `mobile/components/edited-tag.tsx` (new), `mobile/components/post-card.tsx`, `mobile/lib/feed.ts`
+
+Deployed (see the top of this section).
+
+### Changed — Settings: one page, English/Telugu only, sync removed, OTP before password change
+
+The owner asked for a single, well-structured Settings page on web and app,
+fewer language choices, no "Sync" section, and proof of mailbox access before
+anyone can change a password from inside a signed-in session.
+
+- **One page instead of four tabs (web).** The old tabs — Account (which also
+  held Security), Notifications, Language & region, Sync & offline — are now one
+  page of grouped cards under small uppercase headings, in this order:
+  **Account** (profile, businesses, Member ID, email, phone, email/phone
+  verification) · **Security** (security score, admin-required factors,
+  password, login alerts, passkeys, devices) · **Preferences** (theme, app
+  language, Translate language, region/timezone/format, notifications) ·
+  **Privacy & data** (Help Center, Privacy, Terms, Refund, delete account) ·
+  **Sign out**. No controls were dropped except Sync. Old links still work:
+  `/settings/notifications` and `/settings/language` scroll to that group,
+  the Security screen's old `?tab=devices` / `?tab=login` scroll to Devices /
+  Security, and `/settings/sync` simply opens the page. The app's settings
+  screen, already a single list, was reordered into the same groups (Account ·
+  Security + Devices · Preferences · Privacy & data · Sign out).
+- **Languages: English and Telugu only.** Every picker (app language and the
+  "Translate posts into" language, web and app — the app gained the Translate
+  picker the web already had) now offers only English and తెలుగు. A member who
+  had saved another language (e.g. Hindi) reads back as English — in the
+  settings row mapping, the web store's rehydrate, and the app's locale cache —
+  instead of crashing or showing an unselectable value. The full language
+  tables in `lib/i18n.ts` stay (other code imports them); only the offered
+  options are restricted. `needsTranslation` / `nativeLang` work unchanged
+  with en/te. No onboarding/signup screen asks for a language, so nothing
+  there needed changing.
+- **Sync removed.** "Sync & offline" was a settings tab of switches
+  (background sync, Wi-Fi only, low-power, auto-download learning, conflict
+  strategy) that nothing else in the product read. The screen, its tab and the
+  sidebar "Sync & Offline" menu entry are gone; the offline banner at the top
+  of the app is no longer a link to it. On the app, the "Synced" header chip
+  and "Cloud synced" footer now say "Saved" / "Last saved". The matching
+  `user_settings` columns and type fields were left alone (DB schema, harmless).
+- **Password change needs an emailed code first (web + app).** Settings →
+  Change password now goes: *Send code* → enter the 6 digits (resend with a
+  45-second cooldown, matching the server throttle) → new password + confirm.
+  The code and password are submitted together to a new `auth-otp` action,
+  `change_password`, which requires the caller's JWT, only accepts a code
+  issued to **that user's own email** under purpose `reset`, keeps the same
+  expiry / 5-attempt cap and send throttle as the other flows, consumes the
+  code on success (one-time), never logs it, and sets the password server-side
+  with the admin API. The member stays signed in. The old direct
+  `changePassword` (client `auth.updateUser`) helper was removed from both
+  apps. The first-password gate for imported users is untouched.
+  - **Known gap:** Supabase Auth itself still lets any signed-in session call
+    `auth.updateUser({ password })` directly. Closing that fully needs
+    **Secure password change** turned on in the Supabase Auth settings (which
+    would also affect the forgot-password and first-password flows, so it was
+    not done here).
+
+**Deploy:** the `auth-otp` edge function **must be deployed** before the new
+Settings password flow works (without it, "Update password" fails with
+"Unknown action"). Deployed, including `auth-otp`.
+
+### Key files
+
+- `backend/supabase/functions/auth-otp/index.ts` — new `change_password` action
+- `frontend/src/components/settings/settings-shell.tsx`, `settings-screen.tsx`,
+  `section.tsx` (new), `password-change.tsx` (new), `tabs.ts`
+- `frontend/src/components/security/security-screen.tsx`
+- `frontend/src/components/i18n/language-screen.tsx`
+- `frontend/src/components/sync/sync-screen.tsx` (deleted),
+  `frontend/src/components/layout/sync-status.tsx`, `frontend/src/lib/nav.ts`
+- `frontend/src/lib/i18n.ts`, `user-settings.ts`, `store.ts`, `auth-security.ts`
+- `frontend/src/app/(app)/settings/[[...tab]]/page.tsx`
+- `mobile/app/settings.tsx`, `mobile/lib/auth-otp.ts`, `mobile/lib/i18n.ts`,
+  `mobile/lib/user-settings.ts`, `mobile/providers/locale-provider.tsx`
+
+### Fixed — "Upcoming events" in the web right sidebar showed past events
+
+The feed's right-rail "Upcoming events" card took the first two events in
+store order, so finished ones such as the 12 Sept B.O.S.S. session appeared
+under "Upcoming". It now keeps only events that haven't ended and shows the
+two soonest first. It uses the same past/upcoming rule as the Events page
+(`isPastEvent`, `eventStartMs` from `lib/event-timeline.ts`). With nothing
+ahead, it says "No upcoming events right now."
+`frontend/src/components/layout/rail-modules.tsx`. Deployed as web `c600a954`.
+
+### Fixed — Two of three published Discover cards were hidden on web
+
+After publishing three cards, the web feed still showed one. Cause: the
+Learning and Directory cards had been cloned from an old community card and
+kept `linkKind: "community"`. While Communities is switched off, the rail
+dropped any card with that label, whatever it linked to. The rail now judges
+by the real link (`href` starting `/communit`), not the label. The two
+mislabelled cards were corrected to `page` in the live `feed_promo` setting,
+so their flip side no longer shows a community icon. The app was unaffected.
+`frontend/src/components/feed/feed-flip-rail.tsx`. Deployed as web `1b2d80e2`.
+
+### Fixed — Feed Showcase admin lost unpublished card images and edits
+
+In Admin → Feed Showcase, an image uploaded to a card, or any other edit,
+vanished if the admin switched to another browser tab and came back before
+pressing Publish. Cause: edits are held in the store until Publish, but the
+live layer refetches settings on window focus, tab visibility and realtime
+events. Each refetch merged the published `feed_promo` over the store,
+replacing the draft. Unpublished edits are now tracked (`isFeedPromoDirty()` in
+`lib/store.ts`), and remote copies are ignored until Publish succeeds. The
+editor shows an "Unpublished changes" badge by the Publish button, and the
+browser warns before closing or reloading with changes pending.
+`frontend/src/lib/store.ts`, `frontend/src/components/admin/feed-promo-admin.tsx`. Deployed as web `40cac807`.
+
+### Fixed — Feed "Discover" rail repeated a single promo (web)
+
+With one promo card configured, the web feed's "Discover what's moving on
+Uniklife" rail showed it three or four times side by side. Cause: to feed its
+endless crawl, the rail always repeated the card set (4× when there were fewer
+than 3 cards), even when they all fit on screen. It now measures the rail. When
+the cards fit, each is shown once and the rail stands still, with no crawl or
+drag. The loop starts only when there are more cards than fit. The mobile app
+was already correct. `frontend/src/components/feed/feed-flip-rail.tsx`. Deployed as web `21fbad12`.
+
+### Fixed — Login page on phones (mobile web)
+
+On a phone, the sign-in form sat in a boxed card with a grey band behind the
+header, and the three trust points were stacked, so the page scrolled. Phones
+and tablets now show the form as the page itself: one background, no card
+border or shadow, and a slightly smaller brand. The trust points ("Secure &
+private · Members only · Learn anywhere") sit on one quiet line, and the footer
+links are at the bottom. It fits on one screen at 390×844, and at 360px with a
+narrow-phone rule. The desktop layout is unchanged.
+`frontend/src/components/auth/learning-login-shell.module.css`. Deployed as web `219de7ff`.
+
+### Changed — Time zone follows the country; live preview removed
+
+Settings → Language & region had a separate Timezone list beside a free-text
+Region, so the two could disagree, plus a "Live preview" card. Now:
+
+- There is one **Country** picker (India first and the default). The time
+  zone is set from it automatically, and a small line says which zone is used.
+- Everyone defaults to India, **Asia/Kolkata**, and any blank or unknown
+  country falls back to it.
+- On read, web and mobile derive the zone from the country, so any zone
+  saved from the old picker is ignored.
+- The Live preview card is gone.
+
+Helpers are `COUNTRIES`, `toCountry()` and `timezoneForCountry()` in both
+`lib/i18n.ts` files.
+
+**Key files:** `frontend/src/components/i18n/language-screen.tsx`,
+`frontend/src/lib/i18n.ts`, `frontend/src/lib/user-settings.ts`,
+`mobile/lib/i18n.ts`, `mobile/lib/user-settings.ts`. Deployed.
+
+### Changed — "Unikbiz" removed from everything members and admins see
+
+A full audit of web, app, edge functions and the live database for the old
+name.
+
+- **Code (web + app):**
+  - "Welcome to Unikbiz!" on the first-password screen now says Uniklife.
+  - Admin placeholders and hints (SEO site URL and @handle, notification
+    link, affiliate landing path, storage bucket and domain examples) now show
+    Uniklife addresses.
+  - The Staff screen no longer prints the owner's `unikbizpro@…` email.
+- **Database:** migration `0268_rebrand_unikbiz_to_uniklife.sql`.
+  - It rewrites the CMS About, FAQ, Terms, Privacy and Refund pages, the
+    welcome-post and email bodies, the sign-in email design, the referral page
+    copy, a feed promo card, a role description, a membership name and a plan
+    tagline.
+  - Replacements: `support@unikbiz.com` → `info@uniklife.com` (the address
+    the app already uses), `unikbiz.com` → `app.uniklife.com`,
+    `storage.unikbiz.com` → `storage.uniklife.dev` (same bucket, verified),
+    and "Unikbiz" → "Uniklife".
+  - **Applied to the live DB and recorded (2026-09-29).** Verified: About
+    reads "About Uniklife", the sign-in email says "Sign in to Uniklife", and
+    the referral page says "You're invited to Uniklife". Only the intended
+    exceptions still contain the old name: one referral-earning history
+    record and the APK file name in `app_update`.
+- **Deliberately kept:**
+  - members' own posts, messages, profiles and business names, and history
+    logs;
+  - real R2 bucket names and the APK file name;
+  - internal storage keys;
+  - the rule that keeps old `unikbiz.com` links opening the app;
+  - the reserved "unikbiz" username;
+  - server and deploy names (`unikbiz` Worker).
+
+  None of these is visible to members.
+
+- **iPhone Universal Links: ready, waiting on the Apple Team ID.** Android
+  already opens `app.uniklife.com` links in the app (assetlinks.json lists the
+  Play signing key and the sideload key). iPhones did not: the app declares the
+  domains, but the site never served Apple's
+  `/.well-known/apple-app-site-association` (404). It is now a route
+  (`frontend/src/app/.well-known/apple-app-site-association/route.ts`) that
+  serves JSON for every path except `/admin`, `/auth` and `/api`. It answers
+  404 until `APPLE_TEAM_ID` is filled in, so iOS never caches a wrong team.
+  Tested locally with a dummy ID: 200, `application/json`, no redirect. To
+  finish: put the Team ID in that constant and in `mobile/eas.json`
+  (`appleTeamId`), deploy the web, then ship an iOS build. No iOS
+  store-signed build exists yet; EAS has only a simulator build.
+
+- **Mobile: the Reactions sheet stopped a bar short.** Opening "who reacted"
+  on a post left the floating tab bar showing, undimmed, under the sheet. Cause:
+  the sheet used React Native's `<Modal>`, which opens a separate Android window,
+  and on current Android that window ends above the navigation area despite
+  `navigationBarTranslucent` (the 2026-09-10 workaround). The sheet is now drawn
+  in the app's own edge-to-edge root view through a new `RootOverlay` layer
+  (`mobile/components/ui/root-overlay.tsx`, host in `app/_layout.tsx`). It keeps
+  Modal's Android back-button behaviour. Other sheets still use `<Modal>` and
+  can move to the same layer if they show the same gap.
+- **Mobile video reel captions** now show links and hashtags as tappable
+  (white, underlined over the video), the same as the feed.
+- **Full post view (web media viewer) ran the text together.** It uses the
+  same post-body component, so the line-break fix below covers it too. The
+  UBM post in question has 30 line breaks stored; none were showing.
+- **`CHANGELOG.md` was double-encoded** by a PowerShell edit on 2026-09-28
+  (commit `caec029`), turning every "—" into `â€”` (2,610 places). Re-decoded;
+  everything from 2026-09-27 down is byte-identical to the last clean copy.
+
+- **Long posts lost every line break once expanded.** A post written line by
+  line (paragraphs, emoji-led lines, "Book Your Seat Now", a block of hashtags)
+  showed as one run-on paragraph. Cause: `hasMarkdown()` compared the flattened
+  text with the original, and because the Markdown parser joined a paragraph's
+  lines with spaces, *any* post with a line break counted as "formatted". It
+  then went through the Markdown renderer, which dropped the single newlines.
+  Now `hasMarkdown()` is true only for real formatting (headings, lists,
+  tables, code, quotes, rules, bold, italic, inline code, labelled links), so
+  plain posts keep the plain path. The parser also keeps line breaks inside
+  paragraphs everywhere it is used (feed, AI answers, agent chat bubbles, event
+  About), on web and in the app.
+- **Formatted posts rendered at 14px instead of the post's 15px.** The Markdown
+  view hard-coded its size on every paragraph, list item and quote. Size and
+  leading now come from the wrapper, so the caller's size reaches every block.
+- **"Show less" and "Translate · తెలుగు" ran into each other** on one line under
+  an expanded post on web. They now sit in one row with a gap and a middle dot.
+
+### Added
+
+- **Clickable hashtags, like X/Facebook.** `#Tag` in a post body (including
+  Telugu and Hindi tags) shows in the brand colour and opens the tag page. A `#`
+  after a letter or slash (`abc#x`, `C#`, a URL `#fragment`) is not a tag. One
+  shared tokeniser (`lib/hashtags.ts`, web and mobile) with tests.
+- **Hashtag page `/hashtag/<tag>`** (web) and **hashtag screen** (app): header
+  with `#tag` and the number of posts found, then the posts newest first, with
+  "Load more", a loading state and an empty state. Reads go through the normal
+  signed-in client, so the feed's visibility rules (RLS) apply. The database
+  narrows with a case-insensitive text match and each post is then checked for
+  the exact tag, so `#ubm` does not list `#ubmx` posts.
+- **Text formatting in the composer.** A small toolbar (Bold, Italic, bulleted
+  list, numbered list, #) above the post body on web (update, question,
+  requirement, achievement story, product description, community post, event
+  About) with Ctrl/Cmd+B and Ctrl/Cmd+I, and above the main body of the app's
+  post composer. It writes the light Markdown the feed already renders.
+
+### Key files
+
+- `frontend/src/lib/markdown.ts`, `mobile/lib/markdown.ts`: line breaks kept, `hasMarkdown` rewritten
+- `frontend/src/lib/hashtags.ts`, `mobile/lib/hashtags.ts`: tokeniser (+ `hashtags.test.ts`)
+- `frontend/src/lib/text-format.ts`, `mobile/lib/text-format.ts`: toolbar edits (+ `text-format.test.ts`); `markdown.test.ts` added; all registered in `frontend/vitest.config.mts`
+- `frontend/src/components/ai/markdown-view.tsx`, `frontend/src/components/ui/linkified-text.tsx`, `frontend/src/components/feed/post-translate.tsx`
+- `frontend/src/components/feed/format-toolbar.tsx` (new), `frontend/src/components/feed/composer-modal.tsx`
+- `frontend/src/app/(app)/hashtag/[tag]/page.tsx`, `frontend/src/components/feed/hashtag-page-client.tsx`, `frontend/src/lib/hashtag-feed.ts` (new); `frontend/src/lib/community-feed.ts` now exports `POST_SELECT`
+- `mobile/components/ai-markdown.tsx`, `mobile/components/linkified-text.tsx`, `mobile/components/post-translate.tsx`, `mobile/lib/feed.ts` (`fetchHashtagPosts`)
+- `mobile/app/hashtag/[tag].tsx`, `mobile/components/composer/format-bar.tsx` (new), `mobile/app/create/post.tsx`
+- No migration.
+
+---
+
+## 2026-09-28 — Airtel IQ SMS; Explore industries fixed; Communities hide deployed
+
+### Fixed — Import welcome emails
+
+The import refused to send welcome emails ("INTERNAL_FUNCTION_SECRET is
+missing") because that server secret had never been set. The owner added it
+in Supabase → Edge Functions → Secrets (confirmed present). It is only used
+server-to-server (admin-import → comm-gateway, send-notification); unsubscribe
+links keep their own `UNSUBSCRIBE_SECRET`, so none break. No code change.
+
+### Changed — Login page simplified (web, deployed 10d6d8c8)
+
+The left panel of the login page had too much going on at once: header pillars,
+a handwritten script over the photo, four feature tiles, a trust card, a photo
+strip with a quote, a level ladder and a signature line. It now shows only the
+brand, one headline ("Learn with guidance. Grow with community."), one sentence,
+and one quiet trust line with real member initials and the live count. Below
+that sits a thin footer with scene-progress bars that switch the portrait, and
+the BOSS · UBM · MSGB · VKM line as plain spaced text with a level-coloured
+underline that steps along. The colours are still navy and gold. The portrait
+keeps one faint gold ring; the spinning ring and pulsing glow are gone. The
+sign-in card is unchanged. On short desktop screens, the footer links under
+the card now hide so the card is never cut off. Phones still show only the form.
+
+**Key files:** `frontend/src/components/auth/learning-login-shell.tsx`,
+`frontend/src/components/auth/learning-login-shell.module.css`
+
+### Added — Airtel IQ SMS provider (deployed: web ce7e92a3, edge functions auth-otp, send-notification, comm-gateway; no migration needed)
+
+Airtel IQ is now a full SMS provider. The owner enters the Airtel credentials,
+sender ID, DLT Entity ID and DLT template IDs in Admin → Communications, and
+every SMS goes through Airtel: OTP sign-in codes, notifications and admin test
+sends. Owner setup guide: [`docs/SMS_AIRTEL_SETUP.md`](docs/SMS_AIRTEL_SETUP.md).
+
+- **Send adapter** (vendor `airtel_iq`, alias `airtel`): sends to Airtel's
+  `/api/v1/send-sms` using Basic auth. Before sending, it checks the API
+  password, Customer ID, Sender ID, DLT Entity ID and DLT template ID, and names
+  whichever one is missing. Airtel answers HTTP 200 even when it rejects a
+  message, so a send only counts as successful when Airtel returns a
+  `messageRequestId` and no `errorMessage` or `incorrectNum`. Airtel has no
+  way to detect duplicate requests, so sends time out after 15 s and are
+  **never retried**.
+- **Message type**: taken from the template's own setting first, then the
+  provider default, then `SERVICE_IMPLICIT`. **Number format**: sends the
+  10-digit national number by default, or `91XXXXXXXXXX` when the provider is
+  set to *With country code*.
+- **Sign-in OTP** (`auth-otp`): Airtel sends use the shared adapter, with the
+  `auth.otp.sms` template's DLT ID and message type. Other SMS vendors behave
+  exactly as before.
+- **Notifications** (`send-notification`): now pass each template's message
+  type to the provider.
+- **Admin**: an Airtel IQ provider form with Airtel's own field names (other
+  vendors' labels are unchanged) and Entity ID, message type and number format
+  settings stored in the provider's `config`. *Test connection* lists missing
+  fields without contacting Airtel. A new **Send test SMS** box sends one real
+  SMS using the OTP template (sample code) or any other SMS template, and shows
+  the exact text sent plus Airtel's request ID or the error. In the SMS template
+  editor, "Provider template ID" is now **DLT template ID**, with guidance on
+  `{#var#}` and `{{var}}`, a **Message type** setting (`meta.message_type`) and
+  a live counter for characters and SMS parts (160 GSM-7 / 70 Unicode per SMS).
+
+### Security — OTP codes no longer written to comm_logs
+
+`auth-otp` logged the first 120 characters of the OTP message as
+`body_preview`, so any staff member who could read Communications → Logs could
+see live sign-in codes. Any run of 4–8 digits is now masked (`••••••`) before
+logging, for every vendor. SMS test sends are masked the same way.
+
+### Key files
+- `backend/supabase/functions/_shared/sms.ts` — Airtel IQ adapter, `maskCodes`
+- `backend/supabase/functions/auth-otp/index.ts` — Airtel routing, OTP log masking
+- `backend/supabase/functions/send-notification/index.ts` — per-template message type
+- `backend/supabase/functions/comm-gateway/index.ts` — provider `config` in test-connection, Airtel field check, `send-test` for `channel: "sms"`
+- `frontend/src/lib/communications.ts` — `airtel_iq` vendor, per-vendor labels, config fields, `sendTestSms`
+- `frontend/src/lib/sms-segments.ts` (+ `.test.ts`, registered in `vitest.config.mts`)
+- `frontend/src/components/admin/communications-admin.tsx`
+- `docs/SMS_AIRTEL_SETUP.md`
+
+No migration: `comm_providers.vendor` is free text, and `config` and
+`comm_templates.meta` already exist. **Needs deploy**: the edge functions
+`auth-otp`, `send-notification` and `comm-gateway`, and the web app.
+
+
+### Shipped — commit and deploy
+- All of 2026-09-27/28 committed as `c0d9b67` on
+  `feature/clubs-and-requirement-redesign` and pushed to GitHub. That's 105
+  files: migrations 0261–0267, web, mobile and docs. Scanned for keys before
+  commit; `*-service-account.json`, `.env*` and `mobile/android/` stay
+  ignored.
+- Web redeployed from that commit: `cf:deploy` version
+  `954f0bbd-c895-4853-978c-361926a12ea8`. `/login`, `/home`, `/explore`,
+  `/channels`, `/directory`, `/learning`, `/events`, `/ai` and
+  `/leaderboard` return 200.
+
+### Fixed — Explore "Browse by industry" and stats (web)
+- It said "61 businesses across industries" and used its own 8-industry list,
+  so every other category got the same generic building icon and a grey tile.
+- Now it uses the Directory's 18-industry taxonomy (`business-categories.ts`)
+  with each industry's own icon and colour, and real counts from
+  `directory_category_counts` (0266): **"4,908 businesses across 19
+  industries"**, biggest first, "Other" last. Each tile opens that industry
+  in the Directory (`/directory?category=<key>`), paged from the server.
+- The stats strip read "60 Businesses · 12 People". It now shows real totals:
+  4.9k businesses, and 4.9k members from `public_community_stats`.
+
+### Deployed — Communities hidden (see the two sections below)
+- A restored app draft with "communities" visibility is reset to public
+  (`mobile/app/create/post.tsx`), closing the gap the app agent reported.
+- `/communities` was removed from the static sitemap
+  (`frontend/src/lib/sitemap-sections.ts`). Restore it, and turn on
+  "sitemapCommunities" in Admin → SEO, at launch.
+- **Verified** signed in as a throwaway member (deleted afterwards): Explore
+  shows no Communities, there's no sidebar link, and `/communities` and
+  `/community/hyderabad-7780` both land on `/`.
+- **Live:**
+  - Web `cf:deploy` `1e8c2caf-df9f-41fc-876e-e0178f0337a3`, which includes
+    the earlier `32c494e6`.
+  - EAS Update `production`, runtime 1.6.0, Android + iOS, group
+    `b2ebda1b-d586-41a3-aad6-20b15ed6059c`.
+- `tsc` clean (web + mobile), `vitest` 96/96.
+
+### Note — the local dev error the owner saw
+- "Switched to client rendering… module factory is not available" came from
+  the owner's local Turbopack dev server (port 3000) after about 20 files
+  changed under it. That's a stale dev module graph, not a code error. Fix:
+  `npm run dev:clean`, then hard-reload.
+
+---
+
+## 2026-09-28 — Communities hidden by default on web (desktop + mobile web)
+
+### Changed
+- **Web: Communities is now opt-in.** `surfaces.ts` reads `surface.communities` with the tracker's "off unless the server says yes" rule. Before, an unknown flag counted as on, so Communities flashed into the nav on every first paint and stayed visible whenever the entitlement resolve failed or the browser was offline.
+- `/communities` and `/community/[slug]` render nothing until the section is positively on, and send a direct hit to `/home` once it is known to be off (`SurfaceGate` now has this opt-in mode; Products/Learning/Requirements keep their render-while-loading behaviour).
+- Hidden while off: the community right-rail modules and the community chat rail; the palette's "New community" / "Communities" commands, Communities filter chip and local community hits (remote hits were already filtered); the + menu "Community" tile and its create sheet; the composer's community type, community picker for events and the "Communities" audience (also in Edit post, unless the post already uses it); Explore's Community tile, stat, "Communities for you" section; the Community leaderboard filter and reputation card; feed showcase cards linking to communities; community chips in Unik AI answers; notifications that lead to a community page; the Communities stat, hub cards and hero line on the login panels.
+- Admin → Feature flags now states under the Communities switch that it controls web, mobile web, Android and iOS, and is hidden by default. Admin community management is unaffected.
+
+### Key files
+- `frontend/src/lib/surfaces.ts`, `frontend/src/components/ui/surface-gate.tsx`, `frontend/src/components/layout/{right-rail,command-palette,create-menu}.tsx`, `frontend/src/components/create/create-sheets.tsx`, `frontend/src/components/feed/{composer-modal,edit-post-modal,feed-flip-rail}.tsx`, `frontend/src/components/explore/explore-screen.tsx`, `frontend/src/components/leaderboard/{leaderboard-screen,reputation-panel}.tsx`, `frontend/src/components/ai/ai-refs.tsx`, `frontend/src/components/auth/experience-panel.tsx`, `frontend/src/lib/{auth-showcase,notice-links}.ts`, `frontend/src/components/admin/plan-features-admin.tsx`
+- No migration. Not deployed.
+
+## 2026-09-28 — Communities hidden by default in the mobile app
+
+### Changed
+- **Mobile: Communities is now opt-in.** `surface.communities` uses the same "off unless the server says yes" rule as the tracker, so a cold start, an offline launch or a failed entitlement resolve no longer flashes or leaks the held-back section. The admin switch still releases it on web and app together.
+- Every community screen (`/communities`, `/community/[slug]`, `/community/thread/[id]`, `/create/community`) is wrapped in a new `CommunityGate`: nothing mounts or queries until the section is positively on; when off the user is sent back (or home). Deep links and notification taps to a community land on the gate.
+- Hidden while off: the "Club" chip on posts, community search results (the query is no longer sent), the Community leaderboard filter, community AI reference chips, feed showcase cards pointing at communities, `?kind=community` in the composer and the "Communities" post audience.
+
+### Key files
+- `mobile/lib/surfaces.ts`, `mobile/components/community-gate.tsx` (new), `mobile/app/communities/index.tsx`, `mobile/app/community/[slug].tsx`, `mobile/app/community/thread/[id].tsx`, `mobile/app/create/community.tsx`, `mobile/app/create/post.tsx`, `mobile/lib/search.ts`, `mobile/app/search.tsx`, `mobile/providers/search-provider.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/post-card.tsx`, `mobile/app/leaderboard/index.tsx`, `mobile/components/ai-ref-cards.tsx`, `mobile/components/feed-flip-rail.tsx`
+- No build, OTA or migration.
+
+## 2026-09-28 — Channels redesign (web) + UX audit fixes deployed
+
+### Changed — Channels page (web, desktop and mobile web)
+- **Why:** it read as confusing.
+  - Most of the rail was a large coloured gradient header per level.
+  - Every row had the same subtitle ("Announcements · read only"), with no
+    last message, time or sense of what was new.
+  - Four filter chips and a "Find your people" header crowded the top.
+  - The room header was one dense grey line, with an unformatted count
+    ("4910").
+- **Now:** the pattern members know from Slack, Discord and Telegram.
+  - **Rail:**
+    - "Channels" title with total unread, search, and a **Joined | Discover**
+      switch with counts.
+    - Collapsible sections per member level, your own level first and marked
+      "Your level". A collapsed section shows its unread total.
+    - One compact row per room: tinted # / announcement icon, name, a "Read"
+      tag on announcement channels, the last message (else what the room is
+      for), time, unread badge, and a Join button in Discover.
+    - The active row has a brand bar.
+  - **Room:**
+    - A header with name, level chip, type, member count (`4,911`) and who it
+      is open to.
+    - A pinned-posts button: the newest pin always shows as a slim bar and
+      the button expands the rest.
+    - An About panel on xl screens (type, who can post, open to, level,
+      members, pinned), toggled by the info button.
+  - **Phone:** the list and the room one at a time, with Back.
+  - **Nothing picked:** a quiet "Pick a channel" state with "Discover N more".
+- Behaviour unchanged: `browse_rooms()`, `join_room()`, `ChatThread`,
+  `fetchPinned()`, and the `?room=` URL. Checked by signing in on the local
+  dev server as a throwaway BOSS member (deleted afterwards), at desktop and
+  phone sizes.
+
+### Deployed
+- The three audit-fix agents' changes (see the sections below) plus the
+  Channels redesign. Web `cf:deploy` version
+  `72fee86a-562e-402b-9f42-44743f51f01c`; `/channels` returns 200. `tsc`
+  clean, `vitest` 96/96.
+- `conversation_member_count(uuid)` checked: signed-in members can call it,
+  anon can't, and it returns 4,910 for BOSS announcements.
+
+### Key files
+- `frontend/src/components/channels/channels-screen.tsx` (rewritten)
+
+---
+
+## 2026-09-28 — Login page redesign (web only)
+
+### Fixed (web: leaderboard, channel members, events empty state)
+
+- **Leaderboard summary cards no longer flash "0 / 0 / 0".** Ranked / Verified / Top rep now show pulsing skeletons until the first fetch settles, so loading is never shown as a real zero.
+- **Channel member counts agree everywhere.** "BOSS announcements" showed 4,910 in Channels but "No members yet" in Messages. Cause: the Messages inbox counted members for only the first 40 rooms a person is in (every room after that read as 0), and counted through RLS row by row. It now counts every room through the existing `conversation_member_count()` helper (0179). RLS was not the blocker: a participant can already read a channel's participants. The room panel now loads members 50 at a time with **Load more** (it used to load up to 300 at once) and keeps the header count in step. Read receipts no longer pull every participant of a room either.
+- **Events page no longer contradicts its banner.** The hero is admin artwork from `system_settings.feed_promo` (an image banner linking to /events), not an event row. The only event in the live DB (B.O.S.S., 12 Sep) is in the past, so the Upcoming list was correctly empty. When a promo banner is showing, the empty state now reads "Dates coming soon" and links to past events, instead of "Nothing scheduled yet".
+
+### Key files (leaderboard / channels / events)
+
+- `frontend/src/components/leaderboard/leaderboard-screen.tsx`
+- `frontend/src/lib/chat.ts`, `frontend/src/components/messages/room-panel.tsx`, `frontend/src/components/messages/chat-header.tsx`
+- `frontend/src/components/events/events-screen.tsx`
+- No migration.
+
+### Fixed (web: navigation feedback, chip rows, header icons)
+
+- **Top-nav clicks no longer look frozen.** Clicking Channels, Learning, Events, Directory or Unik AI moved the tab underline at once but left the old page on screen for a second or two with nothing happening. Now, once a navigation has been pending for 120 ms, a slim progress bar runs across the top and the outgoing page dims; each of those five routes also has a light `loading.tsx` skeleton that swaps in immediately. Instant (prefetched) navigations show nothing, so there is no flash. Same-page query changes no longer start a progress bar that could never finish.
+- **Chip and tab rows no longer cut labels off** ("…cover", "Chann…", "Photography & Videograph…"). The Learning sub-nav, the Channels filter pills and the Explore chips now share one `ScrollChips` row: it scrolls by touch, trackpad or mouse wheel, chips never shrink or ellipsize, edge fades show only on the side with more to scroll, and the selected chip scrolls into view. The Learning row's "…cover" came from `justify-center` on an overflowing row, which pushes the first tab off the left edge; it is now centred with auto margins. Explore's industry cards size to their label on phones instead of truncating at a fixed width.
+- **Header and sidebar icons are one family.** Top-nav icons were 22 px and heavier than the 20 px search / messages / bell icons beside them; all are now 20 px at the same stroke. The sidebar's "Connect" header used a dense handshake glyph that read as a filled waving hand next to the thin trophy and compass; it now uses the outline people icon.
+
+### Key files (navigation / chips / icons)
+
+- `frontend/src/components/layout/nav-progress.tsx`, `app-content.tsx`, `route-skeleton.tsx` (new), `topbar.tsx`
+- `frontend/src/app/(app)/{channels,learning,events,directory,ai}/loading.tsx` (new)
+- `frontend/src/components/ui/scroll-chips.tsx` (new); chip rows in `learning-screen.tsx`, `channels-screen.tsx`, `explore-screen.tsx`
+- `frontend/src/lib/nav.ts`
+
+### Fixed (web UI polish: Learning, Profile, Unik AI)
+- **Learning category rows with one or two courses** no longer end in a wide
+  empty band. Short rails hide the scroll arrows and end in a "More courses
+  coming · Browse categories" tile of the same card width.
+- **Course cards no longer cover the thumbnail's own artwork.** The category and
+  "Enrolled" chips were overlaid on the top-left of the cover, on top of the
+  titles uploaded covers carry. They now sit above the course title, below
+  the image. (The "BONUS" text on the Marketing Bonuses cover is probably part
+  of the uploaded image. If it still overlaps the title, the image needs
+  re-exporting.)
+- **Profile cover:** a navy-to-gold default cover always sits underneath. A
+  missing cover, or one whose URL fails (`onError`), shows it instead of a
+  broken-image icon.
+- **Profile "No data yet" pill removed.** It was the average-reply-time chip
+  (`metrics.responseLabel`), shown even with no reply samples. It now appears
+  only when a real value exists, labelled "Replies ~N min".
+- **Unik AI agent tiles** (Sales / Marketing / Research / Growth): the small
+  pastel 24px circles are now 36px solid navy / amber-gold / teal / violet
+  tiles with white icons. Every pair passes WCAG-AA contrast (4.5:1 or better).
+
+### Key files
+- `frontend/src/components/learning/learning-screen.tsx`
+- `frontend/src/components/profile/profile-screen.tsx`
+- `frontend/src/components/ai/ai-screen.tsx`
+
+### Changed
+- **Layout follows the owner's reference, in platform colours only** (navy +
+  gold, no maroon):
+  - **Left panel:**
+    - a gold "Grow with community." headline;
+    - four feature tiles;
+    - a large portrait of the active photo blended into the navy, with a glow
+      ring and a handwritten "Learn · Connect · Grow · Belong";
+    - a "Trusted by" banner;
+    - a glass card with the photo strip and the quote;
+    - one line of programme levels.
+  - **Right panel:** the form in a raised card titled "Welcome back to
+    Uniklife" (gold-underlined), a Sign in arrow, a trust row (Secure &
+    private · Members only · Learn anywhere), and an "Invite-only community"
+    note.
+- **Four photos instead of one:** a leftover rule
+  (`.scene:not(:first-child) { display: none }`) hid three of them. The 2 MB
+  2×2 sheet is now four webp files of 20–40 KB each
+  (`public/images/auth/venu-{stage,online,workshop,mentoring}.webp`). The
+  portrait crossfades between them every 5.2 s, pausing on hover and when the
+  tab is hidden. The thumbnails switch it.
+  - Photos are cropped from the top, so hair is never cut.
+  - The portrait's fade combines an oval with a top-edge fade, so no photo
+    edge shows.
+- **Programme levels:** tried a 3D card stack, then a staircase. Settled on
+  one line, `BOSS → UBM → MSGB → VKM ♛`, in the app's level colours, with a
+  highlight that steps along it. SIP is not shown, per the owner.
+- **"Trusted by 4,900+ business owners":** the owner's reference image said
+  "20,000+" and used AI-generated faces. It shows the real count instead,
+  rounded **down** to the hundred, from the new `public_community_stats()`.
+  The circles are two-letter initials of random real members, not stock
+  faces. The owner chose this option.
+- **No page scroll on desktop:** the page is exactly one screen. Checked with
+  no scroll and no clipped controls at 1920×1080, 1600×900, 1440×900,
+  1366×768, 1280×720, 1280×650 and 1288×694. Content steps down on short
+  screens. Phones show the form card only.
+
+### Fixed — Sign in felt janky
+- On success the progress overlay dropped before navigation, so the form
+  flashed back while the app loaded. Now it stays up, turns into a green
+  check with "Welcome back / Opening your workspace…", and hands over after
+  420 ms. The destination is prefetched on mount. Same for the email/phone
+  code path.
+- `prefers-reduced-motion` is honoured throughout. The check mark is drawn by
+  animation, so with reduced motion it is shown directly.
+
+### Database
+- `0267_public_community_stats.sql` — anon-callable aggregate: member count
+  rounded down, plus 12 random initials. No names, photos or ids. **Applied
+  live and recorded.**
+
+### Deployed
+- Web `cf:deploy` version `934fb404-bcf3-4517-a56c-dd5a4a534929`; `/login`
+  returns 200. `vitest` passes 96/96.
+
+### Key files
+- `frontend/src/components/auth/learning-login-shell.tsx` + `.module.css`
+  (rewritten)
+- `frontend/src/components/auth/login-card.tsx` (success hand-over, title,
+  arrow), `auth-card.tsx` (title accepts JSX), `src/app/globals.css`
+  (success state)
+
+---
+
+## 2026-09-28 — Directory at 4,900 businesses: maps, search, names
+
+### Fixed — web directory only ever showed the 60 oldest businesses
+- The web directory and map read the app's boot-time business slice: 60 rows,
+  **oldest first**. None of the ~4,900 imported businesses could be browsed,
+  searched or pinned. The directory now pages the database, 30 at a time,
+  newest first, loading more as you scroll (a **Load more** button is there
+  too). Category, district and the Verified / Exporters / On map chips are
+  applied in the query, so a page is never short.
+- **One search box searches everything.** It calls `search_directory`
+  (debounced, paged) for name, owner, mobile number in any format, category,
+  city and district. It ignores the selected district, category and chips,
+  and says so. There are proper "no results for …", loading and error states.
+  The result count is now the server's real total.
+- **Browse switch: By category | By district** (kept in the URL as
+  `?browse=`). Tile counts come from the new `directory_district_counts` /
+  `directory_category_counts` RPCs (0266) rather than from the loaded slice.
+  Counting the slice is how Hyderabad showed "20 businesses" when it has
+  1,261. The member's own district (profile, else their business) is pinned
+  first with a "Your district" marker. In category mode a picked category can
+  be narrowed to one district. Tiles show skeletons while counts load.
+- The boot slice in `live.ts` is now newest-first as well.
+
+### Fixed — web map with thousands of pins
+- The map loads every visible business once, using small columns only (paged
+  1,000 rows at a time and cached for the session). It has plain clustered
+  circles above 200 pins. Before, every pin got its own canvas drawing and a
+  logo download.
+- The side list no longer runs a quadratic `find` per pin. It renders 60 rows
+  at a time with "Show more". Search in the map also matches owner names and
+  mobile numbers. The full details for the business you open are fetched
+  when you open it.
+- **Approximate locations are labelled as approximate.** A city-centre pin
+  shows "Approximate location — <City>". Its distance reads "~12 km" (or "In
+  <City>" when close). Directions search the business name + city instead of
+  sending people to the fake point. Coordinates are hidden for these pins.
+
+### Fixed — categories in the wrong bucket
+- The taxonomy (`business-categories.ts`, web and mobile kept identical) grew
+  from 13 buckets to 18: Real Estate; Health, Beauty & Wellness; Education &
+  Training; Finance & Insurance; Hospitality & Travel; Media, Marketing &
+  Events. Several patterns were widened too (automobile, solar/energy,
+  telecom, FMCG, e-commerce, repair/cleaning/security…). All 60 imported
+  category values were checked and each lands in a sensible bucket.
+  "Others" and a bare "Service" go to Other. The cards already show the
+  business's own category text; the bucket drives only chips, colour and
+  icon.
+
+### Fixed — misleading numbers on imported businesses
+- Business page: stat tiles with no value ("In business —", "Responds —")
+  are hidden, and the row disappears if none are left. "Mapped" is not shown
+  for an approximate pin. The location reads "Approximate location — City".
+  Directions use name + city. The phone is shown as `+91 81848 39498`.
+- Map and business-page pin cards no longer show a made-up trust score. They
+  used to show 75 or 70 for any GST business and 50 for the rest; now a
+  score appears only when a real `trust_score` exists. "Open now" is no
+  longer claimed for businesses with no hours on file.
+- Directory cards say "Approx. · City" instead of "Mapped" for city-centre
+  pins.
+
+### Fixed — community pages hanging on large memberships
+- The community page and the admin community detail fetched **every**
+  member, then `.in()`-ed every id against profiles. With thousands of
+  members that request URL was too long and the page hung. The roster now
+  loads 50 at a time, staff first, with a true total and **Load more**, and
+  the profile lookup covers only that page. Your own role is read directly,
+  so manage rights no longer depend on being on page one.
+- Admin → Businesses: pages of 100 with status and text search in the query.
+  Owner, catalogue and member lookups are batched to ≤100 ids. The KPI tiles
+  are counted by the database instead of from the loaded rows. Before, it
+  loaded 500 rows and hid the rest.
+- Admin → District icons reads its place list from
+  `directory_district_counts` instead of a 2,000-row sample, which missed
+  places.
+
+### Key files (web)
+- `frontend/src/lib/directory-data.ts` (new): paged directory, search, map
+  index, count RPCs, phone/distance/directions helpers
+- `frontend/src/components/directory/directory-screen.tsx`,
+  `frontend/src/components/maps/map-view.tsx`, `map-canvas.tsx`,
+  `frontend/src/lib/geo.ts`
+- `frontend/src/lib/business-categories.ts`,
+  `mobile/lib/business-categories.ts`
+- `frontend/src/components/business/business-card.tsx`,
+  `business-profile.tsx`, `frontend/src/lib/businesses.ts`,
+  `frontend/src/lib/mock.ts` (`Business.approximate`),
+  `frontend/src/lib/supabase/live.ts`
+- `frontend/src/lib/community-ops.ts`,
+  `frontend/src/components/communities/community-profile.tsx`,
+  `frontend/src/components/admin/community-admin.tsx`,
+  `businesses-admin.tsx`, `district-icons-admin.tsx`
+- Needs `search_directory` (0264) and the 0266 count RPCs live. Not
+  deployed.
+
+### Fixed — imported businesses invisible on every map
+- 4,500+ imported businesses had no coordinates, and both maps drop rows
+  without them. Each business is now placed at its **city (else district)
+  centre**, e.g. central Hyderabad or central Vijayawada. A stable offset of
+  up to ~1.5 km spreads the pins so they cluster over the city instead of
+  stacking on one point. These rows are marked
+  `metadata.location_source = 'city_centre'` so the apps can say
+  "approximate". 4,899 rows were placed; 8 have no city or district at all.
+- A trigger does the same for every future import or edit. An approximate
+  pin follows the business if its city changes. The flag is dropped as soon
+  as real coordinates are set.
+- `place_centroids`: centres for all 58 Telangana and Andhra Pradesh
+  districts, common alternative names (Secunderabad, NTR, Rajahmundry,
+  Ongole, Nellore, Kadapa, Vizag…) and major metros. Readable by anyone
+  (reference data).
+
+### Added — universal directory search
+- `search_directory(q, limit, offset)` searches business name, category,
+  city, district, business phone, and the **owner's name and mobile**.
+  Mobiles match on digits, so `8184839498` and `+91 81848 39498` find the
+  same member. Security invoker, so it returns only what the caller can
+  already read. Trigram index on business name.
+- Verified live: "murali" → 30, a mobile number in two formats → the right
+  member, "jewellery" → 92.
+
+### Fixed — business names in ALL CAPS / lower case
+- 1,349 names were re-cased ("SIMHA LEGAL LLP" / "simha legal llp" →
+  "Simha Legal LLP"). Common acronyms are kept (LLP, OPC, NGO, IT, CCTV,
+  GST, MSME…) and a repeated word is removed. 0265 then capitalised
+  remaining all-lower-case words inside mixed names ("sree Gowthami
+  townships pvt" → "Sree Gowthami Townships Pvt"). Words the owner already
+  capitalised are untouched.
+
+### Fixed — Expo app crashed opening a district, lagged in the directory
+- **Crash root cause (from the code; not reproduced on a device):** opening a
+  district community fetched every member (hundreds each after the import).
+  It then asked for all their profiles in one `.in("id", …)` request, a URL of
+  10–40 KB that the gateway rejects, and drew every member in a ScrollView.
+  A realtime reload re-ran all of it after any join. Now:
+  - leaders, your own row, and the 150 newest members;
+  - profiles fetched in chunks of 100, and nothing throws;
+  - realtime reload of the community record debounced to 5 s;
+  - the hub's `communities` realtime reload throttled to at most once per 5 s.
+- **Directory:**
+  - It used to save 200 full rows to disk on every refresh and draw every card
+    at once. It is now one FlatList (memoized rows, 30 cards per page,
+    infinite scroll, tiles in rows of 3).
+  - Same browse as web: **By category | By district**, real counts from the
+    0266 functions, high → low, your own district pinned first. Counts are
+    cached so they appear instantly, with skeletons while they load.
+- **Search:** universal, via `search_directory`. Debounced 300 ms, stale
+  responses ignored, ignores chips. Global search now finds businesses by
+  owner name and mobile too.
+- **Map (Leaflet in a WebView):**
+  - The page used to be rebuilt with every pin inline on each keystroke and
+    GPS fix, with an image and shadow per pin, which exhausted memory. It now
+    loads once and receives pins and your location by message.
+  - Clustering (markercluster 1.5.3), plain dots, logos only in popups.
+  - An unclosed `@keyframes` block broke the map's styles; fixed.
+  - Approximate pins say "Approximate location — City"; directions open a
+    "name, city" search and never `0,0`.
+- **Business page and cards:**
+  - Removed the made-up trust score (50, or 70 with GST).
+  - Zero stats hidden; phones shown as `+91 81848 39498`; the business's own
+    category shown; distance approximate for city-centre pins.
+- Route error boundaries on the directory, business and community screens, so
+  a bad row shows an error screen instead of closing the app.
+- Key files: `mobile/lib/{businesses,communities,search}.ts`,
+  `mobile/app/{directory/index,business/[slug],community/[slug],search,leaderboard/index}.tsx`,
+  `mobile/components/communities-hub.tsx`.
+
+### Release 1.6.1 (215) — Android sideload APK, Play release prepared
+- Local `assembleSideloadRelease`; `output-metadata.json` confirms 215 /
+  1.6.1. Runtime is still `1.6.0`, so OTA updates reach it.
+- The Hermes bundle was checked to contain the map fix. The map page is
+  stored as UTF-16 because it contains an en dash, so the check had to search
+  UTF-16: `maxClusterRadius: 45`, `invalidateSize` and `fitCore` present;
+  the old `maxClusterRadius: 60` absent.
+- Published with `publish-apk.mjs`: `unikbiz-1.6.1-215.apk` on R2 (158 MB,
+  downloads 200), 1.6.0-214 removed, manifest advertises 215.
+- **Play Store:**
+  - `eas.json` → `submit.production.android.releaseStatus` changed from
+    `draft` to `completed`, so the auto-submitted build rolls out to everyone
+    on Production once Google approves it.
+  - The EAS Android build counter is at **211**. It must be set to **215**
+    (`npx eas-cli build:version:set -p android`) so the Play build is 216,
+    above the sideload APK. That command needs a person at a terminal; it
+    could not be answered from here.
+- **Play build 1.6.1 (216) started** on EAS with `--auto-submit`: build
+  `4d472405-7e7c-4b56-b644-c3c11fedc663`, submission
+  `6ffbec3c-c889-4c0a-8cd7-80e5a3c63f92`, Production track, releaseStatus
+  `completed`.
+  - **Workaround, at the owner's request:** `build:version:set` needs a
+    person at a terminal. For this one build, `eas.json` was switched to
+    `appVersionSource: "local"` / `autoIncrement: false` with `app.json`
+    `android.versionCode` 216. It was restored to `remote` / `true`
+    straight after the upload.
+  - **Build FINISHED:** signed AAB at
+    `https://expo.dev/artifacts/eas/LeAQP6sWbDektQY-Xj0oPw97K-s2-P5UALdSIhMASIQ.aab`.
+    The Play submission status wasn't readable from here (the page needs a
+    login; no CLI command) — confirm in the Expo dashboard / Play Console.
+  - **Follow-up:** the EAS remote counter is still **211**. Before the next
+    Play build, run `npx eas-cli build:version:set -p android` and enter
+    **216**. Otherwise the next build is 212, which Play rejects.
+- Release notes: `docs/release-notes/1.6.1.md` — Play "What's new" (475/500
+  characters), reviewer note, and the reviewer-account check (its
+  `must_set_password` must be false).
+
+### Fixed — app map used a third of the screen, stuck on all of India (OTA)
+- Reported on 1.6.0 (214): the map drew in a strip with blank space below,
+  the Map/Dark buttons overlapped the chips, and every business was one
+  "4900" bubble over India. Three causes, all fixed:
+  - **Leaflet measured its box once, before the screen had its final size.**
+    It now re-measures on every size change, and the app asks it to
+    re-measure and re-fit whenever the Map tab is shown.
+  - **The hidden list could keep its share of the height** on some Android
+    builds; it is now fully collapsed in map mode.
+  - **The first view fitted every pin**, including Delhi and Kolkata members.
+    It now fits the 5th–95th percentile of pins, which lands on Telangana/AP,
+    and clusters are tighter (radius 45, spiderfy at max zoom), so the pins
+    split by city.
+- The map index now asks for the total first and fetches exactly that many
+  1,000-row pages (up to 20,000). It had stopped at 5,000 with 4,908 live.
+- Shipped as **EAS Update** on `production`, runtime 1.6.0, Android + iOS:
+  group `32f11d87-bd8e-4629-aadc-4d6583112687`. Phones on 1.6.0 (214) pick it
+  up on the next app start (close and reopen once or twice). Not yet checked
+  on a device.
+- `npm run ota` failed here because `eas` isn't installed globally. What
+  worked: `npx eas-cli update --channel production --environment production`.
+
+### Release 1.6.0 (214) — Android sideload APK
+- Built with `assembleRelease` (13 m 30 s); `output-metadata.json` confirms
+  versionCode 214 / versionName 1.6.0. Version bumped in both
+  `android/app/build.gradle` and `app.json`. Native runtime `1.6.0` (the
+  2026-09-27 Expo 57.0.25 / RN 0.86.3 upgrade).
+- Published with `publish-apk.mjs`: uploaded
+  `r2://unikbiz-media/app/android/unikbiz-1.6.0-214.apk` (158 MB, downloads
+  200), removed 1.5.4 (213), and `system_settings.app_update` now advertises
+  214. Devices on 213 or lower are offered the update.
+- Carries the Expo changes above, plus the first-password screen from
+  2026-09-27.
+- Not tested on a physical device before publishing. iOS is not built.
+
+### Deployed (web)
+- `cf:deploy` version `9cfed641-ce1e-4ba8-a55e-59234900eff6`. `/directory`,
+  `/directory?browse=district`, `/communities`, `/admin` and
+  `unikbiz.com/login` return 200.
+- Checked live: the district + Verified combined filter works, and the
+  Hyderabad list total (1,261) matches its tile.
+- Known limit: the app and web map index read businesses 1,000 per page, up
+  to 5,000 on mobile and 10,000 on web. 4,908 exist today, so the mobile cap
+  needs raising as the directory grows.
+
+### Fixed — "Browse by district" counts
+- The tiles counted only the 60 businesses the web had loaded ("Hyderabad ·
+  20 businesses"). `directory_district_counts()` and
+  `directory_category_counts(district?)` now count on the server across every
+  published business. Live: Hyderabad 1,261, Vijayawada 411, Guntur 395,
+  Visakhapatnam 342. Indexes were added on district and created_at for the
+  paged lists.
+
+### Database
+- `0264_directory_scale_and_places.sql`, `0265_business_name_word_case.sql`,
+  `0266_directory_facets.sql` — **applied live and recorded.**
+
+---
+
+## 2026-09-28 — New accounts can be created again (import, Add member, signup)
+
+### Fixed
+- **Every new account failed with "Database error creating new user"** from
+  2026-09-26 until this fix. A 300-row bulk import failed on every row. **Cause:**
+  0254 made one trigger function, `trg_reject_reserved_handle`, serve both
+  `profiles` (`handle`) and `businesses` (`slug`) with
+  `case tg_table_name when 'profiles' then new.handle else new.slug end`.
+  PL/pgSQL resolves every field an expression names, even in the branch that
+  doesn't run. `profiles` has no `slug`, so every profile insert raised 42703.
+  The profile is inserted inside the `auth.users` insert (`handle_new_user`),
+  so the whole account creation failed. Profile handle edits failed the same
+  way. Now it reads the field through `to_jsonb(new)`; the reserved-name rule
+  is unchanged.
+- Found with a rolled-back diagnostic insert, which gave the exact error and
+  saved nothing.
+
+### Added — import clean-up (on by default)
+- The import dialog now tidies data **before** anything is sent. The dry run
+  and the real run see the same cleaned values:
+  - **Email typos:** `gmail.con`, `gmail.co`, `gamil.com`, `gmial.com` →
+    `gmail.com`, with the same kind of fix for Yahoo, Hotmail, Outlook, Rediff
+    and iCloud. Any `.con` / `.cmo` / `.comm` ending → `.com`. Stray spaces,
+    trailing dots and `mailto:` are removed. Real endings such as
+    `yahoo.co.in` and `company.co` are never touched.
+  - **Mobiles → `+91XXXXXXXXXX`**, the format phone sign-in uses. Handles
+    spaces, dashes, `+91` / `91` / `0` prefixes, several numbers in one cell,
+    and Excel's `9.87654321E+09`. Foreign numbers keep their country code.
+    Landlines and garbled numbers are kept as typed and counted.
+  - **Names:** a word typed twice in a row is removed (`Sai Sai Saikanth` →
+    `Sai Saikanth`). ALL-CAPS or all-lower-case names become Title Case
+    (`SAIKANTH VANGA` → `Saikanth Vanga`). Initials stay intact
+    (`K.ABHISHEK` → `K. Abhishek`, `P.V.S.` unchanged). Names already in mixed
+    case are left as the person wrote them.
+- The dialog shows how many values will change, with a **"see every change"**
+  CSV (row, column, before, after). The option can be switched off.
+- 42 new unit tests (`src/lib/import-clean.test.ts`); the full suite passes,
+  96/96.
+- Web deployed: `cf:deploy` version `29fea509-8f1f-4708-8c6a-4d2f7207bcd2`.
+  No database or function change was needed for this.
+
+### Deployed
+- `db push --dry-run`: "Remote database is up to date" (0261–0263 applied and
+  recorded).
+- All 16 edge functions redeployed from the repo so live matches code:
+  admin-import, admin-ops, ai-gateway, analytics-connect, api-gateway,
+  auth-otp, comm-gateway, events-payment-webhook, integrations,
+  integrations-dispatch, mock-partner, send-notification, storage, user-sync,
+  verify-gst, video-meta. auth-otp, admin-import and comm-gateway answer.
+
+### Key files (clean-up)
+- `frontend/src/lib/import-clean.ts` (new) + test,
+  `frontend/src/components/admin/user-import.tsx`, `frontend/vitest.config.mts`
+
+### Verified
+- The same rolled-back insert now succeeds.
+- End to end on the live stack with a throwaway account, deleted afterwards,
+  8/8: signs in; sees `must_set_password`; reusing the temporary password is
+  refused; new password saved; `mark_password_set` clears the flag; new
+  password works; old one rejected; anon cannot call the RPC.
+- The earlier note "Found, not yet fixed — creating any new account fails" is
+  resolved by this.
+
+### Database
+- `supabase/migrations/0263_fix_reserved_handle_trigger.sql` — **applied live
+  and recorded.** No function or web deploy was needed for this fix; the
+  2026-09-27 `admin-import` and web deploys are current.
+
+---
+
+## 2026-09-27 — EAS ready for one-line Android + iOS builds; Expo SDK patch upgrade; first-password screen
+
+### Added
+- **Imported and staff-added members now have to set a password at first
+  sign-in, on web and in the app.** Bulk Excel/CSV import and "Add member" have
+  set `profiles.must_set_password` since 0229, and the changelog and the 0246
+  comment both said a set-password screen reads it — **but no screen ever did.**
+  Nothing in web or mobile read the flag, so members signed in by email OTP and
+  never chose a password. A new gate replaces the app with a "Set your password"
+  screen while the flag is true (same pattern as the device-limit gate). It
+  saves the password with `auth.updateUser` **first**, then clears the flag
+  through the existing self-only RPC `mark_password_set()`. If the flag write
+  fails after the password saved, "Continue" retries only the flag. Reusing an
+  emailed temporary password gets a clear message. A failed read of the flag
+  fails open, so nobody is locked out over a network blip. Members can still
+  sign in with an email code afterwards.
+- Note: 0246's column comment names `clear_must_set_password()`. That function
+  does not exist; the live one is `mark_password_set()` (0229).
+
+### Found, not yet fixed — creating any new account fails on the live database
+- While verifying the above, creating a throwaway account through the auth admin
+  API returned **500 "Database error creating new user"**. `auth.users` holds
+  only 3 accounts, the newest from **2026-09-21**, so every path that creates
+  an account is probably failing right now: bulk import, Add member and OTP
+  signup. A trigger in the `handle_new_user` → `profiles` chain is raising. Read-only
+  inspection has not found which trigger. Needs a rollback-only insert probe
+  (or the Postgres log in the dashboard) to name the failing statement. **Fix
+  this before running the 4,000-row import.**
+
+### Added — a detailed import template and an optional welcome email
+- **The import template now carries 26 columns, not 9.** Besides name, email,
+  phone, business, city, district, level and groups it takes profile details
+  (state, country, headline, about, personal website, languages, skills,
+  interests) and business-page details (description, address, phone, email,
+  website, GSTIN, MSME yes/no, exporter yes/no, years in business). Only name
+  and email are required. Headers are matched automatically, with generous
+  aliases such as "Designation", "GST No", "Udyam" and "Office address". The
+  dialog shows the extra columns in a collapsible "Profile & business details"
+  block with a found-count. The downloadable template carries every column
+  and three sample rows that show the accepted forms.
+- **Imported details reach the whole product.** They are written to the same
+  `profiles` and `businesses` columns the web and app already display. `about`
+  and `bio` are both filled, because the app reads either. A GSTIN also sets
+  the GST badge. **A blank cell never overwrites existing data**, so
+  re-running a corrected sheet cannot wipe what a member has since written.
+- **"Send a welcome email to each new member" tick box**, off by default. When
+  ticked, each newly created member gets their sign-in email, a one-time
+  temporary password and the sign-in link. The first-password screen then makes
+  them replace that password. Existing members are never emailed, and the dry
+  run never sends anything. The box shows the time estimate (~50 emails a
+  minute), and the progress panel counts emails sent and failed. The server
+  has supported this since 0244; the dialog never offered it.
+
+### Fixed — welcome emails could leave member levels unset
+- The import function sent welcome emails **before** writing member levels. Its
+  1.2s gap per email made a 100-row chunk take about 2 minutes of sending,
+  inside one edge-function call. A timeout part-way through would have left
+  that chunk's levels never written. Emails now go out **after** every database
+  write, and the dialog sends 20-row chunks (about 25s) while emailing.
+
+### Database
+- `supabase/migrations/0261_import_member_details.sql` —
+  `import_set_member_details(jsonb)`, a set-based update of profile and
+  business details that never overwrites with blanks. Service role only; anon
+  and authenticated are revoked by name, and this was verified. **Applied live
+  and recorded** (`migration repair`).
+
+### Deployed
+- Edge function `admin-import`.
+- Web: `npm run cf:deploy`, Worker version `c3ad43c8-5123-47aa-929d-5bd4b4ff4219`.
+  `app.uniklife.com` (`/`, `/login`, `/admin`, `/home`) and `unikbiz.com/login`
+  return 200. The web first-password screen is live with this deploy.
+- **Not yet shipped:** the app's first-password screen needs an OTA update or
+  the next release.
+
+### Added — communities column, valid-names list
+- **New `communities` import column.** Joins a member to any community by name
+  or slug, e.g. "Hyderabad Hub", beyond the one official district community
+  the `district` column handles. The existing community triggers also add the
+  member to the community's chat group and recount members. Unknown names don't
+  fail the row; they are reported in the dry run and after the import. Matching
+  ignores case and spacing, and treats a typed hyphen as the en dash in
+  "Medchal–Malkajgiri".
+- **"Valid names" button in the import dialog** downloads the live list of
+  every accepted level, district, community, group and channel name as a CSV.
+  It comes from a new read-only, staff-only `names` action on `admin-import`.
+- The guide now lists every live name: 5 levels with their automatic cohort
+  group and announcements channel, the 58 official district communities,
+  Hyderabad Hub, and how groups relate to communities.
+
+### Fixed — "send welcome email" sent nothing
+- **Cause:** `admin-import` authenticates its call to `comm-gateway` with the
+  shared `INTERNAL_FUNCTION_SECRET`, and **that secret was never set** on the
+  project. Every welcome email returned "failed" before any request was made.
+  The template (`email.welcome_credentials`) and event (`welcome_credentials`)
+  both exist and are active.
+- **Now:** the import refuses to start with the tick box on while the secret
+  is missing, and says why, instead of finishing "successfully" with nobody
+  emailed. **Still to do (owner):** set the secret (below). Setting it was
+  blocked for the assistant by the secret-store permission rule.
+
+### Database (communities)
+- `supabase/migrations/0262_import_join_communities.sql` —
+  `import_join_communities(uuid, text[])` → `{joined, unmatched}`. Service
+  role only; anon and authenticated revoke verified. **Applied live and
+  recorded.**
+- Deployed `admin-import` again. Web `cf:deploy` version
+  `af3c8f4f-a2d6-46b6-8cf1-3720d684ad92`; `/login`, `/admin` and
+  `unikbiz.com/login` return 200.
+
+### Added — import guide
+- `docs/USER_IMPORT_GUIDE.md`: every import column with an example, the
+  rules that fail or skip a row, the welcome-email choice, and a copy-paste
+  prompt for preparing the sheet with Claude or ChatGPT (code-based cleaning,
+  no invented data, a separate needs-fixing file).
+
+### Key files (import)
+- `frontend/src/lib/csv.ts` (17 new fields), `frontend/src/components/admin/user-import.tsx`
+- `backend/supabase/functions/admin-import/index.ts`
+
+### Key files (first-password screen)
+- `mobile/components/first-password-gate.tsx` (new), `mobile/app/_layout.tsx`
+- `frontend/src/components/layout/first-password-gate.tsx` (new),
+  `frontend/src/app/(app)/layout.tsx`
+- No migration. Web needs a deploy; the app change ships as an OTA update or the
+  next release.
+
+### Added (EAS builds)
+
+- **One-line cloud builds** (run from `mobile/`, guide in
+  `docs/EAS_BUILD.md`):
+  - `npm run eas:android` — Play App Bundle
+  - `npm run eas:ios` — App Store / TestFlight build
+  - `npm run eas:all` — both platforms
+  - `npm run eas:ship` — both, then auto-submit
+  - `npm run eas:preview` / `npm run eas:dev` — internal and dev-client
+    builds
+  - `npm run submit:android` / `npm run submit:ios` — submit the latest
+    build
+- **Every EAS build profile is pinned to its environment**
+  (development / preview / production). `mobile/.env` is gitignored and never
+  uploaded, so builds rely on EAS-stored variables. The development
+  environment had none; it now has the same public Supabase URL and
+  publishable key as preview and production (public values that ship inside
+  the app anyway).
+
+### Fixed — would have hurt store builds
+
+- **`expo-constants` was missing.** Expo Router requires it, and Expo warns
+  the app "may crash outside of Expo Go", which means in real store builds.
+  It is now installed.
+- **Hermes memory regression.** Expo 57.0.6 / React Native 0.86.0 shipped a
+  Hermes build with a known memory regression. It is upgraded to **Expo
+  57.0.25 / React Native 0.86.3** (fixed Hermes), with the SDK packages
+  aligned (`expo install --fix`).
+- **`app.json` failed schema validation** on a dead top-level `splash` block.
+  It is removed; the splash comes from the `expo-splash-screen` plugin as
+  before.
+
+### Changed
+
+- **`runtimeVersion` 1.5.0 → 1.6.0** (`app.json` and the local
+  AndroidManifest). The upgrade and the new native module are native changes.
+  An OTA built on 1.6.0 must not reach a 1.5.x binary, so installed 1.5.x apps
+  need one new binary (APK or store build) before they receive OTAs again.
+
+### Verified
+
+- `expo-doctor` **20/21**. The remaining check is the intentional Metro
+  `unstable_enableSymlinks`, which is how the app loads the shared
+  `@uniklife/tracker-*` packages.
+- Typecheck clean.
+- Production JS bundles built for **Android (4,413 modules) and iOS (4,345)**.
+- EAS resolves both production profiles: `com.uniklife.app`, the Associated
+  Domains, and the env vars.
+- The local sideload APK still builds with React Native 0.86.3.
+
+### Needs a person (see docs/EAS_BUILD.md → One-time setup)
+
+1. `npx eas-cli build:version:set -p android`, entering **213**. EAS only
+   accepts this interactively; its counter is at 211 while installed APKs are
+   at 213.
+2. **The first `npm run eas:ios`** signs in to Apple and lets EAS create the
+   certificates and push key.
+3. **Apple details** (Apple ID, Team ID, App Store Connect app ID) for
+   `eas.json` submit, and the **`apple-app-site-association`** file for iOS
+   Universal Links. Both are waiting on the Team ID.
+
+### Key files
+
+- `mobile/eas.json`, `mobile/package.json`, `mobile/package-lock.json`,
+  `mobile/app.json`, `docs/EAS_BUILD.md` (new)
+
+---
+
+## 2026-09-26 — Release 1.5.4 (213)
+
+- **Android sideload APK built locally and published to R2:**
+  - `https://storage.uniklife.dev/app/android/unikbiz-1.5.4-213.apk` (158 MB);
+  - 1.5.3-212 was removed from R2;
+  - `system_settings.app_update` advertises **1.5.4 (213)**.
+  - Checked: the new file downloads (200, full size), the old one returns 404,
+    and the manifest reads 1.5.4 / 213.
+- **Version:** `build.gradle` and `app.json` were bumped together, and
+  `apk:check` confirmed they agree. `runtimeVersion` stays `1.5.0`, since
+  `mobile/package.json` hasn't changed since 1.5.3. The bundle cache was
+  cleared, and the new artwork fallbacks were confirmed inside the APK.
+- **Carries:**
+  - the mini player docking on the tab bar's measured height and visibility,
+    so it no longer covers the tabs;
+  - calm motion, with no spring bounce;
+  - lesson artwork (poster → cover → video frame) on the lock screen,
+    notification, mini player and lesson list.
+- **Not submitted to Play.**
+
+---
+
+## 2026-09-26 — Mini player off the tab bar, calmer motion, real lesson artwork on the lock screen
+
+### Fixed
+
+- **The LMS mini player sat on top of the tab bar**, covering Feed / Learning
+  / Directory / Profile so no tab could be tapped while a lesson was
+  minimised. Two causes, both removed:
+  - The card decided whether it was on a tab screen from the router's route
+    segments, and on some phones that check failed. It then docked at the
+    non-tab offset (safe area + 12px), exactly over the bar. **The tab bar
+    now reports whether it is on screen** (its navigator's focus), so nothing
+    infers it.
+  - The bar's height was a hard-coded 67px guess, which came out short on
+    some phones because icons, labels, font scale and the navigation bar
+    vary. **The tab bar now measures itself.** `glassTabBarHeight()` returns
+    the measured height once known, so every screen's bottom padding is right
+    too.
+- **The bouncing:**
+  - The card came in with a spring that overshot, and snapped back from a
+    drag with another spring. Now it uses a short fade with a small rise
+    (220ms) and a 160ms fade-out, and a released drag eases back with no
+    overshoot. Position changes ease out in 200ms.
+  - The live dot's endless pulse is now a steady dot.
+- **The lock-screen and notification controls showed a generic music note**
+  instead of the lesson. The app sends the lesson's artwork, but this lesson
+  (and its course) had no poster or cover, so there was nothing to send. New
+  `lessonArtwork()` (mobile/lib/lms.ts) picks **lesson poster → course cover
+  → a frame from the video itself**: Bunny Stream's
+  `/<videoId>/thumbnail.jpg`, or YouTube's `hqdefault.jpg`. The lock screen /
+  notification (Android and iOS), the mini player card and the lesson list all
+  use it. Checked live: the reported lesson's Bunny thumbnail returns a real
+  88 KB JPEG.
+
+**Needs a device test:**
+- Minimise a lesson on each tab: the card should sit just above the bar, with
+  the tab buttons tappable.
+- On a pushed screen, the card should sit just above the bottom edge.
+- The lock screen should show the video frame.
+
+It ships with the next app update. This is JS only, so it can go over the
+air.
+
+### Key files
+
+- `mobile/components/glass-tab-bar.tsx`,
+  `mobile/components/lms-mini-player.tsx`,
+  `mobile/providers/player-provider.tsx`, `mobile/lib/lms.ts`,
+  `mobile/app/course/[slug].tsx`
+
+---
+
+## 2026-09-26 — Release 1.5.3 (212)
+
+- **Android sideload APK built locally and published to R2:**
+  - `https://storage.uniklife.dev/app/android/unikbiz-1.5.3-212.apk` (158 MB);
+  - the previous 1.5.2-211 was removed from R2;
+  - `system_settings.app_update` advertises **1.5.3 (212)**.
+  - Checked: the new file downloads (200, full size), the old one returns 404,
+    and the manifest reads 1.5.3 / 212.
+- **Version:** `build.gradle` and `app.json` were bumped together, and
+  `apk:check` confirmed they agree. **`runtimeVersion` stays `1.5.0`**:
+  `mobile/package.json` hasn't changed since 1.5.2, and `expo-secure-store`
+  (used by the device ID) was already a dependency, so there is no native
+  change. The bundle cache was cleared before the build. The device-limit and
+  video-limit screens, the purchase functions and the read-only level copy
+  were confirmed inside the APK.
+- **Brings mobile level with the web deploy:**
+  - the Membership screen and paid-course purchase requests;
+  - the read-only level on Edit Profile;
+  - device and video limits, and Settings → Devices;
+  - Drip v2 (cohort start, chapter by chapter, watch %);
+  - live communities;
+  - the room icons in Channels.
+- **Not submitted to Play.**
+
+---
+
+## 2026-09-26 — Web deployed to Cloudflare
+
+- `npm run cf:deploy` from `frontend/`, Worker version `be05c073-4609-44d7-95d1-6f9be82c0b63`.
+  The website now carries everything from today up to the one-prompt AI
+  affiliate setup:
+  - the realtime rewrite for scale;
+  - the admin restructure (10 sections, Affiliate & sales, Devices &
+    streaming, Analytics, the LMS course builder);
+  - live communities;
+  - Drip v2 and the watch-% gate;
+  - device and video limits;
+  - the Membership page and paid courses;
+  - analytics scripts (GA4, Meta, PostHog), loaded once switched on in
+    Admin → Analytics.
+- **Smoke-checked after deploy:** `/`, `/login`, `/membership`, `/refer`,
+  `/admin` and `/learning` all return 200 on the workers.dev host. The
+  public domains `app.uniklife.com` and `unikbiz.com` serve the new build,
+  since the new `/membership` route returns 200 there.
+- **Now in effect for web members:** device check-in and the "Too many
+  devices" gate, video-slot limits, the level lock on Edit Profile, and "Buy
+  course" on paid courses. **Mobile needs a new app release** to match.
+
+---
+
+## 2026-09-26 — One-prompt AI affiliate setup
+
+### Added
+
+- **Admin → Money → Affiliate & sales → Plan with AI → "Set up with AI".**
+  One plain-language prompt sets prices and commissions for **every level and
+  course at once**, for example: *"BOSS ₹5,000, UBM ₹10,000, MSGB ₹20,000,
+  SIP ₹35,000, VKM ₹50,000; 20% on levels capped at ₹5,000; courses 15%;
+  30-day hold"*. Example prompts are provided.
+- **The AI only drafts; staff approve.** The result is a review table:
+  - each row shows current → proposed values, editable inline, with changes
+    highlighted;
+  - each row shows "Affiliate earns ₹X on a ₹Y sale" and has an Apply
+    checkbox;
+  - the same checks as Pricing & commission run inline.
+  - **Apply** shows a confirmation of every change, then saves each row with
+    the normal pricing functions, reporting success or failure per row.
+    Nothing is saved without that step.
+- **Guard rails on the AI's output, applied in code whatever the model
+  says:**
+  - only real level keys and course ids are kept;
+  - "₹10,000" style amounts are understood;
+  - commission over 50% is lowered to 50%, and a flat commission is capped at
+    the price;
+  - hold days are clamped to 0–180;
+  - a ₹0 level is refused;
+  - anything not mentioned keeps its current values.
+  - Every correction is listed as a note above the table.
+- It uses the platform's existing AI gateway, with no new provider or key. It
+  is read-only without `finance.write`. The previous single-offer AI planner
+  still works below it.
+- The commission rules are now one shared function
+  (`frontend/src/lib/affiliate-setup.ts`) used by both the Pricing screen and
+  the AI setup. There are 8 new unit tests for the parsing and clamping (54
+  in total).
+- **Not yet tried against the live AI** or clicked through in a browser.
+
+### Key files
+
+- `frontend/src/components/admin/sales/affiliate-setup-ai.tsx` (new),
+  `frontend/src/lib/affiliate-setup.ts` (+ test, new),
+  `frontend/src/lib/affiliate-ai.ts`, `sales/pricing-tab.tsx`,
+  `referrals-admin.tsx`, `frontend/vitest.config.mts`
+
+---
+
+## 2026-09-26 — Affiliate programme rebuilt for membership levels and courses (offline sales); plans removed
+
+**Why.** The affiliate programme was built around subscription plans, which
+were removed on 2026-09-11. Its only automatic commission path hung off the
+subscription checkout, which nothing called any more, so **no sale in the app
+could earn an affiliate anything**. Commissions only existed if staff typed
+them in. Membership levels had no price and no way to buy them. Members could
+even pick their own level on Edit Profile. Courses had a `price` column that
+nothing enforced.
+
+**Owner's decisions:** payment is offline and staff confirm it; a level changes
+only through a purchase or a staff grant; commission is set per offer and paid
+once; plan pieces are removed fully.
+
+### Added — selling levels and courses (web + mobile)
+
+- **Ticket prices.** Admin → Money → **Affiliate & sales → Pricing &
+  commission** has:
+  - one row per level (BOSS, UBM, MSGB, SIP, VKM) and one per course, each
+    with a price, a commission (% or flat ₹), an optional cap, hold days and
+    an on/off switch;
+  - a line on each row: "Affiliate earns ₹X on a ₹Y sale".
+  - A course's price is one number. Saving it also sets the course's own
+    price, so the "Buy" button always shows what is charged. Saving **₹0
+    makes the course free again** and switches its offer off.
+- **Members request, staff confirm.**
+  - **The Membership page** (`/membership` on web, a new Membership screen on
+    mobile; reached from the account menu, Profile and Refer):
+    - shows the member's level and all five levels with their prices;
+    - **"Get <level>"** sends a request: "Request sent — our team will
+      confirm your payment";
+    - pending requests can be cancelled, and "My purchases" lists them all.
+  - **Paid courses** show **"Buy course · ₹X"** instead of Enroll, then
+    "Payment pending — you'll get access once confirmed". Free courses are
+    unchanged.
+  - **Affiliate & sales → Sales**: a pending queue with **Mark paid**
+    (amount, method, reference) or Reject. **Record a sale** handles walk-in
+    and cash sales, and **Refund** is available on paid sales.
+- **When staff confirm a sale**, the database in one step:
+  - grants the level (with the usual history and programme-group updates) or
+    enrols the member in the course;
+  - **books the referring affiliate's commission**: pending, released after
+    the hold period, capped as set, never for the buyer's own code, and never
+    twice.
+- **A refund** reverses a commission that hasn't been paid out yet. It
+  deliberately **does not take the level or course back**.
+- **The affiliate screens** (Refer on web and mobile) now describe level and
+  course offers ("Earn ₹X when someone you refer buys UBM"), and the
+  calculator is one-time per sale. The broken mobile `/pricing` link now goes
+  to Membership.
+
+### Security
+
+- **Levels are locked in the database.** A member can no longer change their
+  own level. Only a confirmed purchase, a staff grant (`staff_grant_level`,
+  requires `users.write`) or the service role (imports, partner sync) can.
+  Both apps' Edit Profile now show the level read-only with "How to upgrade",
+  and profile saves no longer send it. **Checked live after applying: a
+  member's ordinary profile edit still saves.**
+- **Paid courses can't be self-enrolled.** Staff, the author, a confirmed
+  purchase and existing enrolments still work.
+- Sales functions need `finance.write`. Signed-out visitors can see prices but
+  not request a purchase.
+
+### Removed
+
+- **Plan and subscription pieces:**
+  - The old plan offers are switched off, not deleted.
+  - Renewal ("recurring months") logic and wording.
+  - The plan fallback in commission capture.
+  - Plan fields in the offer editor and the planner.
+  - "Paid / Free / Specific plan" wording.
+- **The subscription checkout code:** the `checkout`, `verify-payment` and
+  `payments-webhook` edge functions, `_shared/grant.ts`, and the unused web
+  checkout client. These are **removed from the repo only; the deployed
+  functions are still live**. The unikbiz.com Razorpay webhook route still
+  forwards to the deployed `payments-webhook`, so remove that route and the
+  Razorpay dashboard webhook in the same step if the deployed function is
+  ever deleted.
+- **Past commissions and payouts are untouched.** There were none: 0
+  conversions and 1 partner, checked live.
+
+### Database
+
+- `backend/supabase/migrations/0260_affiliate_levels_courses.sql`, **applied
+  live** and recorded in the ledger.
+  - `affiliate_offers.level`.
+  - One active offer per level and per course.
+  - A new `purchase_requests` table.
+  - A `'sale'` commission source.
+  - The level-lock and paid-course triggers.
+  - Functions: `purchasable_catalog`, `request_purchase`,
+    `cancel_my_purchase`, `staff_confirm_purchase`, `staff_record_sale`,
+    `staff_reject_purchase`, `staff_refund_purchase`, `staff_grant_level`.
+- **Pre-flight checks, live:** 0 paid courses and 0 enrolments in them, so
+  nobody is locked out; no duplicate course offers; the constraint shape was
+  as expected; no partners enrolled in plan offers.
+- **Dry run as a real member, staff and partner, rolled back — all correct:**
+  - Requesting UBM at ₹10,000 created a pending request, and a repeat request
+    reused it.
+  - Self-upgrading the level was **refused**.
+  - Self-enrolling in a ₹500 course was **refused**; a free course was
+    allowed.
+  - A member calling the staff grant was refused.
+  - Staff confirmation made the member **UBM** and booked a **₹1,500
+    commission** (20% capped), pending.
+  - A second confirmation created nothing new.
+  - A refund reversed the commission and kept the level.
+  - Signed-out visitors cannot request purchases.
+  - **Not verified:** the self-referral step (a buyer using their own
+    referral code) didn't run in the dry run. The block is in the database
+    code (a buyer's own code is dropped at request and at confirmation) but
+    hasn't been exercised.
+- **Checked before commit:** web and mobile typecheck, 45/45 tests, and the
+  web deploy build.
+
+### Decisions to know
+
+- A partner must be **approved for that level's or course's offer** to earn
+  on it (the existing rule, kept).
+- Buying a **lower** level is allowed; only your current level is refused.
+- Buying a level does not set "enrolled in Uniklife".
+- Refunds keep access.
+
+### Key files
+
+- Admin: `frontend/src/components/admin/referrals-admin.tsx`,
+  `sales/pricing-tab.tsx`, `sales/sales-tab.tsx`, `sales/sales-shared.tsx`
+  (new), `affiliate-bits.tsx`, `affiliate-offer-modal.tsx`,
+  `affiliate-planner.tsx`
+- Libs: `frontend/src/lib/purchases.ts`, `purchases-admin.ts`,
+  `mobile/lib/purchases.ts` (new); `affiliates.ts`, `affiliates-admin.ts`,
+  `admin-user.ts`, `store.ts`, `monetization.ts`; `mobile/lib/affiliates.ts`,
+  `mobile/lib/profiles.ts`
+- Member: `frontend/src/app/(app)/membership/page.tsx`,
+  `frontend/src/components/growth/membership-screen.tsx`,
+  `mobile/app/membership.tsx` (new); `profile-screen.tsx`,
+  `course-detail.tsx`, `growth-screen.tsx`, `offer-calculator.tsx`,
+  `account-menu.tsx`; `mobile/app/(tabs)/profile.tsx`,
+  `mobile/app/course/[slug].tsx`, `mobile/app/refer/index.tsx`,
+  `mobile/components/affiliate/offer-card.tsx`
+
+---
+
+## 2026-09-26 — Device limits and simultaneous-video limits (Netflix / Hotstar style), web + mobile
+
+Members could sign in on any number of devices and watch lessons on all of
+them at once. Now both are limited. The limits are set by staff, with
+per-level overrides for BOSS, UBM, MSGB, SIP and VKM.
+
+### Added — Admin → Security & Audit → Devices & streaming
+
+- **Settings:**
+  - An "Enforce limits" switch, and "Staff are exempt".
+  - **Devices per account** (default **5**, range 1–20) and **videos playing
+    at once** (default **2**, range 1–10).
+  - **What happens at the device limit:** "Ask the member to sign out a
+    device (like Netflix)", or "Sign out their oldest device automatically".
+  - **Free a video slot after** N minutes of inactivity (default **5**). A
+    device that closes without stopping holds its slot this long; members
+    can always take over sooner.
+  - A row per membership level to override either limit. Empty means use the
+    default.
+  - Live counts: members at their device limit, and videos playing now.
+- It shows a plain-language summary and has a sticky Save bar. Viewing needs
+  `security.view`, changing needs `security.write`. If the saved settings fail
+  to load, the page shows Retry instead of a default form, so nobody can save
+  defaults over the real settings.
+
+### Added — member experience (web + mobile)
+
+- **Devices:**
+  - Every sign-in, and app or tab return (at most every 10 minutes), checks
+    the device in.
+  - Over the limit, a full **"Too many devices"** screen lists the account's
+    devices with Sign out on each, or offers "Sign out of this device
+    instead". In the sign-out-oldest mode, a notice says the oldest device
+    was signed out.
+  - A signed-out device loses its login session for real and is logged out
+    within about an hour. It then sees "You were signed out from another
+    device".
+  - If the check can't reach the server, the app still opens.
+- **Videos:**
+  - Starting a lesson video claims a slot, and the device keeps it alive
+    every 30s while playing.
+  - Over the limit, the player pauses and shows **"Watching on 2 other
+    devices"** with "Stop it and watch here" for each.
+  - The device that gets taken over pauses with **"Playback stopped — this
+    account started watching on another device"** and a "Watch here" button.
+  - This covers the full player, fullscreen and the mini player, on web and
+    mobile. Articles and signed-out previews don't use slots.
+- **Settings → Devices** on both apps now lists the account's devices, with
+  "This device" marked and Sign out on the others. It replaces the older
+  sessions list, which is only shown if the new list is empty.
+
+### Security — how firm each limit is
+
+- **Device limit: enforced.** Signing a device out deletes its login session
+  and refresh token on the server.
+- **Video limit: enforced by the apps against server-side slots.** The video
+  files themselves aren't tied to a slot, so a modified app could still play
+  them. Making that airtight would need signed video links that only work
+  while a slot is held.
+
+### Database
+
+- `backend/supabase/migrations/0259_access_limits.sql`, **applied live** and
+  recorded in the ledger. It adds the `access_limits` settings row (staff
+  only), the `access_devices` and `stream_leases` tables (members read only
+  their own rows; all writes go through functions), and the functions
+  `my_access_limits`, `device_checkin`, `device_sign_out`, `stream_start`,
+  `stream_heartbeat`, `stream_stop`, `stream_end_other` and
+  `admin_access_overview`. The existing session functions are reused
+  unchanged.
+- **Dry-run as a regular member in a rolled-back transaction — all 17 checks
+  passed:**
+  - Devices 1–5 were allowed. The 6th was refused (`device_limit`). An
+    existing device was allowed again.
+  - In sign-out-oldest mode the 6th got in and device 1 was revoked.
+  - Two streams were allowed and a third refused, listing the two. A device
+    restarting reused its slot.
+  - Taking over stream A made A's heartbeat report `taken_over`, and the
+    third stream then started.
+  - Signing a device out ended its stream (`device_signed_out`).
+  - A member was refused the admin overview, and signed-out visitors can call
+    none of it.
+- **Checked before commit:** web and mobile typecheck, 45/45 tests, and the
+  web deploy build (146 pages).
+- **Needs a device test:**
+  - Being blocked on a new device, then signing one out and getting in.
+  - "Stop it and watch here" on native video and on YouTube/Vimeo, including
+    fullscreen and the mini player.
+  - Dark mode.
+- **Known small gaps:**
+  - Video starts about a second before the server answers.
+  - Mobile Google Drive embeds can't be paused, so the overlay covers them
+    but their sound may continue.
+- **Mobile ships with the next app release.**
+
+### Key files
+
+- `frontend/src/components/admin/security/devices-streaming-admin.tsx` (new),
+  `nav.ts`, `sections.tsx`, `frontend/src/lib/platform-rbac.ts`
+- `frontend/src/lib/access-limits.ts`, `mobile/lib/access-limits.ts` (new)
+- `frontend/src/components/layout/device-limit-gate.tsx`,
+  `frontend/src/components/learning/stream-gate.tsx`,
+  `frontend/src/lib/signout-tracker.ts` (new), `course-detail.tsx`,
+  `mini-player.tsx`, `security-screen.tsx`, `auth-gate.tsx`, `login-card.tsx`
+- `mobile/components/device-limit-gate.tsx`,
+  `mobile/components/stream-limit-overlay.tsx` (new),
+  `mobile/providers/player-provider.tsx`, `session-provider.tsx`,
+  `lesson-player.tsx`, `lms-mini-player.tsx`, `mobile/app/settings.tsx`,
+  `mobile/app/_layout.tsx`
+
+---
+
+## 2026-09-26 — Database ledger reconciled; all edge functions redeployed
+
+- **Migration ledger:** `migration repair --linked --status applied` for
+  0252–0258. All seven were already live, applied individually after
+  rolled-back dry runs. `db push --dry-run`, and then `db push`, both report
+  **"Remote database is up to date"**, so nothing can be replayed.
+- **Edge functions:** all 18 production functions were redeployed from
+  `backend/supabase/functions` (admin-import, admin-ops, ai-gateway,
+  analytics-connect, api-gateway, auth-otp, checkout, comm-gateway,
+  events-payment-webhook, integrations, integrations-dispatch,
+  payments-webhook, send-notification, storage, user-sync, verify-gst,
+  verify-payment, video-meta). `mock-partner` is a test stand-in for partner
+  sync and was deliberately not deployed.
+- **Smoke-checked after deploy:** every function answers an unauthenticated
+  call with 401, or 400 for auth-otp's input validation. No 5xx, so none
+  failed to boot.
+
+---
+
+## 2026-09-26 — Release 1.5.2 (211)
+
+- **Android APK built locally and published to R2.**
+  - It is the `sideload` flavour: the one for members who installed outside
+    the Play Store, which declares install permission for the in-app updater.
+  - Uploaded to `https://storage.uniklife.dev/app/android/unikbiz-1.5.2-211.apk`
+    (157 MB).
+  - The previous APK (1.5.0-208) was removed from R2.
+  - `system_settings.app_update` now advertises 1.5.2 (211), so devices below
+    211 see the update.
+  - Checked after publishing: the new file downloads (200, full size), the old
+    one is gone (404), and the manifest reads 1.5.2 / 211 / the new URL.
+- **Version:** `build.gradle` and `app.json` were both bumped to 1.5.2 / 211,
+  and `apk:check` confirmed they agree. 1.5.1 (210) was built earlier but
+  never advertised on R2, which was still on 1.5.0 (208), so this build
+  passes both.
+- **`runtimeVersion` stays `1.5.0`.** Nothing native changed today: every
+  change is in the JS bundle, which the APK carries fresh. The bundle cache was
+  cleared before the build, and new strings from today were confirmed inside
+  the APK.
+- **Carries today's app changes:** live communities, profile edit fix, the
+  simpler composer with the double-post fix, Drip v2 (cohort start, chapter
+  unlock, watch %), the mini player fixes, the haptics fixes, the deep links,
+  and the leftovers removed.
+- **Not uploaded to Play.** The `play` flavour was built alongside but not
+  submitted.
+
+---
+
+## 2026-09-26 — Lesson duration auto-detected from every video source
+
+### Fixed
+
+- **YouTube links recorded the wrong duration.** Auto-detect read the link's
+  `?t=` *start time* as the video's length: a link starting at 1:30 was saved
+  as a 1:30 lesson. Removed.
+- **Only direct video files were detected.** Every other source returned
+  nothing, silently.
+
+### Added
+
+- **Server-side duration lookup** (new edge function `video-meta`, deployed).
+  Browsers can't read other sites' video data, so the server does:
+
+  | Source | How |
+  |---|---|
+  | YouTube (watch, youtu.be, shorts, embed, live) | public watch page, `lengthSeconds` |
+  | Vimeo (incl. unlisted `h=` links) | public oEmbed |
+  | Wistia | public oEmbed |
+  | Dailymotion | public video API |
+  | Loom | oEmbed, when Loom includes a duration |
+  | HLS `.m3u8` (Bunny Stream, Cloudflare Stream, any https host) | sums the playlist's segment lengths |
+  | Direct mp4/webm/mov, R2 | the existing in-browser probe (unchanged) |
+
+- **When there's no public way to read a length** (Google Drive, unknown
+  embeds), the lesson editor shows "Duration isn't available from … — enter it
+  by hand" under the field, instead of doing nothing. An empty lesson title is
+  filled from the video's title.
+- **Security:**
+  - The function only answers signed-in staff with `learning.view`. It
+    returns 401 otherwise (checked live).
+  - It accepts only https URLs on port 443, and provider lookups go only to a
+    fixed list of hosts.
+  - Playlist hosts are checked against private and internal addresses on
+    every redirect, with a 5s timeout and a 2 MB cap.
+- **Tests:** 25 new unit tests for the URL and duration parsers; vitest now
+  runs 45.
+- **Not yet exercised against the real providers.** Deno isn't installed
+  locally, and the function needs a staff sign-in to call. Worth one paste of
+  a YouTube and a Vimeo link in the lesson editor. If YouTube ever changes its
+  page, the editor falls back to the "enter it by hand" hint rather than a
+  wrong number.
+
+### Key files
+
+- `backend/supabase/functions/video-meta/index.ts` (new),
+  `backend/supabase/config.toml`
+- `frontend/src/lib/video-duration-parse.ts` (+ test, new),
+  `frontend/src/lib/lms.ts`, `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/vitest.config.mts`
+
+---
+
+## 2026-09-26 — LMS admin rebuilt as a course builder; Drip v2 (cohorts, chapter unlock, watch %)
+
+Market basis: Thinkific offers self-paced or cohort courses (fixed start date),
+drip by days after enrolment or by calendar date, lessons locked until the
+previous one is complete, and a minimum video watch percentage before a lesson
+counts. Kajabi added cohorts in 2025. Teachable's drip is time-only. Unikbiz
+already had drip-by-days/date (0252) and lesson-by-lesson unlock (0236). This
+adds the rest.
+
+### Added — Drip v2 (web + mobile, enforced in the database)
+
+- **Cohort courses.** A course can be *self-paced* or a *cohort* with a start
+  date and time. In a cohort, drip counts from the cohort start rather than
+  each learner's enrolment, and nothing but free previews opens before the
+  start. Learners see a "Course starts <date>" banner. A cohort with no date
+  set behaves as self-paced.
+- **Chapter by chapter.** A chapter opens only once every lesson of the
+  previous chapter is complete. Learners see *Finish "<chapter>" first*, and
+  tapping takes them to the first unfinished lesson. It can be combined with
+  lesson-by-lesson unlock and with drip.
+- **Minimum watch % to complete.** A video lesson can't be marked complete
+  until the set share of it has been watched (reaching the end counts as
+  100%). The button reads "Watch 80% to complete" until then. Articles are
+  unaffected. This is enforced in the apps only; the database still accepts a
+  completion, and skipping ahead counts as watched.
+- **One-click spacing.** "Release one chapter (or lesson) every N days, first
+  after N days" writes the whole schedule. "Clear schedule" removes it.
+- **Verified live before applying `0258`:**
+  - Old and new lock output was compared for every real enrolment plus a
+    signed-out visitor: **0 differing rows**, so existing courses behave
+    exactly as before.
+  - As a regular member, in a rolled-back transaction: a cohort starting in 7
+    days showed all 34 lessons as *scheduled*. Chapter-by-chapter left the
+    first chapter's 9 open and 25 as *finish the previous chapter*.
+  - After applying, a signed-out visitor still gets the course outline.
+
+### Changed — LMS admin
+
+- **Each course now opens into five numbered steps:**
+  1. **Curriculum:** chapters, lessons and editors, unchanged.
+  2. **Settings:** the details form plus Downloads, now with a sticky
+     Save/Discard bar and an unsaved-changes marker.
+  3. **Access & drip (new):** one page for every release rule:
+     - Five preset cards: *All at once*, *In order*, *Chapter by chapter*,
+       *Drip after enrolment*, *Cohort*.
+     - Fine-tune: cohort start, release spacing, the two unlock switches and
+       the watch-% slider.
+     - A per-chapter and per-lesson schedule table with an "Opens" column
+       (day N, or a real date for cohorts).
+     - A plain-language summary at the top, e.g. "Cohort starts 12 Oct · one
+       chapter every 7 days · finish each chapter to unlock the next · 80%
+       watch to complete".
+     - It asks before clearing or replacing a schedule.
+  4. **Students.**
+  5. **Certificates.**
+- **Removed as duplicates or dead:**
+  - "Edit Complete Elements", which only opened a tab that is now visible
+    anyway.
+  - Three extra preview buttons (the header "Preview as learner" stays).
+  - The lesson-order switch buried in Details.
+  - The drip fields hidden in the chapter and lesson dialogs; they now point
+    to Access & drip.
+  - A leftover subscription-plan notice.
+- The header now has three actions: Preview as learner, Publish/Unpublish,
+  Delete. Old links (`?studio=details`, `?studio=resources`) land on Settings.
+- No capability was removed, and permissions are unchanged.
+
+### Database
+
+- `backend/supabase/migrations/0258_drip_v2.sql`, **applied live**. It adds
+  `release_mode`, `cohort_start_at`, `chapter_sequential` and `min_watch_pct`
+  to courses, and extends `lesson_release_at`, `lesson_access_state` and the
+  set-based `course_curriculum`. The rule order is: preview → not signed in →
+  author/staff → not enrolled → scheduled → previous lesson → previous chapter
+  → open. Grants and the caller guard are kept. The ledger still needs
+  recording (0252–0258).
+
+### Key files
+
+- `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/src/components/admin/lms/access-drip-panel.tsx` (new)
+- `frontend/src/lib/lms.ts`, `mobile/lib/lms.ts`,
+  `frontend/src/components/learning/course-detail.tsx`,
+  `mobile/app/course/[slug].tsx`
+
+---
+
+## 2026-09-26 — Analytics connections: Google Analytics, Meta, PostHog
+
+### Added
+
+- **Admin → Platform & Settings → Analytics.** One card per provider, each
+  with an on/off switch, format-checked fields, Save, and **Test connection**:
+  - **Google Analytics 4:** measurement ID (`G-…`). This is now the only
+    place GA is set. The SEO screen's GA field became a "Moved to Analytics"
+    link, and an ID saved there before keeps working as a fallback until one
+    is saved here.
+  - **Meta:** Pixel ID, plus a **Graph API / Conversions API access token**.
+    The token is a secret: it is stored in **Supabase Vault**, never sent back
+    to any browser, and the card shows only "Connected · ends in ••1234 ·
+    updated …", with Replace and Disconnect. The test calls Meta's Graph API
+    from the server.
+  - **PostHog:** project key (`phc_…`) and host (US by default). The test
+    checks the key against the host.
+- **The website loads the scripts** (gtag, Meta Pixel with PageView, PostHog)
+  only for providers that are switched on and have a valid ID. The site's
+  security policy (CSP) now allows Meta's and PostHog's script and data hosts.
+  A self-hosted PostHog host would also need adding to `next.config.ts`; the
+  card warns about this.
+- **Who can do what:**
+  - Staff with `settings.view` can see the tab and run tests.
+  - `settings.configure` is needed to save, and to store or remove the token.
+  - Signed-out visitors cannot call the token functions (checked live).
+  - The new server function answers them with 401 (checked live).
+- **Not included:**
+  - **Mobile.** Each provider needs a native SDK and an app rebuild, so it
+    can't ship as an over-the-air update. The mobile app can later read the
+    same public settings.
+  - **Sending server-side events with the Meta token.** It is stored and
+    tested only.
+  - **A cookie-consent gate** for the pixel and PostHog.
+
+### Database
+
+- `backend/supabase/migrations/0257_analytics_connections.sql`: dry-run in a
+  rolled-back transaction, then **applied live**. It adds the public
+  `analytics` settings row and the Vault-backed token functions. Ledger still
+  to record, as for 0252–0256.
+- New edge function **`analytics-connect`**, **deployed**.
+
+### Key files
+
+- `frontend/src/components/admin/analytics-connections-admin.tsx` (new),
+  `frontend/src/lib/analytics-settings.ts` (new), `nav.ts`, `sections.tsx`,
+  `seo-admin.tsx`, `frontend/src/lib/platform-rbac.ts`,
+  `frontend/src/app/layout.tsx`, `frontend/next.config.ts`
+- `backend/supabase/functions/analytics-connect/index.ts` (new),
+  `backend/supabase/config.toml`
+
+---
+
+## 2026-09-26 — Community screens are live, no stale cache (web + mobile)
+
+### Changed
+
+- **Mobile Communities list:** it was saved to the phone's disk and reused for
+  a minute, so the app opened on old data. It is no longer saved, always
+  refreshes on open and on return to the screen, and updates live when a
+  community changes or you join or leave one.
+- **Mobile community page:** all its data (the community, members,
+  discussions, events, chat rooms) was cached for 30–60s, with no live
+  updates. It now refreshes on open and on focus, and listens live to **only
+  that community's** changes: its row, members, discussions and events, plus
+  new chat messages while the Chat tab is open. Each change refreshes only the
+  affected part, so the screen doesn't blank.
+  - New `revalidateCached(prefix)` in `mobile/lib/use-cached.ts` refreshes in
+    place. `invalidate()` throws the data away and blanks the screen.
+- **Web community page:** its feed was found by searching every loaded post
+  for the community's *name*. After today's scale change that list refreshes
+  only every ~90s, so the feed wasn't live, and it could also pick up
+  unrelated posts. It now loads the community's posts by id
+  (`posts.community_id` and `post_communities`) and events by id, and listens
+  live for that community's posts and events. Likes and comments keep working.
+  New `frontend/src/lib/community-feed.ts`.
+- **Web communities list:** refreshes live when a community changes, and on
+  return to the tab.
+- **Load-safe:** every new live channel is filtered to one community or to the
+  signed-in user, except the `communities` table itself, which is small and
+  rarely written.
+- **Known limits:**
+  - `post_communities` is not in the realtime publication, so posts linked
+    only through it appear on refresh, not instantly.
+  - Discussion replies are not live, because they have no community column.
+- **Not yet tested in a running app.**
+
+### Key files
+
+- `mobile/components/communities-hub.tsx`, `mobile/app/community/[slug].tsx`,
+  `mobile/lib/use-cached.ts`
+- `frontend/src/components/communities/community-profile.tsx`,
+  `frontend/src/components/communities/communities-screen.tsx`,
+  `frontend/src/lib/community-feed.ts` (new), `frontend/src/lib/posts.ts`
+
+---
+
+## 2026-09-26 — Community member counts are real and live
+
+### Fixed
+
+- **Every "N members" figure was stale.** Community cards on web and mobile
+  and the admin's "Total Subscribers" all read `communities.member_count`, and
+  nothing kept it up to date. The demo seed and bulk imports wrote it, and no
+  trigger changed it when someone joined or left. Live, it summed to **134**
+  while there were **61** real memberships from 2 people. Hyderabad showed 10
+  members and had 0.
+  - `0256` recounts every community from `community_members`.
+  - A trigger now recounts the affected community on every join, leave or
+    move. It is a recount, not ±1, so it can't drift again.
+  - Dry-run in a rolled-back transaction, then **applied live**. The counts
+    now sum to 61, matching the rows exactly.
+- The admin card is renamed from "Total Subscribers" to **"Memberships"**. It
+  adds up memberships across communities, so one person in several
+  communities counts several times (61 memberships from 2 people today).
+
+### Database
+
+- `backend/supabase/migrations/0256_live_community_member_count.sql`, applied
+  live. Ledger still to record, as for 0252–0255.
+
+---
+
+## 2026-09-26 — Mobile profile edit fixed; Groups & channels limited to the programme rooms, with icons
+
+### Fixed
+
+- **Mobile "Edit profile" saved nothing.** Every save sent `skills` and
+  `certifications`, and neither column existed. The database rejected the
+  whole update with a schema error ("could not find the … column of profiles
+  in the schema cache"), so name, headline, city and the rest never saved.
+  The two columns now exist (`0255`, additive, empty by default). Checked live
+  with an update shaped like the app's save, in a rolled-back transaction.
+
+### Changed — Groups & channels
+
+- **Admin → Community → Groups & channels now lists only the 10 programme
+  rooms:** the BOSS, UBM, MSGB, SIP and VKM cohort groups and their
+  announcement channels. It used to list all 69, including 59 district group
+  chats.
+- **Those 59 were hidden, not deleted.** Each belongs to a community and is
+  that community's own Chat tab, with about 130 real messages. Archiving them
+  was tried once before (0207) and emptied every community's Chat tab (0215
+  had to restore it). They are filtered by `community_id`, the same way the
+  Channels screens on web and mobile already exclude them, and stay managed
+  under Communities.
+- **New Edit dialog** for each programme room. Before, rooms could be created
+  but never edited. The dialog changes:
+  - the icon (upload, replace or remove; square PNG/JPEG/WebP, uploaded to R2
+    through the storage gateway);
+  - name and description;
+  - who can post;
+  - joining.
+- **The mobile Channels screen now shows a room's icon** (it always drew a
+  generic glyph), with the level glyph as the fallback. It also labels posting
+  from the room's actual rule. Before, it hard-coded "everyone can post" for
+  groups and "read only" for channels, which an admin can now change.
+
+### Database
+
+- `backend/supabase/migrations/0255_profile_skills_certifications.sql`: dry-run
+  in a rolled-back transaction, then **applied live**. It still needs
+  recording in the ledger: `supabase migration repair --linked --status
+  applied 0255` (as for 0252–0254).
+
+### Key files
+
+- `mobile/lib/profiles.ts` (unchanged; now matches the schema)
+- `frontend/src/lib/messaging-admin.ts`,
+  `frontend/src/components/admin/messaging-admin.tsx`,
+  `mobile/app/channels.tsx`
+
+---
+
+## 2026-09-26 — Mobile create-post screen simplified, AI rewrite removed
+
+### Removed
+
+- **AI enhance / rewrite** on the mobile composer: the sparkles button, its
+  state and toasts, and `mobile/lib/ai-recompose.ts` (nothing else used it).
+
+### Changed
+
+- **A simpler composer.** The post type could be chosen twice: from a type
+  pill with its own menu, and again from dock buttons. The dock showed up to 9
+  controls. Now it shows **Photo · Video · Poll · More**, and More holds GIF,
+  Question, Win and Event. When the post isn't a plain update, a small chip
+  shows its kind; tapping it switches back to a plain post. Screens opened for
+  one purpose (an event, a community) hide Poll and More.
+- Dead code removed: an unused camera function, an unused layout value and
+  about 60 unused styles.
+
+### Fixed
+
+- **Two fast taps on Post could create two posts.** The button's handler
+  didn't return its promise, so the tap guard never engaged, and "saving" was
+  only set after a network check. Now a synchronous guard blocks the second
+  tap and saving shows immediately.
+- **Retry after a failed upload created duplicates.** The post (and, for
+  events, the event) was saved before its media uploaded. If an upload failed,
+  Retry published a second copy beside the half-made first one. A failed
+  publish now deletes what it created before offering Retry. Checked on the
+  live database: authors may delete their own posts and events, and media rows
+  are removed with their post.
+- **Media could be silently dropped.** Photos added to an update stayed on
+  screen after switching to a poll or event, were never uploaded, and still
+  counted toward limits. Media now shows, counts and uploads only for kinds
+  that support it.
+- **Closing lost attachments without asking.** Close, and the Android back
+  button (not handled before), now confirm when media would be lost. Text
+  already auto-saves as a draft.
+- **Discard** asks before wiping the draft, and is disabled while posting.
+- **The character limit wasn't enforced across kinds.** Switching from an
+  update (2,000) to a poll (280) with long text left Post enabled. Post now
+  requires text within the current kind's limit.
+- **Re-opening from a photo/video shortcut relaunched the picker** every time
+  the screen regained focus.
+- A successful post now shows "Posted".
+- Resetting the draft now also clears "post as business" and any open menu.
+- Four buttons vibrated twice per tap.
+
+**Needs a device test:** double-tap on Post; a failed upload then Retry
+(including events); Android back with and without media; the More menu with
+the keyboard open; switching to Poll with over 280 characters; dark mode.
+
+### Key files
+
+- `mobile/app/create/post.tsx`; deleted `mobile/lib/ai-recompose.ts`
+
+---
+
+## 2026-09-26 — Review batch 3: admin reorganised into 10 sections; web realtime rebuilt for scale
+
+### Changed — admin area
+
+The admin had 18 top-level entries, and five screens were reachable twice or
+more: email templates ×2, security ×2, audit log ×3, partner sync ×2, and
+brand colour in two places. It is now 10 sections under three headings (Run /
+Engage / Configure):
+
+1. **Overview**: Overview · Analytics · Reports
+2. **People**: Members (with bulk import) · Staff & roles · CRM
+3. **Community**: Communities · Groups & channels · Moderation · Support
+4. **Business & Directory**: Businesses · District icons (now a page, not a
+   modal)
+5. **Learning & Events**: Courses · Progression (XP rewards and the level
+   matrix, pulled out of Courses and Settings) · Tracker · Events
+6. **Content & Engagement**: CMS · Home showcase · SEO
+7. **Communications**: Providers & logs · Email templates (only here now) ·
+   WhatsApp & SMS · Send
+8. **Money**: Gateways · Affiliate
+9. **Platform & Settings**: Branding · Mobile app · Feature flags · AI ·
+   Storage · Database · API & webhooks · Partner sync · Automations
+10. **Security & Audit**: Auth policy (with "Staff sessions & devices" merged
+    in) · Audit log (with rollback merged in)
+
+- **Every old admin URL still works.** Old paths, old `?section=` values and
+  old inner `?tab=` values redirect to the new place and keep other parameters
+  (`?user=`, `?event=`…). Every tab has a permission entry, so nothing falls
+  through to a generic check. This was verified with a throwaway test covering
+  22 old URLs, and every redirect target is a real section and tab.
+- **Admin screens poll instead of listening to every change.** Moderation,
+  users, businesses and communities used to subscribe to every row change on
+  the platform. They now reload every 60s while the tab is visible, and when
+  you return to it (`components/admin/use-admin-poll.ts`). Refresh buttons are
+  kept.
+
+### Removed — admin
+
+- **The "Log sample events" button wrote fake rows into the live audit log**,
+  including a fake refund. The button and its function are deleted.
+- **Duplicates:**
+  - the second copy of the email studio;
+  - the Staff page's own Audit and Security tabs (both now live under
+    Security & Audit);
+  - the duplicate Partner sync tab inside API & webhooks;
+  - the "Audit trail" export in Reports.
+- **Subscription leftovers:**
+  - the Revenue tab and monthly-charges/MRR figures on the payments screen,
+    which now shows gateway setup only;
+  - the plan column in Businesses, and plan/cycle in a user's payments;
+  - the "Specific plan / Paid / Free members" notification audiences;
+  - the `subscription.updated` automation trigger and default webhook event;
+  - the "subscription" email-template category.
+- Kept on purpose:
+  - The old referral scheme tab stays, with a "settle outstanding earnings
+    only" notice, because earnings under it may still be owed.
+  - The mobile app's brand-colour inputs stay, marked "Mirrors Branding",
+    because the app reads them and has no fallback yet.
+
+### Security
+
+- **Email templates could be opened with only the notifications permission**,
+  through the copy embedded in Campaigns. Template screens now require
+  `communications.read`.
+- **Audit logs and security policy could be reached with only the staff
+  permission**, through the Staff page's own tabs. They now live only under
+  Security & Audit (`audit.view` / `security.view`).
+- Access changes to know about:
+  - Providers and WhatsApp/SMS templates now need `communications.read`
+    instead of `notifications.view`.
+  - Overview opens for `analytics.view` or `reports.view` as well as
+    `overview.read`.
+
+### Changed — web realtime, for ~1,000 concurrent users
+
+**The problem.** Every open tab subscribed to 17 whole tables. Any write
+anywhere made every client re-run about 15 queries (posts, communities,
+businesses, notifications, plus a DELETE). One "like" with 1,000 people online
+meant about 15,000 queries. Chat and the leaderboard worked the same way.
+
+**Now:**
+- **Realtime only for rows that belong to the signed-in user:** their
+  notifications, community memberships, event registrations, enrolments,
+  connections and chat inbox (`conversation_participants`), all filtered by
+  user. An open chat thread gets its own channel filtered by that
+  conversation, with at most 4 at a time.
+- **Shared content refreshes every ~90s (±20% jitter), only while the tab is
+  visible, and on focus.** This covers posts, comments, communities,
+  businesses and the leaderboard. Your own posts still appear immediately.
+- The per-refresh notifications DELETE is gone. The nightly job from 0254
+  does it.
+- The public businesses list selects explicit columns instead of `*`. The
+  login showcase uses estimated counts.
+- **Trade-offs:**
+  - Shared content can be up to ~90s old.
+  - A peer hard-deleting a message, or removing a reaction, shows on the next
+    load rather than live. (Reactions were never in the realtime publication,
+    so they weren't truly live before either.)
+  - System messages ("X was added") reach the inbox on the next refresh.
+
+**Verified:** web typecheck clean, `vitest` 20/20, the Cloudflare deploy build
+(`next build --webpack`) passes. Not yet exercised in a live browser.
+
+### Key files
+
+- `frontend/src/components/admin/nav.ts`, `sections.tsx`,
+  `use-admin-poll.ts` (new), and most `components/admin/*` panels;
+  `frontend/src/lib/platform-rbac.ts`; `frontend/src/app/admin/[[...slug]]/page.tsx`
+- `frontend/src/lib/supabase/live.ts`, `chat.ts`, `leaderboard.ts`,
+  `events.ts`, `auth-showcase.ts`
+
+---
+
+## 2026-09-26 — Review batch 2: database hardened for ~1,000 users, mobile leftovers removed
+
+### Database
+
+- **Applied to the live database: `0252_drip_schedule.sql`,
+  `0253_directory_district_icons.sql` and the new
+  `0254_load_and_security_hardening.sql`.** They were dry-run first, all three
+  in one transaction that was rolled back, and the live database was confirmed
+  unchanged before the real apply. The migration **ledger was not updated**:
+  `supabase migration repair --linked --status applied 0252 0253 0254` still
+  needs running from `backend/`, or a future `db push` will try to replay them.
+- 0254, checked against the live schema rather than only the files. Several
+  indexes the files suggested were missing already exist live, so they are not
+  repeated here.
+  - **Notifications index.** The inbox query is "mine, newest first", but both
+    existing indexes led with `read`, and the two were identical, which doubled
+    the write cost of every notification. One `(user_id, created_at desc)`
+    index replaces the duplicate.
+  - **`profiles(trust_score desc)`** index for the top-members rail.
+  - **Posts and events read policies** looked up the viewer's member level once
+    per row, through a SECURITY DEFINER function that can't be inlined. They
+    now look it up once per query, with the same rules. The events policy also
+    had unwrapped `auth.uid()` / staff calls, missed by 0057 because it was
+    created later.
+  - **`course_curriculum` rewritten as one set-based query.** Before, every
+    lesson re-read the course, the enrolment and the previous lesson, about 600
+    statements for an 80-lesson course, which hurts when a cohort opens a class
+    together. The dry run compared old and new output for every real enrolment
+    plus a signed-out visitor: **0 differing rows**.
+  - **Old notifications are purged by a nightly job at 15 days** (the app's own
+    limit). Every browser used to run that DELETE on each refresh.
+  - **`domain_events` left the realtime publication.** No client listens to
+    it, and every write was being fanned out anyway.
+
+### Security
+
+- **The course outline and lesson locks were readable about anyone.** Anyone
+  with a member's profile id could ask whether that member was enrolled and
+  how far they had got, and anyone with a course id could read a draft
+  course's outline. Now:
+  - `lesson_unlocked` answers only about the caller (or learning staff).
+  - `course_curriculum` answers only for published courses, your own, or
+    staff.
+  - The two internal helpers are no longer callable from the apps.
+- **Member and referral codes.** `ensure_member_code` / `ensure_referral_code`
+  let any member read or mint another member's codes. They are now caller-only;
+  internal callers such as triggers and imports still work. A 2024 grant that
+  let signed-out visitors call `ensure_referral_code` is revoked, and
+  `unik_alloc` (dynamic SQL) is internal-only.
+- **Reserved handles are enforced in the database** for profiles and business
+  slugs, using the same 61 names as both apps. They are checked only when a
+  handle is set or changed: the one existing account that already holds a
+  reserved handle can still edit its profile. Staff can still assign one.
+- **Checked after applying:** a signed-out visitor still gets the course
+  outline, posts and events.
+
+### Removed — mobile
+
+- **Plan-tier AI budget.** The app sized AI use by free/pro/max read from the
+  removed subscriptions table. It now follows the web: the AI gateway decides,
+  and a limit shows "Please try again later" instead of "Upgrade your plan".
+  `lib/plans.ts` and the payment/subscription readers in `lib/user-settings.ts`
+  are gone.
+- **Made-up learning points.** The app kept its own points (4 per lesson, 30
+  per course) and tried to write them to a leaderboard table the database
+  stopped accepting client writes to long ago. Every attempt failed silently,
+  and learners saw numbers that disagreed with the leaderboard. Points, streak
+  and counts now come from the server row. XP bursts are unchanged.
+  `lib/lms-gamify.ts` is deleted.
+- **The business "Team" card**, which read a table nothing writes. The web has
+  no public team section, and the real membership table is private to each
+  business.
+- 47 mobile comments now point at `frontend/src/...` after the repository
+  split.
+- Left in place on purpose: the suppliers rail switch (still a live admin
+  toggle), marketplace redirects for old links, and a few inert `plan_key`
+  reads.
+
+### Key files
+
+- `backend/supabase/migrations/0254_load_and_security_hardening.sql`
+- `mobile/lib/ai-recompose.ts`, `mobile/lib/user-settings.ts`,
+  `mobile/lib/lms.ts`, `mobile/components/learning-hub.tsx`,
+  `mobile/app/course/[slug].tsx`, `mobile/app/business/[slug].tsx`,
+  `mobile/lib/businesses.ts`, `mobile/lib/business-insights.ts`,
+  `mobile/app/create/post.tsx`; deleted `mobile/lib/plans.ts`,
+  `mobile/lib/lms-gamify.ts`
+
+---
+
+## 2026-09-26 — Web ↔ mobile review, batch 1: mobile bugs and parity fixes
+
+A four-way review ran over web vs mobile screens and icons, mirrored data
+libraries, the admin area, and Supabase load at ~1,000 concurrent users. The
+findings were checked against the code before anything was changed. This
+batch is the low-risk, confirmed part. The admin restructure and the database
+work are larger and are proposed separately.
+
+### Fixed — mobile
+
+- **The LMS mini player covered the last rows of lists.** Screens reserved room
+  for the tab bar but not for the 62px card docked above it, so the end of the
+  feed, profile, learning, directory, notifications, events and communities
+  lists sat unreachable behind it. New `useMiniPlayerInset()` (exported from
+  `lms-mini-player.tsx`) adds the card's height only while a lesson is
+  minimised, applied on all seven screens.
+- **The Communities hub hard-coded 96px of bottom padding** and added the safe
+  area twice. It now uses the same tab-bar helper as every other tab.
+- **12 buttons and chips vibrated twice per tap.** `Touchable` already fires a
+  haptic, and these handlers fired a second one. Affected: channel scope chips,
+  directory map modes, district/category tiles and filters, the learning tabs,
+  the theme toggle, the community chips and a player control. The kind moved
+  onto the `Touchable` (`haptics="selection"`), so there is one buzz with the
+  same feel. The reaction tray was left alone: it deliberately turns off the
+  default buzz and plays a "success" one.
+- **Deep links:**
+  - `/products/<id>` redirected to a `/product` screen that doesn't exist, and
+    then showed "Couldn't open this link". The alias is removed.
+  - Three-segment links dropped their last part, so a help article
+    (`/content/help/getting-started`) opened a non-page. Those now say "Not in
+    the app yet" with the full path, so "open on web" works.
+  - `/habits` now opens the Tracker, and `/settings/language` and
+    `/settings/sync` open Settings.
+  - The route manifest no longer claims `/content/:kind/:slug` is supported.
+- **Learning tab icon** now matches the web's graduation cap (it was a
+  "teacher" glyph). Directory already matched: its icon is a storefront on
+  both.
+- **Removed a dead player table** (`FIT_MODES` in `lesson-player.tsx`) whose
+  glyph names didn't exist.
+- **A completed lesson could be marked "not completed" again from the app.** A
+  later partial-progress save wrote `completed: false` over an earlier `true`.
+  The web fixed this long ago; mobile now keeps a completion once it is set.
+- **Removed the free-access banner** from the mobile home feed
+  (`free-access-banner.tsx`, `lib/free-access.ts`). It advertised Pro/Max plans
+  that no longer exist, and the web had already dropped both it and its admin
+  editor.
+
+### Security
+
+- **Reserved usernames are now one list on both platforms.** Mobile reserved
+  22 handles and lacked `staff`, `official`, `moderator`, `root`, `system` and
+  others, so an app signup could claim a handle that impersonates staff. The
+  web lacked the app's own route names (`clubs`, `about`, `you`…). Both now
+  carry the same 61 names. The database still doesn't enforce the list; that
+  is part of the proposed database migration.
+
+### Key files
+
+- `mobile/components/lms-mini-player.tsx` and the seven screens listed above
+- `mobile/app/[feature]/[id].tsx`, `mobile/app/[feature]/[id]/[subroute].tsx`,
+  `mobile/app/+native-intent.ts`, `mobile/lib/route-manifest.ts`
+- `mobile/components/glass-tab-bar.tsx`, `mobile/components/lesson-player.tsx`,
+  `mobile/lib/lms.ts`, `mobile/app/(tabs)/home.tsx`
+- `frontend/src/lib/usernames.ts`, `mobile/lib/onboarding.ts`
+
+---
+
+## 2026-09-26 — Repository split into frontend/, backend/ and mobile/
+
+### Changed — repository layout
+
+The code used to be mixed at the repo root: the website's `src/`, `public/`
+and `package.json` sat beside `supabase/`, the Cloudflare side-workers and one
+flat `scripts/` folder serving all three apps. Each app now has its own folder
+and its own npm project; run commands from inside it (see `README.md`).
+
+- **`frontend/`** — the website: `src/`, `public/`, `next.config.ts`,
+  `wrangler.jsonc`, `open-next.config.ts`, `package.json`, `.env.local`, plus
+  **`packages/`**, the shared `@uniklife/tracker-*` libraries. The packages
+  stay beside the web app's `node_modules` because their `react`,
+  `lucide-react` and `supabase-js` imports resolve by walking up from where the
+  files sit. Mobile already resolves them through its own Metro resolver.
+- **`backend/`** — `supabase/` (migrations, edge functions, and the CLI link,
+  kept), `mcp-admin/`, `lms-proxy/`, `deno.lock`, and a new `package.json`
+  holding the `db:*` / `fn:deploy` commands and the Supabase CLI.
+- **`mobile/`** — unchanged apart from gaining `store/` (the Play Store / App
+  Store artwork) and the APK release scripts. `android/` stays inside it:
+  Expo requires native projects inside the Expo project, and there is no
+  `ios/` because EAS builds iOS from `app.json`.
+- **Scripts split by what they touch.** Database tools went to
+  `backend/scripts`, APK release tools to `mobile/scripts`, and web and
+  image/brand tooling to `frontend/scripts`. That includes the two
+  mobile-asset generators, because they need `sharp`, which only the web app
+  installs; adding it to mobile would change the lockfile EAS installs from.
+  Scripts that used cwd-relative paths now pin their own working directory, so
+  they run from anywhere.
+- Old APKs, PDFs, the .docx and the .pptx moved to `archive/`.
+- Updated for the new paths: mobile's `package.json`, `package-lock.json`,
+  `tsconfig.json`, `metro.config.js` and its `node_modules/@uniklife` links;
+  the changelog pre-commit hook (`CODE_PATHS` is now
+  `frontend|backend|mobile|scripts`) and its self-test; `README.md`; and 169
+  path references across 23 files in `docs/`.
+
+**Verified after the move:** the Cloudflare deploy build (`next build --webpack`) succeeds from `frontend/`; web and mobile typecheck clean; `vitest` 20/20;
+the mobile Android bundle exports (4,413 modules, tracker packages included);
+the moved check scripts pass (feed-rank, market-intent, pending-create);
+`apk:check` passes (1.5.1 / 210); the hook self-test passes 13/13; the Supabase
+CLI in `backend/` still has the linked project.
+
+**Found while verifying, not caused by the move:**
+- `frontend/scripts/suggestions-check.mjs` imports `src/lib/suggestions.ts`,
+  which was deleted in `1b0062a` ("The marketplace comes out"). The check has
+  been dead since then.
+- Plain `npm run build` (Turbopack) refuses to start because `next.config.ts`
+  has a `webpack` hook, the Node 24 hash workaround, and no `turbopack` key.
+  The Cloudflare deploy path runs `next build --webpack` and is unaffected.
+
+**Also changed during this work, by someone else:** `.gitignore` entries were
+un-anchored while the move was in progress (`.next/`, `out/`, `build/`,
+`**/.temp/`). They still cover the new folders, and no tracked file is hidden
+by them, so that version was kept.
+
+### Key files
+
+- `frontend/`, `backend/`, `mobile/`, `archive/` (moves)
+- `backend/package.json` (new), `frontend/package.json`, `mobile/package.json`
+- `mobile/metro.config.js`, `mobile/tsconfig.json`, `mobile/package-lock.json`
+- `.githooks/pre-commit`, `scripts/changelog-hook-check.sh`, `README.md`, `docs/**`
+
+---
+
+## 2026-09-26 — Drip schedule for courses, and the mobile lesson player fixed
+
+### Added
+
+- **Drip schedule (web + mobile).** A chapter or a single lesson can now open
+  *N days after the learner enrolled* or *on a fixed date*. This matches what
+  TagMango (unlock by date, enrolment or progress), Kajabi, Teachable and
+  Thinkific offer. When a chapter and a lesson inside it both have a schedule,
+  the later one wins. The schedule works alongside the existing "finish the
+  previous lesson" rule (0236): a lesson has to be released by the schedule
+  *and*, on a sequential course, have the lesson before it finished. The
+  database enforces this in the same `lesson_access_state` that RLS uses, so
+  the app and the API cannot disagree. Authors set it in the admin **Edit
+  Chapter** and **Edit Episode** dialogs.
+- Locked lessons now explain themselves on both apps, from one shared helper
+  (`lessonLockCopy`): "Enroll to unlock", "Opens in 3 days · Sat, 12 Oct", or
+  "Finish “Intro to pricing” first". Before, a bare padlock sat next to the
+  database's raw reason text.
+
+### Fixed — sequential unlock
+
+- Authors and learning staff saw their own course as locked in the curriculum,
+  even though they could read every lesson. The access check now lets them
+  through, matching the read policy.
+- A **free preview lesson blocked the next lesson** until the learner
+  "completed" the preview. The sequence now skips previews when it looks for
+  the lesson that must be finished first.
+- Mobile: tapping a lesson locked by the sequence showed "Enroll in this
+  course…" to people already enrolled. It now names the lesson to finish and
+  takes them to it.
+- Mobile: finishing a lesson on a sequential course re-read the course but left
+  the learner on the finished lesson. The app now moves on to the next lesson
+  as soon as the fresh data shows it is open. If the next lesson is scheduled,
+  the app says when it opens.
+
+### Fixed — mobile lesson player
+
+- **Continuous vibration while holding for 2× or scrubbing.** The gesture tree
+  depended on playback state that changes four times a second, so it was
+  rebuilt mid-touch. Each rebuild cancelled and restarted the hold or drag,
+  which fired its haptic again and flipped 2× on and off. The gestures now read
+  their handlers through a ref and are rebuilt only when the layout changes.
+- **The skip ±10s buttons vibrated twice per tap.** The button's own haptic and
+  an explicit one both fired. Now there is one.
+- **Tapping a lesson sometimes did not play.** The player swapped the video
+  with the synchronous `replace()` and then called play and seek straight
+  away. That raced the load: on Android the play request was dropped and the
+  lesson sat paused on its poster. The player now uses `replaceAsync`. The
+  resume position and play are applied once the new video is in, and a stale
+  load cannot override a lesson picked after it.
+- **Opening a YouTube/Vimeo lesson after a regular video lesson left the
+  previous video playing underneath**, and the mini player's controls drove
+  that hidden video. The previous video now stops, and the mini player
+  controls the lesson on screen.
+- Opening an article lesson now stops the course video instead of letting it
+  keep playing.
+- The "End of lesson" sleep timer did nothing. It now stops playback at the
+  end without moving on to the next lesson.
+
+### Fixed — mobile LMS mini player
+
+- **The mini player sat on top of the tab bar.** Swiping down to dismiss
+  dragged the card over the bar. The drag offset was also never reset, so the
+  next lesson's card came back low and half transparent, over the bar. The card
+  now stays above the bar. Swipe sideways to dismiss (as in YouTube and
+  Spotify), swipe up to open the lesson, and every new card starts in place.
+- The check for "is this a tab screen" matched URL strings and sometimes chose
+  the wrong height. It now uses the router's route groups.
+- **Lag.** The playback position (updated about four times a second, twice per
+  tick for YouTube/Vimeo lessons) lived in the same player state as everything
+  else. So the whole course screen and every player component redrew four
+  times a second while a lesson played. The position now has its own context
+  (`usePlayerProgress`), and only the mini player's progress bar reads it. The
+  remaining player state is memoised, the swipe gesture is no longer rebuilt
+  on every render, and the Android blur layer (which drew nothing) is removed.
+- The play and close buttons vibrated twice per tap; now once.
+
+### Added — custom district icons for the business directory
+
+- The directory's **Browse by district** tiles all showed the same map pin.
+  Staff can now give each district its own icon in **Admin → Business
+  management → District icons**. The editor lists all 58 registry districts,
+  grouped by state, plus any other place name that listings actually use. It
+  has search, upload, replace and remove, and a live preview at the exact size
+  the directory draws.
+- The icon appears at **the same 36 × 36 size** on the website and in the app.
+  One constant, `DISTRICT_ICON_SIZE`, is mirrored in `src/lib/district-icons.ts`
+  and `mobile/lib/district-icons.ts`, and the image fills the tile. The mobile
+  tile grew from 32 to 36 to match. A district without an icon keeps the pin.
+- Uploads go to Cloudflare R2 through the storage gateway (PNG, JPEG or WebP;
+  square works best). The app keeps the icon list on disk, so tiles don't
+  flash the pin before the icons load.
+- Stored as one `system_settings` row, `directory_districts` →
+  `{ icons: { "<official district name>": url } }`. Aliases such as
+  "Rajahmundry" resolve to the official name, so a listing's spelling still
+  finds its icon.
+
+### Database
+
+- `supabase/migrations/0253_directory_district_icons.sql` — seeds the
+  `directory_districts` row and a public read policy. Writing uses the
+  existing staff policy from 0219 (`settings.configure`). **Not pushed yet.**
+  Until it is, the tiles keep the pin and the admin editor can't load or save.
+
+### Changed — mobile profile header
+
+- The top-right button on the Profile tab now shows a settings cog instead of
+  the three-line "menu" icon. It opens Settings, and the hamburger icon made
+  people expect a navigation drawer that doesn't exist.
+  (`mobile/app/(tabs)/profile.tsx`)
+
+### Changed — mobile learning page (small touches)
+
+- Chapter headers show a thin progress bar. A chapter that is entirely on a
+  drip schedule shows its opening date instead of "0/5 complete".
+- The playing lesson reads "Now playing". Locked rows are dimmed and show why
+  they are locked, and screen readers announce the lock state.
+
+### Database
+
+- `supabase/migrations/0252_drip_schedule.sql` — adds `drip_days` and
+  `drip_at` to `course_modules` and `lessons`, adds `lesson_release_at()`,
+  rewrites `lesson_access_state()`, and recreates `course_curriculum()` with a
+  new `available_at` column. **Not pushed yet.** Until it is, both apps behave
+  as before, because the new fields read as empty.
+
+### Key files
+
+- `supabase/migrations/0252_drip_schedule.sql`
+- `mobile/components/player/player-gestures.tsx`, `native-cinema.tsx`
+- `mobile/components/lesson-player.tsx`, `mobile/providers/player-provider.tsx`,
+  `mobile/components/lms-mini-player.tsx`
+- `src/lib/district-icons.ts`, `mobile/lib/district-icons.ts`,
+  `src/components/admin/district-icons-admin.tsx`,
+  `src/components/admin/businesses-admin.tsx`,
+  `src/components/directory/directory-screen.tsx`,
+  `mobile/app/directory/index.tsx`
+- `mobile/app/course/[slug].tsx`, `mobile/lib/lms.ts`
+- `src/lib/lms.ts`, `src/components/learning/course-detail.tsx`,
+  `src/components/admin/lms-admin.tsx`
+
+---
+
+## 2026-09-23 — Google sign-in broken by the custom-domain move
+
+### Added — `scripts/set-applink-fingerprint.mjs`
+
+**Play's app signing fingerprint added — and it CAN be fetched**
+**programmatically, correcting what was said an entry above.** The Play
+Developer API does expose it, just not where it was looked for:
+`generatedapks.list` returns the APKs Play generated from the bundle, each
+carrying `certificateSha256Hash` — the certificate Play signs delivered APKs
+with. `edits.bundles.list`, which was checked first, returns the digest of the
+uploaded *file*, which is why that looked like a dead end.
+
+```
+38:64:52:D1:33:DA:20:BF:77:05:F0:44:9B:19:BF:F3:EB:B9:E8:A6:90:A7:07:67:E3:6B:73:93:7D:47:62:52
+```
+
+Distinct from both the debug key (`FA:C6:17:45…`) and the EAS upload key
+(`E7:13:93:D7…`), which is exactly what a Play App Signing key should be —
+Google re-signs the bundle, so neither of the other two is on a Play-installed
+device.
+
+Both keys are now served and deployed: the debug key for the sideloaded R2
+builds, Play's for store installs.
+
+**Not yet verifying, for a boring reason.** Google's Digital Asset Links
+service caches `assetlinks.json` for an hour — `statements:list` shows it
+still holding only the old fingerprint with ~3264s to run. The file is correct
+and live; the new key starts verifying when that expires. Re-check with
+`node scripts/set-applink-fingerprint.mjs check` rather than assuming.
+- Adds, removes, lists and **verifies** the signing fingerprints in
+  `public/.well-known/assetlinks.json`.
+- Worth a script because the failure is silent: a missing or malformed
+  fingerprint throws nothing anywhere. Android App Links just stop opening in
+  the app and every shared `app.uniklife.com` link quietly opens in a browser,
+  with nothing in the app, the build or the store listing to point at. The
+  script validates the format, refuses duplicates, refuses to remove the last
+  key, and `check` asks Google's Digital Asset Links API whether it really
+  verifies rather than assuming.
+- **Current state, confirmed against Google:** the debug key
+  (`FA:C6:17:45:…`) **verifies today**, so App Links work for the sideloaded
+  R2 builds. Nothing is broken right now.
+- **Still needed: Play's app signing certificate.** With Play App Signing
+  Google re-signs the bundle, so the certificate on a Play-installed device is
+  Google's, not the upload key's — adding the EAS upload key would achieve
+  nothing. The array holds several keys on purpose and the debug key must stay
+  for sideloads.
+- **It cannot be fetched programmatically.** Confirmed by querying the Play
+  Developer API with the service account: `edits.bundles.list` authenticates
+  and returns 208/209/211, but its `sha256` is the digest of the uploaded
+  *file*, not a certificate fingerprint. Play Console → Test and release →
+  Setup → App signing is the only source.
+
+### AI providers — latest models, four new vendors, and a list that updates itself (0250)
+
+
+### Fixed — gpt-5 returned 200 with nothing in it
+- After the 400 was fixed, the connection test failed differently: *"Provider
+  returned an empty response"*, 200 OK, nine seconds of latency.
+- **Reasoning tokens count against `max_completion_tokens`, and they are
+  spent before a single visible character is produced.** The probe asks for
+  **32 tokens** — ample for a classic model echoing a word back, nowhere near
+  enough for a reasoning model to finish thinking. So the model thought for
+  nine seconds, hit the cap, and returned empty content with
+  `finish_reason: "length"` against a perfectly good key and model id.
+- `chatTuning()` now applies a **floor of 1024** for those models. A floor,
+  not a default: a caller asking for more still gets more; it only stops a
+  caller asking for so little that the reply cannot exist.
+- The failure message now names the likely cause, because an empty 200 is
+  otherwise indistinguishable from a wrong model id.
+
+### Added — OpenRouter properly, and MiMo through it (0251)
+- **OpenRouter's `/models` is public**, so the Refresh button now works for
+  it without a key — which is the moment someone most wants to see what is on
+  offer. Every other vendor still needs its key to answer at all.
+- **Reading that catalogue showed how stale the seeded ids were**, and this
+  is worth recording plainly: they were written from training knowledge, and
+  OpenRouter actually serves `openai/gpt-6-luna`, `anthropic/claude-opus-5.5`,
+  `google/gemini-3.8-flash`, `x-ai/grok-4.7`, `deepseek/deepseek-v4-pro`,
+  `minimax/minimax-m3`, `moonshotai/kimi-k3`, `z-ai/glm-5.3` — several
+  generations past what 0250 put in. The OpenRouter presets are now copied
+  from that response and are **the only model ids in this repo verified
+  against a provider**.
+- **The slug is not the first-party id.** OpenRouter writes
+  `anthropic/claude-fable-5.1` where Anthropic's own API wants
+  `claude-fable-5-1` — dots against dashes. Stripping the vendor prefix to
+  reuse these ids elsewhere would produce 404s, so the other providers'
+  defaults were deliberately left alone rather than guessed at a second time.
+  Refresh is the answer for those.
+- **A MiMo (Xiaomi) provider row**, `vendor = openrouter`, model
+  `xiaomi/mimo-v2.6-pro`. **Correcting what was said a moment earlier:** MiMo
+  was described as having no hosted route and being self-host only. OpenRouter
+  hosts it — `xiaomi/mimo-v2.6-pro`, `-flash` and `mimo-v2.5-pro` are all in
+  its catalogue.
+
+  Still not its own `xiaomi` vendor, because Xiaomi sells no first-party
+  inference and a vendor row needs a base URL that exists. A separate row
+  over the OpenRouter adapter — same endpoint, same `OPENROUTER_API_KEY`, a
+  MiMo model id — is the honest shape, and it is the pattern the three
+  kie.ai rows already use.
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `8834429b`. Migration 0251 applied
+  and verified.
+
+### Fixed — OpenAI 400 on every gpt-5 / o-series request
+- `Unsupported parameter: 'max_tokens' is not supported with this model. Use
+  'max_completion_tokens' instead.` OpenAI renamed the parameter for its newer
+  models and made the old name a **hard error**, not a deprecation — so the
+  0250 model refresh to `gpt-5-mini` turned every OpenAI call into a 400.
+- The same models also reject any `temperature` other than the default, so
+  fixing only the token parameter would have produced a second 400 behind the
+  first. `chatTuning()` handles both, in one place, because there are two
+  OpenAI-compatible call sites (streaming and not) and they must not drift.
+- **Scoped to OpenAI and Azure OpenAI.** Every other vendor on the compatible
+  surface — Groq, Together, Fireworks, DeepSeek, Qwen, MiniMax, Moonshot,
+  Zhipu — still takes `max_tokens`, and OpenRouter normalises it itself.
+  Broadening the change would have broken the providers that currently work.
+- Matched on model family rather than a list of ids, since ids change faster
+  than this file: `/^(gpt-[5-9]|o[1-9](-|$))/`. Checked against gpt-5,
+  gpt-5-mini, gpt-4.1, gpt-4o, o4-mini, o3, o1-preview, chatgpt-4o-latest and
+  gpt-3.5-turbo — only the first two and the o-series switch.
+
+### Added — Xiaomi MiMo
+- `XiaomiMiMo/MiMo-7B-RL` and `MiMo-VL-7B-RL` added to the Hugging Face and
+  vLLM presets, plus open-weight presets for Ollama.
+- **Not added as its own vendor row**, deliberately: Xiaomi publishes MiMo's
+  weights rather than selling inference, so there is no first-party API to
+  point a base URL at. A `xiaomi` vendor would look tidier in the list and
+  fail at the first request. It runs through Hugging Face, or self-hosted on
+  vLLM/Ollama.
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `d66a3ee0`.
+
+**Added Qwen (Alibaba), MiniMax, Moonshot (Kimi) and Zhipu / Z.ai (GLM).**
+All four speak the OpenAI chat-completions shape, so they needed only a base
+URL, an env key name and a seeded row — the existing adapter handles the
+rest. Seeded **disabled and non-default**, like every other provider: adding
+one should never change which model the platform is actually using.
+
+Two details worth keeping:
+- Qwen must use the `dashscope-intl` host outside mainland China; the
+  domestic host rejects international keys.
+- Zhipu's compatible surface is `/api/paas/v4`, not `/v1`. The gateway
+  appended `/v1` to anything that did not already end in it, which would
+  have produced `…/v4/v1`. It now leaves `/v4` alone.
+
+**Refreshed the seeded model ids** across Anthropic, OpenAI, Google, xAI,
+Together, Fireworks, OpenRouter, Perplexity and Cohere. Each update is
+guarded on the model still being the old seeded value, so a provider someone
+has deliberately pinned to a snapshot keeps it — this is for rows nobody has
+made a decision about.
+
+**The important part: the model list is no longer a hardcoded catalogue.**
+A list of "the latest models" is stale within weeks of being written, and a
+stale id does not fail politely — the provider answers 404 at request time,
+so it reads as a broken feature rather than an out-of-date setting. The
+picker now has **Refresh models from provider**, a `list-models` action on
+`ai-gateway` that calls the vendor's own `/models` endpoint and shows what
+the key can actually reach. Anthropic needs its own call (`x-api-key` plus a
+version header rather than a Bearer token); everything else is
+OpenAI-compatible.
+
+The presets remain as a fallback for before anyone presses it, and for the
+vendors that publish no models endpoint. Where a provider offers a moving
+alias (`-latest`, or an unversioned name) it is preferred over a dated
+snapshot, because it ages slowly.
+
+A live list is cleared when the vendor changes, or the picker would offer
+one provider's models for another provider's key.
+
+**MANUAL ACTION — the seeded ids are a starting point, not a verified
+catalogue.** They were written from knowledge with a training cutoff earlier
+than today, so some may already be superseded. After adding a key, press
+Refresh and take what the provider returns as authoritative. Keys go in the
+edge function environment: `QWEN_API_KEY` (or `DASHSCOPE_API_KEY`),
+`MINIMAX_API_KEY`, `MOONSHOT_API_KEY`, `ZHIPU_API_KEY` (or `GLM_API_KEY`).
+
+### Deployed
+- `ai-gateway`; worker `unikbiz` version `b9911091`. Migration 0250 applied
+  and verified — 27 providers, the four new ones present and disabled.
+
+### Key files
+- `src/lib/ai-services.ts` — `SIMPLE_VENDORS`, `MODEL_PRESETS`,
+  `listProviderModels()`
+- `src/components/admin/ai-admin.tsx` — refresh button and live list
+- `supabase/functions/ai-gateway/index.ts` — base URLs, env keys,
+  `list-models`
+
+### Email sender defaults (0248)
+- Every email template now carries **From name `Uniklife Team`** and
+  **Reply-to `info@uniklife.com`**, and both are column defaults so new
+  templates inherit them. The columns, the Studio fields and the send path
+  all already existed — comm-gateway reads `row.from_name` / `row.reply_to`
+  — and every value was simply null, so mail went out with a bare address
+  and no reply-to.
+- Backfilled only where unset, not blanket: a template already pointed at a
+  different reply-to is expressing an intent, and a migration should not
+  silently undo it. SMS and WhatsApp rows left null, where the fields mean
+  nothing.
+- A monitored reply-to is not only tidiness. Several templates invite a
+  reply in so many words, and those replies were landing on an address
+  nobody watches; mailbox providers also read replies as positive
+  engagement, so mail that can never be replied to looks more like bulk.
+- `auth-otp` sends outside comm-gateway and so never reads those columns —
+  it now carries the same two values itself, including a `reply_to` on the
+  Resend call and `Uniklife Team <address>` on the From header.
+
+### Fixed — Move up and Move down were the same picture
+- Both buttons in the Email Studio's block list rendered a four-way `Move`
+  glyph, one with `rotate-180`. That icon is rotationally symmetric, so the
+  rotation produced an identical image and the two controls were
+  indistinguishable. Now `ChevronUp` / `ChevronDown`, which point.
+
+### Fixed — the broken logo, and two more design/HTML divergences (0249)
+- **The broken image in the Studio preview was the sample value.**
+  `comm_variables.example` for `logo_url` was
+  `https://app.uniklife.com/logo.png` — a 404; that file has never existed.
+  0242 rewrote the host in that value and left the path, so it went from one
+  broken URL to another. **Sent mail was never affected**: `baseVars()`
+  supplies a real `logo_url` at send time, and the preview does not use it.
+- **The send-time logo is now the wordmark**, not the square app icon.
+  Templates render it at 116px wide in a 600px email, where a lettered mark
+  reads as branding and a cropped square reads as a favicon. Used
+  `uniklife-wordmark-light.png`, which is the DARK-lettered file — the
+  suffix means "for light backgrounds", the opposite of how it looks in a
+  listing, and this repo has picked the wrong one before. Checked by opening
+  both. Safe on the white card because every template declares
+  `color-scheme: light`, so clients will not force a dark background behind
+  a transparent PNG.
+- **`email.staff_invite`'s design still held the old copy.** 0245 rewrote
+  `subject`, `body_text` and `body_html` but not `design`, so the Studio
+  showed the new subject above the old body — and a save would have
+  re-rendered `body_html` from those stale blocks and undone 0245. Same trap
+  as 0243/0247, third time.
+- **`email.welcome_credentials` had no design at all**, having been written
+  as hand-authored HTML in 0244. The Studio had nothing to show, and anyone
+  who opened and saved it would have written an empty body over it. Given a
+  design that is a faithful reduction of that HTML.
+- Block shapes were checked against `EmailBlock` before writing them rather
+  than inferred from the UI labels: the "Callout" button produces a `panel`,
+  and `size` is a number for spacers and images while headings use `level`.
+
+### The rule, stated once
+- **`comm_templates.design` is the source of truth for any template that has
+  one.** `body_html` is what sends, but the Studio re-renders it from
+  `design` on save. Changing one without the other either does nothing
+  visible or is silently reverted later. Change both, or neither.
+
+### Deployed
+- `auth-otp` and `comm-gateway`; worker `unikbiz` version `4ce6bded`.
+- Migrations 0248 and 0249 applied and verified by reading the rows back.
+
+### Email — rebrand, navy and gold, and mail that actually sends
+
+**Correction (0247): 0243 recoloured the sent mail but not the editor.**
+The Email Studio preview stayed cornflower blue after 0243, and the reason
+was a wrong conclusion rather than a wrong statement: `meta` was checked for
+stored design blocks, found empty, and the HTML was taken to be the single
+source of truth — but the design is in a column called `design`, not in
+`meta`. All thirteen designs still held `theme.brand: #3159c8`.
+
+Two consequences, the second worse than the first. The Studio showed and
+edited the old blue while the sent mail was navy. And the Studio re-renders
+`body_html` from `design` on save, so the first person to open any template
+and press save would have silently reverted 0243 for that template, one at a
+time, with nothing to point at as the cause.
+
+0247 updates `design -> theme` to match: `brand` navy, `bg` parchment, and
+the new `gold` key. No code change was needed —
+`compileEmailDesign()` already merges `{ ...DEFAULT_THEME, ...design.theme }`,
+which is both why a missing `gold` is safe and why editing `DEFAULT_THEME`
+alone did nothing: the stored value wins.
+
+**Rebrand (0242).** Every template and every Email Studio example moved off
+`Unikbiz` / `unikbiz.com`: OTP subject and bodies, and 31 variable examples
+now pointing at `app.uniklife.com`, with `support@unikbiz.com` becoming
+`info@uniklife.com`. Written as a migration rather than an edit to the 0139
+and 0140 seeds, because those have already run — editing them would change
+history without changing a live row, and the rows are what sends mail.
+
+**Navy and gold (0243).** `DEFAULT_THEME` in `src/lib/email-design.ts` plus
+the thirteen stored HTML bodies. Colours are taken from `globals.css`
+(`--brand: #14406e`, `--gold: #8a6a1f`) rather than invented, so mail and
+site cannot drift into two different blues. `comm_templates.meta` holds no
+design blocks — each row's `body_html` is fully rendered — so changing the
+theme alone would only have affected templates rendered from then on.
+
+Gold is an edge, an eyebrow or panel ink, never body text and never a large
+fill: on white it is about 3:1 at best. The light-theme `#8a6a1f` is used
+rather than the brighter `#d9be86`, which is the dark-theme value — mail
+clients honour `prefers-color-scheme` inconsistently, so there is one shot
+at legibility.
+
+### Fixed — the sender, and the real reason mail went to spam
+- **Four stale sender fallbacks removed** from `auth-otp`:
+  `noreply@unikbiz.com`, `no-reply@unikbiz.com` and Resend's shared
+  `onboarding@resend.dev`. All now resolve to `info@uniklife.com`. A sign-in
+  code from an address that does not match the product is phishing-shaped,
+  and a sign-in code in spam is an account nobody can reach.
+
+  `_shared/email.ts` needed no change — it already fails loudly rather than
+  guessing a sender.
+
+- **Correcting an earlier note:** the standing instruction to leave the OTP
+  sender alone was based on MailerSend, which is not the provider. The
+  configured provider is **Resend**, its `from_identity` was already
+  `info@uniklife.com`, and `uniklife.com` is **verified** there as of
+  2026-09-23 06:26. Switching the sender was never the risk it was recorded
+  as.
+
+- **The actual spam cause is DNS, and it is still open.** Checked rather
+  than assumed:
+
+  ```
+  uniklife.com          SPF  ok   DKIM ok  (send.uniklife.com + resend._domainkey)
+  _dmarc.uniklife.com   MISSING
+  _dmarc.unikbiz.com    v=DMARC1; p=none;
+  ```
+
+  The old domain has DMARC and the new one does not. Gmail and Yahoo have
+  required it from bulk senders since February 2024, so mail is filtered
+  hard regardless of SPF and DKIM passing. **MANUAL ACTION (GoDaddy DNS):**
+  add TXT `_dmarc` = `v=DMARC1; p=none; rua=mailto:info@uniklife.com; fo=1`,
+  then tighten to `p=quarantine` once reports are clean.
+
+  Also noted: the root SPF resolves, through its include chain, to Google
+  Workspace only — Resend is not in it. Harmless today because Resend's
+  envelope-from is on `send.uniklife.com`, which has its own SPF, but it is
+  fragile: anything that moves sending to the root domain fails SPF
+  silently.
+
+### Fixed — staff invitations were never sent
+- `inviteStaff` inserted the row and wrote an audit entry. The
+  `email.staff_invite` template and the `staff_invite` event both already
+  existed; **nothing connected them**, so "Staff invited" was a toast and
+  the person heard nothing. Now calls comm-gateway `send-event`.
+- **Non-fatal on purpose.** The invitation is the database row, not the
+  email. If the provider is down the staff member still has access and can
+  be resent; losing the grant because a send failed is the worse outcome.
+  The UI now says "Staff added, but the invite email did not send — reason"
+  instead of reporting plain success.
+- **Redesigned (0245)** in navy and gold: role and sign-in address in a
+  gold-edged card, an instruction to use that exact address, and a "not
+  expecting this?" line — admin access carries real permissions over member
+  data, so an unexpected invite should be reported rather than clicked.
+- `email.welcome_credentials` from 0244 had **no `event_key`**, so
+  `comm_template_for_event()` could never have resolved it and `send-event`
+  would have answered "Unknown event". Event added and wired.
+
+### Fixed — a duplicate flag, caught before it split the rules (0246)
+- 0244 added `profiles.must_change_password`. That was a mistake:
+  **`must_set_password` has existed since 0229** and already does the whole
+  job — set by `admin-import` and by `admin-ops`, drives the set-password
+  screen at first sign-in, cleared by a self-only definer RPC. Two flags
+  meaning almost the same thing is worse than either: whichever the sign-in
+  gate happens to read becomes the rule and the other silently does nothing.
+  The duplicate is dropped; the one already wired wins.
+
+### Added — welcome email with sign-in details (0244), opt-in and throttled
+- `admin-import` accepts **`send_welcome`**, default off. Each newly created
+  member is emailed their username, a readable temporary password and the
+  sign-in link.
+- **The password is readable on purpose.** `randomPassword()` is 48 hex
+  characters — fine for something nobody is ever told, unusable for someone
+  typing on a phone. `temporaryPassword()` is short, grouped, and drops
+  O/0 and I/l/1, because a password that fails when read aloud is a support
+  ticket. It does not need to resist offline attack: it cannot survive first
+  use, since `must_set_password` sends the member straight to the
+  set-password screen.
+- **The flag is written before any mail goes out.** The email says the
+  password is temporary; if the flag write failed after sending, that
+  sentence would be false and the emailed password permanent.
+- **Throttled to one send per 1.2s** (`WELCOME_SEND_GAP_MS`). A new sending
+  domain has no reputation and nothing burns one faster than a burst —
+  providers read ten thousand messages an hour from an unknown domain as a
+  compromised account. An import of ten thousand is meant to take hours.
+- **Send failures are counted, not fatal.** The accounts already exist by
+  then; failing the chunk over a mail outage would turn a successful import
+  into a confusing partial one. The chunk response carries `welcomeSent` and
+  `welcomeFailed`.
+
+### Fixed — `npm run cf:deploy` was broken on Node 24
+- The Cloudflare build runs `next build --webpack`, and webpack's default
+  WASM hash crashes the build worker on Node 24 with "Cannot read properties
+  of undefined (reading 'length')" inside `WasmHash._updateWithBuffer`. Not
+  an app problem — the entire stack is inside webpack's hashing — and
+  invisible until now because the default turbopack `npm run build` does not
+  use it. Pinned `output.hashFunction` to `xxhash64`, which selects a
+  different WASM implementation that does not trip the bug.
+
+### Deployed
+- Edge functions `auth-otp` and `admin-import`. Smoke-tested: `auth-otp`
+  returns its own 400 validation error rather than a 500, so it boots.
+- Worker `unikbiz` (version `a57dbf2c`). `app.uniklife.com/` and `/login`
+  both 200.
+- Migrations 0242–0246 applied to the live database and verified by reading
+  the rows back.
+
+### Key files
+- `supabase/migrations/0242`–`0246` (all applied)
+- `supabase/functions/auth-otp/index.ts`, `supabase/functions/admin-import/index.ts`
+- `src/lib/email-design.ts`, `src/lib/platform-rbac.ts`,
+  `src/components/admin/staff-admin.tsx`, `next.config.ts`
+
+
+### Fixed — diagnosis only; the change is in Google Cloud, not the repo
+- **Google sign-in fails with `Error 400: redirect_uri_mismatch`** on the
+  Android app, and on the website too — same Supabase project, same OAuth
+  client, same callback.
+
+  **Cause: moving Supabase to the `api.uniklife.dev` custom domain changed
+  the redirect URI Supabase hands to Google**, and the OAuth client was never
+  updated. Confirmed by calling `/auth/v1/authorize?provider=google` and
+  reading the `Location` header rather than inferring it:
+
+  ```
+  client_id    : 53190945882-3ak7i3ou6vcom16j6nm6962c5hkrsdfg.apps.googleusercontent.com
+  redirect_uri : https://api.uniklife.dev/auth/v1/callback
+  ```
+
+  The old `https://tbajavepfxxgncnfunvz.supabase.co/auth/v1/callback` is
+  **not** a working fallback: the old host now emits the new `redirect_uri`
+  too, because the custom domain rewrites it project-wide. There is exactly
+  one correct value.
+
+  Nothing in `mobile/lib/google-auth.ts` or `src/lib/auth-security.ts` is
+  wrong. The app's own `uniklife://auth-callback` is a separate hop that
+  Google never sees — it travels as `redirect_to`, and is validated by
+  Supabase's allow list, not by Google.
+
+### Manual action
+- Google Cloud Console → APIs & Services → Credentials → the OAuth 2.0
+  Client ID beginning `53190945882-3ak7i3ou…` → **Authorized redirect URIs**
+  → add `https://api.uniklife.dev/auth/v1/callback`. Keep the old
+  `…supabase.co/auth/v1/callback` entry as well, so detaching the custom
+  domain later does not break sign-in a second time. Allow a few minutes to
+  propagate, then test **both** the app and the website.
+
+---
+## 2026-09-22 — The VKM tracker reads as a training log, and the payment-gateway write hole is closed
+
+### Fixed — the Play permission rejection, for real this time
+- **EAS never sees `mobile/android/`.** It is gitignored with *zero* files
+  tracked, and EAS builds from the git archive — so every EAS build runs
+  `expo prebuild` and generates `android/` from `app.json` instead. The
+  checked-in native project drives **local builds only**.
+
+  This invalidated the earlier fix and the verification of it. Removing the
+  `<uses-permission>` lines from `android/app/src/main/AndroidManifest.xml`
+  changed nothing on EAS, and the APKs inspected to 'confirm' the fix were
+  local builds using that same unshipped manifest. Builds **207, 208 and
+  209 therefore still contain `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`** —
+  209 is in Play Console and must not be promoted.
+
+- **The real source was `expo-media-library`'s config plugin.** Its
+  `granularPermissions` option defaults to `['photo','video','audio']`, and
+  it maps those onto exactly `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` and
+  `READ_MEDIA_AUDIO` at prebuild time. The library's own
+  `AndroidManifest.xml` declares none of them, which is what was checked
+  earlier and why the plugin was ruled out — the manifest and the plugin are
+  different things, and only the plugin runs on EAS.
+
+  Fixed by setting `granularPermissions: []` on the plugin in `app.json`.
+  Safe because `media-save.ts` requests write-only access, and
+  `expo-media-library` asks for no permission at all in that mode on Android
+  13+.
+
+- **`gradleCommand` reverted in `eas.json`.** Pointing it at
+  `:app:bundlePlayRelease` broke the build with a bare
+  `EAS_BUILD_UNKNOWN_GRADLE_ERROR`: the flavour exists only in the
+  checked-in project, and EAS's prebuilt one has no flavours, so the task
+  did not exist. Diagnosed by running the identical command locally, where
+  it succeeded — the discrepancy was the clue.
+
+### The rule this establishes
+- **For anything shipped to Play, `app.json` and the config plugins are the
+  source of truth. Editing `mobile/android/` has no effect on an EAS build.**
+- The checked-in `mobile/android/` drives **local** builds, which is where
+  the `sideload` flavour and its `REQUEST_INSTALL_PACKAGES` live. That is
+  also why the in-app updater can exist for R2 members without any risk of
+  reaching the Play bundle: not because of the flavour split as originally
+  described, but because the permission is in a file EAS never reads.
+- Anything that must apply to both has to be expressed twice — once in
+  `app.json` for EAS, once in `android/` for local — or the native directory
+  has to start reaching EAS via a `.easignore`.
+- **Verify permissions on the artefact that will actually be uploaded**, by
+  unpacking the `.aab` and reading `base/manifest/AndroidManifest.xml`. A
+  locally built APK is a different artefact from a different manifest.
+
+### Changed
+- **Build `1.5.1 (211)` uploaded to Play** as a draft on the production
+  track — the first build carrying the plugin fix. Supersedes 209.
+
+### Key files
+- `mobile/app.json` — `granularPermissions: []` on `expo-media-library`
+- `mobile/eas.json` — `gradleCommand` overrides removed
+
+### Added
+- **Two Android distributions, one codebase.** Members reported that the
+  in-app Update button now bounces out to Chrome to download the APK, where
+  it used to download inside the app with a progress bar. That was not a
+  regression to undo blindly: the browser hand-off exists because installing
+  an APK in-app needs `REQUEST_INSTALL_PACKAGES`, and that permission is what
+  made the app unpublishable on Play in the first place. Google grants it to
+  file managers and browsers; a community app that declares it draws a manual
+  policy review it does not pass — and the listing already carries one
+  Photo-and-Video strike from earlier today.
+
+  There is no middle option at the technical level, because without the
+  permission Android refuses the install intent outright and an in-app
+  progress bar would simply dead-end. So the build was split instead:
+
+  - **`play`** — the AAB for Google Play. No `REQUEST_INSTALL_PACKAGES`.
+    Updates come from Play.
+  - **`sideload`** — the APK published to R2 for members who installed before
+    the store listing existed. Declares the permission in its own
+    `android/app/src/sideload/AndroidManifest.xml`, so the in-app download and
+    installer work again.
+
+  Same `applicationId` — these are the same app, not two. Verified by
+  building both and dumping their merged manifests: `play` has neither
+  `REQUEST_INSTALL_PACKAGES` nor any `READ_MEDIA_*`; `sideload` has the
+  former and not the latter.
+
+- **The update route is chosen by remote config, not by a build constant.**
+  This is the part that would have been a bug if done the obvious way. Baking
+  a flag into the JS bundle drifts: publish an OTA from the Play build, let it
+  land on a sideload shell, and the Update button silently points at a Play
+  listing the member cannot use. `androidOnPlay` is fetched at runtime and
+  cannot drift that way. `true` opens the listing; `false` downloads and
+  installs in-app. Every failure path in `downloadAndInstall` still ends at
+  the browser rather than at an error, because this button is the only way
+  out of a forced-update gate.
+
+- **Progress bar restored** in `update-sheet.tsx` — percentage on the button
+  and a fill bar beneath. The APK is ~160 MB and a bare spinner for that long
+  reads as a hang. On the Play build no progress is ever reported, so it falls
+  back to the spinner; one component serves both routes.
+
+### Changed
+- **`bundleRelease` and `assembleRelease` no longer exist** — adding flavours
+  replaces them with per-flavour tasks. `eas.json` production now runs
+  `:app:bundlePlayRelease`, preview runs `:app:assemblePlayRelease`,
+  `npm run build:aab` targets the play flavour and a new `npm run build:apk`
+  builds the sideload APK. A build started before this change still used the
+  old task and was unaffected.
+
+### Rejected advice, recorded so it is not retried
+- **`npx expo prebuild --clean` must not be run on this project.** Suggested
+  as the fix for the permission problem. It regenerates `android/` from
+  `app.json` and would discard the hand-written `versionCode` in
+  `build.gradle`, the App Link hosts, the `runtimeVersion` latch and now the
+  product flavours. The manifest carries a comment saying exactly this.
+- **Removing `expo-media-library`** was suggested on the theory that it
+  declares the broad permissions. It does not — its manifest declares only
+  `READ_MEDIA_VISUAL_USER_SELECTED` and the `maxSdkVersion=32` storage pair —
+  and it is genuinely used by `media-save.ts` for save-to-gallery.
+- **`app.json`'s `android.permissions`** was never the source. This is a bare
+  workflow; the checked-in `AndroidManifest.xml` is what ships.
+
+### Key files
+- `mobile/android/app/build.gradle` — `flavorDimensions` + `play`/`sideload`
+- `mobile/android/app/src/sideload/AndroidManifest.xml` (new)
+- `mobile/lib/app-update.ts` — `downloadAndInstall` restored, gated on
+  `androidOnPlay`
+- `mobile/components/update-sheet.tsx` — progress bar
+- `mobile/eas.json`, `mobile/package.json` — flavour-aware build commands
+
+### Fixed — Play policy rejection
+- **Play rejected the listing under the Photo and Video Permissions policy**
+  for requesting `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`. Apps targeting
+  API 33+ may only ask for those if the system photo picker cannot do the job.
+  Here it can, so the permissions had to go rather than be justified.
+
+  **Where they came from.** Not from a library — checked both, and neither
+  `expo-image-picker` nor `expo-media-library` declares them. They were
+  hand-written into `android/app/src/main/AndroidManifest.xml`. This is a bare
+  workflow, so `app.json`'s `android.permissions` is not what ships; deleting
+  the lines from the manifest removes them from the merged result outright and
+  no `tools:node="remove"` was needed. Dropped `READ_MEDIA_IMAGES`,
+  `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` (nothing reads the audio library) and
+  our duplicate `READ_MEDIA_VISUAL_USER_SELECTED`, which
+  `expo-media-library` declares itself and which is the granular permission
+  Google actually prefers.
+
+- **Removing the permission alone would have broken image picking**, which is
+  the part worth stating plainly. Four call sites gated the picker behind
+  `ImagePicker.requestMediaLibraryPermissionsAsync()`. With the permission no
+  longer in the manifest that request resolves to **denied**, so every one of
+  them would have refused before the picker opened. The gates are gone:
+  `expo-image-picker` 57 routes `launchImageLibraryAsync` through the Android
+  photo picker, which grants access to the chosen items with no permission at
+  all. Sites: `app/create/post.tsx`, `components/create-sheet.tsx`,
+  `components/locker-panel.tsx`, `lib/image-upload.ts`.
+
+- **Download-to-gallery was left exactly as it was**, after reading
+  `expo-media-library`'s Kotlin rather than guessing. `media-save.ts` calls
+  `requestPermissionsAsync(true)` — write-only — and `getManifestPermissions()`
+  returns an **empty array** for write-only on Android 13+, so nothing is
+  requested and it resolves granted. On Android ≤12 it asks for
+  `WRITE_EXTERNAL_STORAGE`, which is still declared with `maxSdkVersion="32"`.
+  The feature keeps working on both.
+
+- **`android:requestLegacyExternalStorage="true"` removed.** It has had no
+  effect since `targetSdk` passed 29 and only signals broad-storage intent to
+  a reviewer reading the manifest.
+
+### Changed
+- **`runtimeVersion` 1.4.0 → 1.5.0, version 1.4.2 → 1.5.0.** Changing the
+  permission set is a native change, and the manifest's own comment says to
+  move the latch when that happens: an OTA bundle written for the new
+  permission model must never land on a 1.4.x shell that still has the old
+  one. Bumped in `AndroidManifest.xml`, `build.gradle` and `app.json`
+  together. Existing 1.4.x installs stop receiving OTA updates and need the
+  new binary — which is correct, and they are sideloads that must be
+  reinstalled for the signing change anyway.
+
+### Audited, and clean
+- `REQUEST_INSTALL_PACKAGES` is not declared and the in-app APK installer is
+  gone (`openStoreUpdate()` opens Play instead) — that would have been the
+  next rejection, under Device and Network Abuse.
+- `targetSdk` is compliant: Play accepts an upload only if it is, and `208`
+  uploaded.
+- Remaining permissions are all backed by a real feature: camera, microphone,
+  contacts, location, activity recognition, notifications, media-playback
+  foreground service.
+
+### Still to do
+- `mobile_app.androidOnPlay` must be flipped to `true` in admin once the
+  listing is live, or the in-app update button keeps sending members to the
+  R2 build instead of Play.
+
+### Added
+- **`docs/PLAY_APP_ACCESS.md`** — the Play Console *Sign-in details*
+  declaration (renamed by Google from *App access*), answered and ready to
+  paste. The answer is **Yes, restricted**; the app matches four of Google's
+  triggers at once — account sign-in, `UNIK` referral codes, OTP, and
+  level-gated content — so answering "No" would be a false declaration and the
+  reviewer would simply hit the login wall and close the submission.
+
+  The reviewer-facing block is written for a Google reviewer rather than in
+  product voice, and its most important line is a **warning not to use the
+  Email OTP or Phone OTP tabs**: those send a code to the account owner, which
+  a reviewer will never receive. Verified in the code that this is safe advice
+  — `login-card.tsx` and `mobile/app/(auth)/login.tsx` both default to
+  `"password"`, and `emailPassword` defaults to `true` in
+  `src/lib/auth-security.ts`.
+
+  Also records the two ways the declaration silently goes stale: turning off
+  email + password sign-in in Admin → Security, and letting the reviewer
+  account lapse or drop below VKM.
+
+### Changed
+- **`docs/STORE_SUBMISSION.md`**: §1.3 now points at the new document instead
+  of describing the field in one line, and the stale header note claiming
+  `app.json` is at `1.2.91 / 192` is replaced — it is synced to `1.4.2 / 206`,
+  and the note now explains the part that actually matters, that EAS *seeds*
+  remote versioning from `app.json` even though it then owns the number.
+
+### Key files
+- `docs/PLAY_APP_ACCESS.md` (new)
+- `docs/STORE_SUBMISSION.md` — §1.3 and the version note
+
+### Release status — Android `1.4.2 (208)` — **uploaded to Google Play**
+- **Built, verified, and uploaded as a DRAFT release on the `production`
+  track.** It is on Play; it is **not live to users** until the store listing
+  is completed and the release is rolled out from Play Console.
+  Submission: <https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/41747f93-6719-47d9-9c37-a05bb5863699>
+- Two attempts were needed, and the second failure was the informative one:
+  with the default `releaseStatus: "completed"` Play answered *"The app is
+  missing the required metadata to submit"*, because a completed production
+  release requires a finished store listing and content declarations. Setting
+  `"releaseStatus": "draft"` in `eas.json` uploads the bundle first and lets
+  the listing be completed around it. **This also disproves the claim made
+  earlier in this section that the first upload must be done by hand** — it
+  does not; that claim has been corrected here and in
+  `docs/RELEASE_SIGNING.md`.
+- `eas.json` keeps `releaseStatus: "draft"` for now, so future submissions
+  also land as drafts and need a deliberate rollout click. Remove it once the
+  listing is live if you want `eas submit` to roll out directly.
+- Earlier artefact:
+  <https://expo.dev/artifacts/eas/WRcYa2u3CLeDzuv5C3g5xUfy3yEOHPcjRffZD5oZs6Q.aab>
+- **The environment fix is confirmed inside the binary**, not just in the
+  build log: `index.android.bundle` now contains `https://api.uniklife.dev`
+  and the `sb_publishable_` key. Build `207` had neither. `207` is dead —
+  do not upload it.
+- A Google Play service account key was supplied and installed at
+  `mobile/google-play-service-account.json` (gitignored by two rules;
+  confirmed untracked).
+- `eas submit` **authenticated successfully** and reached Fastlane supply,
+  then failed on a single specific thing:
+
+  > `PERMISSION_DENIED: Google Play Android Developer API has not been used
+  > in project 384905506709 before or it is disabled.`
+
+  So the credential is valid and correctly wired; the API is simply off in
+  the Google Cloud project that issued it (`gen-lang-client-0295744922`).
+
+### Manual actions to finish the Play release, in order
+1. **Back up the EAS upload keystore** —
+   `cd mobile && npx eas-cli credentials --platform android` → Keystore →
+   Download. Do this *before* the first upload; it cannot be recovered later
+   without Play's key-reset process.
+2. **Enable the Play Developer API** —
+   <https://console.developers.google.com/apis/api/androidpublisher.googleapis.com/overview?project=384905506709>
+   Then wait a few minutes for propagation.
+3. **Grant the service account access in Play Console** — Users and
+   permissions → Invite user →
+   `uniklife-app@gen-lang-client-0295744922.iam.gserviceaccount.com` → give it
+   release permissions on the Uniklife app. Enabling the API is not enough on
+   its own; the account also has to be a user of the developer account.
+4. ~~Upload `208` by hand~~ — **done via `eas submit`** (draft release).
+   **Now: complete the store listing in Play Console** — main store listing
+   copy, icon, feature graphic, screenshots, App content declarations, Data
+   safety (`docs/PLAY_DATA_SAFETY.md`), content rating, target audience, and
+   the App access reviewer account, since signup is invite-only. Then promote
+   the draft release and submit for review.
+5. **Rotate the service account key.** It was pasted into a chat transcript,
+   so it should be treated as disclosed: Google Cloud → IAM → Service
+   Accounts → Keys → add a new key, download it over the same path, delete
+   the old one.
+6. After enrolling in Play App Signing, update
+   `public/.well-known/assetlinks.json` with the fingerprint **Play shows**
+   and redeploy the web app.
+
+### Fixed
+- **Build `207` shipped with no backend URL in it and would have been a dead
+  app on the store.** Caught by unpacking the AAB rather than reading the
+  build log — the same lesson this project learned the hard way in August.
+
+  `mobile/lib/supabase.ts` reads `process.env.EXPO_PUBLIC_SUPABASE_URL`,
+  which Expo inlines into the JS bundle **at build time**. Those values live in
+  `mobile/.env`, `.env*` is gitignored, and EAS builds from the git archive —
+  so the file never reached the builder. EAS said so plainly and it was read
+  past twice: *"No environment variables with visibility 'Plain text' and
+  'Sensitive' found for the 'production' environment."*
+
+  Proof from inside the artefact: `index.android.bundle` contained exactly one
+  first-party host, `https://app.uniklife.com`, and **no** `api.uniklife.dev`,
+  no `*.supabase.co`, and no substituted `EXPO_PUBLIC_SUPABASE_*`. Every call
+  would have short-circuited on the `!supabase` guard — sign-in, feed, courses,
+  uploads — surfacing as *"Cloud is offline"* on a fresh install. Local APKs
+  were unaffected because the local build reads `.env` directly, which is
+  exactly why it had never shown up.
+
+  Fixed by storing both variables on EAS (`eas env:set`, `plaintext`
+  visibility, `production` + `preview` — they are `EXPO_PUBLIC_` and are
+  embedded in the bundle, so they are public by construction) and rebuilding.
+  **`207` must not be published.**
+
+### Changed
+- **Rebuilt as `1.4.2 (208)`** with the environment present, reusing the same
+  EAS keystore (`x7ai422uPT`) so the upload identity does not change.
+
+### Verified on the `207` artefact
+- Signing certificate is the EAS key, not `CN=Android Debug` — see the entry
+  above.
+- No `unikbiz` host anywhere in the JS bundle; the only first-party host is
+  `app.uniklife.com`. The `unikbiz.com` entries that remain in
+  `associatedDomains` / `intentFilters` are the deliberate deep-link safety
+  net, not a leftover.
+- The in-app updater is **not** affected by the `versionCode 206` that
+  `app.config` still reports: `lib/app-update.ts` reads
+  `Application.nativeBuildVersion`, which is the real native value.
+
+### Not done, deliberately
+- **`android.versionCode` left in `app.json`** even though EAS prints
+  *"recommended to remove this value"*. It is ignored for remote versioning,
+  but it is also the **seed** EAS uses the first time a project's remote
+  version is initialised — and a stale seed is precisely what nearly shipped a
+  downgrade earlier today. Keeping it costs a warning; removing it means the
+  next remote-version reset seeds from nothing. Keep it in step with
+  `build.gradle`.
+
+### Blocked
+- **Publishing to Play could not be done.** `eas submit` fails at
+  `./google-play-service-account.json doesn't exist`; there is no key in the
+  repo, none in EAS environment variables, and none in EAS credentials.
+  **MANUAL ACTION:** Play Console → Setup → API access → create a service
+  account, grant it release permission, download the JSON to
+  `mobile/google-play-service-account.json` (gitignored).
+
+  > **Correction, same day:** this entry originally said the first upload had
+  > to be made by hand in Play Console. That is wrong — `eas submit` uploaded
+  > `208` into a listing with no prior bundle. What it needs is
+  > `"releaseStatus": "draft"`; only the default `completed` requires the
+  > listing to be finished first.
+
+### Security
+- **A package has one upload key, and we nearly made two.** The release docs
+  told the human to run `keytool` and create a local upload keystore. That
+  instruction was written before EAS existed in this project's release path,
+  and it is now actively dangerous: the first EAS production build created a
+  keystore in the cloud and signed `1.4.2 (207)` with it. Whichever key signs
+  the first bundle Play accepts becomes the upload key **permanently** —
+  following both instructions would have locked out either EAS builds or local
+  builds, decided by nothing but upload order, with no undo short of Play's
+  key-reset process.
+
+  `docs/RELEASE_SIGNING.md` now opens with that warning and the correct order
+  of operations; the `keytool` section is explicitly scoped to sideload-only
+  APKs. §1.1 of `docs/STORE_SUBMISSION.md` is marked resolved, with the
+  remaining action changed from *"generate a keystore"* to **"download and
+  back up the one EAS made, before the first Play upload"**.
+
+### Changed
+- **Play Console listing exists** — created 2026-09-22 as *Uniklife*, package
+  `com.uniklife.app`, app / free, default language `en-IN`. `eas submit` can
+  only upload to a listing that already exists, so this was a prerequisite;
+  the docs now say it is met rather than pending.
+- **The account is an Organisation account, so the closed-testing gate does
+  not apply.** §9 previously left this open as "check which type yours is",
+  and an earlier entry today flagged the 12-testers/14-day rule as a possible
+  two-week block on the `production` track. It is not one: that rule covers
+  personal accounts opened after 13 November 2023 only. §9 and the timeline
+  table now say so, and the `production` track in `eas.json` is correct
+  rather than aspirational.
+
+### Still open
+- **Reviewer credentials.** Signup is invite-only, so a reviewer cannot get in
+  on their own. Play *App access* and App Store Connect both need a real
+  account at **VKM** level, enrolled in at least one course and one community,
+  that will still work months from now. **MANUAL ACTION** — it sets a
+  password, so it is not something to script into the repo.
+- **Play service account JSON** for `eas submit` (Play Console → Setup → API
+  access → download to `mobile/google-play-service-account.json`, gitignored).
+- **iOS** is unchanged: still needs an Apple Developer Program membership
+  before a distribution certificate can be minted.
+- **`assetlinks.json` still carries the debug key's SHA-256.** Once Play App
+  Signing is enrolled, replace it with the fingerprint **Play shows** (App
+  signing → App signing key certificate) — not the EAS upload key's — and
+  redeploy the web app, or Android App Links stop verifying and every shared
+  `app.uniklife.com` link silently opens in a browser instead of the app.
+
+### Key files
+- `docs/RELEASE_SIGNING.md` — leading warning, corrected order of operations,
+  `keytool` scoped to sideload builds, track note corrected
+- `docs/STORE_SUBMISSION.md` — §1.1 resolved, §9 marked N/A, checklist and
+  timeline table updated
+
+### Changed
+- **First EAS production build of Uniklife for Android — `1.4.2 (207)`, an
+  AAB on the `production` channel. Finished successfully** (22 min, artefact
+  109 MB). Until now releases were APKs built locally and pushed to R2; this
+  is the first artefact in the format Play accepts.
+
+  The signing was **verified on the downloaded artefact**, not taken from the
+  build log: `keytool -printcert -jarfile` shows a certificate minted
+  2026-09-22 14:41 IST — one minute before the build started — valid to 2054,
+  with SHA-256
+
+  ```
+  E7:13:93:D7:1E:F4:AB:06:DD:0A:52:C1:CE:71:E9:AD:36:BC:11:95:84:C5:7C:FD:1B:CF:16:01:9E:3A:EC:62
+  ```
+
+  That is not `CN=Android Debug`, and it is not the `FA:C6:17:45:…` debug
+  fingerprint pinned in `public/.well-known/assetlinks.json` — which is the
+  proof both that the debug-signing debt is genuinely retired for Play builds
+  and that the assetlinks file is now stale. (The EAS key's subject DN is
+  empty; that is EAS's default and Play accepts it, since Play App Signing
+  re-signs for distribution and only the upload key's *identity* matters.)
+
+### Fixed
+- **`app.json` was two releases behind `build.gradle` and would have shipped a
+  version that Play rejects.** The bare workflow reads its version from
+  `build.gradle` (1.4.2 / 206), so `app.json` had been left at **1.2.91 /
+  versionCode 192** without anything breaking. EAS production builds use
+  `appVersionSource: "remote"`, remote versioning had **never been
+  initialised**, and EAS seeds the first one from the *app config* — so the
+  first build would have come out as versionCode **193**, below the 206 already
+  in users' hands. Play rejects a lower versionCode outright, and the in-app
+  updater compares the same number. Synced `app.json` to `build.gradle` before
+  building; EAS then seeded from 206 and produced 207 as it should.
+- **`expo-video` was registered twice in `plugins`.** Its config mods ran
+  twice on every prebuild. Harmless while both copies were identical, which is
+  exactly why it would not have stayed harmless.
+
+### Blocked — needs credentials, not code
+- **iOS could not be built.** `eas build -p ios` reached credentials and
+  stopped: *"Distribution Certificate is not validated for non-interactive
+  builds."* Minting one needs a signed-in **Apple Developer Program**
+  membership (paid, and the account must exist first). There is also still no
+  `mobile/ios/` directory — EAS would generate it by prebuild, so that part is
+  not a blocker, but the certificate is. **MANUAL ACTION:** enrol, then run
+  `eas build -p ios --profile production` *interactively* and sign in when
+  prompted.
+- **Neither store submission could run.**
+  - Play: `eas.json` points at `./google-play-service-account.json` and **no
+    such file exists anywhere in the repo**. **MANUAL ACTION:** create a
+    service account in Google Cloud, grant it release permissions in Play
+    Console, download the JSON to `mobile/` (it is gitignored — keep it that
+    way). The API cannot create the *listing*, but it can make the first
+    upload into one — see the correction further up this section.
+  - App Store: `eas.json` still has `REPLACE_WITH_YOUR_APPLE_ID_EMAIL`,
+    `REPLACE_WITH_APP_STORE_CONNECT_APP_ID` and `REPLACE_WITH_YOUR_TEAM_ID`.
+  - The Play submit `track` was `internal`; set to `production` as asked. **It
+    will be refused until closed testing is satisfied** if the developer
+    account is a personal one created after 13 November 2023 — 12 testers
+    opted in for 14 continuous days (§9 of `docs/STORE_SUBMISSION.md`).
+
+### Security
+- **EAS generated a brand-new upload keystore in the cloud for this build**
+  ("Created keystore"), because the project had no EAS Android credentials.
+  This finally retires the signing debt recorded against every release so far —
+  those were signed with React Native's *public debug keystore*, which anyone
+  can sign with. The consequence is the one that was always going to come with
+  fixing it: **the AAB is signed with a different key than the sideloaded
+  1.4.2 APK, so it is not an in-place upgrade.** Anyone running an R2-installed
+  build must uninstall before installing from Play. That is the correct trade,
+  but it is a one-time break and users should be told. The new keystore lives
+  on EAS servers — **MANUAL ACTION:** back it up with
+  `eas credentials -p android` → download, and store it somewhere durable;
+  losing it means never being able to update the Play listing again.
+
+### Key files
+- `mobile/app.json` — version 1.4.2 / versionCode 206, duplicate plugin removed
+- `mobile/eas.json` — Play submit track `internal` → `production`
+
+Build: <https://expo.dev/accounts/uniklife01/projects/uniklife/builds/a372830d-2e9a-4e04-a723-520fe8febb39>
+
+### Added
+- **Venu Kalyan is now a real entity in the site's structured data, and the
+  About page says who he is.** Searches for "Uniklife" kept resolving to
+  unrelated companies with similar names, and the reason was that the brand had
+  no human attached to it and not one confirmed social profile. The
+  Organization schema now carries a `founder` Person node — name, job title,
+  and the profiles he actually posts from — joined back to the organisation by
+  `worksFor`, so the two form one graph rather than two unconnected blobs.
+
+  Every URL was fetched and read before being listed, not merely checked for a
+  200: Facebook in particular answers 200 for pages that do not exist. The
+  confirmed set is `venukalyan.com`, YouTube `@venukalyan`, LinkedIn
+  `venukalyan01`, Instagram `venukalyan01` and Facebook `venukalyan01` for him;
+  `uniklife.com`, `facebook.com/uniklife01` and the `t.me/UnikLife` channel for
+  the brand. The two lists are kept apart on purpose — putting a person's
+  accounts on an Organization tells Google the man and the company are the same
+  thing, which is the exact confusion the markup is there to resolve.
+- **The About page and the FAQ now describe him properly** — business growth
+  strategist based in Hyderabad, Osmania University, the Unik Life Group,
+  teaching in Telugu and English, and the cities the workshops have run in —
+  with his profiles listed under the section so a reader can verify it. A new
+  FAQ answer, *"Where can I follow Uniklife?"*, names the official accounts so
+  that anything else using the name is visibly not us. Added to both the web
+  and mobile copies of `legal-content.ts`. Still no prices anywhere.
+- **The SEO admin can now edit the fields the last two sessions added.** The
+  Google Maps link and coordinates were wired into the page and the schema but
+  had no form controls, so they could only be changed in the database; the
+  founder fields would have had the same problem. All five are on the form now,
+  and the address became a textarea because it is several lines on the page and
+  in `PostalAddress`, and a single-line input was silently flattening it.
+
+### Fixed
+- **The Organization schema was emitting `geo` inside `contactPoint`**, where
+  it is not a valid property. Introduced earlier the same day: the edit that
+  added coordinates matched `telephone: seo.orgPhone` with a replace-all, and
+  that line appears twice. A validator flags the invalid node and a knowledge
+  panel can drop the whole block, so this was quietly costing the markup the
+  thing it was added for.
+
+### Not done, deliberately
+- **`orgLegalName` was left as "Uniklife".** Research turned up *Kalyans Unik
+  Life (OPC) Private Limited* (CIN `U74999TG2017OPC116269`, RoC-Hyderabad) —
+  but the MCA register shows it **struck off**. Publishing it as the legal name
+  in schema and in store listings would assert a company that no longer trades,
+  which is a claim a reviewer can check. **MANUAL ACTION:** confirm the current
+  registered entity and set it in Admin → SEO.
+- **"United Business Mastery"** appeared in one secondary source for UBM.
+  `venukalyan.com` — the primary source — says **Ultimate** Business Mastery,
+  so the existing copy stands.
+
+### Key files
+- `src/lib/seo.ts` — `orgFounderName`/`orgFounderJobTitle`/`orgFounderSameAs`
+  settings, `founderJsonLd()`, confirmed `orgSameAs` defaults, `contactPoint`
+  fix
+- `src/components/admin/seo-admin.tsx` — map URL, coordinates and founder
+  fields; address as a textarea
+- `src/app/(public)/about/page.tsx` — `PROFILES`, expanded "Who runs it"
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts` — founder answer
+  expanded, "Where can I follow Uniklife?" added
+
+No migration. Verified: `tsc --noEmit` clean, 20/20 tests, `npm run build`
+clean, and the `#founder` Person node confirmed present in the prerendered
+output rather than only in the source.
+
+### Changed
+- **`docs/STORE_SUBMISSION.md` re-checked against current store rules**, using
+  Google and Apple documentation rather than memory, because both moved this
+  year. Three substantive corrections:
+
+  - **Apple wants 1320×2868 iPhone screenshots**, not the 1290×2796 the doc
+    had. That was the older 6.7″ spec; Apple now takes only the largest
+    display in each family and rejects sizes that are merely close.
+  - **A privacy manifest is mandatory and this repo has none.**
+    `PrivacyInfo.xcprivacy` was missing from the doc entirely. Apple’s binary
+    analysis checks for it at submission, so its absence is an upload-time
+    rejection, not a review note. It matters here because Expo pulls in
+    several “required reason” APIs — file timestamps, `UserDefaults`, disk
+    space — and the app-level manifest must agree with the Play Data Safety
+    answers, since they describe the same collection to two stores.
+  - **Target API 36 is now the Play requirement** for new apps and updates,
+    and the APK already reports `targetSdkVersion 36`, so that one is met.
+
+  The closed-testing rule is now stated precisely: 12 testers for 14
+  consecutive days, where “opted in” means installed and not merely invited;
+  personal accounts created after 13 Nov 2023 only; it was 20 until Dec 2024,
+  so older guides mislead; production review is 7 days or less.
+
+  **All ten store URLs verified 200 signed out on `app.uniklife.com`**, in a
+  table marking which store requires which. `app.uniklife.com` is the address
+  to use in both consoles — `uniklife.dev` serves the same app but is the
+  Worker origin, not the published address.
+
+  A dated requirement-check table and the source links close the document.
+- **The tracker is switched off on web and in the app, behind a staff toggle.**
+  `surface.tracker` in `platform_features` is now `global_enabled = false`,
+  which hides it everywhere the moment the entitlement resolves — no rebuild
+  needed to turn it back on. Admin → Plan features is the switch, and it
+  governs web and the app together.
+
+  **It is now opt-in rather than opt-out, and that is the substantive change.**
+  Every other surface follows this codebase’s “absent reads as on” rule, which
+  is right for a shipped feature — a phone in a tunnel should not lose the
+  marketplace. A held-back feature is the opposite case: “we could not ask the
+  server” has to resolve to HIDDEN, or the tracker reappears on every offline
+  launch and every failed resolve, which is exactly when nobody is watching.
+  `surfacesOf()` on both sides now reads it with `actionOn` instead of
+  `sectionOn`.
+
+  The two gates also lost their `surfaces.ready &&` guard. Blocking only once
+  ready meant the section rendered for a beat on every load and then vanished
+  — a flash of a feature that is supposed to be off. `false` is the right
+  answer before the resolve lands as well as after it.
+
+  Verified against the live resolver: `surface.tracker` reports `false` while
+  `surface.learning` still reports `true`, so the switch is doing the work and
+  not something broader.
+
+  Shipped both ways: **1.4.2 (206)** published to R2 with the manifest and the
+  previous APK pruned, and the same change pushed as the **first OTA update**
+  (runtime 1.4.0, group `5dc69fe7`) so devices already on 205 get it without
+  downloading 157 MB.
+- **Release 1.4.1 (205) published — and the release convention written down.**
+  The manifest now advertises 205, the previous APKs were pruned from R2, and
+  a device on 204 is offered the update.
+
+  The convention, recorded in the script header so it is not a judgement call
+  each time: a release is ONE command that uploads, **removes the previous
+  APK**, and publishes `system_settings.app_update`. Uploading without
+  publishing is not a release — R2 is storage, the manifest is what the app
+  reads. Builds 200 through 204 went to R2 with the manifest left on 199, so
+  six APKs existed that reached nobody while Settings correctly reported the
+  device was current. That read as a broken updater and was not one; nothing
+  had been released. `--no-manifest` now documents itself as for hand-testing
+  only.
+
+  Consequence worth knowing: the prune deleted 1.3.0 through 1.4.0 from R2.
+  Only the advertised build is kept, so there is no rollback artefact — a
+  rollback means rebuilding from source.
+- **The phone tracker is one programme with four jobs, instead of four
+  different toys.** Today opens with the date, the day number, the streak and
+  one ring. The week is a row of days. Each habit is a row: a check on the
+  right for a simple habit, the counter (steps, water, workout, pages,
+  journal) under the ones that need it. The first unfinished habit is marked,
+  not copied into a second card. The 90 days are a calendar — a week is one
+  row of seven — and tapping a day opens it. Coached weeks are a strip, and
+  the tasks for the week you picked sit directly under that strip. Ranks open
+  with where you stand and how far the next person is, then the list.
+- **The tracker stays a VKM tool.** The menu on the phone and the sidebar on
+  the web only offer it once the member has reached VKM. Opening the screen
+  below that level shows a lock. The phone's session never loaded
+  `uniklife_journey`, so the level check had nothing to read and the lock
+  could not close — the profile fetch now includes it, and the screen waits
+  until that profile exists before it decides.
+- **Admin → Tracker is a coaching desk.** One tab bar (the queue no longer
+  draws the same tabs again, which could disagree with the tab you had
+  pressed). Each proof is a card: who, which day or week, their note, the
+  files, then approve or send back. Sending back requires a note. Members
+  can be searched and show the day and week they are on. Programme settings
+  are grouped into name, length, points, daily targets and the cohort, and
+  the week plan is grouped by phase.
+
+### Key files
+- `packages/tracker-ui-native/src/{mission,habit-screen,path-screen,progress-screen,leaderboard-screen,widgets,primitives}.tsx`
+- `mobile/app/tracker/index.tsx`, `mobile/lib/tracker.tsx`, `mobile/lib/use-member-level.ts`, `mobile/providers/session-provider.tsx`, `mobile/components/home-menu-sheet.tsx`
+- `src/lib/nav.ts`, `src/components/layout/sidebar.tsx`, `src/components/admin/tracker-admin.tsx`
+- `packages/tracker-admin-web/src/{review-queue,participants,program-editor}.tsx`
+- `packages/tracker-ui-web/src/theme.tsx`
+
+### Security
+- **Anyone on the internet could rewrite the live payment-gateway
+  configuration.** This project's default privileges grant `SELECT/INSERT/
+  UPDATE/DELETE` on every new relation in `public` to `anon` and
+  `authenticated` — the trap migrations 0193 and 0216 already documented for
+  tables. On a table that is harmless: RLS is what actually decides. On a
+  *view* it is not, because the view is owned by `postgres`, which owns the
+  underlying tables, none of those tables set `force row level security`, and a
+  view without `security_invoker` therefore executes as the owner with RLS
+  skipped. A single-table view with no join is also auto-updatable, so the
+  inherited write grants were live.
+
+  `payment_gateways_public` and `ai_personas_public` hit all four conditions.
+  Proven on the live database in a rolled-back transaction as the `anon` role —
+  an unauthenticated request carrying nothing but the publishable key —
+  `update payment_gateways_public set name = name || '_pentest'` returned
+  `Razorpay_pentest`. That is enough to disable every gateway, flip
+  `is_default`, or point checkout's `public_key`/`merchant_id` somewhere else.
+
+  The 2026-09-18 audit looked at these two views and recorded them as safe
+  because their columns carry no secrets. That read was right and is unchanged;
+  what nobody asked was whether the view could be written *through*.
+
+  Migration `0238` revokes every write privilege on every view in `public` from
+  both roles, and leaves each view's `SELECT` exactly as it was, so no read path
+  moves and nothing in the web or mobile client changes.
+  **Applied to the live database and re-verified** — the same statement that
+  succeeded before the fix now returns `42501: permission denied`, and every
+  anon read through those views still works.
+
+- **The storage gateway never checked what was being uploaded.** It checked who
+  was asking and how big the file was, and nothing else: the declared `kind`
+  was never compared against the file, no media type or extension was
+  validated, and `file.type` — a string the client picks — was written straight
+  through as the stored object's `Content-Type`. Any signed-in member could
+  therefore PUT an `.html` file declared as `text/html` and have the media
+  domain serve it back as a live page under the platform's own branding. The
+  browser file pickers only offer real media, but the picker is the client, and
+  the client is not a control.
+
+  `supabase/functions/storage/index.ts` now vets every upload server-side
+  against a per-`kind` allowlist that mirrors what `src/lib/media-upload.ts`
+  already tells the browser, so nothing a real user can do through the UI is
+  newly rejected. Three things happen that the client cannot do for us: the
+  stored extension comes from the allowlist rather than the uploaded filename,
+  the stored `Content-Type` is the one the server picked, and formats with a
+  reliable signature are sniffed from the first 16 bytes so a renamed
+  executable does not become a `.jpg` because it says so. Rejections return
+  415. Applies to the public R2 path and the private Locker path alike.
+
+  Verified against 17 cases covering real JPEG/PNG/WebP/HEIC/SVG/GIF/MP4/WebM/
+  PDF/XLSX-with-empty-mime/CSV uploads and HTML-as-image, HTML-renamed-to-jpg,
+  EXE-as-doc, EXE-renamed-to-pdf, video-in-an-image-slot and SVG-in-a-doc-slot
+  rejections — all 17 behave correctly. **Deployed.**
+
+- Stored object names now carry exactly one extension, and it is the server's:
+  `shell.php.jpg` lands as `{uuid}-shell-php.jpg`. Neither form could traverse
+  (the key is always `{category}/{id}/…` and `sanitizeName` drops slashes), but
+  a double extension is the kind of thing that goes wrong later, on whatever
+  serves it next.
+
+### Removed
+- **Dead-code audit across the platform — 59 files and 41 exports gone, with
+  nothing else touched.** Method matters more than the count here, because
+  the first pass was wrong.
+
+  Running `knip` with no configuration reported **366 unused files**, among
+  them `mobile/app/settings.tsx`, `public/sw.js` and `scripts/publish-apk.mjs`
+  — a live route, the service worker and the release publisher. It does not
+  understand Expo Router file-based routing or scripts invoked from the CLI.
+  Acting on that output would have broken the app. A `knip.json` now
+  describes the real entry points (Next conventions, scripts, the service
+  worker) and the sibling projects that are not part of the web workspace;
+  the configured run reported 17 files, every one of which was then verified
+  by hand before deletion.
+
+  **Removed — 17 source files**, in three dead clusters and six singles:
+  `locker.ts` + `locker-panel.tsx`; `video-config.tsx` + `video-player.tsx`;
+  `messenger-dock.tsx` + `chat-popout.tsx`; and `free-access.ts`,
+  `razorpay.ts`, `user-flags.ts`, `community-detail.tsx`, `payment-marks.tsx`,
+  `business-hours-editor.tsx`, `create-fab.tsx`, `floating-ai.tsx`,
+  `global-search.tsx`, `booking-modal.tsx`, `recommend-screen.tsx`. The
+  clusters mattered: each was files importing only each other, so a
+  per-file grep showed them as referenced and only tracing the graph showed
+  them as dead.
+
+  `free-access.ts` and `user-flags.ts` looked used because
+  `mobile/components/free-access-banner.tsx` imports `@/lib/free-access` —
+  but mobile maps `@/*` to `mobile/*` and has its own copy. The web
+  banner that once used these had already been deleted.
+
+  **Removed — 42 committed screenshots** (`.tmp-login-audit/`) and four
+  stray root files: `_ui-audit.mjs`, `_verify.mjs` and `.verify-admin-ui.mjs`
+  (one-off Playwright scripts, one still hardcoding a previous session's
+  temp path, none of them referenced and `playwright` is not even a
+  dependency), plus `unikbiz-feed-qa.png` and `in.svg` — the pristine
+  Simplemaps source whose processed copy is already committed at
+  `public/auth/india-map.svg`. All were tracked, so all are recoverable from
+  history.
+
+  **`src/components/admin/data.ts`: 281 lines to 141, 52 exports to 16.** It
+  had accumulated mock rows for panels that have since gone DB-backed —
+  each array emptied to `[]` and left behind with a `@deprecated` note
+  rather than deleted, so the file read as a data source while supplying
+  nothing. Rewritten rather than pruned, because several of the
+  "unused" types were the annotations on the constants that stay
+  (`DbTable` types `DB_TABLES`, `Txn` types `TRANSACTIONS`) and removing
+  them by name would have broken the file.
+
+  **Dependencies:** dropped `@iconsroom/react` and `ionicons` (zero
+  references anywhere). Declared `sharp`, which six build scripts import and
+  which was only present transitively — `npm ci` on a clean machine would
+  have failed the icon and OG-image scripts.
+
+  **Two findings that stopped a removal, both worth recording:**
+
+  - `read-excel-file` was reported as an unused dependency. It is loaded by
+    `admin/user-import.tsx` through a **dynamic** `await import(...)`, which
+    neither knip nor a plain grep sees. Removing it would have broken the
+    bulk user import at runtime with no build error. Kept.
+  - `tailwindcss` was reported as an unused devDependency. It is pulled in
+    through `@import "tailwindcss"` in `globals.css` via the PostCSS plugin.
+    Kept.
+
+  **Deliberately not removed: the remaining 191 unused exports.** They are
+  scattered across 62 live files, 27 of them a single symbol, and the two
+  biggest concentrations are `ui/icons.tsx` (27 — a design-system barrel,
+  where unused re-exports are intended surface) and `lib/store.ts` (25).
+  Unused exports inside a live file are tree-shaken out of the bundle, so
+  the runtime benefit is nil, while each one needs its own check for dynamic
+  and string-keyed use — exactly the check that saved `read-excel-file`. The
+  `plans.ts` → `monetization.ts` → `monetization-admin.tsx` chain (1,431
+  lines) was traced on the theory it died with subscriptions in September;
+  `MonetizationAdmin` is still rendered by `sections.tsx` and gated on
+  `finance.view_revenue`, so it stays. `knip.json` is committed, so
+  `npx knip` re-runs this audit whenever it is worth another pass.
+- **The in-app APK updater is gone, which unblocks the Play submission.**
+  `REQUEST_INSTALL_PACKAGES` is removed from `mobile/app.json` and from the
+  native `AndroidManifest.xml`, and `downloadAndInstall()` — which fetched the
+  release from R2 and handed it to the system package installer via
+  `INSTALL_PACKAGE` / `ACTION_VIEW` — is replaced by `openStoreUpdate()`, which
+  opens the Play listing.
+
+  This was blocker §1.2 in `docs/STORE_SUBMISSION.md`. Google Play's Device and
+  Network Abuse policy requires apps distributed through Play to update through
+  Play; the permission is granted only to apps whose core purpose is installing
+  software, and declaring it on a community app triggers a manual review it
+  does not pass.
+
+  **Nothing is lost by removing it.** The self-updater compares `versionCode`
+  within a single package, and the package was renamed from `com.unikbiz.app`
+  to `com.uniklife.app` before any store release — so to Android these are two
+  different apps, and no existing install could ever have been offered the new
+  build regardless. Everyone reinstalls once; Play updates them after that.
+
+  The *check* is untouched: `checkForUpdate()` still drives both the "update
+  available" prompt in Settings and the force-update gate in `app-gate.tsx`.
+  Only the action changed. That mattered more than it looks — when the gate is
+  showing with `forceUpdate`, its button is the only way out of the app, so
+  `openStoreUpdate()` tries four targets in order (the `market://` scheme,
+  the configured store URL, the https Play URL, then the release URL as a last
+  resort for a direct-APK build) and only reports failure when every one of
+  them throws. The download-progress bar and its styles went with the
+  downloading.
+
+- **Release signing is wired up, short of the key itself.**
+  `mobile/android/app/build.gradle` now registers a `release` signing config
+  read from `android/keystore.properties` and uses it when present, falling
+  back to the debug key when absent — so a fresh clone and CI without the
+  secret still build, while a real key is picked up automatically once it
+  exists. `keystore.properties` and `*.keystore` are gitignored (explicitly, so
+  the rule survives anyone un-ignoring the native project), with `debug.keystore`
+  exempted.
+
+  `docs/RELEASE_SIGNING.md` (new) has the single `keytool` command, the
+  properties file to write, how to verify with `gradlew signingReport`, why the
+  backup matters, and the `assetlinks.json` fingerprint that has to be replaced
+  after enrolling in Play App Signing.
+
+  **The key itself is deliberately not generated here.** It sets a password and
+  commits the project to an identity that, without Play App Signing, can never
+  be changed — that is a decision with a person's name on it, not a build step.
+
+### Fixed
+- **/about’s main call to action promised something the next screen refuses.**
+  “Create a free account” pointed at /signup, which correctly tells visitors
+  registration is invitation-only — so the page’s primary button existed to
+  be turned down. It is **Request an invite** now, and the secondary changed
+  from “Contact us” to **Sign in**, so the two buttons match the two people
+  who reach that page: someone who wants in, and a member who already has an
+  account.
+
+  “Request an invite” rather than a second “Contact us”: the page already had
+  that label, and a primary that duplicates the secondary wastes the slot.
+  Both still land on /contact — there is no invite-request flow, and a form
+  that emails the same inbox would be more moving parts for the same outcome.
+
+  Checked while there, and **/signup itself is fine**: `signup-card.tsx` shows
+  an invitation-only panel once the flag resolves and a “checking whether
+  registration is open” state before it, so there is no flash of a form that
+  cannot succeed. The static prerender contains the form markup, which is
+  what made it look broken from `curl`.
+- **/about still said Uniklife was `unikbiz.com`.** The disambiguation
+  paragraph — the one written specifically so search engines attribute the
+  brand correctly — was naming the old domain. Now `uniklife.com`. Swept all
+  eight public pages afterwards: no `unikbiz` anywhere a visitor can read.
+
+- **Banners were cropped against the sizes the admin asks for.** Reported
+  from use, and the arithmetic backs it up.
+
+  **Home promo strip.** Both renderers set a fixed `height: 160` on a
+  full-width element, so the rendered aspect followed the viewport while the
+  upload hint said 1500x500 — a fixed 3:1. `object-cover` then cropped a
+  correctly-sized banner by a different amount on every screen: 27% at 350pt,
+  19% at 390pt, 25% at 600pt, 50% at 720pt. Nothing composed to the edges of
+  that canvas survived. `SHOWCASE_BANNER` now carries a real `aspect` and the
+  renderers shape by ratio, clamped between 120 and 200px so it stays sane at
+  both extremes. Crop at every width tested: 0%.
+
+  **Event banner.** The event admin states 1600x900 (16:9) and validates
+  uploads against it, then the surfaces drew it at other ratios entirely:
+  16:10 on the card (10% lost), and `aspect-square` on desktop detail and in
+  the admin list — a 16:9 image in a 1:1 box loses **44% of its width**, so
+  anything near the left or right edge vanished on the page the banner exists
+  for. All three are 16:9 now, which also makes the admin list an honest
+  preview of what a member sees.
+
+  Feed-promo showcase cards were already coherent (5:3 spec, 5:3 render) and
+  were left alone.
+- **Week tiles captioned themselves.** A tile showing a large "2" also wrote
+  "Week 2" underneath it. The caption now only appears when it says something
+  the number cannot — Done, In review, Redo — and renders nothing otherwise.
+
+- The zigzag amplitude on the 90-day tab derives from `SPACE.screen` instead
+  of a hard-coded `32`, which had assumed the old 16pt padding. **This fixed
+  no visible bug** and is recorded as robustness, not a fix: checked at widths
+  from 240 to 768, the `-12` margin absorbed the 4pt difference everywhere, so
+  nothing ever overflowed. Worth correcting so it cannot drift the next time
+  the padding moves, worth not claiming as a defect.
+- **Program tab: every phase rendered three tiles and one full-width slab.**
+  The week grid was `width: "31%"` with `flexGrow: 1` inside `flexWrap`.
+  Three tiles fill a row; a fourth wraps alone and `flexGrow` then stretches
+  it edge to edge. Every phase in this programme is exactly four weeks, so
+  every phase drew three tiles plus a full-width bar with a padlock floating
+  in the middle — four times down one screen. Found from a device screenshot;
+  reading the code I had walked past it twice. Four across in one row now,
+  each tile flexing, and a longer phase wraps to tile-sized cells because
+  nothing grows.
+
+- **The same habit was drawn twice on Today.** "Up next" promotes the first
+  incomplete habit to the top, and the section below listed it again — two
+  identical cards with two "Mark done" buttons, adjacent, with nothing to say
+  whether they did the same thing. The promoted habit is filtered out of its
+  section now. The count still includes it, because "Body 0/4" describes the
+  habits you have and not the cards drawn below; dropping to 0/3 would be a
+  lie about the day.
+
+- **Phase banners were full-bleed slabs.** Solid blue, then solid teal, then
+  solid orange, each as loud as the content beneath, three deep on one screen
+  — the eye went to the headings rather than to the week you are on. Now a
+  14% tint with a colour bar down the leading edge: still instantly
+  identifiable, a fraction of the weight. Also drops the caption under each
+  padlock ("Locked" under a lock icon, seven times) and "Week 3" under a
+  great big 3; the screen reader still gets the full state.
+- **The in-app update button was a dead end on every build not yet on Play,
+  and I put it there this morning.** Replacing the APK self-updater with
+  `openStoreUpdate()` left a candidate list — `market://`, then the store URL,
+  then the release URL — on the assumption that a failed `openURL` falls
+  through to the next. It does not. **`market://` opens the Play app
+  successfully even when the listing does not exist**; Play simply shows
+  "item not found". So the promise resolved, the function reported success,
+  and the release URL was never reached. Reported from a real device: the
+  Apps-and-update page offered nothing usable.
+
+  The destination is now chosen by a fact rather than by which URL happens to
+  open — `mobile_app.androidOnPlay`, default **false**. While false the
+  button hands the APK URL to the **browser**, which downloads and installs
+  it. That needs no `REQUEST_INSTALL_PACKAGES` in this app, because the
+  browser holds it — so direct R2 delivery works again AND the build stays
+  publishable on Play, which is the combination the original change gave up
+  on. Flip the flag to true the day the listing goes live.
+
+  Second cause of the same report, and the expected one: the manifest
+  advertised 199 while the device had 200 installed, so the app correctly
+  said it was current. That is what not publishing the manifest means.
+- **The planner's guardrails contradicted the platform's own researched
+  policy, and the document won.** Written first from memory, the bands capped
+  courses at 30% against a researched ceiling of **50%** (§1.1) and events at
+  15% against **20%**, defaulted the cookie window to 30 days rather than the
+  documented **60**, and applied no rupee cap at all where §1.1 specifies a
+  **₹10,000** default. All four corrected against
+  `docs/AFFILIATE_MARKET_RESEARCH.md`, which is sourced where the code was not,
+  and a note added at the band definition saying which wins when they diverge.
+
+- **The minimum payout hold would not have cleared the refund window.** The
+  floor was 21 days only after this was caught — it was 7, and the published
+  refund policy gives **14 days** on a paid course
+  (`src/lib/legal-content.ts` §2). A hold shorter than the refund window lets
+  an affiliate draw commission on a sale that is still refundable, leaving the
+  platform to refund the buyer and then chase the affiliate for money already
+  paid out. That is the most common way these programmes leak, and it was one
+  line of config away from being the default.
+- **Every public page except two shares with no image, and the two exceptions
+  were the wrong way round.** Found while verifying the origin switch:
+  `/about` and `/contact` each declare their own `openGraph`, and a page-level
+  `openGraph` **replaces** the root layout's object rather than merging into
+  it — so both shipped with no `og:image` or `twitter:image` at all, while
+  `/privacy`, `/terms`, `/refund` and `/delete-account`, which declare no
+  `openGraph`, correctly inherited one. `/about` is the entity-anchor page,
+  written specifically to be crawled and shared. Both now name the image
+  explicitly, with a comment at each site saying why it has to be repeated.
+
+- **The store URLs in code still pointed at the pre-rename package.**
+  `storeUrlAndroid` in `src/lib/mobile-config.ts` read
+  `?id=com.unikbiz.app` — the package that will never exist on Play — and
+  `storeUrlIos` was the `app/unikbiz` placeholder on both web and mobile. These
+  are the offline fallback behind "Rate us" and the update prompt; the live
+  `system_settings.mobile_app` copy was corrected earlier the same day, but a
+  device that had not yet fetched settings would have used these.
+
+- **Referral invite links fell back to `https://unikbiz.com`.**
+  `mobile/lib/referrals.ts` reads three `EXPO_PUBLIC_*` variables and then
+  defaulted to the old origin, so with none of them set — which is the state of
+  the current build — every invite a member sent carried the old domain.
+
+- The account-deletion page told people to "Sign in to Uniklife (mobile app or
+  unikbiz.com)". That page is the URL Google Play requires for data deletion
+  and a reviewer reads it, so the stale hostname mattered more there than
+  anywhere else.
+- **The live mobile-app settings still pointed at the old brand, and would have
+  overridden every code change above.** `system_settings.mobile_app` is what
+  the Expo app actually reads; the constants in `mobile-config.ts` are only the
+  offline fallback. It held `supportEmail: support@unikbiz.com`, so the shipped
+  app would have shown the old address regardless of the edits.
+
+  Worse, and caught only because the email work went looking: **`storeUrlAndroid`
+  pointed at `?id=com.unikbiz.app`** — the pre-rename package. That is the URL
+  behind "Rate us" and the store-update prompt, so on launch day every one of
+  them would have opened a Play listing that does not exist. `storeUrlIos` was
+  the matching `apps.apple.com/app/unikbiz` placeholder, and
+  `maintenanceMessage` still read "We're upgrading Unikbiz."
+
+  All four corrected on the live database.
+
+- The Help Center URL inside the support section of the legal content pointed
+  at `unikbiz.com/content/help/getting-started`. It now points at
+  `lms.uniklife.com`. Worth catching before review: a store reviewer reading
+  the privacy policy follows these links.
+- **A clean Android build ran out of heap.** `org.gradle.jvmargs` was
+  `-Xmx2048m`, which every incremental build was fine with because only the
+  changed dex is re-merged. Wiping the Gradle caches to clear the old package
+  name forced a **full** merge and D8 died with `OutOfMemoryError` on
+  `mergeExtDexRelease`. Raised to 6g on a 31.5 GB machine; the old daemon has to
+  be stopped for a new value to take effect.
+
+  That was the third of three different failures in a row on this build, and
+  the first two were the same stale-package error: Expos autolinking
+  regenerates `ReactNativeApplicationEntryPoint.java` with the application
+  package, and it kept coming back as `com.unikbiz.app` from Gradles cached
+  execution state. Deleting the generated sources was not enough — the caches
+  had to go. **A package rename needs `.gradle` and `build` removed, not a
+  `clean` task.**
+
+- **The light and dark wordmarks were swapped, so both were invisible.** I paired
+  them by the colour of their ink; the convention in this codebase is the
+  *theme the file is shown in*, which is the opposite pairing:
+  `uniklife-wordmark-light.png` renders under `dark:hidden` / `!isDark` and so
+  needs BLACK lettering, and `uniklife-wordmark-dark.png` renders under
+  `dark:block` / `isDark` and needs WHITE. I had shipped white lettering to the
+  white page and black lettering to the navy one.
+
+  The intermediate files are now named for their ink (`wordmark-ink-black.png`,
+  `wordmark-ink-white.png`) and the generator documents the crossover, so the
+  two namings cannot be confused again. Verified by measuring the average
+  luminance of the opaque lettering in each output rather than by reading the
+  mapping: all four files, web and app, now match the theme they serve, and the
+  two live on `lms.uniklife.com` were re-checked after deploy.
+
+  The OG card and Play feature graphic keep the white lettering — they sit on
+  navy, so that was right either way.
+
+- **`storeUrlAndroid` still pointed at `com.unikbiz.app`**, which would have sent
+  anyone tapping "rate the app" to a Play listing that will not exist.
+
+### Changed
+- **The Worker serves `uniklife.dev`, and the proxy no longer routes through
+  `unikbiz.com`.** The serving chain was app.uniklife.com (Cloudflare Pages
+  proxy) → unikbiz.com (Worker custom domain) → the Next.js app, so the old
+  brand sat in the middle of every request.
+
+  `uniklife.dev` was attached to the same Worker as a second custom domain —
+  additive, so both answered while the change landed — then `lms-proxy`s
+  ORIGIN moved to it and the Pages project was redeployed. Verified after:
+  app.uniklife.com, lms.uniklife.com, uniklife.dev and unikbiz.com all serve
+  200, and the page delivered through the proxy names only `api.uniklife.dev`
+  and `storage.uniklife.dev`.
+
+  `unikbiz.com` is still attached to the Worker deliberately, exactly as
+  `storage.unikbiz.com` is still attached to the R2 bucket: anything still
+  calling either keeps working, and nothing new is minted on them. Detach both
+  once you are satisfied nothing references them.
+
+  The Worker itself is still NAMED `unikbiz`. A name is not a domain —
+  renaming it in `wrangler.jsonc` deploys a SECOND Worker and leaves the first
+  running with the custom domains still bound to it, so it is a migration
+  rather than a rename and it is not worth the risk for a string nobody sees.
+- **The Supabase API moved to `api.uniklife.dev`, and the old hostname is
+  gone.** Supabase allows one custom hostname per project, so this was a
+  replace: `api.unikbiz.com` stopped resolving the moment the switch landed,
+  which took the deployed web app and every built APK with it.
+
+  Updated and redeployed: `.env.local`, `mobile/.env`, and the CSP
+  `connect-src` in `next.config.ts` — where the project default
+  `tbajavepfxxgncnfunvz.supabase.co` is kept alongside the custom domain on
+  purpose, because it is the one host Supabase always serves and therefore
+  the fallback if a custom domain is ever moved again. Web deployed and
+  verified: `app.uniklife.com` serves 200 and its HTML now names
+  `api.uniklife.dev` only.
+
+  **Gradle shipped a stale JS bundle and nearly hid it.** APK 204 built
+  clean, reported success, and still contained `api.unikbiz.com` — Gradle does
+  not track `.env` as an input to the bundle task, so it skipped re-bundling
+  and reused the previous one. Nothing in the build output said so; the only
+  way to catch it is to read the host out of the APK itself. Clearing
+  `app/build/generated/assets/react` forces the re-bundle. **Check the binary,
+  not the build log, after any env change.**
+
+  Release **1.4.0 (204)** on R2, verified byte-for-byte, with
+  `api.uniklife.dev` confirmed inside `assets/index.android.bundle`.
+- **Media now serves from `storage.uniklife.dev`.** Attached as an R2 custom
+  domain on the `unikbiz-media` bucket, waited for SSL and ownership to reach
+  active, then moved the setting and the five stored URLs together.
+
+  `storage.unikbiz.com` was deliberately LEFT attached to the same bucket.
+  Both hostnames serve the same objects, so anything still holding an old URL
+  — a cached page, the APK in someone hand, a link in a delivered email —
+  keeps working. Nothing is minted on it any more. Detach it only once you are
+  sure nothing references it.
+
+  Verified after: zero `storage.unikbiz.com` URLs left in any text column, and
+  all five migrated images fetched 200 from the new host — avatar, business
+  logo, post media, event cover, course cover. The preconnect hint in
+  `layout.tsx` moved with them.
+- **CSP now permits `https://*.uniklife.dev`**, ahead of the media domain
+  move. The allowlist has to include the new host BEFORE
+  `storage_settings.r2_public_base_url` points at it, or the first upload
+  after the switch is blocked by the browser with a console error and nothing
+  to suggest the cause is a header. Harmless while unused.
+- **Tracker habit boards: two of them were broken at their own defaults.**
+
+  **Water.** Eight fixed 38pt dots plus seven 8pt gaps is 360pt. A card on a
+  320pt screen has about 244pt of inner width, so the standard eight-glass
+  goal wrapped onto two rows — the board looked broken at exactly the target
+  it ships with. The dots flex now, so the row fits any width and any goal,
+  and past ten glasses it falls back to a bar with add/remove chips rather
+  than rendering dots thinner than a fingertip. The progress bar that used to
+  sit above the dots is gone: two readouts of one number is not more
+  information, it is more to parse.
+
+  **Reading.** The segment bar drew one segment per page. At the 10-page
+  default that looked deliberate; at a 40-page target it is forty flex
+  children a few pixels wide, so the board silently got worse the more
+  ambitious the member was. It is ten segments now — deciles of progress —
+  so it looks the same whatever the target is and each stays a real touch
+  target.
+
+  Writing tests for those deciles caught a third bug: `Math.round` filled all
+  ten segments at **38 of 40 pages**, so the bar said finished while two pages
+  were still unread. A plain floor would have been worse in the other
+  direction — nothing lights for the first three pages of a forty-page
+  target, telling someone who just read that it did not count. The rounding is
+  asymmetric now: the tenth segment is reserved for genuinely complete, any
+  progress at all lights the first, everything between rounds up. Verified
+  across 10 cases.
+
+- **The type and shape scale is now actually adopted, not just defined.**
+  87 uses of `SPACE` / `RADIUS` / `TYPE` across the package, and the counts
+  that matter are all zero: **no `fontWeight: 800` or `900` anywhere** (21
+  style spans swept, display figures to 700 and everything else to 600 — at
+  13px the difference between 600 and 800 is not emphasis, it is mud), and
+  **no 2px borders left**. Radii are tokens except where the value is
+  genuinely half the width of a circle.
+- **Tracker: the shared skeleton is now actually used.** `ScreenHeader`,
+  `HeroCard` and `SectionLabel` already existed in `primitives.tsx`. Two of
+  four tabs used the header, one used the section label, and **`HeroCard` was
+  used by nothing at all** — every tab hand-rolled its own opening instead.
+  That is the literal mechanism behind "three tabs feel like three apps": the
+  shared components were written and then not adopted.
+
+  All four tabs now open with the same three lines — eyebrow, title, sub —
+  and Today leads with the shared hero.
+
+  **A real cramping bug went with it.** Today's hero put a 68pt mascot AND a
+  72pt ring on either side of the flexible text. On a 320pt screen that left
+  the headline about 70pt to live in, so a three-word sentence wrapped to four
+  lines. Two fixed visuals flanking flex text is the squeeze. There is one
+  visual now — the ring — the three stat chips that floated above the card
+  with nothing tying them to it moved into its meta row, and the mascot keeps
+  its place as the tab's signature in the header's right slot at 44pt, where
+  it has its own column and crowds nothing.
+
+  `MetaRow` wraps and lets each cell shrink, because three stats and a long
+  label used to push the last one off the card at 320pt.
+
+- **`CheckOrb` is `DoneButton`.** The name described a round tick it stopped
+  being long ago — it has been a full-width bar for as long as anyone can
+  remember. It also says **"Completed · undo"** now rather than just inverting
+  to green: a filled bar reads as a status and gave no hint that pressing it
+  again was allowed. Uppercase 800 became sentence case at 600; shouting was
+  doing work that colour and position already do.
+
+- **One entrance animation instead of four.** There were four stagger recipes
+  across five files — `i * 24` capped at 200 over 220ms, `i * 30` capped at 150
+  over 240ms, `index * 40` capped at 160 over 260ms, and a bare 300ms fade.
+  Nobody sees a 20ms difference in isolation, but moving between tabs you feel
+  that the app is not one thing, and the longest made the last card in a list
+  arrive a quarter-second after the first, which reads as jank rather than
+  polish. `useEnter()` is the single recipe, capped at the 120ms the plan sets,
+  and it returns `undefined` under reduced motion — so every caller gets the
+  accessibility behaviour without having to remember it. Two now-dead
+  `useReducedMotion` calls went with it.
+- **Tracker (Expo): one ruler for all four tabs.** The brief was that it is
+  cramped, misaligned and unstructured. The cause is named in the app's own
+  audit — "800/900 everywhere, 12-32px mix", "gaps 10-22 mix", "radius 24,
+  3-5px bottom border". Four tabs each invented their own numbers, so nothing
+  lined up with anything else even where no single view was wrong.
+
+  `SPACE`, `RADIUS` and `TYPE` now define that ruler in `primitives.tsx`, and
+  the shared stylesheet is rebuilt on it: hairline borders and a 1px shadow
+  instead of a 2px outline with a 4px base, one 12/14/18 radius scale instead
+  of 8/10/12/13/14/16/20/22/24/36, and a type scale where weight is carried
+  by size and colour rather than by 800 on every element.
+
+  **The press model changed with it.** `ChunkyPress` sank the button into a
+  solid darker base — the Duolingo 3D block. It now dips 2% and springs back.
+  Same immediacy, no toy edge, and it stops reserving `depth` pixels of border
+  on every button, which is part of why buttons sat unevenly beside anything
+  that was not one. `depth` still works for a caller that wants it; it just
+  defaults to 0. Nineteen hard-coded thick borders across five files went the
+  same way. The mascot's mouth is the one `borderBottomWidth` left, and it is
+  a mouth.
+
+  `s.rowText` (`flex: 1, minWidth: 0`) is the direct fix for the squeeze: a
+  long habit title or member name with no `minWidth: 0` refuses to shrink and
+  pushes whatever sits beside it off the right edge.
+
+### Fixed
+- **A colour helper silently returned an opaque fill where a tint was asked
+  for.** `shade()` and `tint()` matched `^#?([0-9a-f]{6})$` and returned the
+  input untouched otherwise — correct for a named or `rgb()` colour, wrong for
+  `#fff`, where `tint("#fff", 0.2)` handed back an opaque `#fff`. A wash meant
+  to sit behind an icon would have covered it, with no error and nothing in the
+  tree pointing at the colour. No token in the app is short-form today, so it
+  was latent rather than live. Both now normalise 3-digit hex first; verified
+  against 8 cases including named colours and `rgb()`, which must still pass
+  through untouched.
+
+- **`docs/tracker-ux-redesign.md` said "approved for build" for a plan that had
+  been built and then reversed.** The note at the top of `primitives.tsx`
+  records the rollback — the hairline/timeline direction "read as a form" — but
+  the plan document never learned of it, so it reads as pending work. I started
+  implementing it before finding that note, and got as far as re-tinting the
+  game palette toward the brand before reverting: the same file states that
+  those colours are deliberately off-theme, because "a streak is fire-orange and
+  XP is gold on every phone in the world". The palette is byte-identical to
+  before. The document now carries the reversal at the top so the next person
+  does not repeat it.
+- **The affiliate partner portal, redesigned around what a partner opens it
+  for.** Three things were wrong and only one of them was cosmetic.
+
+  **A single offer looked like a rendering fault.** The offer grid was a
+  fixed `sm:grid-cols-2 xl:grid-cols-3`, which is right for six offers and
+  wrong for one: the platform's only live offer rendered as a tall narrow
+  column against roughly 70% empty page, with its own buttons breaking
+  mid-label — "Payment / link", "Swipe / copy" — because the track was about
+  330px wide. The column count now comes from the offer count, and a lone
+  offer switches the card to a horizontal layout: details on the left, the
+  link and share actions in a 360px column on the right. Below `lg` it falls
+  back to exactly the previous vertical card, because the split only earns
+  its keep when there is room for both columns. The four action labels also
+  carry `whitespace-nowrap` now, so they cannot break mid-word at any width.
+
+  **Five equal money tiles buried the one number that matters.** "Available
+  now" was the first of five same-sized cells, competing with four figures
+  that can wait. It is now a hero block with the request button inside it —
+  the number and the action on it in one place — and Pending / In a payout /
+  Paid to you sit beside it, quieter. That also removed a duplicate: the
+  request button existed both here and in the Payouts tab, which is the same
+  primary money action rendered twice, two places to keep in step and one of
+  them silently wrong the first time they drift. The header card sits above
+  the tabs, so the hero button is on screen whichever tab is open.
+
+  **The portal never answered "are my links working?"** It showed money and
+  clicks as unrelated numbers, so a partner could see 400 opens and ₹0 and
+  not know whether that was bad luck, the wrong audience or a broken link.
+  A performance strip now carries link opens, sales, conversion rate and
+  earnings per open — the two ratios are what the affiliate literature
+  treats as the numbers a partner actually steers on
+  (`AFFILIATE_MARKET_RESEARCH.md` §7), and both are derived from data the
+  screen already loads, so there is no extra read. The whole strip stays
+  hidden until the stats call lands rather than rendering zeroes, because a
+  `0` that really means "we could not ask" tells a partner their links are
+  dead when they are not. When there are opens but no sales yet, that is
+  said in a sentence instead of left to be inferred from four zeroes.
+- `twitterHandle` defaults to empty instead of `@unikbiz`. `twitter:site` is an
+  attribution claim — it tells X which account a shared card belongs to — and
+  the old-brand handle may not be ours after the rename. Pointing cards at
+  someone else's account is worse than omitting the tag, which X ignores
+  harmlessly. Verified: `twitter:site` is no longer emitted, while
+  `twitter:card`, `twitter:title` and `twitter:image` still are.
+- **`app.uniklife.com` is the address the platform publishes under.** It was
+  `lms.uniklife.com`. Checked first, before changing a line: `app.uniklife.com`
+  already resolves to the same Cloudflare addresses, returns 200 on `/` and
+  `/login`, and already serves `/.well-known/assetlinks.json` — so it is
+  attached to the same Pages project and the switch could be made without a
+  window where share links pointed at nothing.
+
+  Changed: `SITE_ORIGIN` (which every share, invite and referral link is built
+  from), the `metadataBase` and `llms.txt` fallbacks, the "Open app" button in
+  outbound notifications, the website named in both copies of the legal
+  content, the mobile share-link / affiliate / referral / video-reel origin
+  fallbacks, the WebView base URL in the lesson player, the mobile geocoder's
+  User-Agent, and `system_settings.seo.siteUrl` on the live database — the last
+  being what actually drives canonicals, the sitemap and OG URLs.
+
+  Verified on the running site: `<link rel="canonical">`, `og:url`,
+  `Host:` and `Sitemap:` in `robots.txt`, every `<loc>` in the sitemap index,
+  the Organization and WebSite JSON-LD `@id`s, and the About page's "Website"
+  fact all now read `app.uniklife.com`.
+
+  **`lms.uniklife.com` and `unikbiz.com` still work and still open in the
+  app** — they are inbound-only now. Nothing new is ever minted on them, but
+  every link already shared in a chat, an email or a delivered notification
+  carries one of them, and dropping them would send those to the browser
+  instead, silently. The `WEB_HOSTS` pattern in `+native-intent.ts` matches any
+  subdomain of either domain, so it needed no change; the Android intent filter
+  and the iOS `associatedDomains` name hosts one at a time, and those did.
+
+- **Deep links updated in both places, not just one.** `app.uniklife.com` was
+  added to `associatedDomains` and the `intentFilters` in `mobile/app.json`
+  **and** to the `autoVerify` intent filter in
+  `mobile/android/app/src/main/AndroidManifest.xml`. This is a bare workflow —
+  `app.json` only reaches the manifest through a prebuild, so editing it alone
+  would have left Android App Links unverified for the new host and every
+  shared link opening in a browser.
+
+  > Note for whoever builds: `mobile/android/` is gitignored, so the manifest
+  > edit exists only on this machine. `app.json` is the tracked source of
+  > truth and a prebuild regenerates the manifest from it, so a clean checkout
+  > still gets the host — but a build from this working copy is relying on the
+  > local file.
+
+- `https://*.uniklife.com` added to the CSP `connect-src`, so anything
+  first-party that later moves onto the new domain is not blocked.
+
+- Edge functions: the `APP_URL` fallback used to build links inside outbound
+  email (`_shared/comm-context.ts`), the public `website` field in
+  `api-gateway`, and the `HTTP-Referer` the AI gateway sends upstream all moved
+  off the old origin. **Deployed.**
+- **Every address a member can see is now `info@uniklife.com`.** 36 references
+  across 15 files: both copies of the legal content (privacy, terms, refunds,
+  cookie, grievance officer, account deletion — web and mobile), the support
+  email in `mobile-config` on both sides, `seo.orgEmail` and the contact page,
+  the `mailto:` links on business slots, course access and the security screen,
+  the admin email-studio placeholder, the support address interpolated into
+  outbound email templates (`comm-context`), and the VAPID contact on web push.
+
+  **Three addresses were deliberately left as `@unikbiz.com`,** because they
+  are not branding:
+
+  - `noreply@unikbiz.com` / `no-reply@unikbiz.com` in `auth-otp` are the
+    **From:** on sign-in codes. A From: address only delivers from a domain
+    verified with the sending provider (SPF + DKIM). `uniklife.com` is not
+    confirmed verified in MailerSend, and switching the sender before it is
+    means every OTP email silently stops arriving and nobody can sign in. Both
+    already read an env var first, so this flips with configuration once the
+    domain is verified — no code change needed.
+  - `unikbizpro@gmail.com` is `BOOTSTRAP_OWNER_EMAIL` (and the same fallback in
+    the edge functions' `_shared/staff.ts`). It is an auth identity, not a
+    contact: it decides which signed-in account holds Platform Owner. Pointing
+    it at an address with no Supabase auth user behind it locks the admin
+    console. Also overridable by env (`PLATFORM_ADMINS`).
+- **New brand mark and wordmark, everywhere.** Generated from the three supplied
+  files by `scripts/build-brand-assets.mjs`, so every size comes from one source
+  and they cannot drift.
+
+  The two wordmarks arrived matted onto magenta: the alpha channel was already
+  correct, but the RGB underneath was magenta, which left ~15,600
+  semi-transparent magenta pixels around the lettering in each. That is a pink
+  halo on any background that is not magenta. Un-matted with
+  `C = (observed - M(1-a)) / a`, which brought the residue to **zero** in both.
+  The mark itself was matted on black, not magenta, so it is used untouched —
+  un-matting it against magenta would have corrupted the glow around the gold
+  ring, which I did once and reverted.
+
+  Two rules that reject store uploads, both checked afterwards rather than
+  assumed: the **iOS icon has no alpha channel** (PNG colour type 2 — Apple
+  refuses one that does), and the **Android adaptive foreground sits inside the
+  66% safe zone**. At the first size the marks outer glow reached 394px from
+  centre against a 338px safe radius, so a circular launcher mask would have
+  clipped it; at 524px it reaches 333px and nothing is cropped.
+
+  Replaced in **32 places**, including three that are easy to miss:
+  `src/app/icon.png` and `src/app/apple-icon.png` are Nexts file convention and
+  **override** the same names in `public/`, so the browser tab would have kept
+  the old mark however many other files changed; the ten-icon PWA set under
+  `public/icons/`; and the native `res/mipmap-*` and `res/drawable-*` resources,
+  which the bare workflow ships directly — `app.json` only feeds `prebuild`,
+  which this project does not run, so changing the Expo config alone leaves the
+  phone showing the old icon. `favicon.ico` was rebuilt as a PNG-in-ICO, since
+  browsers still request it by convention.
+
+  The login story panel showed a **stock `BookOpen` glyph** beside "Uniklife"
+  rather than the mark. It now uses the bundled artwork — bundled rather than
+  the R2 copy, because that panel renders before a session exists and a logo
+  waiting on a network request shows an empty box on a cold load.
+
+- **Brand assets are served from R2.** `scripts/publish-brand-assets.mjs`
+  uploads the mark, both wordmarks, the OG card and the three store graphics to
+  `storage.unikbiz.com/brand/<date>/…` and points `system_settings.branding` at
+  them, so the runtime logo can be changed by upload rather than deploy. Keys
+  carry the date and are served `immutable`, so a replacement is never masked by
+  a stale cache.
+
+  **App icons deliberately stay in the repo.** A launcher icon is compiled into
+  the binary — Android reads it from `res/mipmap-*` at install time, iOS from
+  the asset catalog — so an icon fetched from R2 would simply be missing on a
+  phone that is offline at first launch. Same for the splash image and the
+  favicon. One generator writes both sets so they cannot diverge.
+- **The app is `com.uniklife.app`, not `com.unikbiz.app`.** Done now because a
+  package name is **permanent once published** — this was the last moment it
+  could change without abandoning a store listing. The URL scheme moved with it,
+  `unikbiz://` → `uniklife://`.
+
+  Touched everything that carries the identity, not just `app.json`: the native
+  `namespace` and `applicationId`, the Kotlin `package` declarations and the
+  directories holding them (`java/com/unikbiz/app` → `java/com/uniklife/app`),
+  the manifests scheme, the OAuth redirect, and `package_name` in
+  `public/.well-known/assetlinks.json`. Verified with a **clean** Gradle build,
+  since a half-done package rename fails at compile time rather than quietly.
+
+  **A live bug surfaced while checking the scheme.** Supabases redirect allow
+  list held `https://unikbiz.com/**` and `unikbiz://*` and had **no entry for
+  `lms.uniklife.com` at all** — and the login screen builds its Google redirect
+  from the current origin. So **Google sign-in was broken on the new domain**
+  from the moment it became the published address: Supabase rejected the
+  callback and the member landed back on the login screen with no explanation.
+  The allow list and `site_url` now point at `lms.uniklife.com`, with both the
+  old hosts and **both** URL schemes kept so nothing breaks mid-transition.
+
+  **Existing APK users are not carried across.** `com.uniklife.app` is a
+  different app to Android: it installs alongside the old one instead of
+  updating it, and the in-app updater compares `versionCode` within one package,
+  so a device holding `com.unikbiz.app` will never be offered this build. This
+  APK was therefore **not published to the R2 update channel** — doing so would
+  hand every current user a duplicate app. The changed signing key (§1.1 of the
+  submission doc) forces a reinstall anyway, so both should land in one release
+  with one "please reinstall" message.
+
+  `assetlinks.json` still carries the **debug** keys fingerprint. It has to be
+  replaced when the release keystore is created, or App Links stop verifying and
+  shared links open in a browser instead of the app.
+
+- **The login panel was mostly words.** Before the first field it carried an
+  eyebrow ("YOUR MEMBER SPACE"), a heading, and a full sentence of sub-copy;
+  after the Google button it carried a helper line, two lines of prose about
+  the invite policy, a trust badge, and a four-link footer. Seven blocks of
+  text around one email field and one password field. Simplified:
+
+  - The **"YOUR MEMBER SPACE"** eyebrow is gone. The left panel already says
+    where you are, and the dot-plus-tracking-uppercase treatment was the
+    loudest thing above the fold on that side.
+  - The sub-heading is **"Sign in to continue."** instead of "Continue to your
+    courses, live sessions and community." — the left panel lists what is
+    inside; the right panel does not need to list it again.
+  - The invite notice is one line — **"Invite only — sign in with the email you
+    were added with."** — rather than two sentences. The policy still has to be
+    stated, because somebody who cannot get in needs to know why, but it does
+    not need a paragraph.
+  - **"Encrypted · Your learning community"** is removed. It claimed nothing
+    the padlock in the address bar does not.
+  - The Google helper is **"For accounts registered with Google"**.
+  - The footer is quieter: 11px everywhere instead of growing on desktop,
+    `--ink-4` instead of `--ink-3`, normal weight instead of medium, and the
+    separator dot dropped. Same links, same copyright — it is the least
+    important row on the page and read like the busiest.
+
+  Nothing was removed from the form itself: both sign-in modes, remember-email,
+  forgot-password and Google all behave exactly as before. Dead CSS for the
+  removed elements (`.member` and its three breakpoint overrides,
+  `.ub-login-trust`) was deleted rather than left orphaned.
+
+  Verified against the rendered page on the dev server: all five removed
+  strings return zero matches, the new copy is present, and the footer appears
+  once in the DOM (the second match is the RSC flight payload). Build and type
+  check clean.
+
+- Remaining user-visible **"Unikbiz"** product-name strings are now
+  **"Uniklife"**: the admin "Official" owner label, the community-creation
+  notice members read, the LMS AI prompts (which were teaching the model the
+  old name, so generated course copy carried it), the media-viewer download
+  filename and five CSV export filenames.
+
+  Everything else matching `unikbiz` was left alone deliberately, because it is
+  infrastructure identity rather than branding and changing it breaks
+  production: `unikbiz.com` is still the origin `lms.uniklife.com` proxies to,
+  `com.unikbiz.app` is the published Play Store package, `unikbiz://` is the
+  OAuth redirect scheme registered with Google, `support@unikbiz.com` is a real
+  mailbox, and `unikbiz` is the deployed Worker's name. The two surviving
+  *prose* mentions — the About page's "sometimes written as Unik Biz" and
+  `seo.ts`'s `alternateName` — are the deliberate search-disambiguation
+  wording that page exists for.
+
+- The SEO fallbacks no longer hardcode the old domain. `defaultSeoSettings()`
+  and `buildMetadata()` fell back to `https://unikbiz.com` when the
+  `system_settings.seo` read failed; both now use `SITE_ORIGIN`
+  (`lms.uniklife.com`), so a transient settings failure can no longer emit
+  canonicals, OG URLs and a sitemap host pointing at the old address. The live
+  setting itself was already correct.
+
+- The About page's "Website" fact is derived from `SITE_ORIGIN` instead of the
+  literal `unikbiz.com`, so it cannot go stale the next time the address moves.
+
+### Added
+- **Seven programme questions added to the FAQ**, researched from
+  venukalyan.com and its individual programme pages rather than paraphrased
+  from the About copy: who runs Uniklife, what the three live programmes are,
+  what actually happens at B.O.S.S and at Ultimate Business Mastery, the
+  online option, how the programmes map to a member level, and what they cost.
+
+  The detail is sourced: B.O.S.S is a full day 9:30am–5pm, usually KLN
+  Auditorium in Lakdikapul with dates in Tirupathi, Guntur and Vijayawada,
+  covering the seven-step framework, the “4C” obstacles, the seven departments,
+  automation, lead generation and cash flow. UBM is three days 9:30am–8:30pm
+  in Telugu in Hyderabad, structured foundations → team → culture and systems.
+  The online option is three live hours on Zoom.
+
+  **The cost question answers without a number**, which is the point: fees
+  vary by programme, city and seat type, so the answer sends people to the
+  page for their date and to info@uniklife.com. The programme pages do carry
+  figures — B.O.S.S lists a standard and a promotional price, the online
+  workshop another — and none of them are reproduced here, because a number
+  copied onto a static FAQ is the one that goes stale and has to be argued
+  about. Verified: no fee appears on /faq.
+
+  Added to **both** copies of the legal content, web and mobile, since the app
+  renders the same FAQ.
+- **Office details and a map on /contact.** Corrected to the address supplied
+  directly: C 2nd Floor, KNR Corporate Office Building, Care Hospital Back
+  Side, 6-3-597/1, Anand Nagar Colony Rd, Venkata Ramana Colony, Naveen Nagar,
+  Banjara Hills, Hyderabad 500004. +91 97044 47777, Mon–Sat 10am–6pm IST.
+
+  **The embed uses coordinates, not the address.** Resolving the supplied
+  Maps short link gives the real listing — "Unik Life" at 17.4112804,
+  78.45266 — and a text query containing "Care Hospital Back Side" can land a
+  pin on the hospital rather than the office behind it. Two new settings
+  fields carry it: `orgMapUrl` (the canonical share link, used for "Open in
+  Google Maps") and `orgGeo`. The address remains the fallback when no
+  coordinates are set.
+
+  `orgGeo` also feeds `GeoCoordinates` into the Organization schema, which is
+  what a local knowledge panel reads. It is spread in rather than set
+  unconditionally — an empty or malformed `geo` is worse than none, because a
+  validator flags it and the panel drops the whole block rather than the one
+  bad field.
+
+  Written into `system_settings.seo` rather than into the page, because the
+  contact page and the Organization JSON-LD both already read from there —
+  the file says so in its own header, and a second hand-maintained copy of an
+  address is how the two end up disagreeing. The embedded map is built from
+  the same `address` string for the same reason, renders only when an address
+  exists, and loads lazily so a 300px iframe is not part of first paint on a
+  page most people open for the email address. `frame-src` was widened to
+  allow the Maps embed first; without that the frame is blocked with a console
+  error and nothing pointing at the header.
+
+- **Venu Kalyan and the programmes on /about**, sourced from venukalyan.com:
+  the awards (WASME Best Leading Business Coach for AP & TG, Telangana Best
+  Emerging Life Coach 2019, AP Social Media Star 2019) and the three live
+  formats — B.O.S.S, Ultimate Business Mastery, and the three-hour online
+  workshop.
+
+  **No prices, deliberately**, and the reason is recorded next to the list:
+  fees move per cohort and per city, and a figure on a static page is a
+  promise the sales conversation then has to walk back. Verified none is
+  rendered on any public page.
+
+  **MSGB, SIP and VKM were left out.** They exist as member levels in
+  `src/lib/uniklife.ts`, but no public source states what the initials stand
+  for or what the programme involves, so the page does not guess — with a note
+  saying to add them once there is something to cite.
+- **`docs/PLAY_DATA_SAFETY.md`** — the Play Data Safety form answered in full,
+  with the evidence for every line read out of the code and the live database
+  rather than recalled. It is a legal declaration that Google enforces with
+  suspension rather than a warning, so each answer names what it was checked
+  against.
+
+  **It corrected two wrong answers in the earlier sketch.** Location was
+  written down as “approximate, only when the member uses near me”. Both
+  halves were wrong: the app requests `Accuracy.Balanced` (~100 m), finer than
+  the 3 km² threshold Play uses for “approximate”, so it is **Precise** — and
+  the “near me” case is the one that is NOT collected, because the directory
+  holds the position in component state and never transmits it. The surface
+  that does collect is the business location picker, which saves coordinates
+  to the business record and the sketch never mentioned.
+
+  Also settled, each from the schema: **Payment info is not collected** —
+  Razorpay takes the card on its own page and `payments` holds only amount,
+  status, method and a gateway reference, so purchase history is the only
+  financial type. **Nothing is shared** — Supabase, R2, Razorpay and MailerSend
+  are processors, not third parties. **No crash or analytics SDK exists**, so
+  diagnostics must not be declared.
+
+  The account-creation answer is the one judgement call, and it is argued
+  rather than assumed: `public_signup_enabled` is false today, but the
+  capability ships in the binary behind a single admin toggle, so the methods
+  are declared. Under-declaring and then enabling signup would make the
+  declaration false with nobody touching the form.
+
+  Verified live: the delete-account URL returns **200 while signed out** and
+  meets all three of Google’s stated requirements for that page.
+- **Play submission prepared as far as it can go without the signing key.**
+  `npm run build:aab` and `npm run submit:android` added, and
+  `docs/RELEASE_SIGNING.md` now carries the bundle and submit steps, the
+  service-account setup, and why `eas.json` targets the internal track.
+
+  `google-play-service-account.json` is gitignored ahead of arriving. It is a
+  credential that can publish to the live listing, and the moment to stop it
+  being committed is before it exists, not after.
+
+  **`eas submit --platform android` cannot run yet**, and the blocking reason
+  is not the missing service account — it is that every APK built so far is
+  signed with React Native’s public debug keystore, which Play rejects at
+  upload. Generating the upload key was refused here as a secret-store write,
+  which is the right call for a credential: it needs a password a human
+  chooses and backs up, and losing it means never updating the app again
+  without Play’s key-reset process.
+- **Over-the-air updates. A JS fix now ships in seconds, not a 154 MB APK.**
+  `expo-updates` installed and wired to EAS Update. Almost every change in
+  this repo is the JavaScript bundle, not the native shell — the tracker
+  redesign, the banner ratios, the duplicate habit card would all have gone
+  out this way instead of costing a rebuild and a hand sideload each.
+
+  **`runtimeVersion` is the safety latch** (currently `1.4.0`, in the native
+  manifest and `app.json`). A bundle is only served to a shell advertising the
+  same string, so an update can never land on a binary missing the native code
+  it needs. **Bump it whenever native changes.** It is a literal, not a
+  `policy`, because a policy is computed by `expo prebuild` — and prebuild
+  regenerates `android/`, discarding the hand-written `versionCode` and the
+  App Link hosts.
+
+  `lib/ota.ts` checks on launch AND on return to foreground. The second one is
+  the point: the stock behaviour only applies on a cold start, and on a phone
+  that is never really closed that can be days — the fix ships and the member
+  never sees it. Failures are silent by design. The prompt is a bar rather
+  than the modal the APK flow gets, because the bundle is already downloaded
+  and a restart is the whole action; it is suppressed while the APK sheet is
+  open, since two update prompts a member cannot tell apart is worse than one.
+
+  `npm run ota -- "message"` publishes. `docs/OTA_UPDATES.md` covers what can
+  and cannot go over the air, rollback, and why both stores permit it.
+
+  **The catch, once:** OTA cannot bootstrap itself. Every install at 1.4.0
+  (204) or earlier has no updates client and will never receive one. Those
+  devices need **1.4.1 (205)** — the first build carrying it — after which
+  they stop needing APKs for anything that is not native.
+
+  Verified in the binary: the OTA client is packaged, and the bundle carries
+  the current Today screen rather than a cached one (checked by string, after
+  an edit landed mid-build).
+- **`scripts/switch-storage-domain.mjs`** — moves the public media domain and
+  takes the already-stored URLs with it. Not run: `storage.uniklife.dev` is
+  not serving yet.
+
+  Changing `storage_settings.r2_public_base_url` in admin takes two seconds
+  and is only half the job. The URLs already written into `profiles.avatar_url`,
+  `post_media.url`, `businesses.logo_url` and the rest are absolute and stored,
+  so they keep pointing at the old host forever — change the setting alone and
+  new uploads work, every existing image 404s, and nothing says why.
+
+  The preflight is the real content: before touching a row it finds a genuine
+  media key on the old host and asks the NEW host for the same object. A base
+  URL that does not resolve — an R2 custom domain nobody attached — would
+  otherwise be written into every media URL at once. Dry run by default.
+  Confirmed working: it refused the `storage.uniklife.dev` switch and named
+  the reason.
+- **Releases 1.3.1 (200) and 1.3.2 (201) built and uploaded to R2 — neither
+  released.** 200 carries the dead-end update button described under *Fixed*;
+  **1.3.2 (201) is the one to install**
+  (`https://storage.unikbiz.com/app/android/unikbiz-1.3.2-201.apk`). Original
+  note on 200 follows.
+
+- **Release 1.3.1 (200) built and uploaded to R2 — deliberately NOT released.**
+  `https://storage.unikbiz.com/app/android/unikbiz-1.3.1-200.apk`, 154 MB,
+  `com.uniklife.app`, targetSdk 36. Verified from the binary with `aapt`:
+  right package, right version, and **`REQUEST_INSTALL_PACKAGES` is absent**,
+  which confirms store blocker §1.2 is fixed in the artifact and not just in
+  the source.
+
+  `system_settings.app_update` was left on 199 on purpose. Publishing it
+  would tell every existing device an update is waiting, and because the
+  package was renamed to `com.uniklife.app` today, that update installs a
+  SECOND app beside the one they already have rather than replacing it —
+  into a fresh, signed-out install, with the old app still on the home
+  screen. The keystore fix still outstanding will force another reinstall
+  later, so releasing now asks people to reinstall twice. The build is on R2
+  to install and test by hand; one command releases it when the keystore
+  lands.
+
+  Version bumped from 1.3.0 (199) first, because **199 was already published**
+  — rebuilding it would have shipped different code under a version already
+  in the wild, and no device on 199 would ever have been offered it.
+
+- **`scripts/publish-apk.mjs --no-manifest`.** The script did upload and
+  release as one step, and its R2 prune deletes every other `.apk` under the
+  prefix — including the one the **live** manifest still points at. An
+  upload-only run would therefore have 404'd every device mid-update. The
+  flag skips the manifest write and the prune together, which is the only
+  combination that is safe. Confirmed after the upload: the new APK serves
+  206, the old 1.3.0 APK is still there, and the manifest still reads 199.
+- **Every public identifier now starts with `UNIK`** (migration `0239`,
+  **applied**).
+
+  - **Member code — new.** `profiles` had no human-readable identifier at all:
+    only the internal uuid, which nobody reads out on a call, and `handle`,
+    which members can change and so cannot be used to refer to an account.
+    Support had nothing stable to ask for. Format `UNIK-XXXXXX`, **random, not
+    sequential** — a sequential membership number publishes both the total
+    member count and each member's join order on every profile. Allocated by a
+    `before insert` trigger, with `ensure_member_code()` covering rows that
+    predate it, and backfilled (3 of 3 profiles, 3 distinct codes).
+  - **Referral code — reformatted.** Was `{HANDLE}-{4 hex}` with a fallback
+    prefix of `UB`, which is Unikbiz: neither form carried the brand and the
+    fallback carried the wrong one. Now `UNIK-{HANDLE}-{4}`, falling back to
+    `UNIK-{6}`. The handle stays in the middle deliberately — a referral code
+    gets read aloud and put on cards, and `UNIK-RAVIKUMAR-7F3A` tells the
+    recipient who sent them. The member code does the opposite on purpose;
+    they are different identifiers doing different jobs.
+  - Both draw from a transcription-safe alphabet with no `I`, `L`, `O`, `U`,
+    `0` or `1` — the classic mis-hearings for a code read out in
+    Telugu-English, and dropping the vowel means the random part cannot spell
+    a word.
+
+  **Shortened to 8 characters** (migration `0241`, applied). `UNIK-XXXXXX`
+  (11) and `UNIK-{HANDLE}-{4}` (up to 21) were both longer than anything
+  somebody wants to read down a phone or type off a card. Both are now
+  `UNIK` + 4, no separator — `UNIKGA6Z`, `UNIKJSGT`.
+
+  The length is a floor, not a fixed size. Four characters from the
+  30-symbol alphabet is 810,000 codes, and collisions bite long before a
+  space is full — by the birthday bound, random 4-character codes start
+  colliding regularly at a few thousand members. So the allocator tries 4
+  characters ten times and, only if every one is taken, moves to 5 (9
+  total), then 6 (10 total), up to 10. Codes stay short while short works,
+  each extra character is bought only when the previous length is genuinely
+  congested, and nobody is ever renumbered because the platform grew.
+
+  Proved rather than assumed: the widening loop was run against a saturated
+  space (all 30 single-character codes taken) and stepped up a character as
+  intended. At current scale the ladder would never fire on its own, so
+  testing it needed a smaller starting length — same loop, same logic.
+
+  **What this costs:** the referral code loses the handle.
+  `UNIK-RAVIKUMAR-7F3A` told the recipient who had sent it; `UNIKJSGT` does
+  not. That readability was a deliberate choice in 0239 and is traded for
+  length here. The sender is still named wherever the link is rendered — it
+  only affects a code read aloud with no surrounding context.
+
+  The four copies of the widen-on-collision rule that 0239 and 0240 left
+  scattered across two functions, a trigger and a backfill are now one:
+  `unik_alloc(table, column)`. Four copies of a rule is four chances to
+  drift.
+
+  **The one legacy code is gone too** (migration `0240`, applied).
+  0239 spared `UNIKBIZADM-3E3B` because a `referral_invites` row pointed at
+  it — the right default, wrong outcome here: the owner handle has since
+  become `uniklife`, so the single account most likely to appear in a demo
+  was quoting a dead brand. It is now `UNIK-UNIKLIFE-8VTM`.
+
+  Renamed rather than deleted, and only after scanning **every** text column
+  in `public` for the literal — which found a third holder 0239 did not know
+  about: `affiliate_partners.code`, alongside `referral_codes.code` and
+  `referral_invites.code`. Deleting on 0239 guard alone would have silently
+  detached the owner partner record from their referral identity. All three
+  move in one transaction, and the invite keeps its `signed_up` status and
+  100 reward. Written as a loop over any non-conforming code rather than a
+  hardcoded update, so it stays correct if re-run or if a legacy code returns
+  in a restored backup. Verified after: zero non-UNIK codes across
+  `referral_codes`, `referral_invites`, `affiliate_partners` and
+  `profiles.member_code`, and zero occurrences of the old string anywhere.
+
+  **Why now.** `referral_codes` held exactly one row on the live database and
+  `affiliate_conversions` was empty, so no shared link, printed card or pending
+  attribution breaks. Every additional member would have made this more
+  expensive. The one legacy code was left alone rather than reissued, because
+  it has a real `referral_invites` row against it and a live attribution
+  outranks a tidy prefix — the migration's delete is guarded on exactly that.
+
+  Surfaced in both apps as **Member ID**, placed above Email in web
+  Security & privacy and in mobile Settings → Account: it identifies an account
+  to support without exposing an email, and unlike `@handle` it never changes.
+
+- **AI programme planner in the affiliate admin** (`Plan with AI` tab). Describe
+  a goal — "more Telangana members onto the 90-day programme without cutting
+  margin" — and it drafts a complete programme: rate, recurring months, cookie
+  window, hold, per-sale cap, whether to gate on application, plus swipe copy.
+  It opens as an **unsaved, inactive** draft in the existing offer modal.
+
+  **The safety model is the point.** A language model asked about commission
+  will cheerfully propose 60%, so the split is one-directional: the model
+  proposes, `clampDraft()` in `src/lib/affiliate-ai.ts` forces every number
+  into an affordable band *in code, after the model has spoken*, and a human
+  saves. The clamp runs on the offline fallback too, so there is exactly one
+  place an unaffordable programme can be stopped and it is not the prompt. The
+  panel shows what was adjusted and why, so a rate that came back lower than
+  proposed is visibly a policy floor rather than a bug.
+
+  Verified against 9 adversarial drafts: an 80% course clamps to 50, a 40%
+  event to 20, a 40% cohort to 25, a flat fee four times the ticket price down
+  to 30% of it, lifetime recurring to 12 months, an uncapped payout to the
+  ₹10,000 platform default, and `NaN` to the floor.
+- **`docs/STORE_SUBMISSION.md` extended from 430 to 615 lines** with the Play
+  Console side it was missing. The existing document covered identity, assets,
+  listing copy, Data Safety and the four blockers well; what it did not cover
+  was everything Play asks for *between* uploading a bundle and being allowed
+  to publish. Added:
+
+  - **§7 Google Play Console — every question it asks.** The *App content*
+    page: ads, target audience, news, COVID, government, financial features,
+    health apps, the broad photo/video permission declaration, advertising ID,
+    data deletion. Each with the answer this repository's behaviour supports
+    and the reason. Two are not obvious — target audience must stay **18+**
+    (ticking 13–17 pulls the app into the Families policy), and
+    `READ_MEDIA_IMAGES`/`_VIDEO` may be droppable entirely, since
+    `expo-image-picker` already uses the system picker that those permissions
+    exist to avoid.
+  - **§8 Payments.** Worked out from the code rather than assumed: courses are
+    **free** in the app (`enrollInCourse()` has no price; access is gated by
+    member level), `mobile/lib/plans.ts` is dead — nothing imports it — and the
+    one real payment path is event tickets opening an external Razorpay link.
+    That matters because a ticket to a live event is explicitly exempt from
+    both Play Billing and Apple IAP, so the app is in much better shape here
+    than a "we sell things in-app" reading would suggest. The sharp edge is
+    `event.mode === "Online"`: a paid online-only event looks like digital
+    content to both reviewers, and the external link makes it an Apple 3.1.1
+    problem. Recommendation is to ship paid tickets for in-person events only.
+  - **§9 The timeline.** The 12-testers-for-14-consecutive-days closed-test
+    requirement for personal Play accounts, which gates production access and
+    is usually the difference between a launch in one week and one in four.
+  - **§10 After you publish.** The annual target-API deadline (miss it and you
+    cannot ship updates), Data Safety as a standing declaration, Android
+    vitals thresholds, staged rollout, keeping the reviewer account alive, and
+    re-pointing `assetlinks.json` at Play's signing key after enrolling in Play
+    App Signing.
+
+  Corrected while in there: the document recorded version **1.2.95 (198)**;
+  `build.gradle` now says **1.3.0 (199)**. Also flagged that `mobile/app.json`
+  still reads `1.2.91` / versionCode `192` and is *not* the number that ships —
+  the native project carries its own, and Play rejects a re-used versionCode.
+
+
+- **A real 404 page** (`src/app/not-found.tsx`). There was no `not-found.tsx`
+  anywhere in the tree, so every mistyped URL, expired share link and deleted
+  post fell through to Next's built-in page — unstyled, unbranded, with no way
+  back into the app. On a platform whose links get forwarded around WhatsApp,
+  that was the first page a fair number of visitors saw. Server-rendered with
+  no data fetching on purpose: a not-found page that needs the database is one
+  that can also 500.
+
+- **Error boundaries** (`src/app/error.tsx`, `src/app/global-error.tsx`). There
+  were none, so any exception thrown while rendering took out the route with
+  Next's production default — "Application error: a client-side exception has
+  occurred" and nothing more. Both new boundaries deliberately print the
+  `digest` and never `error.message`: a thrown Postgres or Supabase error
+  carries table names, column names and sometimes the offending value, and
+  these boundaries catch those as readily as a null dereference. The digest is
+  what support can match to a server log and reveals nothing on its own.
+  `global-error.tsx` styles itself inline, because the stylesheet it would
+  otherwise need may be exactly what failed.
+
+- **`public/og-default.png`** and `scripts/generate-og-image.mjs`.
+  `defaultSeoSettings().ogImage` has pointed at `/og-default.png` since the SEO
+  settings were introduced and the file never existed — so every Open Graph and
+  Twitter card the platform has ever emitted named a 404, and WhatsApp,
+  LinkedIn and X all rendered Uniklife links bare. `organizationJsonLd`'s
+  `image` pointed at the same missing file. The new 1200×630 card is built from
+  the brand assets already in `public/brand/`, on the real `--brand` navy
+  (`#14406e`) the app renders in.
+
+### Key files
+- `supabase/migrations/0239_unik_member_and_referral_ids.sql` (**applied**)
+- `supabase/migrations/0240_reissue_legacy_referral_codes.sql` (**applied**)
+- `supabase/migrations/0241_unik_codes_grow_on_demand.sql` (**applied**)
+- `knip.json` (new), `package.json`, `src/components/admin/data.ts`
+- `mobile/lib/app-update.ts`, `mobile/lib/mobile-config.ts`, `src/lib/mobile-config.ts`,
+  `mobile/components/update-sheet.tsx`
+- `docs/PLAY_DATA_SAFETY.md` (new), `docs/STORE_SUBMISSION.md`
+- `mobile/lib/ota.ts` (new), `mobile/components/app-gate.tsx`, `mobile/app.json`,
+  `mobile/eas.json`, `mobile/android/app/src/main/AndroidManifest.xml`,
+  `docs/OTA_UPDATES.md` (new)
+- `scripts/switch-storage-domain.mjs` (new), `src/app/layout.tsx`, `next.config.ts`
+- `lms-proxy/functions/[[path]].ts` (ORIGIN → uniklife.dev, Pages redeployed)
+- `src/lib/feed-promo.ts`, `mobile/lib/feed-promo.ts`,
+  `src/components/feed/promo-banner.tsx`, `mobile/components/promo-banner.tsx`,
+  `src/components/events/{event-card,event-detail}.tsx`,
+  `src/components/admin/event-manager.tsx`
+- `scripts/publish-apk.mjs`, `mobile/android/app/build.gradle` (1.4.0 / 204), `.env.local`, `mobile/.env`
+- `packages/tracker-ui-native/src/{primitives,widgets,mission,path-screen,
+  leaderboard-screen,habit-screen}.tsx`, `docs/tracker-ux-redesign.md`
+- `src/components/growth/growth-screen.tsx`
+- `src/lib/affiliate-ai.ts` (new), `src/components/admin/affiliate-planner.tsx` (new),
+  `src/components/admin/referrals-admin.tsx`
+- `src/lib/user-settings.ts`, `mobile/lib/user-settings.ts`,
+  `src/components/security/security-screen.tsx`, `mobile/app/settings.tsx`
+- `mobile/lib/app-update.ts`, `mobile/components/update-sheet.tsx`,
+  `mobile/app.json`, `mobile/android/app/src/main/AndroidManifest.xml`,
+  `mobile/android/app/build.gradle`, `docs/RELEASE_SIGNING.md` (new), `.gitignore`
+- `src/lib/site.ts` (`SITE_ORIGIN`), `mobile/app.json`,
+  `mobile/android/app/src/main/AndroidManifest.xml`, `mobile/app/+native-intent.ts`,
+  `mobile/lib/share-links.ts`, `mobile/lib/referrals.ts`, `mobile/lib/affiliates.ts`,
+  `src/app/(public)/about/page.tsx`, `src/app/(public)/contact/page.tsx`,
+  `src/app/(public)/delete-account/page.tsx`, `next.config.ts`,
+  `supabase/functions/_shared/comm-context.ts`, `supabase/functions/api-gateway/index.ts`,
+  `supabase/functions/ai-gateway/index.ts`
+- `system_settings.seo.siteUrl` on the live database (**applied**)
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts`,
+  `src/lib/mobile-config.ts`, `mobile/lib/mobile-config.ts`, `src/lib/seo.ts`,
+  `src/app/(public)/contact/page.tsx`, three component `mailto:` sites,
+  `supabase/functions/_shared/comm-context.ts`, `supabase/functions/_shared/webpush.ts`
+- `system_settings.mobile_app` on the live database (**applied**)
+- `docs/STORE_SUBMISSION.md`
+- `supabase/migrations/0238_views_are_not_write_surfaces.sql` (**applied**)
+- `supabase/functions/storage/index.ts` (**deployed**)
+- `src/app/not-found.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`
+- `scripts/generate-og-image.mjs`, `public/og-default.png`
+- `src/lib/seo.ts`, `src/lib/seo-metadata.ts`, `src/app/(public)/about/page.tsx`
+- `src/lib/lms-ai.ts`, `src/components/create/create-sheets.tsx`,
+  `src/components/admin/community-admin.tsx`, `src/components/media/media-viewer.tsx`,
+  and the five admin CSV-export call sites
+- `src/components/auth/login-card.tsx`,
+  `src/components/auth/learning-login-shell.tsx`,
+  `src/components/auth/learning-login-shell.module.css`,
+  `src/components/auth/auth-card.tsx` (`AuthFooter`, shared with the other auth
+  screens, so they get the lighter footer too), `src/app/globals.css`
+
+### Manual actions
+**Done in this session, no longer outstanding:**
+
+- ~~Push migration 0238.~~ **Applied.** `supabase migration list --linked`
+  confirmed 0238 was the only unapplied migration (0001–0237 all in sync), so
+  the push touched nothing else. Re-verified: the exact statement that
+  succeeded in the morning —
+  `set local role anon; update payment_gateways_public set name = name || '_pentest'`
+  — now fails with `42501: permission denied for view payment_gateways_public`,
+  while anon reads still return 1 gateway, 34 lesson cards and 1 persona.
+- ~~Redeploy the edge functions.~~ **Deployed:** `storage`, `ai-gateway`,
+  `api-gateway`, `comm-gateway`, `send-notification`. All five answer 401
+  rather than 500 on an unauthenticated POST, so they booted cleanly.
+- ~~Strip the self-updater and `REQUEST_INSTALL_PACKAGES` (store blocker
+  §1.2).~~ **Done** — see *Removed* above.
+- ~~`twitterHandle` still `@unikbiz`.~~ **Blanked.**
+
+**Still yours. Each of these was attempted or checked, not assumed:**
+
+- **Add `app.uniklife.com` to Supabase Auth → URL Configuration** (Site URL /
+  redirect allow list) and to the Google OAuth client's authorised origins and
+  redirect URIs. OAuth is validated against the host the request actually came
+  from, so until this is done Google sign-in on the new host fails. **This is
+  the one that bites today.**
+
+  Confirmed unreachable from here rather than assumed: there is no
+  `SUPABASE_ACCESS_TOKEN` in the environment and the CLI has no stored auth
+  token (`~/.supabase` holds only telemetry), so the Management API cannot be
+  called. `db query --linked` works through a different, database-only path.
+
+  > **Do not reach for `supabase config push`.** The command exists, but this
+  > project has never used `config.toml` to manage the hosted auth settings —
+  > it still carries the local-dev defaults (`site_url =
+  > "http://127.0.0.1:3000"`, `additional_redirect_urls =
+  > ["https://127.0.0.1:3000"]`). Pushing it would overwrite the live
+  > configuration with localhost and break sign-in for everyone. Dashboard only.
+
+- **Generate the upload keystore** — `docs/RELEASE_SIGNING.md` has the one
+  command and the properties file; the Gradle side is already wired and will
+  pick the key up automatically. Left to a human because it sets a password and
+  fixes an identity that, without Play App Signing, can never be changed.
+- **Create the reviewer account** (store blocker §1.3) — a real member account
+  at VKM level, enrolled in a course and a community, with the credentials in
+  both consoles. Needs a password chosen by someone who will keep it alive;
+  Apple re-uses it for every update review.
+- **The iOS project** (store blocker §1.4) — no `ios/` directory exists and it
+  cannot be built on Windows. Needs EAS and an Apple Developer account.
+- **No `apple-app-site-association` file** —
+  `/.well-known/apple-app-site-association` returns 404 on every host, so iOS
+  Universal Links have never worked whatever `associatedDomains` says. Needs
+  the Apple Team ID (`TEAMID.com.uniklife.app`), which does not exist until the
+  Apple Developer account does. Does not block today's Play release.
+- **Turn on leaked-password protection** in the Supabase dashboard
+  (Authentication → Policies). Outstanding since 2026-09-18; dashboard-only,
+  same Management-API limitation as above.
+- **After the first Play upload:** replace the debug-key SHA-256 in
+  `public/.well-known/assetlinks.json` with the fingerprint Play shows under
+  App signing, then redeploy the web app — otherwise App Links stop verifying
+  and every shared `app.uniklife.com` link opens in a browser.
+
+### Known, not fixed
+- 38 `function_search_path_mutable` advisor findings — re-confirmed not
+  exploitable (neither `anon` nor `authenticated` holds `CREATE` on `public`,
+  so there is nowhere to plant a shadowing object). Backlog.
+- 421 `multiple_permissive_policies` and 115 `unindexed_foreign_keys`
+  performance findings. Real, but each needs its own query-plan check; a blanket
+  index sweep would add write cost across the board for unmeasured gain.
+- The brand blue is `#14406e` in `globals.css` but `#1d4ed8` in the PWA icon
+  generator and `offline.html`. Cosmetic, but they should agree.
+- `lesson_cards` is flagged by the advisor as an RLS-bypassing view readable by
+  `anon`. That is 0236's deliberate design — the catalogue must show lesson
+  titles to signed-out visitors, which is safe precisely because the view
+  carries no `content_url`, `body_md` or `meta`. Turning on `security_invoker`
+  there would blank the curriculum for every locked lesson. Left as is.
+
+---
+
+## 2026-09-21 — Partner user sync: foundation, and a silent demotion bug fixed
+
+### Added
+- **`docs/STORE_SUBMISSION.md`** — what is needed to publish the app to the App
+  Store and Google Play: every icon and screenshot size for both stores, the
+  listing copy (name, subtitle, short and full description, keywords,
+  category), the Data Safety and privacy-label answers derived from the
+  permissions the app actually declares, and the required URLs (all five
+  verified reachable).
+
+  It opens with four blockers rather than the asset list, because three of them
+  stop a submission outright: release builds are signed with React Natives
+  **public debug keystore** (Play rejects it, and fixing it forces every current
+  user to reinstall once); the in-app APK updater and its
+  `REQUEST_INSTALL_PACKAGES` permission **breach Play policy**, so the store
+  build must not contain them; and the platform is **invitation-only**, so a
+  reviewer cannot sign up and both stores need a live demo account. There is
+  also no `ios/` project in the repo, so iOS has to go through EAS.
+
+  Two things were checked rather than asserted: `icon.png` has no alpha channel
+  (colour type 2) so it passes Apples validation as-is, and the contacts
+  permission traces to one feature — "save this business to your phone
+  contacts" calling `Contacts.presentFormAsync`, which hands off to the system
+  editor and never reads the address book. That distinction makes the Play
+  justification much easier and is worth stating in it.
+
+### Changed
+- **`lms.uniklife.com` is the platform address.** `system_settings.seo.siteUrl`
+  now points there, which is what most of the app reads — canonical URLs, the
+  sitemap, `metadataBase`, `llms.txt`, affiliate share links and the "Open app"
+  button in campaigns all follow from it. The hardcoded fallbacks beside those
+  reads were changed to match so the two can never disagree.
+
+  **`unikbiz.com` has not gone anywhere, and must not.** `lms.uniklife.com` is a
+  Cloudflare Pages reverse proxy whose origin *is* `unikbiz.com` — the old host
+  is what serves the new one. So this is a change of the address the platform
+  presents, not a migration off anything.
+
+  Deep links now claim **both** hosts, in `+native-intent.ts`, `app.json` and the
+  native `AndroidManifest.xml` (the bare workflow ships the native file, so the
+  Expo config alone would not have reached the APK). The old host stays claimed
+  permanently: every link already shared — in chats, in emails, in notification
+  payloads already delivered — carries `unikbiz.com`, and dropping it would send
+  those to the browser instead of the app, silently. Verified that
+  `/.well-known/assetlinks.json` serves from both hosts, so App Links
+  verification works on the new one.
+
+  **Share links are pinned to the published address, not the browsing one.** A
+  new `lib/site.ts` builds every shareable URL — posts, businesses, communities,
+  events, invites, affiliate links, the admin event public URL — from
+  `SITE_ORIGIN` instead of `window.location.origin`. Without that, a member who
+  reached the site on `unikbiz.com` would mint links on it and keep spreading an
+  address the platform no longer presents itself by. The app has one such source
+  already (`mobile/lib/share-links.ts`) and its production fallback moved too.
+
+  Three callers deliberately keep `window.location.origin`, because a third
+  party checks them against the host the request really came from: the Google
+  OAuth redirect (hardcoding a different host breaks sign-in outright), the
+  `origin` handed to embedded video players, and the auth-security origin check.
+
+  Verified live: `canonical`, `og:url`, `og:image` and `twitter:image` all
+  resolve to `lms.uniklife.com` on both the home page and a course page, with no
+  occurrence of the old host left in either.
+
+  Legal copy naming the platforms website was updated in both copies of
+  `legal-content.ts` — worth a read, since it is legal text.
+
+  **Email addresses were deliberately left alone.** `support.com` and
+  `hello.com` are mailboxes, not URLs; rewriting them to
+  `.uniklife.com` would have pointed support mail at an address nobody
+  reads.
+
+### Reverted
+- **The auth redesign is undone; sign-in is back to what it was.** The previous
+  shells are restored in full — `learning-login-shell` and its CSS module for
+  `/login`, and the map backdrop, experience panel and splash for the other auth
+  routes. `auth-card` has its desktop chrome rules back, and `auth-mark` (only
+  ever used by the replacement layout) is gone.
+
+  The invitation-only gate is **kept** — it is a separate piece of behaviour, not
+  part of the look.
+
+### Fixed
+- **The surface kill-switch never switched three of the five surfaces off.**
+  Communities was turned off on 2026-09-18 and has been on screen ever since,
+  on the website and in the app.
+
+  `resolve_user_access` builds its entitlement map by walking
+  `plan_entitlements` for the members plan, so a feature with no row there
+  never appeared in the response at all — and `surface.communities`,
+  `surface.products` and `surface.tracker` have none. Both clients read a
+  missing key as "visible unless the server said no" (`sectionOn`), which is
+  deliberate so a phone in a tunnel does not lose the app. The two behaviours
+  together meant `platform_features.global_enabled = false` changed nothing.
+
+  Confirmed against the live database before the fix: `surface.communities` was
+  `global_enabled = false`, and the resolver returned 22 entitlement keys with
+  that key absent from all of them. Migration **0237** returns every globally
+  disabled feature explicitly as `enabled: false`, whether or not a plan grants
+  it, applied last so it overrides the plan — a kill-switch a plan can outvote
+  is not a kill-switch. Verified afterwards: it now comes back
+  `{"enabled": false}` and resolves to hidden. Communities is gone from Explore
+  on both the website and the app, through the switch that was always meant to
+  do it rather than by deleting a card.
+
+- **The apps signup screen had no gate.** The sign-in link was hidden, but a
+  deep link, a notification payload or a restored navigation state landed
+  straight on the wizard, which the server would refuse only at the last step —
+  after the whole thing had been filled in. It now shows the same Invitation
+  only screen as the web, which is the enforcement point for that same reason.
+
+### Mobile
+- **Release 1.3.0 (199)** — the rebrand and the `com.uniklife.app` rename, built
+  and published to R2
+  (`storage.unikbiz.com/app/android/unikbiz-1.3.0-199.apk`, verified serving)
+  with the `app_update` manifest bumped, so devices below versionCode 195 are
+  offered it. Carries the district-first directory, sequential lesson unlock,
+  the invitation-only gate on the signup screen, and the surface kill-switch
+  fix. The native version lives in `mobile/android/app/build.gradle`, which is
+  gitignored, so the bump is not in the commit.
+
+### Changed
+- **The directory browses by district first, then by trade.** It was
+  category-only: thirteen industry tiles across the whole of India, with
+  location reduced to a word the search box happened to match. Members look for
+  suppliers *near them*, and this platform is already organised by district —
+  every member is auto-joined to their district community — so location now
+  comes first, which is also how the local directories people here already use
+  (JustDial, Sulekha) are built: city first, trade second.
+
+  District → category → listings, with a breadcrumb, on the website and in the
+  app. Both levels are in the URL on web (`?district=Guntur&category=retail`),
+  because "packaging suppliers in Guntur" is a thing people send each other.
+  Choosing a different district clears the trade beneath it rather than landing
+  on a combination with nothing in it, and there is an explicit "every district"
+  escape hatch for anyone who wants the old whole-country view.
+
+  **Counts are honest at both levels.** District tiles are derived from the
+  businesses themselves rather than from the 58-district catalog the communities
+  use, and the category counts are computed *within* the chosen district — so a
+  tile can never promise rows that opening it will not show. Search deliberately
+  cuts across the district: somebody typing a business name wants that business,
+  not "nothing in Guntur".
+
+  **It degrades rather than breaks while the data is thin.** There is one
+  business in the directory today and it has a city but no district; districts
+  arrive with the bulk import, which sets both. When no business carries a
+  district the step disappears entirely and the screen behaves exactly as it did
+  before, because a grid of empty district tiles would read as a broken
+  directory rather than an empty one.
+
+  **A listing with no district is browsed under its city.** That is not a
+  convenience for the demo: `businesses.district` is filled by the bulk importer
+  and the settings form, so a listing created any other way has a city and
+  nothing else — and district-only browsing would have made those listings
+  unreachable the moment the first business DID get a district, because they
+  would have belonged to no tile at all. It also means the step is visible now
+  rather than only after the import; the original "hide it until a district
+  exists" rule was too strict and simply showed nothing.
+
+  `district` also had to be threaded through to both clients — `Business` and
+  `DirectoryBusiness` carried `city` but not `district`, and neither mapper read
+  the column, so the value existed in Postgres and reached nothing.
+
+### Added
+- **Sequential unlock: finish a lesson to open the next.** A per-course option
+  in the Learning manager, **off by default** and off for every course that
+  already exists, so nothing changes until it is deliberately turned on. With it
+  on, a learner works through the course in order; free preview lessons are
+  never locked, and the first lesson is always open or nobody could start.
+
+  **It is enforced in the database, not in the clients.** `lessons` had
+  `using (true)` for SELECT, so every lesson row — including `content_url` and
+  `body_md` — was readable by anyone holding the anon key, enrolled or not, and
+  regardless of the member-level audience gate. A lock applied only in the app
+  and the website would have been decoration: the next lesson would still come
+  back from the API to anyone who asked for it directly. The read policy is
+  tightened, and `lesson_access_state()` is the single thing that decides — RLS,
+  the curriculum, the website and the app all ask it, so what the UI shows and
+  what the API allows cannot drift apart.
+
+  Proven on a real 34-lesson course: with the option on, **one** lesson row is
+  returned by the API; completing it returns exactly two. With it off, all 34,
+  as before.
+
+  A locked course still has to be legible, so the curriculum comes from
+  `course_curriculum()` — titles, order, duration, progress and which lesson is
+  holding things up, with **no content column** — and the clients merge content
+  in only for the lessons the database was willing to return. Without that, a
+  dripped course would appear to lose its later lessons rather than show them
+  locked, which is worse than no locking at all. A `lesson_cards` view keeps the
+  catalogue and poster reads working for anyone; it deliberately bypasses RLS,
+  which is safe only because it selects no content column.
+
+  Both clients refetch the course after completing a lesson that was holding
+  the next one back — otherwise the learner would finish a lesson and sit
+  looking at a locked one until they reloaded. Only on a sequential course: a
+  refetch after every lesson elsewhere would be a wasted round trip.
+
+  Date-based release (open section 2 in week 2, everything opens on 1 March) was
+  considered and deliberately left out. It is a separate feature with its own
+  timezone and cohort questions, and half-building it alongside would leave two
+  overlapping ways to lock a lesson.
+
+### Added
+- **Support, CRM and Reports are real.** All three have been in the admin nav
+  since the console was built and none had anything behind it:
+
+  - **Support** mapped over `TICKETS: Ticket[] = []`, so the table showed its
+    empty state permanently, above four KPIs whose values were the literal
+    strings `"0"` and `"—"` and a "Live chat" button that called
+    `toast("Opening live chat queue…")` and opened nothing.
+  - **CRM** rendered four pipeline columns mapping over `[]` beneath KPIs
+    hardcoded to `0` — two of them carrying `+8%` and `+2%` trend arrows, which
+    is fabricated movement on numbers nothing had ever measured.
+  - **Reports** offered seven report cards whose PDF / Excel / CSV buttons
+    called `toast("<name> exported (PDF)")` and wrote no file. A Platform Owner
+    clicking "Revenue report → PDF" got a green success message and nothing else.
+
+  This is the same defect already recorded here against Audit Logs (an Export
+  that toasted success over `AUDIT_LOG = []`) and against the original bulk
+  import (an "Import" that pushed rows into React state and saved nothing). The
+  permission registry already carried the full `support.*`, `crm.*` and
+  `reports.*` key sets, so the intent was always there — only the storage was
+  missing.
+
+  Migration **0233** adds `support_tickets`, `support_ticket_messages`,
+  `crm_leads` and `crm_lead_activities`, with RLS: a member sees and may reply
+  on their own tickets and never sees an internal note; leads are staff-only in
+  both directions. New tables are granted `ALL` to `anon`/`authenticated` by
+  default (the trap migration 0212 documents), so the grants were cut back to
+  match the policies — verified afterwards that anon is refused outright and a
+  signed-in non-staff member reads an empty set from both `crm_leads` and
+  another person's tickets.
+
+  Numbers that cannot be known say so. **Average first reply** is null until a
+  ticket has actually been replied to, **CSAT** until one has been rated, and
+  **win rate** until a lead has actually closed — all render "—". Printing "0m"
+  or "0%" would be the same invention in a new shape.
+
+  Reports export **CSV only, and say so on the button.** The old cards offered
+  three formats and delivered none; a real `.xlsx` needs a writer in the bundle
+  and a real PDF needs a layout per report, and shipping one of three while
+  labelling it as three would repeat the original problem. Each report is gated
+  on the permission for the *data* it contains rather than on `reports.view`
+  alone — otherwise someone allowed to see reports but not revenue would export
+  revenue and get an empty file from RLS, which reads as success.
+
+### Changed
+- **One auth design instead of two.** Sign-in and sign-up looked like different
+  products because they *were* different layouts, and neither was shared.
+  `LearningLoginShell` opened with `if (pathname !== "/login") return children`,
+  so **/login rendered its own shell** — a story panel, a four-scene photo
+  collage and its own stylesheet — and never saw the auth layout at all.
+  Everything else (/signup, /forgot, /otp) got the other one: a map backdrop, an
+  "experience panel" beside the form, a mobile map watermark and a ~170px
+  atmospheric seam blending the halves.
+
+  Both are gone, replaced by a single centred column on a quiet brand-tinted
+  surface — two soft radials and a masked grid, all from theme tokens so dark
+  mode follows without a second set of images, and all `pointer-events-none`
+  under the form. The brand mark moved into the layout as `AuthMark`, so it
+  renders once for every route and every screen size instead of three different
+  ways. `AuthCard` keeps its chrome on desktop now: it used to drop its border,
+  background and shadow at `lg` because the frosted panel beside it supplied the
+  edges, and with the panel gone there was nothing left to give it shape.
+
+  Deleted: `learning-login-shell.tsx` and its CSS module, `backdrop.tsx`,
+  `experience-panel.tsx`, `auth-splash.tsx` (a 780ms boot animation ahead of a
+  screen that is already instant). Their `globals.css` rules are **left in
+  place** — about 47 lines, scattered between lines 4123 and 5634 and
+  interleaved with rules that are still live, so cutting them by pattern risked
+  breaking the stylesheet for a cosmetic saving. Worth a careful pass later.
+
+- **The Invitation only screen got the attention, not the wizard.** With
+  registration closed the wizard is unreachable, so the effort went to the
+  screen people actually land on: three numbered steps saying what to do, and a
+  note that the address has to match exactly the one their contact registered —
+  which is the thing that will otherwise generate support messages.
+
+### Fixed
+- **"Invitation only" was only half true: the UI never asked.** The switch has
+  worked on the server since migration 0229 — `auth-otp` refuses a signup and
+  `check_oauth_signup_allowed` refuses a new Google account — but nothing in
+  either client ever called `signup_open()`. So with registration closed, "Create
+  account" stayed on the sign-in screen, "Join" stayed in the header, "Join free"
+  stayed in the sidebar, and all of them led to the full signup wizard, which
+  could only fail at the very last step, after someone had filled it all in.
+
+  The gate is now read by the UI on web and in the app. Hiding the links is not
+  the whole fix, because there are **eight** entry points into `/signup` plus
+  bookmarks and shared links, so the signup screen itself is the enforcement
+  point: with registration closed it shows an "Invitation only" panel
+  explaining that accounts are created by the team and that they then sign in
+  with that same address, and sends people to sign-in rather than leaving a dead
+  end. The prominent calls to action are hidden on top of that.
+
+  Three states, not two: while the answer is in flight the UI renders *neither*,
+  because both guesses are visibly wrong — assuming open flashes "Create
+  account" onto a closed platform, assuming closed hides it on an open one. On
+  error it reports open, matching what `signup_open()` itself does with a
+  missing config row; a wasted click is a far smaller failure than hiding the
+  only way in from everybody because one request failed. Flipping the switch in
+  the admin clears the cached answer, so it takes effect without a hard reload.
+
+  Verified that anon can call `signup_open()` without a session (the login
+  screen has to ask before one exists) and that it currently returns `false`.
+
+- **Promote and Remove on a community roster did nothing.** They were
+  `toast("<name> promoted to moderator")` and `toast("<name> removed")` over
+  real members loaded from `community_members`, with no write behind either —
+  and `setCommunityMemberRole` / `removeCommunityMember` already existed and
+  were simply never called.
+
+  Wiring them up was not enough, which only testing showed. The UPDATE policy
+  was `is_community_admin(community_id)` and the DELETE policy
+  `user_id = auth.uid() or is_community_admin(...)` — both ask whether the
+  caller runs *that community*. A Platform Owner does not, so the update
+  matched zero rows, and PostgREST answers **204 for an UPDATE that changed
+  nothing**, exactly as for one that worked. The helper returned
+  `{ error: null }` and the console would have said "promoted". Signed in as
+  the owner, a role PATCH returned 204 and the role stayed `member`; the DELETE
+  appeared to work only because the probe removed its own row, which
+  `user_id = auth.uid()` allows.
+
+  Same shape as the `deleteEventRemote` bug already recorded here, and as
+  migration 0228 where the events policies had no host clause though the UI
+  assumed one. Migration **0235** adds a staff clause beside the community-admin
+  one, keeping every power a community admin already had: role changes need
+  `communities.write`, removals `communities.delete`, since removing somebody is
+  the destructive half and is not implied by being able to edit. Verified
+  afterwards on the case that was failing — staff promoting and removing
+  *another* member now lands.
+
+- **A first reply from an unknown author was not counted.** Migration 0234.
+  `tg_support_first_reply` tested `new.author_id is distinct from
+  t.requester_id`, which is false when both are null — so a ticket raised by
+  email and answered by something automated, or by a staff account since
+  deleted (`author_id` is ON DELETE SET NULL), never had `first_reply_at`
+  stamped and dropped out of the "avg first reply" average rather than
+  contributing to it. Found by testing the trigger directly instead of only
+  through the client, which always sends `author_id`; the normal path was
+  correct, so this would have stayed invisible until the first automated reply.
+  Verified all four cases afterwards: a staff reply stamps, an unknown author
+  stamps, the requester replying to themselves does not, and an internal note
+  does not.
+
+### Changed
+- **The admin console: 32 nav entries down to 15.** "Config" alone held eleven
+  top-level destinations — Branding, Mobile App, Feed showcase, Levels &
+  features, Database, Storage, CMS, SEO, Reports, API & Integrations and
+  Automations — so finding a setting meant knowing which of the eleven someone
+  had filed it under. "Feed showcase" was not even its own screen: it rendered
+  `<CmsAdmin defaultTab="feed" />`, the CMS section's own tab given a second
+  entry in the sidebar.
+
+  Related work now sits together: **Spaces** (Communities + Groups & channels),
+  **Staff & access** (Staff & roles + Security + Audit logs), **Analytics &
+  reports**, **Messaging** (Campaigns + Email templates + Notifications),
+  **Money** (Payments & gateways + Affiliate), **Settings** (Branding, Mobile
+  app, Content & CMS, SEO, Levels & features, AI, Storage, Database) and
+  **Integrations** (API & webhooks + Partner sync + Automations).
+
+  **Merging the pages did not merge the permissions,** which was the whole risk.
+  `staff.view`, `security.view` and `audit.view` are three separate grants that
+  migrations 0219–0223 exist to keep apart, so the permission stayed attached to
+  the *tab*: a section opens for anyone holding any of its tabs' permissions and
+  then shows only the tabs they actually hold. `SLUG_TAB_PERMISSIONS` in
+  `platform-rbac.ts` is the one table that both the tab strip and
+  `canAccessAdminSlug` read, so they cannot drift. Verified by test: a
+  `staff.view` holder sees only the Staff tab, an `audit.view` holder only Audit
+  logs, a `users.view` holder cannot open the page at all, and a `reports.view`
+  holder still reaches Reports now that it lives under Analytics.
+
+  One access change, in the tightening direction: **Automations** had no
+  `SLUG_PERMISSION` entry at all and fell through to the `admin.access` default,
+  so any staff member could open it. It now requires `api.view`.
+
+  The outer tab strip writes `?section=`, not `?tab=`. Twenty inner admin
+  screens already use `urlKey="tab"`, and two strips on one key fight: the inner
+  one would not recognise the outer value, fall back to its first tab and
+  rewrite the URL, losing the outer selection.
+
+  Retired slugs redirect rather than 404 — `/admin/logs`, `/admin/finance`,
+  `/admin/cms` and the rest are in bookmarks and in links people have sent each
+  other, and a 404 for `/admin/logs` would read as the audit trail having been
+  removed.
+
+### Removed
+- **Menu entries for features that no longer exist.** The account menu still
+  offered **Billing & plan** and **Security**, pointing at `/settings/billing`
+  and `/settings/security`. Neither route exists — the real tabs are Account,
+  Notifications, Language and Sync. They did not 404, which is why they
+  survived: `/settings/[[...tab]]` falls back to the Account tab for an unknown
+  tab, so both quietly opened the wrong page. Billing also showed a plan badge
+  ("Max") for a subscription system removed on 2026-09-11.
+
+  Also removed **My profile**, which pointed at `/profile` — the same place as
+  the View profile button directly above it — and **Primary language**, a
+  second row opening the same screen as App language. That screen still edits
+  both languages, so nothing became unreachable. With one row left per group,
+  the "Account" and "Preferences" headings went too.
+
+  The same two dead links were in the main navigation's Account group
+  (`src/lib/nav.ts`) and are gone from there as well. On mobile, the deep link
+  `/pricing → /settings?tab=billing` was dropped (the web page it came from no
+  longer exists) and `/delete-account` now points at `/settings` rather than a
+  `?tab=security` that has not existed since General and Security were merged
+  into one screen.
+
+### Fixed
+- **Level channels were filling with "was added by the Uniklife team".** Every
+  membership insert wrote a system note into the room. For a group somebody was
+  invited to that is the point — "Priya added Ravi" is real context. For the
+  level channels it is noise: a member does not *join* "BOSS announcements",
+  they are placed there by their level, so each placement wrote a line into a
+  channel that exists to carry announcements. BOSS had two members and a column
+  of these above the only real post.
+
+  It was about to get far worse. The import creates one membership per member,
+  so the **5,000-member import would have written 5,000 system messages into
+  the level channels**, burying every announcement, with no way to clear them
+  from the product.
+
+  A note is now written only when the membership was a social act. A channel
+  never gets one (every channel is `post_policy = 'admins'` — a broadcast
+  surface), and neither does an automatic `import`, `programme` or `community`
+  placement. Group chats are untouched, including "X added Y", "X left" and
+  "X rejoined". The 88 notes already written were deleted; scoped to
+  `sender_id is null and kind = 'system'`, so only machine-written notes could
+  match. Verified afterwards that no system notes remain in any channel and
+  that the 138 in group chats survived.
+
+### Added
+- **A second Platform Owner: `uniklife01@gmail.com`.** Granted the same
+  `platform_owner` role (rank 100) as the bootstrap owner, so the two resolve
+  identically — verified by comparing `has_platform_permission` for both
+  accounts across `admin.access`, `users.read/write`, `staff.read/write`,
+  `finance.read`, `billing.write`, `moderation.read`, `notifications.send`,
+  `settings.write`, `audit.read` and `entitlements.write`, then by signing in
+  for real and re-checking through that session rather than as service role.
+  Member level set to VKM to match.
+
+  Two things worth knowing. The address already had a **pending
+  `learning_manager` invitation**, which `link_platform_staff_invite` claimed
+  the moment the profile appeared — so the account briefly held that lesser
+  role, and the grant was an update, not an insert. And the account had to be
+  created with `created_by_admin`, because public signup is closed.
+
+  One deliberate difference remains: the hardcoded bootstrap-owner fallback
+  (`BOOTSTRAP_OWNER_EMAIL` on the web, `PLATFORM_ADMINS` in the Edge Functions)
+  still names only `unikbizpro@gmail.com`. That is a recovery hatch for a
+  database whose RBAC tables are empty, not a feature — every actual capability
+  comes from the staff row. Widening it would double the blast radius of a
+  compromised mailbox for no gain, so it was left alone.
+
+- **Bulk import accepts Excel workbooks, not just CSV.** The picker took
+  `.csv/.txt` only, so the usual route was "export the members sheet to CSV
+  first" — an extra step that is also where phone numbers get mangled. An
+  `.xlsx` now loads directly into the same mapping and dry-run flow; the parser
+  is fetched only when an Excel file is actually chosen, so it stays out of
+  everyone else's bundle.
+
+  Cells are stringified on the way in, which matters more than it sounds: Excel
+  stores a phone number as the *number* 919876543210, and without this it would
+  reach the server as `9.19876543e+11`. Verified against a real workbook that
+  phone digits survive, short rows are padded to the header width, and Excel's
+  trailing blank rows are dropped. The old binary `.xls` is not readable — the
+  error says to re-save rather than "something went wrong".
+
+### Fixed
+- **Bulk import has never once applied a member level.** Found while checking
+  the importer against a real 5,000-member sheet. Every bulk import ever run
+  reported complete success while putting **every member on BOSS**, whatever
+  the sheet said.
+
+  `admin-import` wrote the levels for a whole chunk with
+  `upsert(rows, { onConflict: "id" })` on `profiles`, on the belief that
+  PostgREST merges only the columns present. It does not — it compiles to
+  `INSERT … ON CONFLICT`, and the INSERT was rejected for a missing `handle`
+  (NOT NULL, no default) before the conflict clause was ever reached. The
+  failure was caught and `console.error`'d under "a failed stage write must not
+  fail the import", so nothing surfaced: the accounts were real and correct in
+  every other respect, and only the level was wrong.
+
+  Replaced with `import_set_member_levels`, a set-based `UPDATE` that touches
+  only the journey columns and so cannot trip over `handle` — one statement per
+  chunk at any chunk size. A failure now goes on the job's error list and back
+  to the browser instead of into the logs; re-running the same sheet repairs
+  the levels.
+
+  This is the *same* failure as the misspelling bug below, one layer further
+  down: that guard stops a bad level being written, this stops a good one being
+  silently dropped. Both had to be fixed for a 5,000-row import to mean
+  anything.
+
+- **Imported members skipped the mandatory first password.** Their accounts are
+  created with a random password nobody has ever seen, so they arrive by OTP or
+  Google holding no credential of their own — but `must_set_password` was left
+  at its `false` default, so they were never sent to the set-password screen
+  that a member added one at a time gets. Now set for accounts created by the
+  import; a member re-imported from a corrected sheet already has a password
+  and is deliberately left alone.
+
+- **The signup gate refused inserts it could not classify.** In
+  `check_oauth_signup_allowed`, `is_google` was NULL rather than false when a
+  row carried no provider metadata, so `if not is_google then return new` did
+  not branch and the row fell through to the closed-signup refusal — rejected
+  as a Google signup despite naming no provider. GoTrue always stamps a
+  provider, so no live path was affected, but the gate now fails open for a row
+  it cannot classify. Verified after the fix that a stranger arriving via
+  Google is still refused while signup is closed, and that an admin-added
+  member and a provider-less insert both pass.
+
+- **The importer did not identify itself to the signup gate.** It now sets
+  `created_by_admin`, like the single "Add member" path: an import is staff
+  adding members and must keep working while public signup is closed.
+
+- **The importer silently demoted members whose level was misspelled.** `admin-import` validated member-level spelling **only
+  in a dry run**; a real run fell through to `journeyOf(...) ?? "boss"` and
+  coerced anything it did not recognise to **BOSS — the lowest level** — with
+  no error, no audit row, and afterwards no way to tell which members had
+  been downgraded or from what. The import reported complete success.
+
+  The trigger case is live: the partner platform's levels were described to
+  us as "MSCB" and "Boss BCM", while this platform stores `msgb` and `boss`.
+  A sheet or payload saying `MSCB` would have demoted **every MSGB member to
+  BOSS**, silently, and the only evidence would have been members quietly
+  losing access to things they should see.
+
+  An unrecognised level now fails its row, in every run, **before any account
+  is created** — not after, so the account is left untouched and the corrected
+  sheet can simply be re-run (the import is idempotent per row). A **blank**
+  cell still means BOSS: absence is not a mistake, a misspelling is. The
+  dry-run-only copy of the check was removed as unreachable.
+
+- **Member level changes now emit an event and leave a trace.** Previously a
+  level change wrote nothing anywhere: `emit_event` is bound to `profiles`
+  **INSERT** only, so no webhook could ever learn a level had changed, and a
+  level set by the importer or by raw SQL was untraceable. Added
+  `member_level_history` (from, to, origin, actor, timestamp) and a
+  `user.level_changed` domain event. Without this, outbound sync of member
+  level was not merely unbuilt — it was impossible.
+
+### Added
+- **The two-way user-sync foundation** (migration 0224): schema for pulling
+  members (username, email, mobile, level) from a partner platform and
+  keeping both sides in step, built generically so a second partner is
+  configuration rather than a rewrite.
+
+  Three things go wrong in user sync, and each has a table:
+
+  - **Matching on email merges people irreversibly.**
+    `sync_identity_links` binds a partner record id to a profile id once, and
+    every later operation goes through that binding. This platform is
+    especially exposed — `profiles.email` is nullable with *no* unique index,
+    so an email match can return several rows and raise nothing.
+  - **Echo loops.** `profiles.updated_by_origin` records who wrote a change so
+    the dispatcher can skip what a connection wrote itself, and
+    `sync_outbound_correlations` remembers recent outbound writes so an echo
+    is still caught when the origin tag is lost in transit.
+  - **Nobody deciding who owns a field** — the failure that looks like success
+    for a month. `sync_field_ownership` forces the decision per field per
+    connection; anything unresolvable is written to `sync_conflicts` rather
+    than silently picked. Per your answer, ownership is per-field rather than
+    one platform winning everything.
+
+  Plus `sync_connections`, `sync_field_mappings` (JSON mapping document),
+  `sync_value_map`, `sync_inbound_events` (unique on
+  `(connection_id, external_event_id)` — dedupe for free), `sync_cursors`
+  (watermark advances to *run start*, not newest record, or changes made mid
+  run are dropped) and `sync_dead_letters`.
+
+- **`sync_value_map` — vocabulary translation, which is the real day-one
+  problem.** Most "generic payload mapping" is not clever expressions, it is
+  translating one system's words into another's, and the member level is the
+  case in point: `MSCB → msgb`, `Boss BCM → boss`. Matching is
+  case/whitespace-insensitive because partner exports are untidy. The rule
+  attached to it is that an **unmapped value fails the row** — never a
+  default — for exactly the reason the bug above existed.
+
+- **`sync_syncable_columns()` — an allowlist fixed in SQL.** A generic field
+  mapper is by construction a data-export tool: whatever it can name, it can
+  exfiltrate. The mapping document is user input, so the set of syncable
+  columns lives in a SQL function instead: handle, name, email, phone,
+  uniklife_journey, city, company. Nothing else, ever a credential or payment
+  column.
+
+- **`profiles.sync_consent_at` — consent as a `WHERE` clause.** Under the
+  DPDP Act, sharing a member's email and phone with another company is a
+  distinct purpose. Gating it from the first row is a filter; retrofitting it
+  across a member base later is a project.
+
+### Notes
+- Partner credentials are stored as Vault secret *references*, never as
+  plaintext in a table the app role can read.
+- All new tables follow 0077: RLS on, no writes except service-role, with
+  staff reads gated on `integrations.read` through the permission model
+  0219–0222 established. Members can read their own level history.
+- Verified on the live database that a level change writes a history row and
+  emits `user.level_changed` carrying from/to/origin — inside a transaction
+  that was rolled back, so no real data moved.
+- Nothing is connected to a partner yet; `sync_connections.active` ships
+  `false`. This is the foundation, not the wiring.
+
+### Added (the sync engine itself)
+- **`user-sync` edge function** — the working two-way engine on top of 0224.
+  Partner-facing: `POST ?receive=<connection key>`, HMAC-verified in the
+  Standard Webhooks shape (`sign("<id>.<timestamp>.<body>")`), which queues
+  and returns immediately so a slow write can never make the partner think
+  delivery failed and retry. Staff-facing: connection/mapping/value-map/
+  ownership CRUD plus `test_connection`, `preview`, `suggest_mapping`,
+  `pull`, `process_inbound`, `conflicts`, `dead_letters`.
+
+- **`_shared/sync-map.ts` — the mapper.** Pure, no network, no database, so
+  it can be reasoned about and tested directly. Enforces the four rules that
+  matter: target columns must be on the SQL allowlist (the mapping document
+  is user input, and a mapper that can name any column is an export tool);
+  an unmapped enum fails the row and never defaults; required fields that go
+  missing are reported rather than written as null; and values are normalised
+  before comparison, because a diff that is never empty is an infinite loop.
+
+- **`test_connection`** reports credential resolution, webhook-secret
+  presence, reachability, mapping validity and whether the connection is
+  actually live — each as a separate pass/fail with a reason, so a
+  half-configured connection says which half.
+
+- **`suggest_mapping`** proposes a mapping from a real partner payload by
+  matching leaf field names (email/mobile/tier/username...), attaches the
+  `member_level` value map automatically, and warns about exactly the failure
+  this whole feature is shaped around: any level value not in the map will
+  fail the record rather than silently becoming BOSS. Deterministic and
+  offline — it costs nothing and cannot hallucinate a column, since anything
+  it proposes is filtered back through the allowlist.
+
+### Tested
+Fifty checks, all passing — unit tests for the mapper plus three smoke suites
+run against the **live deployment**, not mocks:
+
+- **11 unit** (`deno test`): path reading, `MSCB → msgb`, unmapped level
+  refused, off-allowlist column refused, objects refused rather than
+  stringified, phone/email normalisation, ownership, conflict recording.
+- **18 end-to-end** as a genuinely minted owner session: connection listing,
+  the full `test_connection` check list, `preview` of the MSCB case,
+  allowlist guard, AI suggestion quality.
+- **8 inbound webhook**: valid signature accepted, replayed event id deduped
+  to a single row, bad signature rejected, stale timestamp rejected.
+- **13 behavioural**: identical payload is a no-op; `phone` (remote-owned)
+  applies; a formatting-only phone change still writes nothing; an attempted
+  **email hijack is ignored** because email is locally owned; a level
+  promotion applies and lands in `member_level_history` with its sync origin
+  and emits `user.level_changed`; our own write coming back is **dropped as
+  an echo**; and an unmapped level fails the record, leaves the level
+  untouched and dead-letters the payload for replay.
+
+Two findings from testing rather than reading:
+- **One early test was a false pass.** The "bad signature rejected" case was
+  getting a 401 from the Supabase gateway before ever reaching our code,
+  because the request carried no `apikey`. Re-tested with the header, it
+  genuinely exercises the signature check — and a real signature was then
+  tested too, which the first pass never did.
+- **Operational consequence**: the partner must send the Supabase anon key as
+  an `apikey` header alongside their signature, or their webhook is rejected
+  at the gateway and never reaches us. That belongs in whatever we hand them.
+
+All test data was removed afterwards — connection, member, identity link,
+queue rows and the Vault secret. Verified back to 1 profile, 0 connections,
+0 leftover secrets.
+
+### Added (the rest of it — outbound, scheduling, admin UI)
+- **Outbound push closes the loop** (migration 0226 + `push`/`push_all`).
+  Member changes are drained from `domain_events` onto `sync_outbound_queue`,
+  mapped into the *partner's* field names, signed and POSTed. Written as a
+  queue rather than a trigger deliberately: a trigger that made an HTTP call
+  would hold a transaction open on `profiles` for the length of somebody
+  else's network round trip, so one slow partner would become slow writes for
+  the whole platform.
+
+  Three gates before anything leaves: the member must have an **identity
+  link** with that partner (we don't invent members on their side as a side
+  effect), must have **`sync_consent_at` set** (DPDP — sharing email and phone
+  is a distinct purpose), and the change must not be **that connection's own
+  echo**. A change caused by partner A *is* still forwarded to partner B.
+
+  `status = 'dead'` is genuinely terminal — it is excluded from the due index.
+  Worth noting because the existing `webhook_deliveries` path gets this wrong:
+  it gives up at max attempts but leaves the row selectable, so exhausted
+  deliveries are retried forever.
+
+- **Scheduled, and verified running.** Three cron jobs: inbound every minute
+  (latency a member notices — their level changed and the app still shows the
+  old one), outbound every minute, and the reconciliation pull every fifteen
+  (asking a partner's API every minute whether nothing changed is rude). The
+  URL is written out in full and the secret read at run time, matching 0078 —
+  baking it into the job body would expose it to anyone who can read
+  `cron.job`. Cron authenticates by shared secret and is allowed **only** the
+  three scheduled actions, so a leaked cron secret cannot rewrite a mapping.
+
+- **Partner sync admin tab** (`partner-sync-admin.tsx`, `lib/user-sync.ts`),
+  laid out in the order the work actually happens: create the connection,
+  paste a real payload, let it propose a mapping, translate their vocabulary,
+  decide who owns each field, test, then switch on. It shows the partner the
+  exact webhook URL and signing scheme — including the `apikey` header
+  requirement they will otherwise trip over. The level-map editor states
+  plainly that an unmapped value fails the record rather than defaulting.
+
+### Fixed (caught by verifying, not by reading)
+- **Every cron run was being rejected before it reached the function.**
+  `user-sync` deployed with `verify_jwt = true`, so the Supabase gateway
+  answered `UNAUTHORIZED_NO_AUTH_HEADER` and the handler never ran. The jobs
+  reported **"succeeded"** throughout, because pg_cron only knows whether it
+  made the call — so nothing in the scheduler surfaced this. Found by reading
+  `net._http_response` rather than trusting `cron.job_run_details`. Fixed by
+  redeploying with `--no-verify-jwt` and pinning `[functions.user-sync]` in
+  `config.toml` so a future deploy cannot regress it. Confirmed afterwards:
+  both jobs now return 200 with real bodies.
+
+### Tested (outbound)
+15 further checks against the live deployment: no identity link enqueues
+nothing; **consent gate blocks the share**; with both present it enqueues and
+attempts delivery; a failed delivery is marked `failed` with the attempt
+counted and backed off into the future; an immediate re-run respects the
+backoff; a change this connection caused is **not sent back**; a change from a
+*different* connection still is; at max attempts it goes `dead` **and stays
+dead** on the next run; and a bad cron secret is refused.
+
+One test initially looked like an echo-guard failure and was not: clearing the
+cursor made the drain re-scan older events from earlier steps, which had
+`origin: 'admin'` and correctly *should* enqueue. Re-run in isolation with a
+single event, `enqueued: 0` — the guard works. Worth recording because the
+first reading of that result was wrong.
+
+### Added — invitation-only signup, with staff adding members by hand
+
+Public registration can now be switched off, and **is off**. Migration 0229
+adds `platform_auth_config.public_signup_enabled` (defaulting to true, so
+applying it changed nothing until it was deliberately turned off) plus a
+`signup_open()` function the login screens can call before anyone has a
+session.
+
+The switch is enforced **on the server**, in `auth-otp`, not by hiding a
+button: `mayCreateAccount()` now requires both that the purpose is `signup`
+*and* that registration is open. Verified live — a stranger attempting to
+register gets **403 "invitation only"** while a login for an unknown address
+still gets the ordinary **404**, so the reply never announces the platform's
+signup state to someone probing addresses. It fails **open** on a read error,
+because a transient glitch locking out every new member would be worse than
+the thing the gate prevents.
+
+- **Staff can add a member** (`admin-ops → create_member`): creates the auth
+  account, the profile, a collision-safe handle, and an audit row. The
+  account is marked `created_by_admin` in user metadata — the only thing that
+  distinguishes it from a self-serve signup, since both run as service_role.
+- **A settings toggle in User Management**, which is where the consequence
+  lands: once the front door is shut, that screen is the only way anyone gets
+  in. Changing it requires `security.configure`, not `users.write` — who may
+  join the platform is a security posture decision.
+- **`profiles.must_set_password`** is set on every admin-created member. They
+  arrive with no password at all, so until they choose one the only thing
+  guarding the account is access to the invite mailbox.
+
+### Fixed — "Add New Member" had never once worked
+The existing admin button inserted straight into `profiles` and never created
+an auth account. It failed twice over: `profiles.id` is a NOT NULL primary key
+**with no default**, and the insert supplied no id — so it was rejected before
+reaching the database every single time. Confirmed by running it:
+`null value in column "id" violates not-null constraint`. And had it
+succeeded, the row would have had no `auth.users` behind it, so the "member"
+could never have signed in.
+
+It now goes through `create_member`, which creates a real account. District,
+city and role are written afterwards, so a failure there leaves a usable
+member rather than losing the whole invite.
+
+### Google sign-in
+Already implemented on both platforms, and left working. The existing
+`check_oauth_signup_allowed` trigger refused **every** new Google account
+unconditionally, with no way to permit one — the flag it should have been
+reading did not exist. It now allows Google sign-up when public signup is
+open, and always allows an admin-created member, so an invited person can use
+"Continue with Google" with the address staff registered.
+
+**Not verified, and worth knowing:** I could not exercise the real Google
+OAuth path from here. Instrumenting the trigger showed that
+`auth.admin.createUser` presents `raw_app_meta_data` as
+`{"provider":"email"}` at INSERT time regardless of what is passed, so it
+cannot stand in for a genuine OAuth sign-up. The admin-exemption half *was*
+verified this way (`created_by_admin` does reach the trigger). Whether a real
+Google sign-up is refused while signup is closed needs one live attempt with
+a Google account that is not already a member.
+
+### Fixed — haptics were firing all along, at 12% strength
+
+Reported as "haptics are really not working". They were: every call site was
+firing, the VIBRATE permission is in the manifest, `expo-haptics` autolinks,
+and the admin `features.haptics` flag is `true` in the published config. The
+problem was one layer down.
+
+On Android, expo-haptics maps its impact styles onto
+`VibrationEffect.createWaveform(timings, amplitudes)`, and the amplitudes it
+ships — out of a possible 255 — are tiny
+(`expo-haptics/android/.../HapticsImpactType.kt`):
+
+| kind | duration | amplitude | strength |
+|---|---|---|---|
+| **light / soft** | 50ms | **30** | **~12%** |
+| **selection** | 50ms | **30** | **~12%** |
+| medium / rigid | 43ms | 50 | ~20% |
+| heavy | 60ms | 70 | ~27% |
+
+`Touchable` defaults to `haptics="light"`, so **effectively every tap in the
+app was asking the motor for 12% strength**. On an LRA that is a faint
+flutter; on the ERM motors in most mid-range Android phones — which is what
+this app's members carry — it is nothing at all, and nothing at all through a
+case. iOS renders the same calls properly on the Taptic Engine, which is
+exactly why this only ever presented as "haptics are broken" on Android.
+
+**The fix**: iOS keeps expo-haptics, because the Taptic Engine is the entire
+point of those APIs. Android now drives the vibrator through React Native's
+`Vibration`, which calls
+`VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE)`
+— verified in `react-native/.../VibrationModule.kt`. `DEFAULT_AMPLITUDE`
+means the device's own preferred strength rather than a hardcoded fraction of
+it.
+
+Since an ERM motor cannot express "soft", weight is carried by **duration**
+and meaning by **rhythm**: 10-12ms for a tap tick, 20ms for medium, 32ms for
+heavy, and patterns for outcomes — two rising pulses for success, a
+long-short stutter for warning, three flat pulses for error, legible without
+looking at the screen.
+
+Coverage was never the issue — there are 113 haptic call sites, the tab bar
+fires on every switch, and `Touchable` has always defaulted to firing. Nothing
+needed adding; the existing calls simply needed to be felt.
+
+### Fixed (mobile audit) — typography, layout, dark mode and cache scoping
+
+Two audits of the Expo app — one on data-loading correctness, one as a design
+review. The findings below are the ones that change what a member actually
+sees or does; the remaining items are listed at the end as known and not yet
+addressed.
+
+- **Every button label in the app was rendering in the wrong typeface.**
+  `Btn` sets its label style inline, and inline styles never pass through
+  `applyInter()` in `lib/sheet.ts`, so a bare `fontWeight` with no
+  `fontFamily` fell back to Roboto/SF. The single most prominent text on any
+  screen — "Enroll", "Join", "Pay ₹…" — was in the system font while the card
+  text directly above it was Inter. On Android the 800 weight was also being
+  synthesised into exactly the smeared fake-bold `lib/design.ts` exists to
+  avoid. Now `fontFamily: fontFor(...)`.
+
+- **Same bug on every avatar monogram**, which appears in the feed, chat,
+  member lists, the tab bar and the header — so the mis-typefaced initial was
+  on nearly every screen. Its ink was also hardcoded `#fff` over
+  `colors.blue`, which is the **admin-published brand colour**: white is
+  readable on the default navy and unreadable on a light one, so it failed
+  silently and only for some tenants. Now `onColor(colors.blue)`, which is
+  what `Btn` already did.
+
+- **The Directory map card was unusable in the tab.** Its overlays are
+  absolutely positioned at `bottom: 16`, and this screen *is* the Directory
+  tab — so the selected-business card and its entire **Directions / Call /
+  View Profile** row sat underneath the floating tab bar (~101pt on a
+  home-indicator iPhone). The list branch cleared the bar; the map branch
+  never consulted the insets at all.
+
+- **"Owner" and "Paid" club chips were invisible in dark mode.** Hardcoded
+  `#8A6A1F` on `colors.softGold` — which in dark mode is a translucent gold
+  over a near-black page — is roughly **1.8:1**, so the chip read as an empty
+  pill. The sibling "Official" chip on the same row already did it correctly
+  with a theme token.
+
+- **Four tab screens padded for the tab bar with four different magic numbers,
+  and none used the helper that exists for it.** `glassTabBarHeight()`
+  already includes the safe-area inset, but all four added `insets.bottom` on
+  top of a constant that assumed it — over-scrolling by ~30pt on notched
+  devices, with Profile's gutter 24pt deeper than the rest, so the bottom
+  whitespace visibly jumped when switching tabs.
+
+- **Tapping a room marked "Locked" tried to join it and showed an error.**
+  `canJoin` gated only the pill's colour and label, not the row handler. It
+  now explains why the room is locked. The handler also **returns** the
+  promise instead of voiding it, so `Touchable`'s single-flight guard engages
+  — `void join(...)` returned `undefined` and let rapid taps stack concurrent
+  join requests.
+
+- **"Leave club" fired instantly with no confirmation.** Delete and
+  Remove-member on the same screen are both confirmed, so the one destructive
+  action a *regular member* could reach was the only unguarded one — and it is
+  triggered from a sheet that closes underneath it, so there was no
+  acknowledgement either way. Now confirmed, and both joining and leaving
+  toast.
+
+### Fixed (mobile) — cached data was scoped to the record, not the viewer
+Five cache keys omitted the user id while their fetchers were user-dependent:
+
+- **`directory` is the serious one**, because it is the only one written to
+  disk (`persist: true`). `fetchDirectoryBusinesses()` resolves
+  `currentUserId()` and uses it for both the `isOwn` badge **and**
+  `isVisibleInDirectory()` — so it decides *which rows exist at all*. One
+  account's filtered directory was persisted under a key any other account on
+  the device would read.
+- `community` (carries `joined`, which drives the Join button, the composer
+  and the rooms gate), `community-discussions` (carries `mine`, which drives
+  the delete affordance), `business-follow` (carries `following` for the
+  current user), and `channels` (carries `isMember` per room, which decides
+  whether a tap opens or joins).
+
+The `invalidate()` on sign-out is what has been covering these, so this was
+one failed teardown away rather than actively leaking — but the persisted one
+escapes that cover entirely.
+
+### Known, not yet fixed (from the same audits)
+Recorded so they are not rediscovered as new:
+- `useCached` returns `error` and **not one of its 18 consuming screens reads
+  it** — a failed cold fetch renders the *empty state*, so "the request
+  failed" is shown as "No rooms yet" with no retry. `app/notifications.tsx`
+  has the right pattern to copy.
+- Several `lib/` fetchers swallow errors into `[]`
+  (`businesses.ts:245`, `lms.ts:606`, `community-ops.ts:124`), which is the
+  same failure wearing a different hat.
+- **No pagination anywhere in the app** — zero occurrences of `loadMore`,
+  `onEndReached` or `.range(`. Chat history is capped at the newest 100
+  messages with no way to scroll back; feed 200, directory 200, leaderboard
+  150 (which also silently redefines "top 150" as the whole population its
+  total reports).
+- The "Saved" feed filter intersects saved ids with the newest 200 posts, so
+  anything saved longer ago silently vanishes.
+- `Touchable` documents a 44pt minimum target it does not implement; six
+  measured call sites are 24-35pt.
+- 38 distinct font sizes against a 3-size scale, and sub-11px text at 40+
+  sites — a migration rather than a sweep.
+
+### Fixed (mobile audit) — event hosts could not manage their own events
+- **Event creation was broken for every ordinary member, and had been all
+  along.** The `events` write policies admitted `is_platform_admin()` (a
+  hardcoded check for one owner email) and staff, and nobody else — there has
+  never been a clause for the event's own host. The product is built as
+  though there is:
+
+  - `app/create/post.tsx` offers event creation to every member and calls
+    `createEventRow({ hostId: user.id })`. The insert was rejected unless that
+    member happened to be staff.
+  - `app/event/[slug].tsx` computes `isHost` and shows cover upload, logo
+    upload and delete when true. All three were refused by RLS, so a host
+    tapped controls that silently did nothing.
+  - `lib/events.ts:updateEventMedia` is documented *"RLS lets the host write
+    their event"* — an assertion the database had never implemented.
+  - `deleteEventRemote` reads "nothing matched" as "already deleted" and
+    returns **success**, which is exactly what a host hit: the event was still
+    there and they were told it worked.
+
+  Migration 0228 lets a host insert an event with themselves as host, and
+  update or delete one they host — extended to `event_ticket_types` and
+  `event_occurrences`, since an event you cannot shape is not one you manage.
+
+  The update's `with check` pins `host_id` to the caller, so a host cannot
+  hand their event to someone else and cannot claim another's by writing their
+  own id over it. Reassignment stays a staff action — it is how an event would
+  be taken *away* from its owner.
+
+  Verified with two real member accounts: a member creates, edits and deletes
+  their own event; reassignment is blocked; and Bob can neither edit nor delete
+  Alice's event, which is left byte-identical.
+
+  This predates the 0219 hardening — the previous rule was
+  `is_platform_admin() OR is_platform_staff()`, equally hostless — so 0219
+  neither caused nor fixed it, it only made the staff half precise.
+
+- **Community-hosted events were deliberately left alone.** Whether a district
+  admin should edit an event in their district is a product decision, not an
+  oversight to resolve quietly inside a bug-fix migration.
+
+### Fixed (a bug that only a live peer could surface)
+- **Every scheduled pull would have failed for this partner.** `pull` accepted
+  `path`, `list_key` and `id_path` in the request body, so a staff member
+  triggering a pull by hand could describe the partner's API shape. But cron
+  runs `pull_all`, which iterates connections and has nowhere to read those
+  from — so every *automatic* pull silently used the defaults `/users`, `data`
+  and `id`.
+
+  For a partner keying records on anything else — `member_ref`, `user_uuid`,
+  `customer_id` — a manual pull would work perfectly and every scheduled one
+  would fail with `record has no external id`. That is the worst shape a bug
+  can take: it passes when you test it and fails when nobody is watching.
+
+  Migration 0227 moves all three onto `sync_connections`, where they belong —
+  they are properties of the partner, not of the call. A body override is
+  still honoured for one-offs while working out a new partner's API. `id_path`
+  now also reads through the same path reader the mapper uses, so a nested id
+  like `meta.record_id` works; two different notions of "where a field is"
+  inside one feature is how configuration becomes guesswork.
+
+### Added (a stand-in partner, so the untested paths could be tested)
+- **`mock-partner` edge function.** Two paths could not be exercised without
+  something on the other end — `pull` (we call their list API) and outbound
+  delivery (we POST to their endpoint) — so until now they were the only parts
+  of the system that had never run against a live HTTP peer. "Never actually
+  run" is not the same as "works", and the bug above proves it.
+
+  It implements the contract from `docs/PARTNER_SYNC.md` and deliberately uses
+  **different field names from ours** (`member_ref`, `contact.email_address`,
+  `programme.level_code`) so the mapper has real work to do, plus one member
+  carrying an undeclared level so the failure path is exercised too. It also
+  doubles as a reference implementation for the partner's engineers.
+
+  One thing it deliberately does **not** have: an in-memory log of what it
+  received. The obvious version kept an array and exposed it for tests to
+  assert against — which quietly does not work, because each invocation may
+  run in a fresh isolate, so the POST lands in one and the read happens in
+  another and the array is always empty. That produces a test failing for a
+  reason unrelated to the code under test. Delivery is observable through the
+  status code instead: a bad signature returns 401, which the sync records as
+  a failed delivery.
+
+### Tested (full round trip, 20 checks)
+`supabase/functions/user-sync/__tests__/roundtrip.mjs` — the whole system
+against a live peer: reachability; a real HTTP pull mapped from the partner's
+field names into ours; `MSGB` resolved; origin tagged; the undeclared level
+failing **without creating a member**; the watermark preventing re-application
+on a second pull; a real signed POST delivered and accepted; **a deliberately
+wrong secret rejected with 401**, so "sent" means the signature verified
+rather than merely that someone answered 200; outbound replay, the path never
+previously exercised; and an echo not returned to its originator.
+
+Two of the six initial failures were my test, not the code — one grabbed the
+oldest dead letter rather than the outbound one, and one asserted against the
+unreliable in-memory array described above. Both are recorded because the
+first reading of a red test is often wrong.
+
+### Changed (partner level vocabulary confirmed)
+- **The partner uses the same five level names we do** — BOSS, UBM, MSGB, SIP,
+  VKM — confirmed 2026-09-21. The earlier "MSCB" and "Boss BCM" were a
+  misremembering, not real partner values.
+
+  So the mapper now recognises the five canonical names directly, case- and
+  whitespace-insensitively: `MSGB`, `msgb` and ` Msgb ` all resolve to `msgb`
+  with no value-map entry needed. Requiring five identity rows to say "these
+  words mean themselves" would have been friction that earned nothing.
+
+  **This is not a relaxation of the unmapped-value rule, and the tests pin
+  that down.** Recognition is limited to exactly those five: `MSCB` fails,
+  `Boss BCM` fails, `PLATINUM` fails. A near-miss is the dangerous case — the
+  whole demotion bug was a near-miss being quietly accepted — so `MSCB` is
+  deliberately *not* mapped to `msgb`. It is not a level; it gets rejected and
+  somebody asks the partner.
+
+  Also tightened the no-value-map path: a level mapped without any value map
+  used to be stored verbatim and rejected later by the database constraint,
+  producing an error nobody could act on. It is now normalised if recognisable
+  and failed here if not, where the message can say what was wrong.
+
+  A value map entry still takes precedence over canonical recognition, so a
+  partner who later renames a level can be handled without code.
+
+- `LEVEL_MAP_DRAFT` and `docs/PARTNER_SYNC.md` updated to the confirmed five.
+  The doc no longer asks for the level list — it states it, and asks only to
+  be told about additions or retired values.
+
+### Fixed (gaps in my own work, found by auditing it)
+- **`replay` was documented but never implemented.** The `user-sync` header
+  comment listed it as an action; nothing handled it. Exactly the drift
+  migration 0220 warns about — a docstring promising something that does not
+  exist. Now implemented, and the header rewritten to match what is actually
+  there. A replayed dead letter goes back on the **normal** queue rather than
+  down a second apply path, so there is one implementation to keep correct
+  rather than two that diverge.
+
+- **Conflicts could be listed but not resolved.** Added `resolve_conflict`
+  with a deliberate detail: choosing *theirs* actually **writes** their value
+  rather than only marking the row settled. Marking it settled while the two
+  systems still disagree means the conflict simply reappears on the next sync.
+  The decision records who made it.
+
+- **"No change" was hiding "we refused the change".** When field ownership
+  discarded every incoming field, the skip reason read `no change` — which
+  would send an admin to look at the partner's payload when the actual cause
+  was their own ownership settings. It now names them:
+  `ignored: this platform owns uniklife_journey`. Found because a test failed
+  and the failure turned out to be **my test fixture**, not the code — the
+  fixture never set ownership, so the level defaulted to locally-owned and the
+  change was correctly discarded. The behaviour was right; the message was
+  not.
+
+### Added (admin)
+- **Conflicts and failed records panel** in the Partner sync tab, with
+  *Keep ours* / *Take theirs* per conflict and *Replay* per dead letter, plus
+  the hint that a failed record is nearly always one missing level value.
+- **"Load draft" on the level map**, pre-filling the vocabulary this team
+  expects the partner to send (`Boss BCM`, `UBM`, `MSCB`, `SIP`, `VKM`). It is
+  labelled a draft and toasts that it must be confirmed against the partner's
+  real list — a plausible-looking guess is precisely how the original demotion
+  happened, so this is a starting point to correct, never a substitute for
+  their actual list.
+
+### Tested (replay, conflicts)
+16 checks against the live deployment: an unmapped level dead-letters;
+replaying **before** fixing the map fails again (nothing is quietly guessed);
+a second replay of the same letter is refused; adding the mapping then
+replaying applies and writes the level; an invalid resolution choice is
+refused; *take theirs* writes the value and records the decider; a resolved
+conflict cannot be re-resolved; *keep ours* leaves the profile untouched; and
+a locally-owned field reports the ownership rather than "no change".
+
+### Added (docs)
+- **`docs/PARTNER_SYNC.md` — the integration guide to hand the partner.**
+  Written for their engineers rather than for us: the webhook contract in both
+  directions, the Standard Webhooks signing scheme with a worked example, the
+  pull API shape we expect, the field-ownership split, the DPDP position, and
+  a go-live sequence. It leads with the two things only they can supply — one
+  real sample record and the complete list of level values — because those are
+  what actually block switching this on.
+
+  It calls out the `apikey` header explicitly, with the exact error text, since
+  omitting it produces a `401` that looks like a signature problem and is not.
+  And it explains *why* an unrecognised level is rejected rather than defaulted,
+  using the demotion bug as the reason — a partner who understands the
+  consequence is far more likely to send a complete list.
+
+### Added (security)
+- `sync_read_secret()` (migration 0225) resolves one Vault secret by name for
+  the sync function. Granted to `service_role` only, with `anon` and
+  `authenticated` revoked **by name** — "revoke from public" does not remove
+  those grants on a Supabase RPC, and a function returning arbitrary Vault
+  secrets to `authenticated` would be a credential oracle. Verified after
+  applying: anon `false`, authenticated `false`, service_role `true`.
+
+### Key files
+- `supabase/migrations/0224_user_sync_foundation.sql` — applied live and recorded
+- `supabase/migrations/0225_sync_read_secret.sql` — applied live and recorded
+- `supabase/functions/user-sync/index.ts` — the engine (inbound, outbound, pull, test, suggest); deployed
+- `supabase/migrations/0226_sync_outbound_queue.sql` — outbound queue + cron; applied live and recorded
+- `src/components/admin/partner-sync-admin.tsx`, `src/lib/user-sync.ts` — the admin tab
+- `supabase/config.toml` — pins `verify_jwt = false` for user-sync
+- `docs/PARTNER_SYNC.md` — integration guide for the partner's engineers
+- `supabase/functions/_shared/sync-map.ts` + `sync-map.test.ts` — mapper and its tests
+- `supabase/functions/admin-import/index.ts` — silent demotion fixed, level write
+  repaired, `must_set_password` and `created_by_admin` set; deployed
+- `supabase/migrations/0230_import_set_member_levels.sql` — applied live and recorded
+- `supabase/migrations/0231_signup_gate_null_provider.sql` — applied live and recorded
+- `src/components/admin/user-import.tsx` — Excel support; `read-excel-file` added
+  as a dependency, dynamically imported
+- `src/components/layout/account-menu.tsx`, `src/lib/nav.ts` — dead menu entries
+  removed; deployed
+- `src/components/admin/nav.ts`, `src/components/admin/sections.tsx`,
+  `src/lib/platform-rbac.ts`, `src/app/admin/[[...slug]]/page.tsx` — admin
+  restructure and per-tab permission gating
+- `supabase/migrations/0233_support_and_crm.sql`, `0234_support_first_reply_unknown_author.sql`,
+  `0235_staff_can_manage_community_members.sql` — applied live and recorded
+- `src/components/admin/community-detail.tsx` — roster controls now write
+- `src/lib/signup-gate.ts`, `mobile/lib/signup-gate.ts` — the gate the UI reads
+- `supabase/migrations/0236_sequential_lesson_unlock.sql`,
+  `0237_kill_switch_applies_to_every_feature.sql` — applied live and recorded
+- `mobile/app/(auth)/signup.tsx` — Invitation only screen, matching the web
+- `src/components/directory/directory-screen.tsx`, `mobile/app/directory/index.tsx`
+  — district-first browsing
+- `src/lib/mock.ts`, `src/lib/supabase/live.ts`, `mobile/lib/businesses.ts` —
+  `district` threaded through to both clients
+- `src/lib/lms.ts`, `mobile/lib/lms.ts` — curriculum merge and lock state
+- `src/components/admin/lms-admin.tsx` — the course option
+- `src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx` — locked rows
+- `src/app/(auth)/layout.tsx`, `src/components/auth/auth-mark.tsx`,
+  `auth-card.tsx` — the new single auth surround
+- `src/components/auth/login-card.tsx`, `signup-card.tsx`,
+  `src/components/layout/account-menu.tsx`, `sidebar.tsx`,
+  `mobile/app/(auth)/login.tsx` — signup entry points gated
+- `src/components/admin/support-admin.tsx`, `crm-admin.tsx`, `reports-admin.tsx`,
+  `src/lib/admin-support.ts`, `src/lib/admin-crm.ts` — the three real sections
+- `mobile/app/+native-intent.ts` — stale deep-link targets; ships with the next APK
+- `supabase/migrations/0232_no_membership_notes_for_automatic_joins.sql` — applied
+  live and recorded
+
+## 2026-09-21 — Staff permissions are actually enforced at the database
+
+### Security
+- **Staff writes now require a permission, not just a staff row.** The
+  platform models 546 permission keys across 30 roles, with per-staff
+  grant/deny overrides — but 122 live RLS policies were written against
+  `is_platform_staff()`, which answers only "is there an active row in
+  `platform_staff`". No role, no rank, no permission. So at the database a
+  `read_only` auditor (rank 20, which migration 0031 deliberately strips of
+  every write, delete and export grant) and `platform_owner` (rank 100) were
+  the same principal.
+
+  62 write policies across 58 tables were affected. Any active staff member
+  could go straight past the admin console into `payments`,
+  `payment_gateways`, `billing_coupons`, `affiliate_payouts`,
+  `platform_auth_config`, `system_settings`, the whole entitlement matrix
+  (`level_entitlements`, `user_entitlement_overrides` — i.e. grant anyone
+  anything), other members' private `messages`, and `audit_logs`.
+
+  The sharpest case was approvals: migration `0217` hardened
+  `decide_approval()` so a failed permission check actually denies, but
+  `platform_approval_actions` still accepted direct inserts from any staff
+  member — the door beside the lock.
+
+  Each policy now asks for the permission that matches what it protects
+  (`finance.write` for money, `settings.configure` for the kill-switch and
+  entitlements, `security.configure` for auth config and approvals,
+  `moderation.write` for private DMs and reported content, `users.write`,
+  `businesses.write`, `communities.write`, `learning.write`, `events.write`,
+  `cms.write`, `communications.write`, `ai.write`). Coarse write policies
+  went from **62 to 1**; permission-gated write policies from 21 to 83.
+
+  Every non-staff clause was preserved verbatim — a business owner still
+  edits their own business, a member still deletes their own message, a
+  community admin still moderates their own community, a course author still
+  owns their course, an attendee still cancels their own registration.
+
+  Concrete effect: `finance.write` is now held by 4 roles instead of all 30.
+  `settings.configure` by 3. The one pending staff invite
+  (`uniklife01@gmail.com`, `learning_manager`) resolves to `learning.write`
+  and is denied finance, billing, settings, security, moderation and user
+  writes — before this, accepting that invite would have granted all of them.
+
+- **Read policies were deliberately left alone.** `is_platform_staff()` is
+  still the right question for "may this person open the admin console", and
+  63 migrations depend on it. Narrowing reads is a separate, larger exercise.
+
+- **The one remaining coarse write policy is intentional**: `audit_logs`
+  INSERT still accepts any staff member, because everyone must be able to
+  file their own audit row. It was tightened to drop the `actor_id is null`
+  escape, so an unattributed audit entry can no longer be written. There is
+  still no UPDATE or DELETE policy — rollback goes through
+  `rollback_audit_log()`.
+
+### Added
+- **Two permission keys that code checked but nobody had seeded**:
+  `billing.write` (checked by `admin-ops` for `grant_plan`) and
+  `notifications.send` (checked by `send-notification`). Because neither
+  existed in `platform_permissions`, they could only ever pass via the
+  owner/super-admin short-circuit — the fallback key beside them was doing
+  all the work. Both are now seeded and granted to the roles that already
+  hold the matching `finance.write` / `notifications.write`.
+
+### Known gap, deliberately not changed
+- `platform_role_permission_groups` is seeded but never read by
+  `has_platform_permission()`, so assigning a permission *group* to a role
+  still does nothing. Switching it on was measured first and rejected for
+  this migration: it would silently widen 20+ roles at once
+  (`subscription_manager` +50 finance keys, `analytics_manager` +54), and
+  `events_manager` is assigned the **learning** group, which looks like a
+  seeding error. The group contents need auditing before resolution is
+  enabled — that is a deliberate change, not a side effect of hardening.
+
+### Market research behind this
+Reviewed staff RBAC in Circle, Mighty Networks, Hivebrite, Bettermode,
+Discourse, Disciple, Stripe, Shopify, Slack, Zendesk, HubSpot, Moodle,
+Teachable, Thinkific, Kajabi and Alibaba. Conclusions that shaped the work:
+Uniklife already ships more roles and permissions than any of them (Stripe
+~30 roles, Shopify 19 permission categories, Zendesk caps custom roles at
+197), so adding more would have widened the gap rather than closing it.
+Moodle's stated rule — *always ask "has capability X?", never "is role Y?"* —
+is precisely what the 122 coarse policies were violating, and
+"front-end-only enforcement / hiding admin nav is not authorisation" is the
+most commonly cited anti-pattern. Seat limits were considered and rejected:
+they are a pricing lever for platforms that sell admin seats, and buy
+nothing here except lockout bugs.
+
+### Changed
+- **Permission-group audit finished, and the answer is written into the
+  schema.** The follow-up flagged above is now closed. Three tables
+  (`platform_permission_groups`, `platform_permission_group_items`,
+  `platform_role_permission_groups`) read like a live permission-resolution
+  chain, but `has_platform_permission()` consults none of them. The
+  temptation is to "finish" it. That is wrong twice over:
+
+  1. It would widen silently and broadly — 20+ roles gaining permissions at
+     once (`subscription_manager` +50, `analytics_manager` +54,
+     `content_moderator` +41, `security_team` +35).
+  2. More fundamentally, the groups are not curated permission sets. They
+     are whole-module bundles from the 23-module × 19-action cross-product
+     in 0029: the `analytics` group is every action on `analytics` +
+     `reports` + `dashboard` (64 keys, only 7 of them reads, 9 of them
+     delete/configure/export). Granting "the analytics group" to Analytics
+     Manager would hand it `analytics.delete`, `reports.configure` and
+     `dashboard.suspend`. A bundle that coarse is not a grant unit.
+
+  What groups *are* for already works: the role builder's `toggleGroup()`
+  stamps a group's keys into the explicit permission set, saved as ordinary
+  `platform_role_permissions` rows. The group is applied at authoring time,
+  not consulted at check time — which is what keeps "what can this role do?"
+  answerable from a single table.
+
+  `platform_role_permission_groups` is dead: read by neither the permission
+  function nor the admin UI, and its rows disagree with reality
+  (`analytics_manager` is stamped with a 64-key group while holding 10 of
+  them; `events_manager` is stamped with the **learning** group, a seeding
+  error). Migration 0220 records all of this as `COMMENT ON` against the
+  three tables plus `has_platform_permission()` and `is_platform_staff()`,
+  so the warning is visible from the database itself rather than only in a
+  changelog. No data, policies or grants were changed.
+
+  One open item this surfaced, not fixed here: because the bundles are so
+  coarse, ticking a group in the role builder grants more than its name
+  suggests. That is fixed by curating the group contents, not by making
+  them resolve — a deliberate design pass, separate from this hardening.
+
+### Security (reads)
+- **The reads where reading *is* the harm are now gated too.** 0219 dealt
+  with writes and deliberately left reads alone, because over-narrowing a
+  read breaks the admin console in ways only discovered by the person who
+  can no longer do their job. Migration 0221 takes the subset where staff
+  visibility itself is the risk:
+
+  - **private mail** — `conversations`, `conversation_participants` now ask
+    for `moderation.read`. Reaching into somebody else's thread is a
+    moderation act, not a consequence of having a staff row.
+  - **accusations** — `reports` (`moderation.read`).
+  - **money** — `payments`, `billing_coupons`, `coupon_redemptions`,
+    `subscription_audit_logs`, `subscription_usage`, `user_subscriptions`,
+    `complimentary_memberships`, `event_orders`, `event_tickets`,
+    `event_payment_events`, and the five affiliate ledger tables
+    (`finance.read`).
+  - **member records** — `user_settings`, `user_onboarding`,
+    `entitlement_denials` (`users.read`).
+
+  Effect: `finance.read` is held by 5 roles instead of all 30,
+  `moderation.read` by 10. The pending `learning_manager` invite resolves to
+  `learning.read` and is denied all three — it can no longer read a member's
+  private conversations, payment history or settings.
+
+- **Member self-access was preserved everywhere and verified after applying.**
+  A member still reads their own payments, settings, subscription and
+  onboarding row; a participant still reads their own thread via
+  `can_access_conversation()`; an affiliate partner still sees their own
+  conversions and payouts; an event host and event staff still read their
+  own orders and tickets; a reporter still sees the report they filed.
+  `user_settings` and `user_onboarding` were checked specifically because
+  their staff policy has no "own" clause — both carry a separate `_own`
+  policy granting the member ALL on their own row, so the settings screen is
+  unaffected.
+
+- **Operational reads were left coarse on purpose** — businesses, events,
+  courses, posts, teams and the RBAC catalogue. Staff broadly need them,
+  they are largely public already, and narrowing them buys privacy nothing
+  while risking a console that renders empty tables.
+
+- **The staff console's own records are gated too** (migration 0222). These
+  five tables — `platform_staff_devices`, `_sessions`, `_metrics`,
+  `_permission_overrides` and `platform_security_policy` — hold staff PII
+  rather than member PII (IP addresses, device fingerprints, session
+  histories, per-person performance figures), and every active staff row
+  could read all of it about every colleague.
+
+  0221 held them back for fear of blanking the console. That was resolved by
+  reading the console rather than guessing: `StaffAdmin()` already refuses
+  to render unless the viewer holds `staff.view` / `staff.read`
+  (`staff-admin.tsx:156`), so gating these tables on `staff.read` matches the
+  gate already on the door — anyone who can open the panel can read what it
+  shows, and anyone who cannot open it loses nothing they could reach.
+  `has_platform_permission()` aliases `.read` to `.view`, so a role holding
+  `staff.view` satisfies it without a second row.
+
+  Two details that would have caused silent breakage, both checked first:
+  `registerCurrentDevice()` runs for **every** staff member on sign-in
+  whatever their role, and SELECTs its own device row by fingerprint to
+  choose between update and insert — so the device and session policies keep
+  a self-clause, or a staffer without `staff.read` would insert a duplicate
+  device row on every login. And the permission bootstrap
+  (`fetchMyStaffAccess`) reads only `platform_staff`, `platform_permissions`
+  and `platform_role_permissions`, so there is no circular dependency where
+  loading your permissions would itself require a permission.
+
+  **Final totals across 0219 + 0221 + 0222**: policies on the coarse
+  `is_platform_staff()` gate went from **122 to 29** — 28 operational reads
+  (directory, events, courses, feed, the RBAC catalogue, approvals, org
+  chart) plus the one intentional `audit_logs` insert. Permission-gated
+  policies went from **21 to 111**.
+
+### Changed (role builder)
+- **Permission groups no longer hand out dangerous permissions** (migration
+  0223). 0220 established that groups are authoring-time stamps — the role
+  builder's `toggleGroup()` expands one into explicit
+  `platform_role_permissions` rows — and that the design is right. The
+  problem was what the groups *contained*: built from the 23-module ×
+  19-action cross-product in 0029, a "group" was every action on a module.
+  One click labelled "Analytics" granted `analytics.delete`,
+  `reports.configure` and `dashboard.suspend` alongside the reads somebody
+  actually wanted.
+
+  `platform_permissions` now carries `is_dangerous`, set for the
+  irreversible, exfiltrating and privilege-altering verbs — `delete`,
+  `export`, `configure`, `transfer` — plus named singles:
+  `permissions.override`, `roles.write`, `users.ban`, `users.delete`, the
+  staff credential resets (`reset_password`, `reset_mfa`, `force_logout`,
+  `revoke`), money movement (`issue_refund`, `settlement`, `export_gst`) and
+  the break-glass switches (`system.critical`, `demo_data.toggle`). 107 keys
+  in total. Those keys were then removed from every group bundle.
+
+  `suspend` is deliberately **not** dangerous — suspending a member is
+  routine, reversible moderation work and belongs in a community
+  moderator's normal kit. Flagging it would make the flag noise.
+
+  Dangerous keys remain fully grantable; they are simply no longer bundled.
+  You can still give a role `analytics.delete` — you now have to mean it.
+
+  Group sizes after: analytics 64 → 52, finance 57 → 43, content 48 → 40,
+  security 43 → 35, staff 29 → 19, learning/marketplace/communities 42 → 34.
+  `read_only_pack` is unchanged at 23, since it never held a dangerous key.
+
+- **Zero blast radius, and verified as such.** Because groups are not
+  resolved at check time, editing group membership grants and revokes
+  nothing — `platform_role_permissions` was unchanged by this migration (the
+  row count moved only by the 8 rows migration 0219 added for
+  `billing.write` / `notifications.send`). Nobody signed in today gained or
+  lost a permission; only what a future click in the role builder produces
+  has changed.
+
+- **The flag is wired, not decorative.** 0220 warned about tables that look
+  wireable and are never read, so `is_dangerous` was surfaced in the same
+  change rather than left for later: `PlatformPermission.isDangerous` in
+  `src/lib/platform-rbac.ts`, and the role-builder matrix renders a
+  dangerous key in danger colours with a tooltip explaining that it is
+  excluded from every group bundle and must be granted deliberately.
+
+### Fixed
+- **A deny override was cosmetic against its own alias.** Correcting an
+  earlier note in this entry, which claimed `fetchMyStaffAccess` never reads
+  `platform_staff_permission_overrides` — it does, and applies both grant
+  and deny. The real defect was narrower. `hasPermission()` treats
+  `.read`/`.view` and `.write`/`.edit` as interchangeable, and
+  `has_platform_permission()` applies the same aliasing *inside* its deny
+  check — but the client deleted only the exact key from the permission set.
+
+  So denying `users.read` on a role that also holds `users.view` left the
+  alias in the set: the console kept rendering the control, and the click
+  then failed against RLS. A dead button rather than a hole — the database
+  was denying correctly throughout — but the two now agree. The client
+  drops the alias alongside the key, mirroring the SQL.
+
+### Key files
+- `supabase/migrations/0219_staff_permission_enforcement.sql` — writes; applied live and recorded in the ledger
+- `supabase/migrations/0220_permission_group_semantics.sql` — comments only; applied live and recorded
+- `supabase/migrations/0221_sensitive_read_enforcement.sql` — sensitive reads; applied live and recorded
+- `supabase/migrations/0222_staff_console_read_enforcement.sql` — staff console records; applied live and recorded
+- `supabase/migrations/0223_dangerous_permissions_and_safe_groups.sql` — is_dangerous + group curation; applied live and recorded
+- `src/lib/platform-rbac.ts`, `src/components/admin/staff-admin.tsx` — surface is_dangerous in the role builder
+
+## 2026-09-18 — Release 1.2.90 (193) — Settings simplified to one section, web Channels bugfix
+
+### Fixed
+- **Web Settings crashed on load** once General and Security were merged
+  onto one tab: both screens call `subscribeUserSettings` for the same
+  user, and Supabase's realtime client keys a channel by its topic string
+  — two `.channel("user-settings-<id>")` calls for the same id resolved to
+  the same already-subscribed channel, so the second `.on()` threw "cannot
+  add postgres_changes callbacks after subscribe()". Fixed by giving each
+  call a unique topic (a per-call sequence suffix) so independent screens
+  can each hold their own subscription to the same row.
+- **Web Channels rail was broken on desktop**: the level cards had no
+  `shrink-0`, so the flex column squeezed every card down to fit the
+  visible area instead of scrolling — rooms were clipped out entirely,
+  leaving only the gradient header and a sliver of white behind it. Added
+  `shrink-0` to each card and a real `no-scrollbar` CSS utility (the class
+  was already used on the Communities page but was never actually defined,
+  so its horizontal scrollbar was never hidden there either) so the scope
+  filter row no longer shows a native scrollbar.
+
+### Changed
+- **Settings is one section now, on both platforms.** Mobile's separate
+  General/Security tabs are gone — everything lives in one scrolling list.
+  Web's General and Security tabs were merged the same way (both render
+  under the single "Account" tab); Notifications and Language stay as
+  their own tabs since they weren't part of what was asked to fold in.
+- **Removed, as asked, on both platforms**: Currency (nothing on the
+  platform is priced any more), Private profile, the Notifications and
+  Alert-sound toggles, all six profile-visibility toggles (show email/
+  phone/location, searchable, activity visible, read receipts), and the
+  Consent group (marketing emails, analytics, AI training, AI history).
+  App Language is now English and Telugu only — the two the app is
+  actually translated into.
+- **"Invite members" renamed to "Apply"** on mobile (same destination).
+- **Two-factor authentication (TOTP) and "Recovery codes saved" removed**
+  from Security on both platforms, along with the QR-enrollment modal and
+  its handlers on web. Login alerts and password change stay — those are
+  real account safety, not preference clutter. Passkeys weren't mentioned
+  and were left as-is.
+- **Phone is easy to edit now.** Mobile's Phone row was read-only before;
+  it's now tap-to-edit inline (pencil icon → text field → save), writing
+  to `profiles.phone` via the existing `updateMyProfile`. Web already had
+  a proper OTP-verified phone-link flow under Login & MFA — left as is,
+  since OTP verification is the right amount of friction for a number tied
+  to login.
+- **Devices stayed** on both platforms, and delete-account now lives at
+  the bottom of the Devices tab on web (it was its own "Data & consent"
+  tab, which had nothing left in it once consent was removed).
+
+### Key files
+- `mobile/app/settings.tsx` — full rewrite, single-section
+- `src/components/settings/settings-screen.tsx`, `settings-shell.tsx`, `tabs.ts`
+- `src/components/security/security-screen.tsx` — 2FA/recovery/privacy/consent removed
+- `src/components/i18n/language-screen.tsx` — currency picker removed, App language trimmed to en/te
+- `src/components/channels/channels-screen.tsx`, `src/app/globals.css` — rail bugfix
+- Mobile release 1.2.90 (193)
+
+## 2026-09-18 — Release 1.2.89 (192) — Communities held back, stale client cache cleared, Channels redesigned on web
+
+### Changed
+- **Communities is hidden platform-wide, reversibly.** Added a
+  `surface.communities` kill-switch (same mechanism as `surface.tracker`,
+  `surface.learning`) — off today, on nothing else. The hub, a club's own
+  page, and its threads all gate off on both platforms; a member who still
+  has an open link is bounced back rather than left on a broken page. The
+  backend is untouched: the district auto-join triggers on `profiles`/
+  `businesses` city changes (from 0134) keep running, memberships and posts
+  stay live — verified by reading the trigger definitions directly rather
+  than assuming. Search's `community` kind is now gated too
+  (`SEARCH_KIND_GATE` on both platforms was missing an entry for it, which
+  would have let typing a community name bypass the new gate entirely).
+  Re-launch later is an admin toggle (Member levels & feature flags), no
+  code change.
+- **Mobile navbar's Communities tab now opens Directory; web's top nav slot
+  now opens Channels**, both as requested in place of the tab/link simply
+  vanishing. The mobile tab slot key stays `"clubs"` (only its title/icon/
+  screen changed) so already-published admin tab-config values aren't
+  orphaned.
+- **Web Channels page redesigned**, matching the level-grouped design
+  already shipped on mobile: rooms group into one card per member level
+  (BOSS → UBM → MSGB → SIP → VKM) with a gradient header and a "Your level"
+  pill, instead of one flat list. The desktop empty state (before a room is
+  picked) was previously a blank centred icon filling two-thirds of the
+  page — replaced with a proper landing view: a gradient hero banner plus a
+  level-grouped grid of every room as a second way in, so desktop reads as
+  a finished page rather than dead space next to the rail.
+- **Second pass on the same page for a friendlier, easier-to-approach feel**:
+  a gradient icon badge and "Find your people" headline replace the plain
+  "Channels" title; the search bar is now a full pill with a focus ring
+  instead of a flat grey box; scope filters (All/Groups/Channels/Discover)
+  gained icons and a raised active state; empty/no-results copy was
+  rewritten in plainer, warmer language with a matching icon instead of a
+  bare sentence; the room-block cards got larger radii and padding; and the
+  join button now reads "Say hi in `<room>`" instead of the generic
+  "Join group".
+
+### Fixed
+- **Stale community/member data was still showing on mobile after both the
+  Communities gate and an earlier data cleanup.** Root cause: the on-disk
+  query cache (`mobile/lib/query-cache.ts`) persists screens for up to 24h,
+  and a screen nobody can navigate to anymore never gets the chance to
+  revalidate — its stale copy just sits on the device indefinitely. Added a
+  one-time forced cache-epoch wipe that runs the existing (previously
+  sign-out-only) `invalidate()` on first launch after this release, keyed
+  off a `CACHE_EPOCH` counter so a future release can force the same wipe
+  again without waiting on a signed-out user. Web's store was already
+  content-free by design (`PERSIST_UI_KEYS` only) and needed no change.
+
+### Database
+- `supabase/migrations/0218_surface_communities.sql` — seeds
+  `platform_features` (`surface.communities`, `global_enabled = false`) and
+  its five `level_entitlements` rows (enabled, per the usual convention —
+  `global_enabled` is the real switch). Applied live via
+  `supabase db query --linked` and recorded in the migration ledger.
+
+### Key files
+- `mobile/lib/entitlements.ts`, `src/lib/entitlements.ts` — `surfaceCommunities` feature key
+- `mobile/lib/surfaces.ts`, `src/lib/surfaces.ts` — `communities` surface flag
+- `src/lib/nav.ts` — `communities` NavGate, `topNav` swapped to Channels
+- `src/components/ui/surface-gate.tsx`, `src/app/(app)/communities/page.tsx`, `src/app/(app)/community/[slug]/page.tsx`
+- `mobile/app/(tabs)/_layout.tsx`, `mobile/app/(tabs)/clubs.tsx`, `mobile/components/glass-tab-bar.tsx`, `mobile/app/directory/index.tsx`
+- `mobile/app/communities/index.tsx`, `mobile/app/community/[slug].tsx`, `mobile/app/community/thread/[id].tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/explore-panel.tsx`
+- `mobile/lib/search.ts`, `src/lib/search.ts` — `SEARCH_KIND_GATE`
+- `mobile/lib/query-cache.ts` — `CACHE_EPOCH` forced wipe
+- `src/components/channels/channels-screen.tsx` — level-grouped rail + redesigned desktop empty state
+- `supabase/migrations/0218_surface_communities.sql`
+- Mobile release 1.2.89 (192)
+
+## 2026-09-18 — Release 1.2.88 (191) — the Business Directory browses like Communities now
+
+The directory listed every business flat, filtered by a scrolling row of
+emoji chips built from whatever free text an owner happened to type as
+their category. Communities solved the equivalent problem (fifty-nine
+districts, no fixed list) by grouping into tiles instead; the directory now
+does the same for industries.
+
+### Added
+- **A 13-category industry taxonomy** (`mobile/lib/business-categories.ts`,
+  `src/lib/business-categories.ts` — identical on both platforms bar the
+  icon component type): Manufacturing, Technology & IT, Textiles & Apparel,
+  Agriculture & Food, Construction & Hardware, Chemicals & Pharma,
+  Jewellery & Gems, Automotive, Logistics & Warehousing, Electronics &
+  Electrical, Retail & Trading, Healthcare & Wellness, Professional
+  Services, plus an Other catch-all. Chosen to match how IndiaMART,
+  TradeIndia and Justdial already split their own top-level categories,
+  since that's the vocabulary a business owner here already knows. Each
+  bucket carries a real icon (verified against the installed Ionicons glyph
+  map on mobile, and against the actual generated `icons.tsx` re-exports on
+  web — not assumed) and a colour; `bucketOf()` classifies any business's
+  free-text `category` field into one of them by regex, so "Software
+  Services" and "IT Solutions" both land on Technology & IT without the
+  owner having picked from a list.
+
+### Changed
+- **Directory list view: category tile grid, Communities-style.** Landing
+  on the directory (no search, no category open) now shows a tile per
+  populated category — coloured icon badge, label, live business count —
+  instead of a flat list behind an emoji-chip filter row. Tapping a tile
+  "opens" it exactly the way tapping a district opens it in Communities:
+  filters the same screen to that category's businesses, with a compact
+  header and an "All categories" link back, rather than navigating to a
+  new route. The full flat business list and the map view are both still
+  there — this replaces how you *arrive* at them, not the list or map
+  themselves.
+- **Map view's category rail now uses the same 13 buckets**, so a category
+  means the same thing switching between Directory and Map — previously
+  the map had its own independent raw-text chip row.
+- Live category data was essentially empty for this pass (businesses were
+  wiped in a recent migration, one test row remains) — the taxonomy is
+  therefore built from the product's own defined categories rather than a
+  statistical read of near-empty live data.
+
+### Key files
+- `mobile/lib/business-categories.ts` (new), `src/lib/business-categories.ts` (new),
+  `mobile/app/directory/index.tsx`, `src/components/directory/directory-screen.tsx`,
+  `src/components/maps/map-view.tsx`
+
+Built `assembleRelease`, confirmed `versionCode 191` / `versionName 1.2.88`,
+published to R2. Web rebuilt and redeployed via `cf:deploy`.
+
+## 2026-09-18 — Release 1.2.87 (190) — the two deferred security items, closed
+
+Followed up on the two deferred items from the security pass below (mobile
+session storage, admin route gate); the third (leaked-password-protection)
+is confirmed genuinely unreachable from any tool available in this session.
+
+### Security
+- **Mobile: the Supabase auth session moved to the OS Keychain/Keystore.**
+  It previously lived in the same plain `expo-sqlite` `localStorage`
+  polyfill as ordinary cached screen state — readable unencrypted from a
+  rooted device or a backup extraction. New adapter
+  (`mobile/lib/secure-session-storage.ts`) stores it through
+  `expo-secure-store` instead, chunked across multiple entries (a real
+  session exceeds SecureStore's ~2KB per-value ceiling; chunking avoids
+  adding an encryption library and its own native module, unlike the
+  upstream Supabase guide's aes-js approach). **No one is signed out by
+  this**: `getItem` migrates a session already sitting in the old plaintext
+  location on first read, then erases it from there — old and new devices
+  both carry straight through.
+- **Admin route gate (`AdminGate`) — re-verified, not changed.** Traced the
+  actual render path rather than assuming: the one admin page
+  (`src/app/admin/[[...slug]]/page.tsx`) is a Server Component that passes
+  only a URL slug down; all real rendering and data-fetching happens in
+  `AdminSection`, a Client Component that never mounts until `AdminGate`'s
+  check resolves. There is no server-rendered sensitive payload to leak —
+  confirmed, not just asserted. A true server-side gate would need
+  migrating the whole app off client-only (localStorage) auth to
+  `@supabase/ssr` cookie-based sessions — a major, wide-blast-radius change
+  to authentication itself, well outside what this pass should touch.
+- **Leaked-password-protection: confirmed unreachable, not fixed.** It is
+  not in the Supabase CLI's `config.toml` schema at all (checked the
+  current docs directly) — it's a Management-API/dashboard-only Auth
+  setting, and this session has no Management API token (the Credential
+  Manager read path is blocked by the auto-mode permission classifier, and
+  no `SUPABASE_ACCESS_TOKEN` exists in the environment). Needs one dashboard
+  toggle: Authentication → Policies → Leaked password protection.
+
+### Key files
+- `mobile/lib/secure-session-storage.ts` (new), `mobile/lib/supabase.ts`
+
+Built `assembleRelease`, confirmed `versionCode 190` / `versionName 1.2.87`,
+published to R2.
+
+## 2026-09-18 — Platform-wide security pass: 4 real vulnerabilities found and fixed
+
+Ran `supabase db advisors --type security` against the live database plus a
+manual read of every `SECURITY DEFINER` function reachable by `anon` or
+`authenticated`, and a sweep of every `dangerouslySetInnerHTML` in the web
+app. Found and fixed four real, independently-verified issues; confirmed a
+wide range of other things safe rather than assuming (documented below so
+the "why" isn't re-litigated next time). All four were confirmed exploitable
+against the live system before the fix and confirmed closed after.
+
+### Security
+- **Two tables readable by anyone, no login required** —
+  `platform_features_retired` and `archived_district_rooms` were created
+  without RLS (the first via `LIKE ... INCLUDING ALL`, which doesn't copy
+  row-level security; the second with no RLS statement at all), and this
+  project's default privileges grant `SELECT` on every new `public` table to
+  `anon` — the same trap 0193 already fixed once for `affiliate_balances`.
+  Verified with a real anonymous request before and after. Now staff-only.
+- **Critical — anyone signed in could approve or reject any pending
+  approval request.** `decide_approval`'s fallback permission check used
+  `role_key NOT IN (...)`, which evaluates to `NULL`, not `TRUE`, when the
+  caller holds no staff role — and PL/pgSQL's `if NULL then` never fires.
+  Any authenticated member (zero staff privileges) could decide a pending
+  `community_created`, `business_verification`, `refund_issued` or
+  `role_changed` request. There was also no guard against approving your
+  own submitted request. Rewritten with explicit boolean logic and an
+  unconditional staff check, plus a self-approval guard.
+- **`write_audit_log` had no staff check**, only "is signed in" — any member
+  could write arbitrary entries into the audit trail under their own id.
+  Now requires an active `platform_staff` row, matching every other write
+  path in that file.
+- **Stored XSS via JSON-LD structured data.** `JsonLd` built its `<script>`
+  tag with raw `JSON.stringify` inside `dangerouslySetInnerHTML`, which
+  does not escape `<` — a business name or blurb (or a post body) containing
+  `</script>` would close the tag early and run arbitrary script for every
+  visitor to that business or post page. One shared component, five call
+  sites fixed at once by escaping `<` to `<` before injection.
+- Also closed a gap in `mcp-admin` (this repo's own new MCP server, see
+  2026-09-18 further below): a comma-separated `order` parameter only had
+  its first clause checked against the column allowlist, letting a caller
+  sort (not read, but still an inference channel) by an unlisted column.
+
+### Checked and confirmed safe (not touched)
+- The two `SECURITY DEFINER` public views (`ai_personas_public`,
+  `payment_gateways_public`) — re-verified column-by-column live, still
+  expose only intentionally-public fields.
+- Wildcard CORS (`Access-Control-Allow-Origin: *`) on every edge function —
+  not exploitable, since none of them use cookie-based auth (bearer JWT
+  only), so there's no ambient credential for a third-party page to ride on.
+- ~40 staff-gated admin/affiliate/tracker RPCs, hand-checked one by one for
+  a real `is_platform_staff()`/`has_platform_permission()` guard rather than
+  trusting the function name.
+- The locker PIN functions (all gated on `owns_business()`), the CMS
+  markdown renderer (`cmsBodyToHtml` escapes before formatting — no raw-HTML
+  passthrough), the two admin HTML-preview panels (already using a
+  zero-permission sandboxed `<iframe>`, not `dangerouslySetInnerHTML`), and
+  the mobile WebView embed bridge (video id is regex-constrained to
+  `[A-Za-z0-9_-]` before it ever reaches the generated HTML).
+- 36 functions flagged `search_path_mutable` by the advisor — real hardening
+  gap, but confirmed NOT exploitable today: neither `anon` nor
+  `authenticated` holds `CREATE` on the `public` schema, so there is nowhere
+  for an attacker to plant a shadowing object. Left as a backlog item, not
+  urgent.
+
+### Noted, not fixed this pass (lower priority / needs its own work)
+- Mobile persists the Supabase auth session via an `expo-sqlite`
+  `localStorage` polyfill, not `expo-secure-store` (OS Keychain/Keystore).
+  Local/physical-device-only risk, not network-exploitable; migrating it
+  safely needs its own testing pass (session persistence regressions would
+  lock out users).
+- `src/app/admin/layout.tsx`'s `AdminGate` is a client component — the admin
+  shell's HTML/labels render before the client-side check redirects a
+  non-staff visitor away. Confirmed low severity: every actual admin data
+  fetch goes through the DB-gated RPCs above, not a server-side service-role
+  fetch, so no data is exposed by this — a middleware-level check would still
+  be tidier.
+- "Leaked password protection" (HaveIBeenPwned check on signup/reset) is off
+  in Supabase Auth settings — a dashboard toggle, not something reachable
+  from this session's tooling.
+
+### Deployed
+- `supabase/migrations/0216_lock_down_unrls_tables.sql`,
+  `0217_fix_approval_bypass_and_audit_log_gate.sql` — applied live via
+  `supabase db query --linked`, ledger reconciled with `migration repair`.
+- Web app rebuilt and redeployed (`npm run cf:deploy`) — first attempt
+  failed because Next's own build type-check walks the whole repo tree and
+  tripped on the separate `mcp-admin`/`lms-proxy` Cloudflare subprojects;
+  added both to the root `tsconfig.json` `exclude` (matching the existing
+  `mobile`/`supabase`/`scripts` entries) and redeployed clean. Verified the
+  fix live at unikbiz.com.
+- `mcp-admin` redeployed with the `order`-clause fix.
+
+### Key files
+- `supabase/migrations/0216_lock_down_unrls_tables.sql` (new),
+  `supabase/migrations/0217_fix_approval_bypass_and_audit_log_gate.sql` (new),
+  `src/components/seo/json-ld.tsx`, `mcp-admin/src/supabase.ts`,
+  `tsconfig.json`
+
+## 2026-09-18 — lms.uniklife.com is live, without touching uniklife.com's DNS
+
+Wanted: the platform reachable at `lms.uniklife.com`. Blocker: `uniklife.com`
+already has a lot of other subdomains configured at GoDaddy, so moving its
+nameservers to Cloudflare (or Cloudflare for SaaS, which either needs the
+zone or carries an unclear paid add-on) was ruled out — both would have
+needed touching DNS well beyond the one hostname this actually needed.
+
+### Added
+- `lms-proxy/` — a one-file Cloudflare Pages project
+  (`functions/[[path]].ts`) that forwards every request to `unikbiz.com`
+  and streams the response back. This exists because Cloudflare Pages
+  custom domains support attaching a **subdomain** of a domain that stays
+  entirely external (unlike Workers Custom Domains or a full zone), via a
+  single plain CNAME — the apex still can't do this, but `lms` isn't the
+  apex.
+- Deployed as Pages project **`uniklife`** (`https://uniklife.pages.dev`),
+  with `lms.uniklife.com` attached as a custom domain via the Pages API
+  (no CLI subcommand for this in the installed wrangler version).
+
+### What's left — one DNS record, at GoDaddy
+```
+lms.uniklife.com   CNAME   uniklife.pages.dev
+```
+Nothing else on `uniklife.com` changes. Once that CNAME resolves and
+Cloudflare finishes validating the custom domain, `lms.uniklife.com` will
+serve the live site. Login should keep working without any origin change —
+the browser scopes cookies to whatever host it actually visited — but
+anything that checks `Origin`/`Referer` against an allowlist (CORS/CSRF)
+will need `lms.uniklife.com` added wherever `unikbiz.com` is allowlisted
+today; noted in the proxy's own file comment as the one thing to watch
+once traffic is flowing.
+
+### Key files
+- `lms-proxy/` (new): `functions/[[path]].ts`, `README.md`
+
+## 2026-09-18 — An in-house MCP server for admin/data, read-only
+
+Added `mcp-admin/` — a standalone Cloudflare Worker exposing Unikbiz's
+admin/platform data to MCP clients (Claude Code, Claude Desktop, etc.) so
+an agent can query it directly instead of a human reading it off the admin
+panel by hand.
+
+### Added
+- **Read-only by construction.** Every tool goes through an explicit table/
+  column allowlist (`mcp-admin/src/allowlist.ts`) — `profiles`,
+  `businesses`, `business_members`, `communities`, `community_members`,
+  `events`, `courses`, `payments`, `platform_staff`, `audit_logs`. No
+  `run_sql` tool, no `select("*")` — a column has to be added on purpose
+  before a tool can ever return it, and nothing in the server can write.
+- **Gated by real Unikbiz staff accounts**, not a separate login. The one
+  auth boundary (`mcp-admin/src/login.ts`) is a plain Supabase Auth email/
+  password sign-in, checked against `has_platform_permission(uid,
+  'admin.access')` — the exact gate `supabase/functions/admin-ops` already
+  uses. Wired as a custom `defaultHandler` on
+  `@cloudflare/workers-oauth-provider`, so any standard MCP client can
+  register and complete OAuth against it; the service-role key that
+  actually reads the database lives only as a Worker secret and is never
+  handed to a caller.
+- **Four tools:** `list_tables`, `list_rows` (filtered/paged/ordered reads),
+  `get_row`, `platform_stats`.
+
+### Verified before calling it done
+- Clean `tsc --noEmit`, every field name in the OAuth wiring
+  (`AuthRequest`, `CompleteAuthorizationOptions`, `OAuthProviderOptions`)
+  checked against the installed package's actual `.d.ts`, not just the
+  paraphrased docs.
+- `wrangler dev --local`: dynamic client registration, the `/authorize`
+  consent page, and a bad-credentials login all produced the right
+  response — the last of those caught a real bug (an unhandled fetch
+  failure to Supabase surfaced as a bare Workers 500 instead of the login
+  form's error message), now fixed with try/catch around every outbound
+  Supabase call in the login path.
+- The exact PostgREST query shape `list_rows` builds (`Range` header +
+  `Prefer: count=exact`) and the `has_platform_permission` RPC call it
+  depends on were both run against the live database to confirm the
+  response shapes match what the code parses.
+
+### Deployed
+- `OAUTH_KV` namespace created (`36b5a2e5060f4ebe9920cfe1eb271662`), the
+  three secrets set (`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/
+  `SUPABASE_ANON_KEY`, the last from `.env.local`'s
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), and the Worker deployed to
+  `https://unikbiz-admin-mcp.unikbizpro.workers.dev`. Smoke-tested against
+  production: dynamic client registration, the `/authorize` consent page
+  (client name resolved via `lookupClient`, not a raw id), and a
+  wrong-password login correctly returning the form's error message rather
+  than a 500 — all against the real Supabase project and the real KV
+  namespace, not local emulation.
+- DB migration ledger reconciled: `0215` (the community-chat fix, applied
+  directly via service-role update in the previous session) recorded via
+  `supabase migration repair --linked --status applied 0215` — local and
+  remote now agree through 0215.
+- Supabase edge functions: all 15 already `ACTIVE` at their current
+  versions, nothing pending — no function source changed since the last
+  deploy, so nothing to redeploy this pass.
+
+### Key files
+- `mcp-admin/` (new): `src/index.ts`, `src/login.ts`, `src/mcp-server.ts`,
+  `src/supabase.ts`, `src/allowlist.ts`, `wrangler.jsonc`, `README.md`
+
+## 2026-09-15 — Release 1.2.86 (189) — Brand refresh shipped (mobile)
+
+Built and published the branding rework that had been sitting uncommitted
+in the working tree since before the LMS player session (flagged, not
+reviewed, in the 1.2.85 entry below). Reviewed it this pass: clean
+project-wide typecheck, spot-checked the largest diffs, confirmed every new
+asset (`uniklife-mark-transparent.png`, `uniklife-wordmark-{dark,light}.png`
+on both `public/brand/` and `mobile/assets/`) exists and every new route/
+icon reference (`/create/post`, the `Plus` icon) resolves.
+
+### Changed
+- **New mark and wordmark** replace the old logo + "Uniklife" text pairing
+  across the launch splash, the X-style top bar (light/dark variants), the
+  login/signup/forgot screens, and the web login hero. Web `orgLogo` (SEO)
+  and `DEFAULT_LOGO_URL` (branding) now point at the transparent mark.
+- **Top bar rearranged Facebook-style:** menu + logo on the left, a new
+  create (+) button added before messages and notifications on the right.
+- **OTP entry extracted** into one shared `mobile/components/otp-code-input.tsx`
+  (was duplicated inline in the login screen) — same behaviour, now reused
+  by signup and forgot-password too.
+- **Home:** a small right-edge dot affordance hints at the Communities
+  overscroll swipe, which was otherwise an invisible gesture.
+- **Learning hub motion toned down:** the staggered spring bounce on every
+  chip, card and section (from the 2026-09-15 OTT redesign further below)
+  is now a plain fade — same content, calmer on a long list. The Learning
+  tab also drops the `SwipeTabPager` wrapper it didn't need.
+
+### Fixed
+- **Notifications could lose an item permanently.** Opening a notice
+  deleted its row before navigating; if the app backgrounded or the
+  navigation failed, the notice was gone with nothing to show for it. It
+  now navigates first and only removes the row when the user returns to
+  the notifications screen (`useFocusEffect`).
+
+### Key files
+- `mobile/components/x-top-bar.tsx`, `mobile/components/launch-splash.tsx`,
+  `mobile/components/otp-code-input.tsx` (new), `mobile/app/(auth)/login.tsx`,
+  `mobile/app/(auth)/signup.tsx`, `mobile/app/(auth)/forgot.tsx`,
+  `mobile/app/notifications.tsx`, `mobile/app/(tabs)/home.tsx`,
+  `mobile/app/(tabs)/learning.tsx`, `mobile/components/learning-hub.tsx`,
+  `mobile/components/business-login-hero.tsx`, `src/lib/branding.ts`,
+  `src/lib/seo.ts`, `src/components/layout/logo.tsx`
+
+## 2026-09-15 — Release 1.2.85 (188) — LMS player fixed and the mini player redesigned (mobile)
+
+Reviewed the in-progress YouTube-style LMS player (background playback +
+Instagram-style mini player) that had landed with three real bugs and a
+mini player that read as flat and cheap rather than premium.
+
+### Fixed
+- **Main player flashed/jumped the moment a lesson opened.** The player had
+  two separate components for a native video: one stood up its own
+  throwaway decoder for the instant before the shared player from
+  `PlayerProvider` was ready, the other took over once it was — a
+  component-type swap, which React unmounts and remounts. Every lesson open
+  hit this: a visible flash, a restarted decoder, and any local state
+  (fullscreen, the settings sheet) reset with it. Merged into one component
+  that shows the poster while the shared player is not yet ready, so there
+  is nothing to swap.
+- **Mini player play/pause did nothing for YouTube/Vimeo lessons.**
+  `openLesson()` hardcoded `mode: "native"` for every lesson regardless of
+  the actual source, so the provider tried to stand up a real native
+  decoder against a YouTube page URL (which cannot play), and the mini
+  player's controls ended up wired to that dead decoder instead of the
+  WebView actually on screen. Now resolves native vs. embed the same way
+  `LessonPlayer` itself does, and the embed player registers a real
+  play/pause/seek controller with the provider so the mini player controls
+  it correctly while the course screen stays mounted underneath it.
+
+### Changed
+- **Mini player redesigned** (`mobile/components/lms-mini-player.tsx`):
+  softer glass card (20px radius, top highlight, real shadow), an
+  accent-filled play button instead of a flat grey square, a play/pause
+  icon that cross-fades instead of popping, a pulsing "live" dot, and
+  swipe-down-to-dismiss (Reels-style) with rubber-band resistance and a
+  spring release.
+- **Fixed a real jump, not just a look:** the dock's bottom offset (taller
+  above the tab bar, shorter above a pushed screen) was a raw style value
+  that snapped instantly when navigating between the two while a lesson
+  kept playing. It now eases with an animated value instead.
+- Entrance and exit are both springs now (the entrance already was; the
+  exit was a flat 180ms slide, which read as the card being yanked away).
+
+### Key files
+- `mobile/components/lesson-player.tsx`, `mobile/components/lms-mini-player.tsx`,
+  `mobile/app/course/[slug].tsx`
+
+### Note
+- The working tree also carries an unrelated, already in-progress branding
+  rework (wordmark/logo assets, auth screens, `src/lib/branding.ts`) from
+  the same uncommitted session. It was not reviewed as part of this pass —
+  out of scope for the player fix — but it is included in this APK build
+  since a release builds whatever is on disk. Flagging so it gets its own
+  review before its next changelog entry.
+
+## 2026-09-15 — Release 1.2.81 (184) — Community pages and Learning hub redesigned (mobile)
+
+Built and published the mobile release carrying the two redesigns below
+(community detail pages and the Learning hub). Reviewed the diff first
+(typecheck clean, no logic changes — presentation only), built
+`assembleRelease` twice after a first run raced two concurrent gradle
+processes on the same output directory and reported a spurious
+`BUILD FAILED` alongside a `BUILD SUCCESSFUL`; a clean single-process
+rebuild confirmed `versionCode 184` / `versionName 1.2.81` with no errors.
+
+### Changed
+- `mobile/app.json` and `mobile/android/app/build.gradle` bumped
+  1.2.80 (183) → 1.2.81 (184).
+
+### Key files
+- `mobile/app.json`, `mobile/android/app/build.gradle` (gitignored, not
+  committed — see note below)
+
+Published: `unikbiz-1.2.81-184.apk` uploaded to R2
+(`app/android/unikbiz-1.2.81-184.apk`), previous `1.2.80-183` removed,
+`system_settings.app_update` manifest updated via `publish-apk.mjs`.
+
+### Fixed
+- **Community Chat was empty and non-functional for every club.** Reported:
+  the Chat action on a community's Overview and its Chat tab showed
+  "No rooms yet" / "Join to see the conversation" even for members. Root
+  cause was **not** app code — migration `0207_archive_district_rooms.sql`
+  (2026-09-11) archived all 59 community group chats to take them out of the
+  separate Channels page, but the community detail screen's Chat tab reads
+  the exact same `conversations` table filtered by `archived_at is null`, so
+  archiving also emptied it there — contradicting `0206`'s own stated design
+  ("a district group... is read on that community's own page"). Fixed by
+  restoring `archived_at = null` on those 59 rooms; `browse_rooms()` (the
+  Channels query) already excludes anything with `community_id is not null`
+  independently of `archived_at`, so Channels stays uncluttered. No mobile
+  code changed — this was a live data fix, applied directly, then the APK
+  was rebuilt and republished at the same 1.2.81 (184) to confirm a clean
+  build with the fix live.
+
+### Database
+- `supabase/migrations/0215_restore_community_chat_rooms.sql` — applied to
+  the live DB (un-archived the 59 rooms tracked in
+  `archived_district_rooms`, written by 0207). Applied directly via the
+  service-role client rather than the Management API, so it is not yet
+  recorded in the Supabase migration ledger — needs
+  `supabase migration repair --linked --status applied 0215` next time the
+  ledger is reconciled.
+
+## 2026-09-15 — Learning page rebuilt as an OTT experience with Duolingo motion
+
+The Learning hub worked but felt flat: plain header tabs, a static gradient
+hero, rails with no motion. It now opens like a video platform and celebrates
+like a learning game — same courses, same data, same navigation.
+
+### Changed
+- **Top bar, communities-style:** the header is a calm title with a live
+  streak + XP pill; Discover / My learning / Saved / Progress live as a
+  chip rail in content (with counts), matching the communities hub.
+- **OTT billboard hero:** the top course is a full-bleed backdrop with a
+  bottom-heavy scrim, Featured kicker, learner count, watch progress for
+  enrolled members, a white Play/Resume button and a wishlist button.
+- **LMS rails below the hero:** always-visible streak/XP/lessons strip,
+  Continue watching, a new Top 10 row with oversized rank numerals, then
+  per-category collections (emoji prefixes dropped for a calmer index).
+- **Duolingo motion:** springy staggered entrances on every section, card
+  and grid item (capped delays so long pages settle), reduced-motion aware.
+- No logic changed — same bundle fetch, enroll, wishlist, levels, player
+  deep links (`?watch=1`), certificates and leaderboard tabs.
+
+### Key files
+- `mobile/components/learning-hub.tsx`
+
+## 2026-09-15 — Community detail page rebuilt in the hub's design language
+
+The communities list looked rich — gradient identity tiles, section heads,
+join pills — but opening a club landed on a plain grey page: flat shortcut
+boxes, a bare event row, a text "About & rules" link, loose member rows. The
+detail page now speaks the same language as the list.
+
+### Changed
+- **Club header:** a club with no cover gets its own stable-hue gradient with
+  a monogram (the exact face its tile wears on the list, shared via
+  `mobile/lib/community-face.ts`) instead of a grey-blue wash, and the hero
+  is taller (148px cover) so the club arrives as somewhere specific.
+- **Overview pane:** shortcut boxes are now Chat / Events action cards with
+  icon tiles and live subtitles (event count); the next event is a proper
+  card; new members preview rail with overflow count jumping to People; new
+  About card (blurb, Type / Access / Where facts, About & rules row); the
+  previously fetched-but-never-shown latest threads finally render.
+- **People / Events / Chat:** member rows grouped in cards with a proper
+  People head and Add pill; events share one `EventCard` with Overview;
+  chat rooms get icon tiles and chevrons.
+- No logic changed — same tabs, pager, realtime, join flow, modals, and
+  header collapse maths (all heights still computed from one place).
+
+### Key files
+- `mobile/lib/community-face.ts` (new), `mobile/components/communities-hub.tsx`,
+  `mobile/components/community-header.tsx`, `mobile/app/community/[slug].tsx`
+
+## 2026-09-11 — Tracker UX rebuilt around one structure, plus its own leaderboard
+
+The tracker worked but the three sections felt like three different apps —
+shouting 800-weight type, toy-like thick-based cards, and a private dark-green
+visual language living outside the theme. All sections now share one skeleton
+(eyebrow + title + sub, one hero card, labelled sections) on the 14/16/18 type
+scale, and the module finally has the cohort board members kept asking for.
+
+### Added
+- **Ranks: a tracker-scoped leaderboard, mobile and web.** The global board
+  ranks business reputation, not the program, and tracker rows are private by
+  design — so the board reads a new aggregates-only RPC
+  (`tracker.leaderboard()`: weekly points, approved weeks, done habits, score;
+  same-program cohort, top 100, no proof text ever). Mobile gets a fourth
+  "Ranks" tab with your standing hero and ranked rows; web gets a `/board`
+  route plus a Today / Program / Ranks tab row on all three tracker pages.
+- **Up Next on Today.** The first incomplete habit is promoted above the
+  groups with a quick Mark-done pill, so the screen answers "what now?" in
+  one glance instead of making the member hunt through ten cards.
+
+### Changed
+- **Today (mobile + web):** hero is now the shared HeroCard (ring, headline,
+  streak/best/complete, progress bar) instead of the dark mascot panel;
+  habits are grouped Body / Mind / Business with done-counts and compact
+  trailing stats; steps/water/workout/read boards are compact rows (the hero
+  owns the big visual); streak freeze collapses into one ghost row.
+- **90 days (mobile + web):** weeks grouped under program phases with
+  per-phase counts, calm 48px day cells (hairline, no thick bases), one-line
+  legend; the web grid was a 90-cell wall and is now week rows.
+- **Program (mobile + web):** the zigzag week-node path is a scannable
+  vertical timeline grouped by phase (36px status nodes, inline points),
+  with the selected week's tasks as check rows and the coach note as a
+  callout directly below.
+- **Status language unified:** "Rejected" now reads "To redo" everywhere in
+  the module.
+
+### Database
+- `supabase/migrations/0214_tracker_leaderboard.sql` — new
+  `tracker.leaderboard()` RPC (security definer, authenticated only).
+  **Not pushed — run `npm run db:push`.** The board shows an error state
+  until it is.
+
+### Key files
+- `docs/tracker-ux-redesign.md` (Figma-style plan), `packages/tracker-core`
+  (`LeaderboardRow`, `"leaderboard"` RPC), `packages/tracker-data`
+  (`useLeaderboard`), `packages/tracker-ui-native` (primitives, mission,
+  widgets, habit/path/progress/leaderboard screens),
+  `packages/tracker-ui-web` (theme CSS, habit/progress/leaderboard screens,
+  habit grid), `mobile/app/tracker/index.tsx`, `mobile/lib/tracker.tsx`,
+  `src/lib/tracker/config.tsx`, `src/components/tracker/tracker-tabs.tsx`,
+  `src/app/(app)/board/page.tsx`, `src/app/(app)/habits/page.tsx`
+
+## 2026-09-11 — Tracker that plays like a game: auto steps, 90-day path, programme editor
+
+The module was installed and correct. What was missing was the thing a member
+actually *does* — a daily loop that feels worth opening, and a staff screen
+that can change the programme without a deploy.
+
+### Added
+- **Auto step count on iOS and Android.** The walk habit now reads the phone.
+  iOS uses the motion coprocessor, so steps taken while the app is closed still
+  count. Android has no historical API in the Expo pedometer, so the app
+  accumulates while it is open and remembers the total; the member can still
+  type a correction if a stretch of the day was missed. Turning it on is a
+  permission prompt on the habit card, not a settings hunt.
+- **A Duolingo-shaped daily loop on the phone.** Today is a set of large habit
+  cards with their own motion and sound: glasses that fill when you drink,
+  a live steps ring, a workout clock toward 30 minutes, ten pages you flip
+  for reading, and a journal pad that saves the day's lines. Completing a
+  habit pops XP and confetti; finishing the day plays the goal cue. The
+  90-day programme is its own tab — a winding path of days — and the 16-week
+  plan is a path of week nodes, not a list of cards.
+- **Programme design for staff.** Admin → Tracker now has a Programme tab.
+  Anyone with `tracker.manage` can change the title, length, points, daily
+  targets, days-off allowance, a cohort start date, and every week's title,
+  mode, summary and tasks. The live plan is what members see; there is no
+  second publish queue. Proofs, days off and the participant viewer stay
+  where they were.
+
+### Changed
+- **Read 10 pages is a counter, not a tick.** Tapping page 7 logs seven pages
+  and marks the habit done at ten. The count lives in the existing note
+  column, so no migration.
+- **Web tracker** got the same page-flip, journal pad, filling glasses and a
+  week-node path, so the two apps do not drift on what a day or a week is.
+
+### Key files
+- `packages/tracker-core`, `packages/tracker-data`, `packages/tracker-ui-native`,
+  `packages/tracker-ui-web`, `packages/tracker-admin-web`
+- `mobile/lib/pedometer.ts`, `mobile/lib/tracker.tsx`, `mobile/app/tracker/index.tsx`,
+  `mobile/app.json` (motion permission + `ACTIVITY_RECOGNITION`),
+  `mobile/android/app/src/main/AndroidManifest.xml`
+- `src/components/admin/tracker-admin.tsx`
+
+A **native rebuild** is required before auto steps work on a device: the
+permission is new in the binary. Until then the member can still type the
+number.
+
+---
+
+## 2026-09-11 — Two things stopped the app from starting, neither of them the code
+
+### Fixed
+- **"Invalid schema: tracker" on every tracker call.** The module's tables were
+  live and correct, but the API refuses to answer for a schema it has not been
+  told to expose, and it had only ever been told about `public` and
+  `graphql_public`. So the whole section was unreachable despite being fully
+  installed. It is normally a dashboard setting; it is now a migration instead,
+  so the fix travels with the code rather than living in one person's browser.
+  The migration appends to the exposed list rather than replacing it, so a
+  schema someone exposed earlier cannot be lost.
+
+  Exposing it then needed a second signal. The settings and the table list are
+  two different caches, and only the first had been refreshed — which showed up
+  as the API suggesting by name the very table it claimed not to find.
+
+  Exposing a schema grants nothing by itself, so the last migration checks the
+  part that actually decides access — that a signed-in member has read access
+  to all twelve tables with row-level security on, can call the functions, and
+  that anonymous callers still cannot reach the schema at all. It fails the
+  push if any of that is untrue.
+
+- **"Jest worker encountered 2 child process exceptions" in dev.** Not a code
+  fault: the machine had run out of room to start a process. The dev server had
+  been up since the previous afternoon, holding 6.6 GB, with a 27 GB
+  `.next-dev` cache behind it, and the system sat at 64.5 of its 72 GB commit
+  limit with 3 GB of memory free. Turbopack compiles in child processes, so at
+  that point it could not start one, retried, and gave up — which it reports as
+  a worker error rather than as "out of memory". A production build of the same
+  code succeeded throughout, which is what ruled the code out.
+
+  Restarting the dev server and clearing the cache returned 27 GB of disk and
+  about 10 GB of memory, and every route serves again. Worth knowing: a
+  Turbopack dev cache left running for days grows without bound, so a dev
+  server that starts behaving strangely after a long uptime is usually this
+  rather than the change you just made. `npm run dev:clean` exists for it.
+
+- **The app would not compile: "Parsing CSS source code failed / Invalid
+  dangling combinator in selector".** `src/app/globals.css` began with a
+  byte-order mark — an invisible character some Windows editors write at the
+  start of a file. Tailwind copies it through into the CSS it generates, and
+  the parser Turbopack uses reads it as the beginning of a selector, then
+  reports a dangling combinator on the line after it. The error therefore
+  pointed at `@layer properties`, a line Tailwind itself wrote, which is why
+  it read as a Tailwind bug rather than a stray character in our own file.
+  The mark had been committed for some time and only started failing the build
+  after a toolchain update; nothing in the stylesheet's own rules was wrong.
+  Removing the character is the whole fix.
+
+  Worth knowing for the next time: `docs/design/new-ui-globals.snapshot.css`
+  carries the same mark. It is only a reference snapshot, so it breaks nothing
+  today, but it would if it were ever imported.
+
+### Database
+- `supabase/migrations/0211_expose_tracker_schema.sql` — **applied.** Adds
+  `tracker` to the schemas the API answers for, by appending to whatever is
+  already exposed.
+- `supabase/migrations/0212_tracker_schema_cache_reload.sql` — **applied.**
+  Tells the API to re-read its table list. Changes nothing in the database.
+- `supabase/migrations/0213_tracker_grants_check.sql` — **applied.** Asserts
+  the install is reachable by a member and closed to anonymous callers.
+
+### Key files
+- `src/app/globals.css`
+
+---
+
+## 2026-09-11 — The VKM tracker becomes a module both apps can mount
+
+### Added
+- **The VKM tracker, as an installable module** — a 90-day habit tracker, a
+  16-week program, and daily and weekly proof submissions reviewed by staff.
+  It lives in `packages/` as eight packages rather than inside either app,
+  because the same feature has to run on the web and in the Expo app and the
+  logic underneath must not be written twice. `tracker-core` holds the day
+  maths, streaks and status machines with no dependencies at all;
+  `tracker-data` holds the hooks; two adapters bind it to Supabase and to our
+  storage gateway; and the two UI packages are the only places where web and
+  native differ. Each app mounts it with one config object and a handful of
+  route files. Members reach it at **Tracker** in the menu; staff review at
+  **Admin → Tracker**.
+- **A tracker for VKM members only.** The section is gated twice: the new
+  `surface.tracker` kill-switch decides whether it exists on the platform at
+  all, and the screen itself opens only for members who have reached VKM. A
+  member below that level sees an explanation, not a locked page.
+- **Coaching is a staff permission.** Two new permissions, `tracker.review`
+  and `tracker.manage`, decide who can approve proofs and who can edit the
+  program. There was no "coach" role on this platform and inventing a second
+  role system to get one would have been the wrong trade, so staffing the
+  tracker is done in Staff & roles like everything else.
+- **Days off.** A member who is ill or travelling asks for the days; approved
+  days are skipped by the streak rather than breaking it, with a monthly
+  allowance enforced in the database, not the browser.
+
+### Database
+- `supabase/migrations/0208_tracker_module.sql` — **applied.** The whole module
+  in its own `tracker` schema: twelve tables, each with row-level security in
+  the same statement that creates it, the guards, and the RPCs. Nothing lands in
+  `public`, which also keeps it clear of the default privileges that hand
+  `anon` and `authenticated` full access to every new public table.
+- `supabase/migrations/0209_tracker_install.sql` — **applied.** Fills in the
+  three seams the module ships empty: who counts as staff, who counts as an
+  admin, and where events go. Approved weekly proofs now write to the existing
+  `xp_ledger` and every tracker event to `domain_events`. The platform already
+  had two points systems; a third would have double-awarded, so the module
+  reports its tally and the host keeps the ledger.
+- `supabase/migrations/0210_tracker_guard_selftest.sql` — **applied.** Not a
+  schema change: it tries to cheat the tracker seven ways as an ordinary member
+  — approving its own submission, awarding itself points, writing the reviewer
+  fields, calling the review function without permission, keeping points through
+  a resubmission, and logging a day outside the program — and fails the
+  migration if any of them is allowed. All seven were refused. It deletes
+  every row it writes.
+
+### Changed
+- **The mobile menu can hide a row.** Menu entries now carry an optional
+  surface, so a section switched off in admin disappears from the phone menu
+  the way it already did from the web sidebar.
+
+### Key files
+- `packages/` — the eight tracker packages, with `packages/README.md`
+  explaining how a host installs it.
+- `src/lib/tracker/config.tsx`, `src/app/(app)/habits/`,
+  `src/app/(app)/progress/`, `src/components/admin/tracker-admin.tsx`
+- `mobile/lib/tracker.tsx`, `mobile/app/tracker/index.tsx`,
+  `mobile/metro.config.js` (new — Metro has to be told how to reach a package
+  that lives outside the Expo project)
+- `docs/VKM_TRACKER_MODULE_PLAN.md` — the plan, the review against this
+  codebase, and a record of what was actually built.
+
+### Known gap
+- **The `tracker` schema is not yet exposed on the live project**, so every
+  client call to it returns 406 and the section cannot work until someone adds
+  `tracker` under Settings → API → Exposed schemas in Supabase. The code, the
+  database and the permissions are all in place behind that one switch.
+  `supabase/config.toml` already lists it for local development.
+
+- **VKM tracker module plan, reviewed against the codebase**
+  ([`docs/VKM_TRACKER_MODULE_PLAN.md`](docs/VKM_TRACKER_MODULE_PLAN.md)).
+  The proposal to lift VKM's habit tracker, weekly tracker and daily/weekly
+  submissions into an installable module is recorded, with a review section
+  on top that corrects what the plan assumed about the host: Uniklife is a
+  member level here, not a separate app, so the tracker gates on reaching VKM
+  and staff come from platform RBAC rather than a coach role; uploads must go
+  through the existing storage gateway, not a new presign endpoint; points stay
+  in the host's ledgers with the module emitting domain events; the `tracker`
+  schema has to be exposed on the live project; and Phase 0 grows because the
+  repo has no workspaces, no query library and no test runner. The same
+  document now also records what was built and the four decisions taken while
+  building it.
+
+---
+
+## 2026-09-12 — Release 1.2.80 (183) — Communities and Channels redesigned (mobile)
+
+Mobile only. Typecheck clean, one React in the bundle.
+
+### Changed
+- **Communities is a directory of what actually exists.** Fifty-nine
+  communities, fifty-eight of them districts across two states, none with a
+  cover image. The old hub merged **twenty-one hardcoded fake communities**
+  into the list — "Coimbatore Industrial & Foundry Hub · 14.8k members" and
+  the like, with fake ids that broke Join — and offered Manufacturing / Tech /
+  Trade / Services filters that matched only those fakes. That is gone. The
+  page is now structured on the axis a district directory really has: your
+  own district as a hero card, the ones you have joined as a quick rail, then
+  each state as a section of district tiles in a two-column grid. The filter
+  rail is built from the states present in the data rather than typed in.
+- **Every tile has a colour, none has a placeholder.** No community has an
+  image, and a grid of grey boxes was the "plain and old" look. Each tile
+  takes a hue from a stable hash of its name — the same district is always
+  the same colour — with a two-letter monogram on a gradient. It reads as
+  designed, and a real cover uploaded later simply replaces it.
+- **Channels is laid out by level.** Ten rooms — a cohort group and an
+  announcements channel per level — were a flat list of near-identical rows.
+  Now one block per level in journey order, BOSS through VKM, each carrying
+  the level's own colour, with its two rooms inside and "YOUR LEVEL" marked
+  on the block you belong to. Channels say "read only", groups say "everyone
+  can post", and a room you cannot join says "Locked" instead of hiding the
+  button.
+
+### Fixed
+- `mapCommunity` never copied the `state` column, so the new grouping would
+  have put all fifty-eight districts under "Other". Mapped, and added to the
+  `Community` type.
+- Dead code removed with the seeds: a create-community modal whose imports
+  and styles were present but which was never rendered.
+
+### Key files
+- `mobile/components/communities-hub.tsx`, `mobile/app/channels.tsx`,
+  `mobile/lib/communities.ts`
+
+## 2026-09-12 — Release 1.2.79 (182) — the tracker stops spinning, and becomes a game
+
+Mobile only. Two defects that made the tracker "always loading" and a
+restructure of all four tabs in a Duolingo direction. Both typechecks clean,
+20 tests pass, one React in the bundle.
+
+### Fixed
+- **The permanent spinner.** `useQuery` kept `loading` as per-hook state and
+  cleared it in the `finally` of whichever hook STARTED a fetch. A second hook
+  mounting onto a request already in flight took the "join and return" path
+  and never cleared its own flag — so every screen that opened a moment after
+  another had asked for the same data spun forever, with the answer sitting in
+  the cache. The path screen's "Loading your journey…" was exactly this.
+  `loading` now belongs to the cache entry, and a hook is only a subscriber.
+- **The request loop.** A FAILED fetch never stamped its timestamp, so it was
+  permanently stale — and the listener sweep that runs on settle ("refetch if
+  stale") fired another attempt at once, which failed, which swept again. One
+  offline moment became a request loop as fast as the network would answer,
+  which is why the tracker was slow everywhere and not just on one tab. A
+  failure now counts as an attempt and backs off for the TTL.
+- **Taps waited for the server.** One habit tick cost a write, then an
+  `invalidate` that refetched five tables, then the realtime event that
+  refetched them again — and the checkbox did not move until all of that
+  landed. Habit ticks, notes and counts now update the cache first and write
+  behind; a failed write reverts. The celebration fires on the tap rather
+  than after the round-trip.
+- **"Always showing the same page."** The tab and day lived twice — as React
+  state written to the URL, and read back from it by an effect. Tap "90 days",
+  the state says path, the params still say board for one render, the effect
+  runs and puts it back. The URL is now the only owner; every tap is a
+  `setParams` and the screen reads what it is told.
+- The mission panel was remounted (`key={dayNo}`) on every day change, so the
+  ring animated from zero and the card flashed whenever the week strip was
+  tapped. Removed.
+
+### Changed
+- **A game, not a form.** The previous pass had flattened the tracker on
+  purpose — hairline borders, no mascot, a timeline instead of a path — and it
+  read as paperwork. Every surface is chunky now: a solid block on a darker
+  base that presses down under the thumb (`ChunkyPress`, one spring on one
+  value, nothing under Reduce Motion), bold 800-weight numbers, a streak flame,
+  XP in gold, a mascot that hops when you finish something and is otherwise
+  still. Surfaces, text and the brand colour still come from the host theme —
+  dark mode and the admin brand colour both flow through. Only the SEMANTIC
+  game colours are fixed: fire is orange and done is green on every phone.
+- **The 90-day road is a road.** Nodes wind down the screen one per day under a
+  coloured weekly banner — done days lit green behind you, today raised with a
+  star and a TODAY tag, the rest greyed and locked ahead, a trophy at the end.
+  Ninety of anything in a list is a wall; laid out as a trail you are somewhere
+  along, it is a story. The zigzag is a sine over the index and costs nothing.
+- **Today** leads with streak / best / days-done chips, then the mission card
+  (mascot, ring, one sentence), then the week as seven fat pressable tiles.
+  Habits are raised tiles with a coloured icon block; done ones take the
+  habit's colour so the list lights up by evening. "Mark done" is a green
+  chunky button.
+- **Program** is units: a banner per phase, a tile per week, the selected
+  week's tasks numbered, one big green Submit.
+- **Ranks** is a league: your standing as a banner with the mascot, a podium
+  for the top three with medal rings, then rows with your own row tinted.
+
+### Key files
+- `packages/tracker-data/src/use-query.ts`, `packages/tracker-data/src/habits.ts`
+- `mobile/app/tracker/index.tsx`
+- `packages/tracker-ui-native/src/{primitives,widgets,mission,habit-screen,path-screen,progress-screen,leaderboard-screen}.tsx`
+
+## 2026-09-11 — Release 1.2.78 (181) — the tracker board
+
+Reviewed and shipped work built with Meta Muse: a tracker leaderboard and a
+redesign of the habit, path and progress screens on both web and mobile.
+Migration 0214 applied and in the ledger, 15 edge functions redeployed, web on
+Cloudflare, APK on R2. Both typechecks clean, 20 tests pass, one React in the
+bundle.
+
+### Added
+- **A tracker board** at `/board` on the web and as a tab in the app, ranking
+  the caller's own programme group by score (reviewed weekly points plus done
+  habit ticks × the programme's per-habit points). Ties share a rank.
+
+### Database
+- `supabase/migrations/0214_tracker_leaderboard.sql` — applied and in the
+  ledger. `tracker.leaderboard()`, the module's only cross-member read.
+  Well-built: `security definer` with `set search_path = ''` and every name
+  qualified, aggregates only (member id and counts — no notes, proof text,
+  exemption reasons or review notes), revoked from `public` and `anon` and
+  granted to `authenticated`. Verified after applying: the grant list is
+  `authenticated` and `postgres` only, and it returns nothing to a caller with
+  no session. Names are resolved client-side through the host's profile port,
+  so `profiles` RLS still decides what a member is called.
+
+### Fixed
+- **A comment that would have cost somebody a day.** The migration said ranking
+  is scoped to the caller's programme "so a second program is a data change,
+  not a code one". The membership is scoped; the scores are not, and cannot be
+  — neither `weekly_progress` nor `habit_logs` carries a programme key, both
+  are keyed on the member alone. A member who finished one programme and joined
+  a second would arrive on the second board carrying the first one's entire
+  score. Harmless with one programme, which is why the comment now says that
+  adding a second is a *schema* change rather than another row in
+  `program_settings`.
+
+### Key files
+- `supabase/migrations/0214_tracker_leaderboard.sql`,
+  `packages/tracker-data/src/leaderboard.ts`,
+  `packages/tracker-ui-web/src/leaderboard.tsx`,
+  `packages/tracker-ui-native/src/leaderboard-screen.tsx`,
+  `src/app/(app)/board/page.tsx`, `src/components/tracker/tracker-tabs.tsx`,
+  `docs/tracker-ux-redesign.md`
+
+## 2026-09-11 — Release 1.2.77 (180) — the daily mission
+
+Reviewed and shipped work built with ChatGPT. Mobile tracker UI only — no web,
+no database, so this is an APK release. Both typechecks clean, 20 tests pass,
+and the bundle still carries one React.
+
+### Changed
+- **The habit screen leads with a daily mission**: one panel with the day's
+  ring, the streak, personal best and days complete, and the week laid out
+  underneath. It replaces a gradient hero that showed the same numbers in three
+  separate rows. Net 64 lines lighter.
+
+### Fixed
+- **A leaked celebration timer.** `setTimeout` was started from an event
+  handler with nothing to clear it, and the effect that started the other one
+  only returned a cleanup on one of its branches — so tapping through days fast
+  left timers running against unmounted state. One ref, cleared on day change
+  and unmount.
+- **The day is clamped to the programme.** It comes from the URL now, and
+  `?day=0` or `?day=999` went straight through into the grid. It is held to
+  `[1, min(today, habitDays)]`.
+- **The day survives a reload and the back button.** Picking a day writes it to
+  the URL, and the screen reads the URL back, so a link to a day opens that day.
+- **Habits that fail to load say so**, with a retry, instead of rendering an
+  empty screen that looks like a day with nothing in it.
+- Celebrating now waits for the write to land rather than firing on the tap, so
+  a failed toggle no longer throws confetti.
+
+### Added
+- **Reduce Motion is respected** — the confetti, the progress ring and the
+  companion all check it. The ring also reports itself as a `progressbar` with
+  a value, and the day buttons carry labels, selected/disabled state and 44px
+  targets.
+
+### Note — the mission panel does not use the theme
+- Its palette is hardcoded (`#173C35`, `#C5F277`): it will not follow dark mode
+  and will not pick up the brand colour set in admin Mobile-app settings, which
+  everything around it does through `useTheme()`. Defensible as a branded
+  panel, and worth a deliberate decision rather than leaving it by accident.
+
+### Key files
+- `packages/tracker-ui-native/src/mission.tsx` (new),
+  `packages/tracker-ui-native/src/habit-screen.tsx`,
+  `packages/tracker-ui-native/src/{ring,celebrate,path-screen,widgets}.tsx`,
+  `mobile/app/tracker/index.tsx`
+
+## 2026-09-11 — Release 1.2.76 (179) — the tracker counts your steps
+
+Reviewed and shipped work built with Grok: a phone step counter, six audio
+cues, the progress ring and 90-day path screens, and a programme editor for
+staff. Typechecks on both apps, 20 unit tests pass, no migrations. `app.json`
+declares `ACTIVITY_RECOGNITION`, the iOS motion usage string and the
+`expo-sensors` plugin, and the permission is already in the merged Android
+manifest, so no prebuild was needed.
+
+### Added
+- **Steps count themselves.** iOS reads CMPedometer's historical total, so steps
+  taken while the app was closed count. Android has no historical API in
+  `expo-sensors`, so live sessions accumulate against a stored baseline. Writes
+  are debounced to 8s and never lower a value the member or another device
+  already stored, and typing a correction still works.
+- Staff with `tracker.manage` can edit the live programme — duration, targets,
+  the week-by-week plan — without an app update.
+
+### Fixed
+- **The platform Haptics switch did not reach the tracker.** It buzzed straight
+  through `expo-haptics`, so turning Haptics off in Mobile-app settings
+  silenced every screen except this one — a kill-switch that does not kill. The
+  tracker is a package and cannot import `@/lib/haptics`, so it keeps its own
+  module flag and the config provider sets it, exactly how the app's own
+  haptics global already works.
+
+### Known issue — sound has no off switch
+- Tracker sound is now gated the same way but nothing turns it off yet, which
+  is deliberate rather than finished. It plays on **every habit tick**, and the
+  chat screens set `playsInSilentMode: true` globally for voice notes — that is
+  process-wide on iOS, so once a member has played one voice note the ticks
+  carry through the phone's silent switch.
+- The fix is a member-facing mute in the tracker, not a flag nobody flips, and
+  not the switch labelled Haptics: a buzz is private to the hand holding the
+  phone and a sound is not. Until then `setTrackerFx({ sound: false })` turns it
+  off in one line.
+
+### Key files
+- `mobile/lib/pedometer.ts`, `packages/tracker-data/src/pedometer.ts`
+- `packages/tracker-ui-native/src/fx.tsx`, `mobile/providers/mobile-config-provider.tsx`
+- `packages/tracker-data/src/program-admin.ts`,
+  `packages/tracker-admin-web/src/program-editor.tsx`
+
+## 2026-09-11 — Release 1.2.75 (178) — the tracker opens
+
+### Fixed
+- **"Something went wrong. Cannot read property 'useState' of null" on the
+  tracker.** The app shipped with two copies of React. `react` imported from
+  inside `packages/tracker-*` resolved to the REPO ROOT's `node_modules` —
+  19.2.7, the Next.js app's copy — while the native runtime was built against
+  mobile's 19.2.3. Both were in the bundle. A hooks call from the wrong copy
+  reads its dispatcher off a `null`, which is the error verbatim.
+
+  Metro resolves a symlink to its real path, so a `file:` dependency imports as
+  if it lived at `packages/<name>`, and walking up from there reaches the repo
+  root before it ever reaches `mobile/node_modules`.
+
+  The guard that was supposed to prevent this — `extraNodeModules` pinning
+  react, react-native and friends — could never have worked: `extraNodeModules`
+  is a **fallback**, consulted only when normal resolution *fails*. Here normal
+  resolution succeeded, at the wrong file, so the pin was never reached. The
+  override has to run before the lookup, which means `resolveRequest`.
+
+  Every bare specifier originating inside `packages/` is now resolved from the
+  app root: one rule instead of a list of singletons, which only ever covers
+  what someone remembered to add. Relative and absolute imports are untouched,
+  so a package's own files still resolve beside themselves.
+
+  Verified by grepping the built bundle: `19.2.7` is gone, and the bundle lost
+  483 modules (4,840 → 4,357) — the duplicate React and everything it dragged
+  in behind it.
+
+### Notes
+- Inside a custom Metro resolver, `context.resolveRequest` **is** the default
+  resolver — `getDefaultConfig` sets none of its own, so
+  `config.resolver.resolveRequest` is `undefined` and capturing it to chain
+  through gives `TypeError: defaultResolveRequest is not a function`.
+
+### Key files
+- `mobile/metro.config.js`, `mobile/app.json`
+
+## 2026-09-11 — Release 1.2.74 (177)
+
+Everything below from today is now live: web on Cloudflare, all 15 edge
+functions redeployed, migrations 0202–0213 applied and in the ledger, and the
+APK on R2 with the in-app update manifest pointing at it.
+
+### Fixed
+- **The release APK could not be built at all.** The tracker packages live in
+  `packages/`, outside the Expo project root, and `mobile/metro.config.js`
+  reached them by rewriting `@uniklife/tracker-*` onto `../packages/<name>/src`
+  with `extraNodeModules` and a `resolveRequest` hook. It resolved the names and
+  the bundle still failed — `Unable to resolve module @uniklife/tracker-ui-native`,
+  naming a file that was on disk. Pointing the hook at the absolute path moved
+  the error one step later to `Failed to get the SHA-1 for: …`, which is Metro
+  saying the file is not in its file map. `watchFolders` is meant to put it
+  there and, under `expo export:embed`, did not — so `npx expo start` worked
+  while the release bundle Gradle runs could not be produced.
+
+  They are ordinary dependencies now: `mobile/package.json` declares each as
+  `file:../packages/<name>`, npm symlinks them into `mobile/node_modules/@uniklife/`,
+  and resolution is plain node resolution. A dependency needs no file-map entry
+  of its own. React, React Native, Reanimated, SVG, Expo, expo-router and
+  supabase-js are pinned to the app's own copies, because a symlinked package
+  resolves its imports from its real location and would otherwise find the web
+  app's React at the repo root — two Reacts in one bundle is a white screen and
+  an invalid-hook error.
+
+  `disableHierarchicalLookup` was tried first and is not the answer: it also
+  severs every nested dependency, and the bundle died one module in unable to
+  find `@expo/metro-runtime` from inside `expo-router`.
+
+### Notes
+- `mobile/android/` is gitignored, so `build.gradle`'s `versionCode 177` /
+  `versionName 1.2.74` live only on this machine. `mobile/app.json` carries the
+  same pair and is committed; `node scripts/check-app-version.mjs` is what keeps
+  them honest before a build.
+
+### Key files
+- `mobile/metro.config.js`, `mobile/package.json`, `mobile/app.json`
+
+## 2026-09-11 — Explore gets quieter (mobile)
+
+### Changed
+- **Explore is a structured page again, not a stack of cards.** Every
+  "Happening now" item was a three-row card — a coloured kind pill and a timing
+  line, then the avatar and title, then a gold value badge and a "View Profile →"
+  that looked like a button inside a card that was already a button. Four of
+  those stacked, each saying "GST Verified" once as its timing and again as its
+  badge. They are a grouped list now: mark, title, one meta line
+  ("GST verified · Textiles · Surat"), chevron. Only the one featured item
+  carries weight — an event shows its cover with the title set on it; a business
+  is a row with its mark, never a stretched logo.
+- **One type family.** Several labels set `fontWeight` without a `fontFamily`,
+  which on React Native means the system font, not Inter — so the pills had
+  been rendering in a different face from everything around them. Every
+  uppercase label is now one `eyebrow` style; every secondary line is one
+  `metaText`.
+- **One edge per surface.** Cards carried a 1px border *and* a shadow. Now: a
+  hairline border and no shadow everywhere, except the single featured card,
+  which is the only elevated thing on the page and gets a shadow and no border.
+- Tile press is one spring on one value. It was a scale on the tile plus a
+  squash-then-bounce sequence on the icon — three shared values per tile, eight
+  tiles — and the bounce on a 52px icon read as a stutter more often than as
+  delight.
+- Section headers are one component (title left, optional "See all" right), so
+  no section can grow a subtitle the others do not have. "Featured" has no
+  header at all: the card's own eyebrow names it, and a title above it said the
+  same thing twice.
+- The greeting lost its emoji; location is a pill; the course rail snaps to
+  cards and bleeds to the screen edge under an inset header.
+
+### Fixed
+- Course cards drew an empty bordered footer for every course without a learner
+  count — most of them. Mentor and learners are one line now, and the footer is
+  gone.
+- Business items no longer invent facts: "All India" for a missing city and
+  "Verified Business" for a missing category were placeholders dressed as data.
+  A missing field is simply absent from the meta line.
+
+### Key files
+- `mobile/components/explore-panel.tsx`
+
+---
+
+## 2026-09-11 — Channels leave the inbox and get a page of their own
+
+### Added
+- **Channels (`/channels`)**, in the sidebar directly under Messages, and
+  on the phone in the menu sheet. Every group and channel in one list — the ones
+  you are in, and under **Discover** the ones open to your member level.
+  Groups are conversations; channels are broadcasts where admins post and
+  members read. Which you can see is gated by BOSS / UBM / MSGB / SIP / VKM,
+  through the same `audience_allows()` that gates courses and events.
+- **Joining a room you found rather than were added to.** Every room on the
+  platform was `join_policy = 'closed'` — you were put in one by the
+  community-join trigger or not at all — so a directory would have been a list
+  of locked doors. Open rooms can now be joined from the list, and the checks
+  (level, policy, member limit, archived) live in `join_room` rather than in the
+  client, where they could be edited in a browser.
+- **Announcements.** Staff can post into any room from Admin → Groups &
+  channels → Announce, with the option to pin it. A pinned announcement sits
+  above the conversation on /channels instead of being buried by the next fifty
+  messages.
+- **An audience on every room**, set with the same "Who is this for?" control
+  courses and events use — including the new "This level & above".
+
+### Changed
+- **The mobile app matches the web, screen for screen.** The phone inbox still
+  had the All / Direct / Groups / Channels filter and excluded only the rooms
+  carrying a `community_id` — the rule the web had before Channels existed. It
+  now excludes every non-direct thread, the scope strip is gone, and the Unread
+  chip counts only what the list can actually show. Channels sits in the menu
+  sheet after Directory, and on Explore as its own tile with its own megaphone
+  icon and drawn scene (indigo — between Directory's blue and Unik AI's violet,
+  and clear of Community's green so the two conversational tiles do not read as
+  one section split in half). Pinned announcements show above the thread on the
+  phone too, which is the whole point of pinning one.
+- Explore's "Explore all 9 services" counted nine when there were seven. It
+  counts the tiles now, so it cannot drift again.
+- **Channels is a full page, not a widget on one.** It was rendered inside the
+  standard centred column, so it picked up a gutter on each side, a top and
+  bottom pad, and a fixed 40rem card — a conversation in a box in the middle of
+  a page. It now owns the main column the way Messages and Unik AI do: list
+  rail on the left, thread filling the rest, sized off `--topbar-h` so a change
+  to the bar cannot leave it a few pixels out. On a phone it is one column at a
+  time with a back arrow, because a 340px rail beside a thread on a 390px
+  screen gives neither enough room to use.
+- **Channels carries member-level rooms only.** 59 of the 69 rooms were district
+  community groups — Tirupati, Srikakulam, Eluru, one per district — so a member
+  looking for "UBM announcements" found it under fifty place names and the page
+  read as a second Communities. `browse_rooms()` now excludes anything attached
+  to a community; what is left is the ten level rooms (a cohort group and an
+  announcements channel for each of BOSS, UBM, MSGB, SIP, VKM) plus any channel
+  staff create by hand. Each row shows its level, in journey order rather than
+  alphabetically.
+- **No right-hand rail on Channels.** The channel list is already a rail sitting
+  beside a conversation; a second rail of unrelated cards left the thread
+  squeezed into a column between two sidebars, and "communities to discover" is
+  not what anyone is doing while reading a channel. The left sidebar is
+  unchanged. Added to `RAIL_HIDDEN_PREFIXES`, where /messages and /learning
+  already sit for the same reason.
+- **Messages is direct messages.** It already hid the rooms attached to a
+  community; it now excludes every group and channel, and the Direct / Groups /
+  Channels switch is gone with them. A direct message is a person waiting for
+  you and a channel is something to catch up on: mixed into one list, the
+  channel with forty unread posts buries the single message that was actually
+  for you. The unread badge counts only what the list can still show.
+- Staff rights over a conversation were **narrowed**, not widened.
+  `can_manage_conversation()` granted platform staff management of *any*
+  conversation, direct messages included. It is now staff plus
+  `kind in ('group','channel')` — rooms are platform furniture, a DM is private
+  correspondence and there is no admin reason to edit one. The rooms console
+  only ever listed groups and channels, so nothing it does is affected.
+
+### Database
+- `supabase/migrations/0206_channels_are_level_rooms.sql` — applied and in the
+  ledger. `browse_rooms()` returns `programme` and skips community rooms.
+- `supabase/migrations/0207_archive_district_rooms.sql` — applied and in the
+  ledger. **Archives the 59 district group chats; it does not delete them.**
+  Between them they hold 137 messages real members wrote, and there is no delete
+  RPC anywhere in this schema on purpose — a conversation holds other people's
+  words. Archiving takes them out of Channels, the inbox, the community page and
+  the console's active tabs, and stops anyone posting in one, while every
+  message, membership and read receipt survives. The rows archived are recorded
+  in `archived_district_rooms`, and one UPDATE reverses it (the statement is at
+  the foot of the migration). The district communities themselves are untouched
+  — they keep their page, members, events and posts; only the chat room closed.
+- `supabase/migrations/0204_rooms_directory_and_audience.sql` — applied and in
+  the ledger. Audience columns on `conversations`, `announcement` + `pinned_at`
+  on `messages`, and `browse_rooms()` / `join_room()`.
+- `supabase/migrations/0205_admin_rooms.sql` — applied and in the ledger.
+  `admin_list_rooms()`, `admin_join_room()`, and the narrowed
+  `can_manage_conversation()`.
+- No new messaging: a room is a `conversations` row with `kind` in
+  ('group','channel') and `post_policy` deciding who may speak, as it has been
+  since 0175. History, realtime, unread counts, images, replies and read
+  receipts come from that spine, so the new screens are a list and a thread
+  component that already existed. `community_channels` / `community_messages`
+  remain the dead stub they have been (60 channels all named "general", one
+  message ever sent) and are still untouched.
+
+### Key files
+- `src/lib/rooms.ts`, `mobile/lib/rooms.ts` — the data layer keeps the "room"
+  name the database uses (`browse_rooms`, `join_room`, `kind in (group,
+  channel)`) so a function can be followed straight through to the SQL. The page
+  is called Channels because that is what members call these.
+- `src/components/channels/channels-screen.tsx`,
+  `src/app/(app)/channels/page.tsx`, `mobile/app/channels.tsx`, `src/lib/rail.ts`
+- `src/lib/nav.ts`, `mobile/components/home-menu-sheet.tsx`
+- `src/components/messages/conversation-list.tsx`, `mobile/app/messages.tsx`
+- `mobile/components/explore-panel.tsx`, `mobile/components/ui/section-icons.tsx`,
+  `mobile/components/ui/explore-illustrations.tsx`, `mobile/app/chat/[id].tsx`
+- `src/lib/messaging-admin.ts`, `src/components/admin/messaging-admin.tsx`
+
+## 2026-09-11 — Feature flags are keyed on the member level, not a plan
+
+### Added
+- **"This level & above" when choosing a course or event audience.** The picker
+  could already restrict a course to an exact set of levels — a course for UBM
+  only has always been possible — but the most common intent is "UBM upwards",
+  and expressing it meant ticking four boxes and noticing if one was missed. A
+  course meant for UBM and up that silently skips SIP is not a visible bug until
+  a member complains. Picking a base level now fills in everything above it, and
+  the levels it carries are shown shaded so the reach is visible rather than
+  implied. Nothing changed in the database: it writes the same exact set of
+  levels, so `audience_allows()` in Postgres and `audienceAllows` in both apps
+  are untouched. Because the control is shared, events gained it at the same time.
+- `describeAudience()` now says **"UBM and above"** for a contiguous run to the
+  top instead of listing all four codes — in the admin course list, on the course
+  detail lock screen and in the mobile explore card. A single level still reads
+  "SIP only"; calling that "SIP and above" would put words in an admin's mouth.
+
+### Changed
+- **The entitlement matrix is now BOSS / UBM / MSGB / SIP / VKM.** It was keyed
+  on the free/pro/max subscription plan. Those plans no longer exist, so
+  `effective_entitlement` resolved every member to `free` and the matrix had
+  quietly collapsed to a single column — every flag applied to everybody.
+  It now resolves `member_level()` and reads a new `level_entitlements` table,
+  so "some courses to SIP, some to UBM" has a matching answer for every other
+  feature too.
+- **Post restrictions are real settings, with a monthly cap.** BOSS gets 10
+  posts a month and the two basic kinds (update, question); UBM 30 plus
+  achievements and documents; MSGB 60 plus polls and video; SIP 150; VKM
+  unlimited. The same shape applies to connections, communities, events,
+  business profiles, catalogue items, AI credits and storage. The post trigger
+  already consumed `social.posts` — there was simply no number anywhere for it
+  to count against.
+- **Admin now opens on a Level matrix.** Rows are features, columns are the five
+  levels, and a metered cell carries both a switch and a number, because
+  "can this level post" and "how many a month" are different questions the old
+  single control could not both answer. Limits accept `unlimited`, `none`,
+  a plain number, or `5 GB` / `50 MB`. The section is renamed
+  **Levels & features**, and every change is still audited.
+- Member-facing denial copy no longer mentions a plan — "Not at your level",
+  "isn't available at your member level".
+
+### Removed
+- **18 feature flags that enforced nothing.** `support.priority`,
+  `search.boost`, `verification.eligible`, `business.analytics`,
+  `business.directory`, `business.enquiries`, `business.quotations`,
+  `collaborations`, `city_clubs`, `rfq.create`, `reviews.create`,
+  `events.standard`, `events.premium`, `lms.standard`, `lms.premium`,
+  `ai_assistant.advanced` and `social.images_per_post` were listed in admin
+  but read by no trigger, no edge function and no screen — an admin toggling
+  them was changing nothing at all. What is left is 23 flags, every one of them
+  enforced by a database trigger, by the `ai-gateway` / `storage` edge
+  functions, or read as a section kill-switch. Pruned rows are copied to
+  `platform_features_retired` first, so the removal is reversible.
+- The dead `FEATURE` constants and labels for those keys, on web and mobile.
+
+### Fixed
+- **`surface.products` was pruned and then put back.** No file reads that
+  string — it is reached through the `FEATURE.surfaceProducts` constant — so the
+  first pass took it for dead. Removing it did not lose a switch, it inverted
+  one: `sectionOn()` deliberately reads an *absent* key as ON so a failed
+  resolve cannot take a section off the app, which would have left the catalogue
+  permanently visible and un-killable. Migration 0203 restores it.
+
+### Database
+- `supabase/migrations/0202_level_entitlements.sql` — applied and in the ledger.
+  Adds `level_entitlements` (staff-write RLS, audited), prunes the registry into
+  `platform_features_retired`, seeds all five levels, and rewrites
+  `effective_entitlement` to resolve by level. `plan_entitlements` is left in
+  place untouched as the rollback.
+- `supabase/migrations/0203_restore_surface_products.sql` — applied and in the
+  ledger. Restores the `surface.products` registry row and its level cells.
+- Enforcement mode is untouched: still `off`. Nothing is blocked for anyone
+  until staff move it to `warn` and read the Denials tab.
+
+### Key files
+- `supabase/migrations/0202_level_entitlements.sql`,
+  `supabase/migrations/0203_restore_surface_products.sql`
+- `src/lib/plan-features.ts`, `src/components/admin/plan-features-admin.tsx`,
+  `src/components/admin/nav.ts`
+- `src/lib/entitlements.ts`, `src/lib/surfaces.ts`, `mobile/lib/entitlements.ts`
+- `src/components/admin/audience-picker.tsx`, `src/lib/uniklife.ts`,
+  `mobile/lib/uniklife.ts`
+
+## 2026-09-11 — The sections move into the top bar, and search becomes an icon
+
+### Changed
+- **Communities, Learning, Events, Directory and Unik AI moved out of the
+  sidebar and into the top bar**, as icon-over-label tabs with the active one
+  underlined against the bar's bottom edge. These are the places a member moves
+  between all day; in the sidebar they scrolled, collapsed, and were absent
+  entirely on pages that render no rail. Navigation you have to open is not
+  navigation.
+- **Search is an icon.** It held roughly two-thirds of the bar as a permanent
+  field. Search is occasional and navigation is constant, so the constant thing
+  took the space. The icon opens the same palette the field did, at every width
+  rather than only on phones, and Ctrl/Cmd+K still works.
+- **Home left the sidebar too.** It is the first top tab, and a destination in
+  both places is the same duplication the rest of this change removed. Explore
+  stays in the sidebar because nothing in the top bar reaches it. The sidebar
+  now carries Messages, Leaderboard, Affiliate and the personal block.
+- **The bar is 5rem from md up** (3.5rem on phones, which show no tabs), with
+  22px glyphs and 11px uppercase labels, matching the reference. `--topbar-h`
+  moves with it, so every sticky offset that reads it — the learning sub-nav,
+  the messages pane, the event sidebar, the post header — stays correct at both
+  heights without a single call site knowing which is in play.
+
+### Corrected after seeing it on screen
+- **The name appeared twice.** The topbar wordmark was `lg:hidden` precisely
+  because the sidebar shows it from lg up, and moving the logo to the left of
+  the new tab row dropped that. Two "Uniklife"s a few hundred pixels apart, in
+  the same strip. Restored.
+- **Home left the top bar.** It is the sidebar's first row and the corner logo
+  already goes there; a third route to one page earns nothing and costs a tab.
+  The bar is now Communities · Learning · Events · Directory · Unik AI.
+- **The Directory icon, twice.** `Building2` is a tower block, which read as a
+  factory at 22px and is the same glyph "My Businesses" uses, so the two pages
+  looked like one thing. Replacing it with `Contact` fixed that and broke
+  something worse: a card with a person on it sits two tabs from Communities,
+  which is a pair of people — at tab size they were the same icon. It is now
+  `Store`, a shopfront: awning, body, door. The rule that settled it is that
+  the directory's neighbours are people and a graduation cap, so it needs a
+  silhouette that is neither a person nor a building. Not the magnifier,
+  tempting as it was — the bar already has one for search, and two magnifying
+  glasses in one row is a coin toss over which does what.
+
+### Fixed — four pinned bars slid under the taller header
+- Growing the bar to 5rem moved `--topbar-h` with it, and everything reading
+  that variable followed correctly. Four things were not reading it, and each
+  had its own copy of the old number:
+  - `--ub-sticky-top` (globals.css) said `calc(3.5rem + 0.25rem)`. It drives
+    the **profile section bar and the feed filter bar**, which is what the
+    report showed: the Overview / Business / Posts / Learning row pinned a rem
+    and a half too high, with the header's own labels showing through it.
+  - The **right insights rail** pinned at `calc(3.5rem + 0.75rem)` — and it
+    only renders from 1120px up, which is exactly where the tall bar lives.
+  - The **sync status strip** named the height twice, `top-14` and
+    `lg:top-[72px]`, and both were wrong.
+  - The **command palette** dropped from `sm:top-14`, overlapping the bar.
+- `PROFILE_HEADER_OFFSET` was a TypeScript constant reading `"3.5rem"` with the
+  comment "topbar is h-14". Its CSS twin moved and it did not, so the bar
+  repositioned correctly while the scroll-spy kept highlighting the wrong
+  section. It now reads the computed `--topbar-h` at runtime, with the literal
+  kept only as the SSR fallback.
+- All of them now read the variable. The one remaining literal is the phone
+  spacer in the topbar, which is `md:hidden` and therefore never meets the
+  tall bar — checked rather than swept up.
+- This is the exact failure the `--topbar-h` comment was written about: "four
+  screens invented their own offset … so sub-navs pinned at four different
+  heights". The variable existed; four places still kept a copy of its value.
+
+### Checked, not assumed
+- The icon set is already filled glyphs (reicon), the same visual family as the
+  reference, so the family needed no change — only the sizing did.
+- The `Store` path was read before trusting its name: a scalloped awning over a
+  body with a door at the base. A glyph called "store" that turned out to be
+  another tower block would have repeated the original mistake.
+- Two layout traps caught before shipping. A centred flex row that overflows
+  pushes its first item past its own start edge, where no scroll position can
+  reach it — the classic way a centred tab row loses its leftmost tab on a
+  narrow laptop; the tabs are `w-max` + `mx-auto` inside the scroller instead,
+  which centres while it fits and scrolls from the true start when it does not.
+  And the active underline sat at `-bottom-px`, outside the tab's box, which a
+  horizontal scroller's `overflow-y: hidden` would have clipped.
+- The Learning tab still respects the surface kill-switch: `visibleNav` filters
+  the row against the same gates the sidebar used.
+- Phones are untouched — the tabs are md-and-up, and the bottom bar is still
+  the navigation there.
+
+### Key files
+- `src/lib/nav.ts`, `src/components/layout/topbar.tsx`, `src/app/globals.css`
+
+---
+
+## 2026-09-11 — "more" was a one-way door, and a pasted brief arrived as one grey wall
+
+### Fixed
+- **"…more" could not be undone.** Tapping it set `expanded` and nothing ever
+  set it back, so a long post kept the feed open at full height until you
+  scrolled past it. Both apps had the same one-way door — the web had it too,
+  not just the app. There is now a **Show less** under an expanded body, on its
+  own line rather than tucked against the last word: the end of an expanded
+  post lands anywhere, and a control that moves around is one you have to hunt
+  for.
+
+### Added
+- **Paste from Word, Google Docs or a PDF and the formatting survives.** Every
+  rich source puts two things on the clipboard — `text/plain`, which is the
+  words with the structure thrown away, and `text/html`, which still knows what
+  was a heading and what was bold. A `<textarea>` takes the first, which is why
+  a pasted brief arrived as one grey wall. `src/lib/rich-paste.ts` reads the
+  HTML and writes **Markdown**, which is what this platform already renders:
+  `markdown.ts` parses it and `MarkdownView` / `AiMarkdown` draw it, from one
+  parser that emits no HTML and so cannot carry a script tag. Wired into the
+  event description and all seven post-composer fields.
+- **Event descriptions render formatted** on web and in the app — headings,
+  bold, italic, bullets, numbered lists, quotes and links.
+- `markdownToPlain` / `hasMarkdown` in both markdown libs.
+
+### Changed
+- **Post bodies render formatted once expanded.** A clamped body cannot be
+  drawn as blocks — a heading and a list do not clamp to two lines the way a
+  paragraph does — and rendering the source instead would put literal `**` and
+  `##` in the feed. So the collapsed preview shows the words with the marks
+  taken off, and expanding swaps in the real rendering. The off-screen line
+  probe measures the same flattened string the reader sees, or a body whose
+  markdown collapses to one short line would still have offered "…more".
+
+### Checked, not assumed
+- The converter was run against clipboard HTML shaped like what **Word**,
+  **Google Docs** and a **PDF viewer** actually put on the clipboard, and the
+  output was fed back through the platform's own parser to confirm it produced
+  the right blocks.
+- That caught a real bug: Google Docs wraps an entire pasted document in
+  `<b style="font-weight:normal">` — a `<b>` that explicitly is not bold. The
+  first version trusted the tag, bolded the whole paste and stranded a `**` at
+  each end. An inline style now beats the tag.
+- Storing Markdown rather than the pasted HTML is deliberate: HTML means
+  storing whatever Word emits — `<span style="mso-fareast-font-family">` and
+  forty lines of `<o:p>` — and sanitising it forever after. Markdown is a few
+  characters, readable in the database, degrades to sensible plain text
+  anywhere that does not render it, and cannot carry a script.
+
+### Key files
+- `src/lib/rich-paste.ts` (new), `src/lib/markdown.ts`, `mobile/lib/markdown.ts`
+- `mobile/components/rich-text.tsx` (new)
+- `src/components/feed/post-translate.tsx`, `mobile/components/post-translate.tsx`
+- `src/components/events/event-detail.tsx`, `mobile/app/event/[slug].tsx`
+- `src/components/admin/event-manager.tsx`, `src/components/feed/composer-modal.tsx`
 
 ---
 
@@ -4405,7 +13501,9 @@ and mobile, and the scanner. The foundation is in; the surfaces are not.
   `room-panel.tsx` — **new.** The hook over that cache, the shared badges
   (programme colour comes from `@/lib/uniklife`, the one place the five stages
   are defined), and the group/channel details panel with its add-people dialog.
-- `src/components/messages/conversation-list.tsx`, `chat-header.tsx`,
+- `src/components/messages/conversation-list.tsx`, `mobile/app/messages.tsx`
+- `mobile/components/explore-panel.tsx`, `mobile/components/ui/section-icons.tsx`,
+  `mobile/components/ui/explore-illustrations.tsx`, `mobile/app/chat/[id].tsx`, `chat-header.tsx`,
   `chat-composer.tsx`, `chat-thread.tsx`, `message-bubble.tsx`,
   `new-message-dialog.tsx`, `messages-screen.tsx`, `chat-popout.tsx` — the IA,
   the "only admins can post" state, per-sender runs, the system note, group

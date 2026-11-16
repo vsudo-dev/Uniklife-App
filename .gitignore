@@ -2,13 +2,13 @@
 node_modules/
 
 # next.js
-/.next/
-/.next-*/
-/out/
+.next/
+.next-*/
+out/
 next-env.d.ts
 
 # production
-/build
+build/
 
 # misc
 .DS_Store
@@ -38,12 +38,22 @@ mobile/android/
 mobile/ios/
 *.apk
 *.aab
+# Release signing — the key and its password never go in the repo.
+# mobile/android/ is ignored wholesale above, but these are listed explicitly
+# so the rule survives anyone un-ignoring the native project.
+keystore.properties
+*.keystore
+!**/debug.keystore
 
 # OS / editor
 Thumbs.db
 
 # Supabase CLI local state
-supabase/.temp/
+**/.temp/
 
 # Expo export bundles (dist-auth-check, etc.)
 mobile/dist-*/
+# Google Play service account key — a credential with release
+# permissions on the Play listing. Never commit it.
+google-play-service-account.json
+*-service-account.json

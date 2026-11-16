@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unikbiz-drive",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-15",
+
+  // Request URLs carry a short-lived member token (?token=), so per-request invocation logs (which record the URL)
+  // are switched off. Our own console.log lines never include a URL or a token.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+
+  // Only reachable on the custom domain. workers.dev is off because the Cache API does not work there and a second
+  // hostname would be a second place to apply WAF rules.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "drive.uniklife.dev", "custom_domain": true }],
+
+  "vars": {
+    // Browsers allowed to read bytes with fetch(). A plain <video src> needs no CORS at all.
+    "ALLOWED_ORIGINS": "https://app.uniklife.com,https://unikbiz.com,https://www.unikbiz.com,https://uniklife.com,https://www.uniklife.com,https://lms.uniklife.com,https://unikbiz.unikbizpro.workers.dev",
+    "DRIVE_HOST": "drive.uniklife.dev",
+    "JWT_ISSUER": "unikbiz-lms",
+    "JWT_AUDIENCE": "unikbiz-drive",
+    // Supabase project URL (no trailing slash). The Worker calls <this>/functions/v1/google-drive to get a
+    // short-lived Drive access token. Replace with the real project URL before deploying.
+    "SUPABASE_URL": "https://api.uniklife.dev",
+    // Requests per minute per member+file+isolate.
+    "RATE_LIMIT_PER_MIN": "240",
+    // Edge lifetime of a cached 4 MiB block (seconds). Blocks are immutable per file version.
+    "BLOCK_TTL_SECONDS": "604800",
+    // "on" = also keep blocks in the R2 bucket below (persistent second tier). Default off.
+    "R2_TIER": "off"
+  }
+
+  // OPTIONAL persistent second tier (R2_TIER=on). Private bucket, add a lifecycle rule that deletes objects after
+  // ~30 days. Create with:  npx wrangler r2 bucket create unikbiz-drive-blocks
+  // then uncomment:
+  // "r2_buckets": [{ "binding": "BLOCK_BUCKET", "bucket_name": "unikbiz-drive-blocks" }],
+
+  // OPTIONAL hit/miss/error counters (Workers Analytics Engine). Uncomment to enable:
+  // "analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "unikbiz_drive" }],
+
+  // Secrets (never in this file):
+  //   npx wrangler secret put JWT_SECRET                 — same value as DRIVE_JWT_SECRET on the lesson-stream edge function
+  //   npx wrangler secret put DRIVE_PROXY_SECRET   — same value as DRIVE_PROXY_SECRET on the Supabase functions
+}

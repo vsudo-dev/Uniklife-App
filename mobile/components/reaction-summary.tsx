@@ -6,13 +6,13 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown, SlideInDown } from "react-native-reanimated";
+import { RootOverlay } from "@/components/ui/root-overlay";
 import { Touchable } from "@/components/ui/press";
 import { haptic } from "@/lib/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -182,19 +182,11 @@ function ReactionDetailsSheet({
     router.push(profilePath({ id: userId, selfId: myId }) as never);
   }
 
-  // navigationBarTranslucent, together with statusBarTranslucent, is what lets
-  // this modal's window reach the bottom of the screen. Without it the window
-  // stopped above the navigation bar, the sheet was cut off at that line, and the
-  // floating tab bar showed through the gap.
+  // Drawn in the app root, not a <Modal>: the Modal window stopped above the
+  // navigation area on Android, leaving the tab bar showing under the sheet.
+  // See components/ui/root-overlay.tsx.
   return (
-    <Modal
-      visible={open}
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      animationType="none"
-      onRequestClose={onClose}
-    >
+    <RootOverlay visible={open} onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Animated.View entering={FadeIn.duration(160)} style={StyleSheet.absoluteFill}>
           <Pressable style={styles.sheetBackdrop} onPress={onClose} />
@@ -293,7 +285,7 @@ function ReactionDetailsSheet({
           )}
         </Animated.View>
       </View>
-    </Modal>
+    </RootOverlay>
   );
 }
 

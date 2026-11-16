@@ -11,7 +11,7 @@
  * in real answers. No HTML is parsed or emitted — the renderers walk this tree
  * and build elements, so nothing here can inject markup.
  *
- * Mirror of src/lib/markdown.ts on the web. Change both.
+ * Mirror of frontend/src/lib/markdown.ts on the web. Change both.
  */
 
 export type Inline =
@@ -108,7 +108,11 @@ export function parseMarkdown(input: string): MdBlock[] {
 
   const flushParagraph = () => {
     if (!para.length) return;
-    blocks.push({ kind: "paragraph", spans: parseInline(para.join(" ").trim()) });
+    // Lines inside a paragraph keep their breaks. A post is typed line by line
+    // (an emoji-led list, a sign-off, a block of hashtags) and joining those
+    // lines with spaces turned it into one run-on paragraph. Renderers show
+    // the "\n" with white-space: pre-line.
+    blocks.push({ kind: "paragraph", spans: parseInline(para.join("\n").trim()) });
     para = [];
   };
 
@@ -195,4 +199,55 @@ export function parseMarkdown(input: string): MdBlock[] {
 
   flushParagraph();
   return blocks;
+}
+
+/**
+ * The same text with its formatting removed.
+ *
+ * The feed clamps a post to two lines and measures whether it overflowed. A
+ * clamped Markdown body cannot be rendered as blocks — a heading and a list do
+ * not clamp to two lines the way a paragraph does — and rendering the raw
+ * source instead would put literal `**` and `##` in the preview. So the
+ * collapsed state shows this: the words, in order, with the marks taken off.
+ * Expanding swaps in the real rendering.
+ */
+export function markdownToPlain(input: string): string {
+  const spanText = (spans: Inline[]) => spans.map((s) => s.v).join("");
+  const out: string[] = [];
+  for (const b of parseMarkdown(input)) {
+    if (b.kind === "heading" || b.kind === "paragraph" || b.kind === "quote") {
+      out.push(spanText(b.spans));
+    } else if (b.kind === "list") {
+      for (const item of b.items) out.push(spanText(item));
+    } else if (b.kind === "table") {
+      out.push(b.head.map(spanText).join(" "));
+      for (const row of b.rows) out.push(row.map(spanText).join(" "));
+    } else if (b.kind === "code") {
+      out.push(b.text);
+    }
+    // "rule" contributes nothing readable.
+  }
+  return out.join("\n").trim();
+}
+
+/**
+ * Does this text carry any formatting worth rendering as blocks?
+ *
+ * Only real formatting counts: a heading, list, table, code block, quote or
+ * rule, or an inline span that is not plain text (bold, italic, code, or a
+ * `[label](url)` link whose label is not simply the URL). Bare URLs and
+ * hashtags are not formatting. This used to compare the flattened text with
+ * the input, which made every multi-line post "Markdown" and sent it down the
+ * block renderer, which then lost its line breaks.
+ */
+export function hasMarkdown(input: string): boolean {
+  const richSpan = (spans: Inline[]) =>
+    spans.some(
+      (s) => s.t === "bold" || s.t === "italic" || s.t === "code" || (s.t === "link" && s.v !== s.href),
+    );
+  for (const b of parseMarkdown(input ?? "")) {
+    if (b.kind !== "paragraph") return true;
+    if (richSpan(b.spans)) return true;
+  }
+  return false;
 }

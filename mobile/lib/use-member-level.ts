@@ -7,17 +7,17 @@
  * resolved is not a member of no level, and treating them as one would flash
  * gated content shut and then open again.
  *
- * Mirrors `src/lib/use-member-level.ts`.
+ * Mirrors `frontend/src/lib/use-member-level.ts`.
  */
 
 import { useSession } from "@/providers/session-provider";
-import { DEFAULT_LEVEL, parseJourney, type JourneyKey } from "@/lib/uniklife";
+import { DEFAULT_LEVEL, type JourneyKey } from "@/lib/uniklife";
 
 /** The current member's level, or null while the session is still loading. */
 export function useMemberLevel(): JourneyKey | null {
   const { me } = useSession();
-  const raw = (me as unknown as { uniklife_journey?: string } | null)?.uniklife_journey;
-  return parseJourney(raw) ?? null;
+  if (!me) return null;
+  return me.uniklifeJourney ?? null;
 }
 
 /**

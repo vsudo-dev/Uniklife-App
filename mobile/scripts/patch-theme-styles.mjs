@@ -2,7 +2,7 @@
  * Converts module-level StyleSheet.create({...colors...}) files to
  * createThemedStyles so dark mode rebuilds styles.
  *
- * Usage: node scripts/patch-theme-styles.mjs
+ * Usage: node mobile/scripts/patch-theme-styles.mjs
  */
 import fs from "fs";
 import path from "path";

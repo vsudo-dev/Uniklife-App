@@ -77,3 +77,32 @@ export async function verifyEmailOtp(
     return { ok: false, error: e instanceof Error ? e.message : "Verification failed" };
   }
 }
+
+/**
+ * Settings → Change password for a signed-in member. The emailed code (sent
+ * with purpose "reset") and the new password go to auth-otp together; the
+ * server checks the code was issued to the caller's own email (from the JWT
+ * `functions.invoke` attaches) and sets the password itself. No new session.
+ */
+export async function changePasswordWithOtp(
+  email: string,
+  code: string,
+  password: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Cloud is offline" };
+  try {
+    const { data, error } = await supabase.functions.invoke("auth-otp", {
+      body: { action: "change_password", channel: "email", identity: email, code, password, purpose: "reset" },
+    });
+    if (error) {
+      // Non-2xx: the useful message is in the response body, not error.message.
+      const ctx = (error as { context?: { json?: () => Promise<unknown> } }).context;
+      const body = (await ctx?.json?.().catch(() => null)) as { error?: string } | null;
+      return { ok: false, error: body?.error || error.message };
+    }
+    const r = (data ?? {}) as { ok?: boolean; error?: string };
+    return r.ok ? { ok: true } : { ok: false, error: r.error || "Could not update password" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not update password" };
+  }
+}

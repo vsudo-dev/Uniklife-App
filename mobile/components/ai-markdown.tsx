@@ -10,11 +10,13 @@
  * the whole conversation scroll sideways.
  */
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { hashtagHref, splitHashtags } from "@/lib/hashtags";
 import { parseMarkdown, type Inline, type MdBlock } from "@/lib/markdown";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-function Spans({ spans, bold }: { spans: Inline[]; bold?: boolean }) {
+function Spans({ spans, bold, tags }: { spans: Inline[]; bold?: boolean; tags?: boolean }) {
   const s = useStyles();
   const { colors } = useTheme();
   return (
@@ -36,7 +38,22 @@ function Spans({ spans, bold }: { spans: Inline[]; bold?: boolean }) {
         }
         return (
           <Text key={i} style={bold ? s.bold : undefined}>
-            {sp.v}
+            {tags
+              ? splitHashtags(sp.v).map((p, j) =>
+                  p.type === "tag" ? (
+                    <Text
+                      key={j}
+                      style={[s.tag, { color: colors.blue }]}
+                      suppressHighlighting
+                      onPress={() => router.push(hashtagHref(p.tag) as never)}
+                    >
+                      {p.value}
+                    </Text>
+                  ) : (
+                    p.value
+                  ),
+                )
+              : sp.v}
           </Text>
         );
       })}
@@ -44,7 +61,7 @@ function Spans({ spans, bold }: { spans: Inline[]; bold?: boolean }) {
   );
 }
 
-function Block({ b }: { b: MdBlock }) {
+function Block({ b, tags }: { b: MdBlock; tags?: boolean }) {
   const s = useStyles();
   const { colors } = useTheme();
 
@@ -52,13 +69,13 @@ function Block({ b }: { b: MdBlock }) {
     case "heading":
       return (
         <Text style={[s.body, b.level === 1 ? s.h1 : b.level === 2 ? s.h2 : s.h3]}>
-          <Spans spans={b.spans} />
+          <Spans spans={b.spans} tags={tags} />
         </Text>
       );
     case "paragraph":
       return (
         <Text style={s.body}>
-          <Spans spans={b.spans} />
+          <Spans spans={b.spans} tags={tags} />
         </Text>
       );
     case "list":
@@ -66,11 +83,11 @@ function Block({ b }: { b: MdBlock }) {
         <View style={s.list}>
           {b.items.map((it, i) => (
             <View key={i} style={s.listRow}>
-              <Text style={[s.marker, { color: colors.ai }]}>
+              <Text style={[s.marker, { color: colors.blue }]}>
                 {b.ordered ? `${i + 1}.` : "•"}
               </Text>
               <Text style={[s.body, s.listText]}>
-                <Spans spans={it} />
+                <Spans spans={it} tags={tags} />
               </Text>
             </View>
           ))}
@@ -83,7 +100,7 @@ function Block({ b }: { b: MdBlock }) {
             <View style={[s.tr, s.thead, { borderColor: colors.border }]}>
               {b.head.map((c, i) => (
                 <Text key={i} style={[s.td, s.th]} numberOfLines={2}>
-                  <Spans spans={c} bold />
+                  <Spans spans={c} bold tags={tags} />
                 </Text>
               ))}
             </View>
@@ -91,7 +108,7 @@ function Block({ b }: { b: MdBlock }) {
               <View key={r} style={[s.tr, { borderColor: colors.border }]}>
                 {row.map((c, i) => (
                   <Text key={i} style={s.td}>
-                    <Spans spans={c} />
+                    <Spans spans={c} tags={tags} />
                   </Text>
                 ))}
               </View>
@@ -107,9 +124,9 @@ function Block({ b }: { b: MdBlock }) {
       );
     case "quote":
       return (
-        <View style={[s.quote, { borderLeftColor: colors.ai }]}>
+        <View style={[s.quote, { borderLeftColor: colors.blue }]}>
           <Text style={[s.body, s.quoteText]}>
-            <Spans spans={b.spans} />
+            <Spans spans={b.spans} tags={tags} />
           </Text>
         </View>
       );
@@ -120,13 +137,14 @@ function Block({ b }: { b: MdBlock }) {
   }
 }
 
-export function AiMarkdown({ text }: { text: string }) {
+/** `hashtags`: tappable `#tags` that open the tag screen (post bodies only). */
+export function AiMarkdown({ text, hashtags = false }: { text: string; hashtags?: boolean }) {
   const s = useStyles();
   const blocks = parseMarkdown(text);
   return (
     <View style={s.wrap}>
       {blocks.map((b, i) => (
-        <Block key={i} b={b} />
+        <Block key={i} b={b} tags={hashtags} />
       ))}
     </View>
   );
@@ -134,10 +152,10 @@ export function AiMarkdown({ text }: { text: string }) {
 
 const useStyles = createThemedStyles((colors) => ({
   wrap: { gap: 8 },
-  body: { color: colors.text, fontSize: 14, lineHeight: 21 },
-  h1: { fontSize: 17, fontWeight: "900", letterSpacing: -0.3, marginTop: 4 },
-  h2: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2, marginTop: 4 },
-  h3: { fontSize: 13.5, fontWeight: "800", marginTop: 2 },
+  body: { color: colors.text, fontSize: 15, lineHeight: 23 },
+  h1: { fontSize: 19, fontWeight: "900", letterSpacing: -0.3, marginTop: 4 },
+  h2: { fontSize: 16.5, fontWeight: "800", letterSpacing: -0.2, marginTop: 4 },
+  h3: { fontSize: 15, fontWeight: "800", marginTop: 2 },
   bold: { fontWeight: "800", color: colors.text },
   italic: { fontStyle: "italic" },
   code: {
@@ -147,6 +165,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.card2,
   },
   link: { textDecorationLine: "underline", fontWeight: "600" },
+  tag: { fontWeight: "600" },
   list: { gap: 4 },
   listRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   marker: { fontSize: 14, lineHeight: 21, fontWeight: "800", minWidth: 14 },

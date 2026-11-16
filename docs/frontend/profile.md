@@ -8,8 +8,8 @@ The Profile feature has **two distinct routes** with two different components:
 
 | Route | File | Renders | Data source |
 | --- | --- | --- | --- |
-| `/profile` (own profile) | `src/app/(app)/profile/page.tsx` → `<ProfileScreen />` | `src/components/profile/profile-screen.tsx` (~1310 lines) | The signed-in user's editable `userProfile` + `userBusiness` slices from the client store (`src/lib/store.ts`), plus derived `BusinessMetrics`, plus hardcoded arrays inside the component. |
-| `/profile/[username]` (any person's public entity page) | `src/app/(app)/profile/[username]/page.tsx` → `<EntityDetail entity={…} backHref="/explore" backLabel="Explore" />` | `src/components/entity/entity-detail.tsx` (generic entity shell) | `findProfile(username)` from `src/lib/entities.ts`, which adapts a `Person` (from `src/lib/mock.ts`) into a `UniversalEntity`. |
+| `/profile` (own profile) | `frontend/src/app/(app)/profile/page.tsx` → `<ProfileScreen />` | `frontend/src/components/profile/profile-screen.tsx` (~1310 lines) | The signed-in user's editable `userProfile` + `userBusiness` slices from the client store (`frontend/src/lib/store.ts`), plus derived `BusinessMetrics`, plus hardcoded arrays inside the component. |
+| `/profile/[username]` (any person's public entity page) | `frontend/src/app/(app)/profile/[username]/page.tsx` → `<EntityDetail entity={…} backHref="/explore" backLabel="Explore" />` | `frontend/src/components/entity/entity-detail.tsx` (generic entity shell) | `findProfile(username)` from `frontend/src/lib/entities.ts`, which adapts a `Person` (from `frontend/src/lib/mock.ts`) into a `UniversalEntity`. |
 
 Key distinction:
 - **`/profile`** is a rich, self-owned, editable dashboard (hero, strength ring, tabs: Overview, Business, Posts, Products, Reviews, Analytics; plus Edit modals). It is backed by the **store** (`userProfile`, `userBusiness`, `products`, `dealReviews`, `responseSamples`, `replyStats`), NOT by the `Person` type. The default identity is seeded from `me` in `mock.ts` (via `defaultUserProfile()` / `defaultUserBusiness()` in `store.ts`).
@@ -359,7 +359,7 @@ State: all modal open/close and drafts use local `useState`. Persisted mutations
 
 ## 7. Current Mock Data Inventory (Phase-2 removal checklist)
 
-### In `src/lib/store.ts` (the live source for `/profile`)
+### In `frontend/src/lib/store.ts` (the live source for `/profile`)
 - `defaultUserProfile()` — `store.ts:139–155` — seeds `userProfile` from `me` + hardcoded headline/about/phone/email/website/skills/certifications.
 - `defaultUserBusiness()` — `store.ts:157–171` — seeds `userBusiness`.
 - `seedDealReviews()` — `store.ts:173–204` — 3 fake reviews (dr1–dr3) from Sandeep/Priya/Kavya on `pr-own-1`/`pr-own-2`.
@@ -369,7 +369,7 @@ State: all modal open/close and drafts use local `useState`. Persisted mutations
 - `conn` seeded to "connected" for all `people` (minus 3 suggested set to "none") — `store.ts:453–460` — drives Connections count.
 - Persistence key `ub-store-v2` in `localStorage` — `store.ts:548`.
 
-### In `src/lib/mock.ts` (source for `/profile/[username]` + defaults)
+### In `frontend/src/lib/mock.ts` (source for `/profile/[username]` + defaults)
 - `me` — `mock.ts:16–23` — the signed-in identity seed (name "Venu Kalyan", trust 92).
 - `people` — `mock.ts:25–34` — 8 Person records (priya, arjun, kavya, rohan, ananya, vikram, neha, sandeep) that get `/profile/[username]` pages.
 - `suggestions` — `mock.ts:402` (`[vikram, neha, rohan]`) — also part of `allPeople` for profile pages.
@@ -377,7 +377,7 @@ State: all modal open/close and drafts use local `useState`. Persisted mutations
 - `Person` type — `mock.ts:6–14`.
 - `Product` type — `mock.ts:154–166`.
 
-### Hardcoded INSIDE `src/components/profile/profile-screen.tsx` (must be replaced)
+### Hardcoded INSIDE `frontend/src/components/profile/profile-screen.tsx` (must be replaced)
 - `COMPLETION_BASE = 72` — `:63`.
 - `ACHIEVEMENTS` array (3 items) — `:65–69`.
 - `ANALYTICS` array (8 items, fake counts) — `:71–80`.
@@ -391,7 +391,7 @@ State: all modal open/close and drafts use local `useState`. Persisted mutations
 - Analytics copy "…leads 23% this month" — `:604`; "Only you can see this." — `:604`.
 - ProductsTab "mine" filter also matches literal `"Unik Ventures"` — `:427`.
 
-### Hardcoded INSIDE `src/components/entity/entity-detail.tsx` / adapters
+### Hardcoded INSIDE `frontend/src/components/entity/entity-detail.tsx` / adapters
 - `entity-detail.tsx` itself has no mock data (pure presentational shell), BUT the profile entity it renders is built by:
 - `profileEntity()` — `entities.ts:225–246` — hardcodes `cover`, `chips = [city, company]`, `stats = [Trust, City]`, and the templated `description`.
 - `DEFAULT_COVER.profile` gradient — `entities.ts:62`.

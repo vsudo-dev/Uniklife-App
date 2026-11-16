@@ -1,5 +1,5 @@
 /**
- * Learning XP — same contract as web `src/lib/lms-xp.ts`.
+ * Learning XP — same contract as web `frontend/src/lib/lms-xp.ts`.
  * Claims go through claim_learning_xp; amounts live in system_settings.lms_xp.
  */
 

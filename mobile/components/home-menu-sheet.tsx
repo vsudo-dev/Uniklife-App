@@ -37,6 +37,9 @@ import {
 } from "@/lib/business-profiles";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSurfaces, type Surfaces } from "@/lib/surfaces";
+import { hasReached } from "@/lib/uniklife";
+import { useMemberLevel } from "@/lib/use-member-level";
 
 type NavItem = {
   key: string;
@@ -45,6 +48,8 @@ type NavItem = {
   icon: string;
   tint: "brand" | "gold" | "green" | "events" | "purple";
   to: string;
+  /** Hidden platform-wide when this surface is switched off. Mirrors web nav gates. */
+  surface?: keyof Surfaces;
 };
 
 /**
@@ -77,9 +82,26 @@ const NAV_ITEMS: NavItem[] = [
     key: "directory",
     label: "Directory",
     sub: "Find businesses near you",
-    icon: "compass-outline",
+    icon: "storefront-outline",
     tint: "brand",
     to: "/directory",
+  },
+  {
+    key: "channels",
+    label: "Channels",
+    sub: "Discussions and announcements",
+    icon: "megaphone-outline",
+    tint: "brand",
+    to: "/channels",
+  },
+  {
+    key: "tracker",
+    label: "Tracker",
+    sub: "VKM habits and coached weeks",
+    icon: "analytics-outline",
+    tint: "green",
+    to: "/tracker",
+    surface: "tracker",
   },
   {
     key: "leaderboard",
@@ -101,7 +123,7 @@ const NAV_ITEMS: NavItem[] = [
     key: "affiliate",
     label: "Affiliate",
     sub: "Refer and earn",
-    icon: "gift-outline",
+    icon: "wallet-outline",
     tint: "green",
     to: "/refer",
   },
@@ -121,6 +143,8 @@ export function HomeMenuSheet({
   meAvatarUrl?: string;
 }) {
   const { colors, isDark, toggle } = useTheme();
+  const surfaces = useSurfaces();
+  const level = useMemberLevel();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -342,7 +366,10 @@ export function HomeMenuSheet({
 
             {/* Navigation rows */}
             <View style={s.navGroup}>
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter((item) => {
+                if (item.key === "tracker") return surfaces.tracker && hasReached(level, "vkm");
+                return !item.surface || surfaces[item.surface];
+              }).map((item) => (
                 <Touchable
                   key={item.key}
                   onPress={() => go(item.to)}
@@ -368,9 +395,8 @@ export function HomeMenuSheet({
             <View style={s.divider} />
 
             {/* Theme Toggle */}
-            <Touchable
+            <Touchable haptics="selection"
               onPress={() => {
-                haptic("selection");
                 toggle();
               }}
               style={s.themeRow}

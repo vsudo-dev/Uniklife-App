@@ -21,11 +21,13 @@ import { AuthField } from "@/components/auth-field";
 import { AuthShell } from "@/components/auth-shell";
 import { AuthActionButton } from "@/components/auth-action-button";
 import { Touchable } from "@/components/ui/press";
+import { OtpCodeInput } from "@/components/otp-code-input";
 import { sendEmailOtp, verifyEmailOtp } from "@/lib/auth-otp";
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/providers/theme-provider";
+import { friendlyError } from "@/lib/friendly-error";
 
 type Stage = "email" | "code" | "password" | "done";
 
@@ -119,7 +121,7 @@ export default function Forgot() {
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) {
-      return toastError("Could not update your password", error.message);
+      return toastError("Could not update your password", friendlyError(error));
     }
     haptic("success");
     setStage("done");
@@ -183,23 +185,11 @@ export default function Forgot() {
 
       {stage === "code" ? (
         <>
-          <AuthField
-            icon="keypad-outline"
+          <OtpCodeInput
             label="6-digit code"
-            keyboardType="number-pad"
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder="123456"
             value={code}
-            onChangeText={(v) => {
-              const digits = v.replace(/\D/g, "").slice(0, 6);
-              setCode(digits);
-              if (digits.length === 6) void verifyCode(digits);
-            }}
-            style={s.codeInput}
-            returnKeyType="done"
-            onSubmitEditing={() => void verifyCode()}
+            onChange={setCode}
+            onComplete={() => void verifyCode()}
           />
           <AuthActionButton
             label="Verify & continue"
@@ -286,7 +276,6 @@ export default function Forgot() {
 
 const s = sheet({
   login: { textAlign: "center", fontWeight: "800", fontSize: 14, marginTop: 18 },
-  codeInput: { fontSize: 22, fontWeight: "900", letterSpacing: 8 },
   codeFooter: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,3 +1,5 @@
+export { ErrorBoundary } from "expo-router";
+import { CommunityGate } from "@/components/community-gate";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -18,7 +20,7 @@ import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
 import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
-import { useCached } from "@/lib/use-cached";
+import { revalidateCached, useCached } from "@/lib/use-cached";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
@@ -42,7 +44,7 @@ import {
   PlusCircle,
   Users,
 } from "@/components/ui/app-icon";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Avatar } from "@/components/avatar";
@@ -85,9 +87,11 @@ import {
   eventPath,
   fetchEventsForCommunity,
   formatEventWhenShort,
+  type UbEvent,
 } from "@/lib/events";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
@@ -117,7 +121,17 @@ function resolveTab(raw?: string): TabId {
 /** Pane order — the pager's index is this array's index. */
 const TAB_ORDER: readonly TabId[] = CLUB_TABS.map((t) => t.id);
 
-export default function CommunityDetail() {
+/* Nothing community-shaped mounts (or queries) until surface.communities is
+   positively on — see components/community-gate.tsx. */
+export default function CommunityDetailGated() {
+  return (
+    <CommunityGate>
+      <CommunityDetail />
+    </CommunityGate>
+  );
+}
+
+function CommunityDetail() {
   const { colors } = useTheme();
   const s = useStyles();
   const t = useT();
@@ -150,6 +164,16 @@ export default function CommunityDetail() {
   const myId = session?.user?.id ?? null;
   const myName = useMe().name;
 
+  /* Surface-gated the same way course/[slug].tsx gates Learning — a direct
+     link, notification or bookmark is the only way here now that the tab no
+     longer routes to Communities. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.communities) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home" as never);
+  }, [surfaces.ready, surfaces.communities]);
+
   /**
    * Community + its members, cached per slug.
    *
@@ -158,7 +182,10 @@ export default function CommunityDetail() {
    * id, so this stays two waves — but a revisit now paints from cache instead of
    * re-running both.
    */
-  const COMMUNITY_KEY = slug ? key("community", String(slug)) : null;
+  /* The viewer belongs in the key: fetchCommunityBySlug stamps joined:
+     joinedIds.has(id) onto the record, and the Join button, the composer and
+     the rooms gate all read that flag. */
+  const COMMUNITY_KEY = slug && myId ? key("community", String(slug), myId) : null;
   const {
     data: detail,
     loading,
@@ -170,7 +197,7 @@ export default function CommunityDetail() {
       const m = c ? await fetchCommunityMembers(c.id) : [];
       return { community: c, members: m };
     },
-    { ttl: 45_000 },
+    { ttl: 0 },
   );
   const community = detail?.community ?? null;
   const members = detail?.members ?? [];
@@ -198,6 +225,45 @@ export default function CommunityDetail() {
     },
     [COMMUNITY_KEY],
   );
+  /* Always fresh: every query on this screen has ttl 0, and regaining focus
+     refetches them in place (the in-memory copy stays up while it loads). */
+  const liveId = community && /^[0-9a-f-]{36}$/i.test(community.id) ? community.id : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (COMMUNITY_KEY) revalidateCached(COMMUNITY_KEY);
+      if (liveId) {
+        revalidateCached(key("community-discussions", liveId));
+        revalidateCached(key("community-events", liveId));
+        revalidateCached(key("community-rooms", liveId));
+      }
+    }, [COMMUNITY_KEY, liveId]),
+  );
+
+  /* One realtime channel per open community, every subscription filtered to
+     it. A change re-reads only the query it affects, debounced. */
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !liveId || !COMMUNITY_KEY) return;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const bump = (prefix: string) => () => {
+      const prev = timers.get(prefix);
+      if (prev) clearTimeout(prev);
+      timers.set(prefix, setTimeout(() => revalidateCached(prefix), prefix === COMMUNITY_KEY ? 5000 : 800));
+    };
+    const byCommunity = `community_id=eq.${liveId}`;
+    const ch = client
+      .channel(`community-${liveId}-${Date.now()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "communities", filter: `id=eq.${liveId}` }, bump(COMMUNITY_KEY))
+      .on("postgres_changes", { event: "*", schema: "public", table: "community_members", filter: byCommunity }, bump(COMMUNITY_KEY))
+      .on("postgres_changes", { event: "*", schema: "public", table: "discussions", filter: byCommunity }, bump(key("community-discussions", liveId)))
+      .on("postgres_changes", { event: "*", schema: "public", table: "events", filter: byCommunity }, bump(key("community-events", liveId)))
+      .subscribe();
+    return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      void client.removeChannel(ch);
+    };
+  }, [liveId, COMMUNITY_KEY]);
+
   const [aboutOpen, setAboutOpen] = useState(false);
   /**
    * The community's rooms, reported up by the Chat pane.
@@ -306,10 +372,26 @@ export default function CommunityDetail() {
 
   async function onJoinToggle() {
     if (!community) return;
+    /* Leaving is confirmed; joining is not. Delete and Remove-member on this
+       same screen both confirm, so the one destructive action a regular member
+       can actually reach was the only one that fired instantly — and it is
+       reached from a sheet that closes underneath it, so there was no
+       acknowledgement either way. */
+    if (community.joined) {
+      const ok = await confirm({
+        title: t("Leave this club?"),
+        message: t("You will stop seeing its posts and chat. You can join again later."),
+        confirmLabel: t("Leave"),
+        cancelLabel: t("Stay"),
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
     setJoining(true);
     const res = await toggleJoinCommunity(community.id, !!community.joined);
     setJoining(false);
     if (res.error) return toastError(t("Could not update"), res.error);
+    toastSuccess(res.joined ? t("Joined") : t("Left the club"));
     setCommunity({ ...community, joined: res.joined });
     const m = await fetchCommunityMembers(community.id);
     setMembers(m);
@@ -381,7 +463,7 @@ export default function CommunityDetail() {
   }
 
   const membership = community.membership ?? "Public";
-  const memberCount = members.length || community.memberCount || 0;
+  const memberCount = Math.max(community.memberCount || 0, members.length);
 
   return (
     <View style={s.page}>
@@ -412,8 +494,10 @@ export default function CommunityDetail() {
             isUuid={isUuid}
             isMember={isMember}
             myId={myId}
+            members={members}
             onChat={openChat}
             onEvents={() => goToTab("events")}
+            onPeople={() => goToTab("people")}
             onJoin={() => void onJoinToggle()}
             onAbout={() => setAboutOpen(true)}
           />
@@ -472,6 +556,7 @@ export default function CommunityDetail() {
         >
           <MembersTab
             members={members}
+            total={memberCount}
             canManage={canManage}
             myId={myId}
             communityId={community.id}
@@ -497,7 +582,7 @@ export default function CommunityDetail() {
         active={tab}
         onTabChange={goToTab}
         progress={pagerProgress}
-        counts={{ events: eventCount, people: members.length }}
+        counts={{ events: eventCount, people: memberCount }}
         joining={joining}
         translate={t}
         onJoin={() => void onJoinToggle()}
@@ -708,13 +793,75 @@ function MenuItem({
   );
 }
 
+/**
+ * One event, one card — the hub's tile language: date block, title, meta,
+ * chevron. HomeTab and the Events pane share it so the same event never
+ * looks like two different things.
+ */
+function EventCard({ event }: { event: UbEvent }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <Touchable
+      onPress={() => router.push(eventPath(event) as never)}
+      style={s.eventCard}
+      accessibilityLabel={event.title}
+    >
+      <View style={s.eventDate}>
+        <Text style={s.eventDay}>{eventDateParts(event).day}</Text>
+        <Text style={s.eventMonth}>{eventDateParts(event).month}</Text>
+      </View>
+      <View style={s.eventBody}>
+        <Text style={s.eventTitle} numberOfLines={2}>
+          {event.title}
+        </Text>
+        <Text style={s.eventMeta} numberOfLines={1}>
+          {formatEventWhenShort(event)}
+          {event.city ? ` · ${event.city}` : ""}
+        </Text>
+      </View>
+      <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
+    </Touchable>
+  );
+}
+
+/** Hub-style section head: 17pt title, muted count or a blue action. */
+function SectionHead({
+  title,
+  count,
+  action,
+  onAction,
+}: {
+  title: string;
+  count?: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.sectionHead}>
+      <Text style={s.sectionTitle}>{title}</Text>
+      {action && onAction ? (
+        <Touchable onPress={onAction} hitSlop={8} accessibilityLabel={action}>
+          <Text style={{ color: colors.blue, fontSize: 12.5, fontWeight: "700" }}>{action}</Text>
+        </Touchable>
+      ) : count ? (
+        <Text style={s.sectionCount}>{count}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 function HomeTab({
   community,
   isUuid,
   isMember,
   myId,
+  members,
   onChat,
   onEvents,
+  onPeople,
   onJoin,
   onAbout,
 }: {
@@ -722,8 +869,10 @@ function HomeTab({
   isUuid: boolean;
   isMember: boolean;
   myId: string | null;
+  members: CommunityMember[];
   onChat: () => void;
   onEvents: () => void;
+  onPeople: () => void;
   onJoin: () => void;
   onAbout: () => void;
 }) {
@@ -733,38 +882,61 @@ function HomeTab({
   const { me } = useSession();
 
   const { data: threads = [] } = useCached(
-    isUuid ? key("community-discussions", community.id) : null,
+    /* myId is an argument to the fetcher and produces mine:, which drives the
+       delete affordance — so it has to be in the key too. */
+    isUuid && myId ? key("community-discussions", community.id, myId) : null,
     () => listDiscussions(community.id, myId),
-    { ttl: 30_000 },
+    { ttl: 0 },
   );
   const { data: events = [] } = useCached(
     isUuid ? key("community-events", community.id) : null,
     () => fetchEventsForCommunity(community.id),
-    { ttl: 60_000 },
+    { ttl: 0 },
   );
   const nextEvent = events[0] ?? null;
   const latest = threads.slice(0, 3);
   const openQs = threads.filter((d) => !d.solved).length;
+  const memberCount = Math.max(community.memberCount || 0, members.length);
+  const preview = members.slice(0, 8);
+  const extra = Math.max(0, memberCount - preview.length);
 
   return (
-    <View style={s.panel}>
-      <View style={s.shortcutRow}>
+    <View style={s.overview}>
+      <View style={s.actionRow}>
         <Touchable
           onPress={isMember ? onChat : onJoin}
-          style={s.shortcut}
+          style={s.actionCard}
           haptics={isMember ? "medium" : "success"}
           accessibilityLabel={isMember ? t("Open chat") : t("Join club")}
         >
-          <View style={[s.shortcutIcon, { backgroundColor: colors.softBlue }]}>
-            <MessageSquare size={18} color={colors.blue} strokeWidth={2.1} />
+          <View style={[s.actionIcon, { backgroundColor: colors.softBlue }]}>
+            {isMember ? (
+              <MessageSquare size={18} color={colors.blue} strokeWidth={2.1} />
+            ) : (
+              <UserPlus size={18} color={colors.blue} strokeWidth={2.1} />
+            )}
           </View>
-          <Text style={s.shortcutLabel}>{isMember ? t("Chat") : t("Join")}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.actionTitle}>{isMember ? t("Chat") : t("Join")}</Text>
+            <Text style={s.actionSub} numberOfLines={1}>
+              {isMember ? t("Talk with members") : t("Become a member")}
+            </Text>
+          </View>
+          <ChevronRight size={15} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
-        <Touchable onPress={onEvents} style={s.shortcut} accessibilityLabel={t("Events")}>
-          <View style={[s.shortcutIcon, { backgroundColor: colors.softGold }]}>
+        <Touchable onPress={onEvents} style={s.actionCard} accessibilityLabel={t("Events")}>
+          <View style={[s.actionIcon, { backgroundColor: colors.softGold }]}>
             <Calendar size={18} color={colors.gold} strokeWidth={2.1} />
           </View>
-          <Text style={s.shortcutLabel}>{t("Events")}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.actionTitle}>{t("Events")}</Text>
+            <Text style={s.actionSub} numberOfLines={1}>
+              {events.length > 0
+                ? t("{n} upcoming").replace("{n}", String(events.length))
+                : t("Meetups & hangs")}
+            </Text>
+          </View>
+          <ChevronRight size={15} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
       </View>
 
@@ -779,36 +951,97 @@ function HomeTab({
       ) : null}
 
       {nextEvent ? (
-        <>
-          <View style={[s.panelHead, { marginTop: 8 }]}>
-            <Text style={s.panelTitle}>{t("Upcoming")}</Text>
-            <Touchable onPress={onEvents} hitSlop={8}>
-              <Text style={s.linkText}>{t("See all")}</Text>
-            </Touchable>
-          </View>
-          <Touchable onPress={() => router.push(eventPath(nextEvent) as never)} style={s.eventRow}>
-            <View style={s.eventDate}>
-              <Text style={s.eventDay}>{eventDateParts(nextEvent).day}</Text>
-              <Text style={s.eventMonth}>{eventDateParts(nextEvent).month}</Text>
-            </View>
-            <View style={s.eventBody}>
-              <Text style={s.eventTitle} numberOfLines={2}>
-                {nextEvent.title}
-              </Text>
-              <Text style={s.eventMeta} numberOfLines={1}>
-                {formatEventWhenShort(nextEvent)}
-                {nextEvent.city ? ` · ${nextEvent.city}` : ""}
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
-          </Touchable>
-        </>
+        <View style={{ gap: 10 }}>
+          <SectionHead title={t("Upcoming")} action={t("See all")} onAction={onEvents} />
+          <EventCard event={nextEvent} />
+        </View>
       ) : null}
 
-      <Touchable onPress={onAbout} style={s.aboutLink}>
-        <Text style={s.aboutLinkText}>{t("About & rules")}</Text>
-        <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
-      </Touchable>
+      {memberCount > 0 ? (
+        <View style={{ gap: 10 }}>
+          <SectionHead
+            title={t("{n} members").replace("{n}", String(memberCount))}
+            action={t("See all")}
+            onAction={onPeople}
+          />
+          <Touchable onPress={onPeople} style={s.memberPreview} accessibilityLabel={t("See all members")}>
+            <View style={s.railRow}>
+              {preview.map((m, i) => (
+                <View key={m.userId} style={i > 0 && { marginLeft: -10 }}>
+                  <View style={[s.railRing, { borderColor: colors.bg }]}>
+                    <Avatar name={m.name} uri={m.avatarUrl} size={38} />
+                  </View>
+                </View>
+              ))}
+              {extra > 0 ? (
+                <View style={[s.railMore, { backgroundColor: colors.card2, marginLeft: -10 }]}>
+                  <Text style={s.railMoreText}>+{extra > 99 ? "99+" : extra}</Text>
+                </View>
+              ) : null}
+            </View>
+            <ChevronRight size={15} color={colors.muted} strokeWidth={2.2} />
+          </Touchable>
+        </View>
+      ) : null}
+
+      <View style={{ gap: 10 }}>
+        <SectionHead title={t("About")} />
+        <Touchable onPress={onAbout} style={s.aboutCard} accessibilityLabel={t("About & rules")}>
+          {community.blurb ? (
+            <Text style={s.aboutCardBody} numberOfLines={2}>
+              {community.blurb}
+            </Text>
+          ) : null}
+          <View style={s.aboutFacts}>
+            <View style={s.aboutFact}>
+              <Text style={s.aboutFactKey}>{t("Type")}</Text>
+              <Text style={s.aboutFactVal} numberOfLines={1}>
+                {community.type || t("Club")}
+              </Text>
+            </View>
+            <View style={s.aboutFact}>
+              <Text style={s.aboutFactKey}>{t("Access")}</Text>
+              <Text style={s.aboutFactVal} numberOfLines={1}>
+                {community.membership ?? t("Public")}
+              </Text>
+            </View>
+            <View style={s.aboutFact}>
+              <Text style={s.aboutFactKey}>{t("Where")}</Text>
+              <Text style={s.aboutFactVal} numberOfLines={1}>
+                {community.location || community.district || t("Pan-India")}
+              </Text>
+            </View>
+          </View>
+          <View style={s.aboutGo}>
+            <Text style={s.aboutGoText}>{t("About & rules")}</Text>
+            <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
+          </View>
+        </Touchable>
+      </View>
+
+      {latest.length > 0 || openQs > 0 ? (
+        <View style={{ gap: 10 }}>
+          <SectionHead title={t("Latest threads")} action={t("Open chat")} onAction={onChat} />
+          {latest.map((d) => (
+            <Touchable
+              key={d.id}
+              onPress={() => router.push(`/community/thread/${d.id}` as never)}
+              style={s.threadRow}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.threadTitle} numberOfLines={2}>
+                  {d.title}
+                </Text>
+                <Text style={s.threadMeta} numberOfLines={1}>
+                  {d.authorName} · {d.replyCount === 1 ? "1 reply" : `${d.replyCount} replies`} ·{" "}
+                  {communityRelTime(d.createdAt)}
+                </Text>
+              </View>
+              <ChevronRight size={15} color={colors.muted} strokeWidth={2.2} />
+            </Touchable>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -928,7 +1161,34 @@ function ChatTab({
       title: String(r.title ?? ""),
       description: r.description ? String(r.description) : null,
     })) as CommunityRoom[];
-  });
+  }, { ttl: 0 });
+
+  /* Live while the Chat pane is mounted: a new message in one of this
+     community's rooms re-reads the room list (order follows last_message_at).
+     One filtered subscription per room — never the whole messages table. */
+  const roomIds = (rooms ?? []).map((r) => r.id).join(",");
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !ROOMS_KEY || !roomIds) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => revalidateCached(ROOMS_KEY), 500);
+    };
+    let ch = client.channel(`community-chat-${communityId}-${Date.now()}`);
+    for (const id of roomIds.split(",")) {
+      ch = ch.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
+        bump,
+      );
+    }
+    ch.subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(ch);
+    };
+  }, [ROOMS_KEY, roomIds, communityId]);
 
   useEffect(() => {
     if (rooms) onRooms?.(rooms);
@@ -972,6 +1232,9 @@ function ChatTab({
           style={s.roomRow}
           accessibilityLabel={room.title}
         >
+          <View style={[s.roomIcon, { backgroundColor: colors.softBlue }]}>
+            <MessageSquare size={17} color={colors.blue} strokeWidth={2.1} />
+          </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.roomTitle} numberOfLines={1}>
               {room.title}
@@ -981,6 +1244,7 @@ function ChatTab({
               {room.description ? ` · ${room.description}` : ""}
             </Text>
           </View>
+          <ChevronRight size={15} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
       ))}
     </View>
@@ -1013,7 +1277,7 @@ function CommunityEventsTab({
   const { data: events = [], loading } = useCached(
     isUuid ? key("community-events", communityId) : null,
     () => fetchEventsForCommunity(communityId),
-    { ttl: 60_000 },
+    { ttl: 0 },
   );
 
   /* Reported from an effect, not during render: the parent sets state with it,
@@ -1037,32 +1301,10 @@ function CommunityEventsTab({
   }
 
   return (
-    <View style={s.panel}>
-      <View style={s.panelHead}>
-        <Text style={s.panelTitle}>{t("Events")}</Text>
-      </View>
+    <View style={s.overview}>
+      <SectionHead title={t("Events")} count={events.length > 0 ? `${events.length}` : undefined} />
       {events.map((e) => (
-        <Touchable
-          key={e.id}
-          onPress={() => router.push(eventPath(e) as never)}
-          style={s.eventRow}
-        >
-          <View style={s.eventDate}>
-            <Text style={s.eventDay}>{eventDateParts(e).day}</Text>
-            <Text style={s.eventMonth}>{eventDateParts(e).month}</Text>
-          </View>
-          <View style={s.eventBody}>
-            <Text style={s.eventTitle} numberOfLines={2}>
-              {e.title}
-            </Text>
-            <Text style={s.eventMeta} numberOfLines={1}>
-              {formatEventWhenShort(e)}
-              {e.city ? ` · ${e.city}` : ""}
-              {e.mode ? ` · ${e.mode}` : ""}
-            </Text>
-          </View>
-          <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
-        </Touchable>
+        <EventCard key={e.id} event={e} />
       ))}
     </View>
   );
@@ -1094,9 +1336,9 @@ function DiscussionsTab({
     loading,
     refresh: load,
   } = useCached(
-    isUuid ? key("community-discussions", communityId) : null,
+    isUuid && myId ? key("community-discussions", communityId, myId) : null,
     () => listDiscussions(communityId, myId),
-    { ttl: 30_000 },
+    { ttl: 0 },
   );
 
   async function removeThread(thread: CommunityDiscussion) {
@@ -1217,6 +1459,7 @@ function DiscussionsTab({
 
 function MembersTab({
   members,
+  total,
   canManage,
   myId,
   communityId,
@@ -1224,6 +1467,7 @@ function MembersTab({
   onChanged,
 }: {
   members: CommunityMember[];
+  total: number;
   canManage: boolean;
   myId: string | null;
   communityId: string;
@@ -1254,39 +1498,41 @@ function MembersTab({
   function list(title: string, rows: CommunityMember[]) {
     if (!rows.length) return null;
     return (
-      <View style={{ marginBottom: 16 }}>
-        <Text style={s.groupLabel}>{title}</Text>
-        {rows.map((m) => (
-          <View key={m.userId} style={s.memberRow}>
-            <Avatar name={m.name} uri={m.avatarUrl} size={44} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.memberName}>{m.name}</Text>
-              <Text style={s.memberMeta} numberOfLines={1}>
-                {[m.role, m.company].filter(Boolean).join(" · ")}
-              </Text>
+      <View style={{ gap: 10 }}>
+        <SectionHead title={title} count={`${rows.length}`} />
+        <View style={s.memberCard}>
+          {rows.map((m, i) => (
+            <View key={m.userId} style={[s.memberRow, i === 0 && { borderTopWidth: 0, paddingTop: 2 }]}>
+              <Avatar name={m.name} uri={m.avatarUrl} size={44} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.memberName}>{m.name}</Text>
+                <Text style={s.memberMeta} numberOfLines={1}>
+                  {[m.role, m.company].filter(Boolean).join(" · ")}
+                </Text>
+              </View>
+              <View style={s.roleChip}>
+                <Text style={s.roleChipText}>{m.role}</Text>
+              </View>
+              {canManage && m.userId !== myId && m.role !== "owner" ? (
+                <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel={t("Remove member")}>
+                  <XCircle size={20} color={colors.muted} strokeWidth={2} />
+                </Touchable>
+              ) : null}
             </View>
-            <View style={s.roleChip}>
-              <Text style={s.roleChipText}>{m.role}</Text>
-            </View>
-            {canManage && m.userId !== myId && m.role !== "owner" ? (
-              <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel={t("Remove member")}>
-                <XCircle size={20} color={colors.muted} strokeWidth={2} />
-              </Touchable>
-            ) : null}
-          </View>
-        ))}
+          ))}
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={s.panel}>
-      <View style={s.panelHead}>
-        <Text style={s.panelTitle}>{members.length} members</Text>
+    <View style={s.overview}>
+      <View style={s.memberHead}>
+        <SectionHead title={t("People")} count={`${Math.max(total, members.length)}`} />
         {canManage ? (
-          <Touchable onPress={onAdd} style={s.smallPrimary}>
-            <UserPlus size={15} color="#fff" strokeWidth={2} />
-            <Text style={s.smallPrimaryText}>{t("Add")}</Text>
+          <Touchable onPress={onAdd} style={s.addPill} accessibilityLabel={t("Add members")}>
+            <UserPlus size={14} color="#fff" strokeWidth={2.2} />
+            <Text style={s.addPillText}>{t("Add")}</Text>
           </Touchable>
         ) : null}
       </View>
@@ -1298,6 +1544,11 @@ function MembersTab({
         <>
           {list("Leadership", leadership)}
           {list("Members", rest)}
+          {total > members.length ? (
+            <Text style={s.memberMeta}>
+              {t("Showing the {n} newest members").replace("{n}", String(members.length))}
+            </Text>
+          ) : null}
         </>
       )}
     </View>
@@ -1627,7 +1878,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  ownerChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
+  /* colors.gold, not a fixed dark brown: the fill is colors.softGold, which
+     in dark mode is a translucent gold over a near-black page — #8A6A1F on
+     that is about 1.8:1, so the chip read as an empty pill. The sibling
+     officialChipText gets this right with colors.blue. */
+  ownerChipText: { color: colors.gold, fontWeight: "800", fontSize: 11 },
   officialChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -1644,7 +1899,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  paidChipText: { color: "#8A6A1F", fontWeight: "800", fontSize: 11 },
+  paidChipText: { color: colors.gold, fontWeight: "800", fontSize: 11 },
   heroCtas: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   heroPrimary: {
     flex: 1,
@@ -1698,6 +1953,143 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.text,
     fontSize: 13,
     fontWeight: "600",
+  },
+  /* ---- Overview: the hub's tile language, brought inside ---- */
+  overview: { paddingHorizontal: 14, paddingTop: 8, gap: 22 },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    paddingHorizontal: 2,
+  },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3 },
+  sectionCount: { color: colors.muted3, fontSize: 12.5, fontWeight: "600" },
+  actionRow: { flexDirection: "row", gap: 10 },
+  actionCard: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    padding: 14,
+  },
+  actionIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionTitle: { color: colors.text, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  actionSub: { color: colors.muted3, fontSize: 12, fontWeight: "500", marginTop: 1 },
+  eventCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    padding: 14,
+  },
+  memberPreview: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  railRow: { flexDirection: "row", alignItems: "center" },
+  railRing: { borderRadius: 999, borderWidth: 2 },
+  railMore: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  railMoreText: { color: colors.muted, fontSize: 12, fontWeight: "800" },
+  aboutCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    padding: 16,
+    gap: 12,
+  },
+  aboutCardBody: { color: colors.text, fontSize: 14, lineHeight: 21 },
+  aboutFacts: { flexDirection: "row", gap: 8 },
+  aboutFact: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: colors.card2,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  aboutFactKey: { color: colors.muted3, fontSize: 10.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.4 },
+  aboutFactVal: { color: colors.text, fontWeight: "700", marginTop: 3, fontSize: 13 },
+  aboutGo: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+    paddingTop: 12,
+  },
+  aboutGoText: { color: colors.text, fontWeight: "700", fontSize: 13.5 },
+  threadRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  threadTitle: { color: colors.text, fontWeight: "700", fontSize: 14, lineHeight: 19 },
+  threadMeta: { color: colors.muted, fontSize: 11.5, marginTop: 4, fontWeight: "600" },
+  memberHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  memberCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  addPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.blue,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  addPillText: { color: "#fff", fontWeight: "800", fontSize: 12.5 },
+  roomIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyInline: {
     flexDirection: "row",
@@ -1759,11 +2151,12 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.card2,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
     borderRadius: 999,
     paddingVertical: 8,
     paddingHorizontal: 10,
-    marginBottom: 18,
   },
   composerText: { flex: 1, color: colors.muted, fontSize: 14 },
   emptyPanel: {
@@ -1830,14 +2223,14 @@ const useStyles = createThemedStyles((colors) => ({
   roomRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
+    gap: 12,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    borderRadius: 20,
     borderCurve: "continuous",
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
   },
   roomTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
   roomMeta: { color: colors.muted, fontSize: 11.5, marginTop: 2 },

@@ -39,9 +39,9 @@ Indian MSMEs and round-trip latency to a US region is felt on every screen.
 ### Styling and UI
 
 - **Tailwind CSS 4** via `@tailwindcss/postcss`. Design tokens are CSS custom
-  properties in `src/app/globals.css`; components reference tokens, never hex.
+  properties in `frontend/src/app/globals.css`; components reference tokens, never hex.
 - **Ionicons** (`ionicons@8`) is the icon set, exposed through a generated
-  `src/components/ui/icons.tsx` that re-exports each glyph under the Lucide name
+  `frontend/src/components/ui/icons.tsx` that re-exports each glyph under the Lucide name
   it replaced. That is why `lucide-react` is still in `package.json` and no
   longer imported anywhere — the module wears the old API so 177 files did not
   have to change. Every glyph paints `currentColor`, so icons inherit theme
@@ -54,8 +54,8 @@ Indian MSMEs and round-trip latency to a US region is felt on every screen.
 - `@supabase/supabase-js` from the browser, under the signed-in user's JWT, so
   **row-level security is the authorisation layer**. The client is never trusted
   with a rule the database does not also enforce.
-- A Zustand-shaped store in `src/lib/store.ts` holds hydrated app state.
-  Feature data layers (`src/lib/chat.ts`, `affiliates.ts`, …) own their own
+- A Zustand-shaped store in `frontend/src/lib/store.ts` holds hydrated app state.
+  Feature data layers (`frontend/src/lib/chat.ts`, `affiliates.ts`, …) own their own
   queries and types rather than routing everything through the store.
 
 ---
@@ -77,7 +77,7 @@ The APK's version comes from **`mobile/android/app/build.gradle`**, not
 `app.json`. `app.json` is read by JavaScript — the in-app updater compares
 against it — and has no effect on the native build. Bumping only `app.json`
 produces a build that succeeds, uploads, and is never offered to anyone.
-`node scripts/check-app-version.mjs` fails when the two disagree; run it before
+`node mobile/scripts/check-app-version.mjs` fails when the two disagree; run it before
 every build.
 
 ### Native modules in use
@@ -116,7 +116,7 @@ used for small preferences and attribution codes.
 
 ### Postgres, and what carries the rules
 
-- **183 migrations** in `supabase/migrations/`, applied in order.
+- **183 migrations** in `backend/supabase/migrations/`, applied in order.
 - **Row-level security on everything**, with `security definer` functions for
   operations a policy cannot express. The rule of thumb throughout: a client
   check is a courtesy to the person using the app; the database check is what
@@ -162,7 +162,7 @@ bite here:
 
 All uploads go to **Cloudflare R2** through the `storage` edge function. There
 are no Supabase Storage or base64 fallbacks; that was deliberate consolidation.
-Release APKs are published to the same bucket by `scripts/publish-apk.mjs`
+Release APKs are published to the same bucket by `mobile/scripts/publish-apk.mjs`
 (SigV4, unsigned payload, so a 126 MB file never passes through a function).
 
 ### Payments
@@ -183,7 +183,7 @@ replay seventy-odd migrations, including destructive ones that drop tables.
 Apply one file at a time:
 
 ```
-SUPABASE_ACCESS_TOKEN=<pat> node scripts/apply-sql.mjs supabase/migrations/0183_x.sql
+SUPABASE_ACCESS_TOKEN=<pat> node backend/scripts/apply-sql.mjs backend/supabase/migrations/0183_x.sql
 ```
 
 The token is the Supabase CLI login token in Windows Credential Manager under

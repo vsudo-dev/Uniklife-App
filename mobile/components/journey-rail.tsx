@@ -5,7 +5,7 @@
  * icon per stage, the connector filling in behind you, a YOU marker on the one
  * you have reached.
  *
- * Deliberate parity with `src/components/profile/journey-rail.tsx` — same stage
+ * Deliberate parity with `frontend/src/components/profile/journey-rail.tsx` — same stage
  * colours, same icons, same "Stage n of 5" readout, same next-step line, and
  * YOU only on your own profile. A member must not see two different pictures of
  * their own progress depending on which client they opened.

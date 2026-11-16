@@ -62,7 +62,7 @@ force the second path; anything already on YouTube/Vimeo gets the first.
 For the hosting path, do **not** go through the user-facing storage gateway — it
 enforces a per-user quota that a bulk import would blow through and is the
 wrong place to spend it. Write to R2 directly with the same SigV4 approach
-`scripts/publish-apk.mjs` already uses.
+`mobile/scripts/publish-apk.mjs` already uses.
 
 ### Users already have an import path
 
@@ -146,7 +146,7 @@ than on cutover day.
 
 ### Phase 2 — Courses, modules, lessons
 
-Script: `scripts/import-courses.mjs` (new), one JSON manifest per source
+Script: `backend/scripts/import-courses.mjs` (new), one JSON manifest per source
 course, produced by Phase 0's inventory tooling.
 
 - Slugs are generated from titles and checked against `courses.slug` — a
@@ -163,11 +163,11 @@ course, produced by Phase 0's inventory tooling.
 
 - Where the source export already carries a public video URL (a YouTube or
   Vimeo link), the import writes it straight into `content_url` and infers
-  `video_provider` with the existing `detectProvider()` in `src/lib/lms.ts`.
+  `video_provider` with the existing `detectProvider()` in `frontend/src/lib/lms.ts`.
   These lessons arrive playable.
 - Where it doesn't, the lesson is imported with `type = 'video'` and an empty
   `content_url`, and the link is entered afterwards in the course editor
-  (`src/components/admin/lms-admin.tsx`), one lesson at a time. The run report
+  (`frontend/src/components/admin/lms-admin.tsx`), one lesson at a time. The run report
   lists exactly which lessons are waiting for a link, so nothing is missed.
 
 A course is not published (Phase 5) until every video lesson in it has a link.
@@ -228,7 +228,7 @@ Saying these now so nobody discovers them on cutover day:
 
 The load side is platform-independent, so it goes first:
 
-- **`scripts/import-courses.mjs`** — reads the manifest, writes
+- **`backend/scripts/import-courses.mjs`** — reads the manifest, writes
   `courses → course_modules → lessons` as drafts, idempotent on a source-id
   mapping table, and prints the run report (including the list of video
   lessons still waiting for a link).
