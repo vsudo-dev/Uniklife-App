@@ -7,6 +7,19 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-11-16 — Code home moves to the Uniklife-App repository
+
+### Changed
+
+- The platform's GitHub repository is now **`vefever/Uniklife-App`** (the former
+  `Unikbiz-Pro`, renamed on GitHub with its full history). Local `origin` points
+  there and both `main` and the feature branch track it. A short-lived duplicate
+  `vefever/Uniklife` repo was created and then removed by the owner.
+- Branch protection on `main` is not available: GitHub requires Pro for
+  protection on private repositories.
+
+---
+
 ## 2026-10-23 (late) — Play directly from Google Drive in our own player, with edge caching (0288, drive-proxy Worker), app 2.0.2
 
 ### Added: "Stream from Drive (cached)"
