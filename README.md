@@ -1,7 +1,7 @@
-# Unikbiz V3 — Web
+# Uniklife V3 — Web
 
 India's Business Operating System. Foundation build scaffolded from the V3 product
-documentation (`UNIKBIZ V3.pdf` — Master Roadmap, Product Vision, Design Principles,
+documentation (`UNIKLIFE V3.pdf` — Master Roadmap, Product Vision, Design Principles,
 Brand & Visual Identity, Information Architecture).
 
 ## Documentation

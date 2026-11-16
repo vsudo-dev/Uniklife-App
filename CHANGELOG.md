@@ -7,6 +7,18 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-11-16 — Repository branded Uniklife
+
+### Changed
+
+- README title is now **Uniklife V3 — Web** and the product document is renamed `UNIKBIZ V3.pdf` → `UNIKLIFE V3.pdf` (file renamed only, content unchanged), so the GitHub front page shows the Uniklife name. The repository itself is now `vefever/Uniklife-App`.
+
+### Key files
+
+- `README.md`, `UNIKLIFE V3.pdf`
+
+---
+
 ## 2026-09-11 — A business had no way to set a cover, and its logo only saved if you found the button
 
 ### Fixed
