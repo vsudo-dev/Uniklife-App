@@ -9,6 +9,11 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-11-16 — Code home moves to the Uniklife-App repository
 
+### Added
+
+- `docs/UNIKLIFE_COMPLETE_GUIDE.md`: one complete guide to the platform for new contributors.
+- `npm run dev` in `mobile/` (alias of `expo start`), so web and mobile start the same way.
+
 ### Changed
 
 - The platform's GitHub repository is now **`vefever/Uniklife-App`** (the former
