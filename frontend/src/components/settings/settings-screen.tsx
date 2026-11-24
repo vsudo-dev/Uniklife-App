@@ -18,6 +18,7 @@ import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { FontPicker } from "@/components/settings/font-picker";
 import { LanguageScreen } from "@/components/i18n/language-screen";
 import { NotificationPrefsScreen } from "@/components/notifications/notification-prefs-screen";
 import { setToastSoundEnabled } from "@/lib/toast-sound";
@@ -49,6 +50,7 @@ export function PreferencesSection() {
           <ThemeToggle />
         </RowShell>
       </div>
+      <FontPicker />
       <div id="language" className="scroll-mt-[calc(var(--topbar-h,3.5rem)+1rem)]">
         <LanguageScreen />
       </div>

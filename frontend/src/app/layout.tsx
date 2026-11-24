@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
+import { Poppins, Urbanist } from "next/font/google";
 import { JsonLd } from "@/components/seo/json-ld";
 import { PwaRoot } from "@/components/pwa/pwa-root";
 import { AffiliateCapture } from "@/components/growth/affiliate-capture";
@@ -12,6 +13,24 @@ import {
 } from "@/lib/seo";
 import { activeAnalytics, defaultAnalyticsSettings, fetchAnalyticsSettings } from "@/lib/analytics-settings";
 import "./globals.css";
+
+/* Optional font styles, picked in Settings → Preferences → Font style.
+   Self-hosted at build time (next/font) — no runtime request to Google,
+   so this never touches the CSP. Default stays Geist; these only load
+   their weight once a visitor actually selects one (data-font attribute
+   gates which CSS variable --font-sans resolves to — see globals.css). */
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-poppins",
+  display: "swap",
+});
+const urbanist = Urbanist({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-urbanist",
+  display: "swap",
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await fetchSeoSettings();
@@ -106,6 +125,11 @@ export const viewport: Viewport = {
    Also set theme-color meta so PWA status bar matches light/dark immediately. */
 const themeInit = `(function(){try{var t=localStorage.getItem("ub-theme");var m=(t==="dark"||t==="light")?t:"dark";var r=document.documentElement;r.setAttribute("data-theme",m);r.style.colorScheme=m;var c=m==="dark"?"#0c0c0e":"#ffffff";var el=document.querySelector('meta[name="theme-color"]');if(!el){el=document.createElement("meta");el.setAttribute("name","theme-color");document.head.appendChild(el);}el.setAttribute("content",c);var a=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(a)a.setAttribute("content",m==="dark"?"black-translucent":"default");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 
+/* Default Geist; only override when the visitor picked Poppins or Urbanist
+   in Settings → Preferences → Font style. Mirrors themeInit above so the
+   chosen font applies before first paint, same reasoning. */
+const fontInit = `(function(){try{var f=localStorage.getItem("ub-font");var m=(f==="poppins"||f==="urbanist")?f:"geist";document.documentElement.setAttribute("data-font",m);}catch(e){document.documentElement.setAttribute("data-font","geist");}})();`;
+
 export default async function RootLayout({
   children,
 }: {
@@ -124,7 +148,8 @@ export default async function RootLayout({
     <html
       lang={(seo.locale || "en_IN").replace("_", "-").slice(0, 5) || "en"}
       data-theme="dark"
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      data-font="geist"
+      className={`${GeistSans.variable} ${GeistMono.variable} ${poppins.variable} ${urbanist.variable}`}
       suppressHydrationWarning
     >
       <head>
@@ -138,6 +163,7 @@ export default async function RootLayout({
         ) : null}
         <link rel="preconnect" href="https://storage.uniklife.dev" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+        <script dangerouslySetInnerHTML={{ __html: fontInit }} />
         <JsonLd data={[org, web]} />
         {analytics.ga4Id ? (
           <>

@@ -9,6 +9,25 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-11-24 — Local dev environment set up; lockfile sync
 
+### Added: Selectable font style (Poppins, Urbanist) — Settings → Preferences
+
+- **Settings → Preferences → Font style**, right under Theme: three cards
+  (Default/Geist, Poppins, Urbanist), each previewed in its own font. Picking
+  one sets `data-font` on `<html>`, saves to `localStorage["ub-font"]`, and
+  applies instantly — mirrors the existing theme-toggle pattern exactly
+  (`frontend/src/lib/font.ts`, new, next to `lib/theme.ts`).
+- Poppins and Urbanist are loaded via `next/font/google` in `app/layout.tsx`
+  (self-hosted at build time — no runtime request to Google, so this never
+  touches the CSP). An inline boot script (`fontInit`, mirrors `themeInit`)
+  applies the saved choice before first paint so there's no flash.
+- `--font-sans` (the one variable every component already inherits from) is
+  overridden per `[data-font="poppins"]` / `[data-font="urbanist"]` in
+  `globals.css` — default stays Geist untouched, no component needed any
+  change.
+- New component `frontend/src/components/settings/font-picker.tsx`, wired
+  into `settings-screen.tsx` right after the Theme row.
+- Scoped to **web only**; mobile untouched.
+
 ### Changed
 
 - Ran `npm install` in `frontend/`, `backend/`, and `mobile/` to stand up a local dev environment (none had `node_modules` installed yet). Each lockfile was pruned of stale/extraneous entries that had drifted from `package.json` — no dependency versions were bumped, only the lockfiles were brought back in sync.
