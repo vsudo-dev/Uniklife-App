@@ -45,7 +45,7 @@ export function PreferencesSection() {
   return (
     <SettingsSection id="preferences" title="Preferences">
       <div className="card divide-y divide-line overflow-hidden">
-        <RowShell icon={Palette} label="Theme" description="Light by default · switch anytime">
+        <RowShell icon={Palette} label="Theme" description="Dark by default · switch anytime">
           <ThemeToggle />
         </RowShell>
       </div>
