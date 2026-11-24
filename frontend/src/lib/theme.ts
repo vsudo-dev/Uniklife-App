@@ -2,7 +2,7 @@ import { haptic } from "./haptics";
 import { toast } from "./store";
 
 /** App default theme for first-time visitors (no localStorage choice yet). */
-export const DEFAULT_THEME: "light" | "dark" = "light";
+export const DEFAULT_THEME: "light" | "dark" = "dark";
 
 /** Status bar / browser chrome colors — match app surfaces, not OS preference. */
 export const THEME_CHROME = {

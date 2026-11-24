@@ -180,7 +180,7 @@ export function PromoBannerFace({
       <div
         className="absolute inset-0"
         style={{
-          background: `linear-gradient(105deg, ${banner.gradientFrom || "#14406E"} 0%, ${banner.gradientTo || "#06101C"} 100%)`,
+          background: `linear-gradient(105deg, ${banner.gradientFrom || "var(--brand)"} 0%, ${banner.gradientTo || "var(--launch)"} 100%)`,
         }}
       />
       {banner.imageUrl ? (
@@ -193,7 +193,7 @@ export function PromoBannerFace({
       ) : null}
       <span
         className="pointer-events-none absolute -top-10 -right-8 size-40 rounded-full opacity-40 blur-3xl"
-        style={{ backgroundColor: banner.gradientFrom || "#14406E" }}
+        style={{ backgroundColor: banner.gradientFrom || "var(--brand)" }}
         aria-hidden
       />
       <div className="relative z-[1] flex h-full min-w-0 flex-1 flex-col justify-center gap-1 pr-4">

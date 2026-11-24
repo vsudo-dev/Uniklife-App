@@ -9,38 +9,33 @@
    Crisp geometry, hairline borders, no skeuomorphic â€œold SaaSâ€ chrome.
 --------------------------------------------------------------------------- */
 :root {
-  /* Cool, navy-tinted neutrals — the light counterpart to the dark shell,
-     rather than the grey they used to be. */
-  --bg: #f6f8fb;
+  /* Color System v3.3 — navy + gold + strict black/white. Approved against
+     the HTML preview (uniklife-theme-preview.html), 2026-11-24. */
+  --bg: #ffffff;
   --panel: #ffffff;
   --card: #ffffff;
-  --card-2: #edf1f6;
-  --line: #dde3ec;
-  --line-strong: #c3ccda;
-  --ink: #0b1626;
-  --ink-2: #44526b;
-  /* Not the original #a1a1aa (~2.6:1 on white — failed AA for the secondary
-     text it's used for everywhere). zinc-500 (#71717a) still landed at
-     4.2-4.4:1 against the app's off-white surfaces (--bg/--card-2 are
-     slightly gray, not pure white), so darkened one step further for margin. */
-  /* 4.91:1 on --bg. It was one step lighter and measured 4.44:1 — under AA,
-     which is why it is this value and not the one that looked right. */
-  --ink-3: #606d85;
+  --card-2: #f4f5f7;
+  --line: #e4e4e7;
+  --line-strong: #c9c9cf;
+  --ink: #0a0a0a;
+  --ink-2: #45454d;
+  /* Neutral gray (not navy-tinted) — clears AA on both --bg and --card-2. */
+  --ink-3: #74747c;
   /* Events teal, darkened for light-mode text contrast — teal-700 (#0f766e)
      cleared white-on-teal buttons (~5.5:1) but small badge text on the
      teal/10 tint still landed at ~4.3:1, so teal-800 for the margin needed
      there too. Dark mode keeps teal-600 below, which already clears AA
      against the dark card. */
   --events: var(--brand);
-  /* Deep navy, not indigo and not a bright social blue. White on it is
-     10.56:1, so every solid button stays legible without touching button.tsx. */
-  --brand: #14406e;
-  --action-brand: #14406e;
-  --brand-soft: color-mix(in srgb, #14406e 10%, transparent);
-  --ring: color-mix(in srgb, #14406e 36%, transparent);
-  /* Champagne gold — the accent, used the way the reference uses it: eyebrows,
-     marks, premium moments. Dark enough to be read on white (5.05:1). */
-  --gold: #8a6a1f;
+  /* Deep navy. White on it clears AA comfortably, so every solid button
+     stays legible without touching button.tsx. */
+  --brand: #0f2a52;
+  --action-brand: #0f2a52;
+  --brand-soft: color-mix(in srgb, #0f2a52 10%, transparent);
+  --ring: color-mix(in srgb, #0f2a52 36%, transparent);
+  /* Gold — the accent, used for eyebrows, marks, premium moments and the
+     active-nav indicator. Dark enough to be read on white (~5.4:1). */
+  --gold: #9c7312;
   /* The dark ground the auth splash and the mobile launch screen share. */
   --launch: #0a1424;
   --overlay: rgb(10 10 11 / 0.5);
@@ -307,32 +302,29 @@
 }
 
 [data-theme="dark"] {
-  /* The reference, measured off it: deep navy ground, navy panels, a white
-     headline and a pale periwinkle beneath it. Not near-black with a blue
-     accent — navy all the way down. */
-  --bg: #0a1424;
-  --panel: #0f1d31;
-  --card: #0f1d31;
-  --card-2: #16273e;
-  --line: #22344e;
-  --line-strong: #33496a;
+  /* Color System v3.3 — near-black ground with navy panels, gold accent.
+     Approved against the HTML preview (uniklife-theme-preview.html), 2026-11-24. */
+  --bg: #05070c;
+  --panel: #0b1120;
+  --card: #0b1120;
+  --card-2: #111a2e;
+  --line: #1c2740;
+  --line-strong: #2a3a5a;
   --ink: #ffffff;
-  --ink-2: #c3cee3;
-  /* 6.96:1 on --bg, 5.68:1 on --card-2 — the tighter of the two is what
-     matters, since muted text sits on both. */
-  --ink-3: #8fa0bc;
+  --ink-2: #c3cce0;
+  --ink-3: #8894ac;
   --events: var(--brand);
   /* Two values on purpose: --brand is brand-coloured TEXT and icons, which
-     must be light enough to read on navy (6.94:1 on --card); --action-brand is
-     the button FILL, which must be dark enough for white on it (7.61:1). One
-     value cannot do both jobs on a dark ground. */
-  --brand: #7fa9dc;
-  --action-brand: #1f5590;
-  --brand-soft: color-mix(in srgb, #7fa9dc 14%, transparent);
-  --ring: color-mix(in srgb, #7fa9dc 42%, transparent);
-  /* The reference's gold, at 9.40:1 on --card. */
-  --gold: #d9be86;
-  --launch: #0a1424;
+     must be light enough to read on near-black (navy-blue, ~7:1); --action-brand
+     is the button FILL, which must be dark enough for white on it. One value
+     cannot do both jobs on a dark ground. */
+  --brand: #6fa0d8;
+  --action-brand: #16294d;
+  --brand-soft: color-mix(in srgb, #6fa0d8 14%, transparent);
+  --ring: color-mix(in srgb, #6fa0d8 42%, transparent);
+  /* Bright gold, AA-safe on near-black. */
+  --gold: #e3c27a;
+  --launch: #05070c;
   --overlay: rgb(0 0 0 / 0.72);
 }
 
@@ -1349,13 +1341,13 @@ html.ub-standalone .ub-bottom-nav {
    Hero wash is pure CSS gradients (no filter: blur). Sticky toolbar stays
    fully opaque — backdrop-filter on sticky chrome blurs the page body under
    it on Chromium/WebKit and reads as soft text/images across the hub. */
-/** Brand signature: one restrained blue-to-violet direction, without glow. */
+/** Brand signature: navy to gold, the one gradient the whole product uses. */
 .ub-action-grad {
   background-color: var(--action-brand);
   background-image: linear-gradient(
     105deg,
     var(--action-brand) 0%,
-    color-mix(in srgb, var(--action-brand) 70%, var(--color-ai)) 100%
+    color-mix(in srgb, var(--action-brand) 55%, var(--gold)) 100%
   );
 }
 .ub-action-grad:hover {

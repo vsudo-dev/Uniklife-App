@@ -19,10 +19,45 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 - `frontend/package-lock.json`, `backend/package-lock.json`, `mobile/package-lock.json`
 
+### Added: Navy + gold + black/white theme; dark mode is now the default
+
+- **Color tokens** (`frontend/src/app/globals.css`): light theme moved from a
+  navy-tinted off-white to true black/white neutrals (`--bg`/`--ink` now
+  `#ffffff`/`#000000`-family), `--brand` deepened to `#0f2a52` (light) /
+  `#6fa0d8` (dark), `--gold` to `#9c7312` (light) / `#e3c27a` (dark). Dark
+  theme ground moved from navy (`#0a1424`) to near-black (`#05070c`). The
+  `.ub-action-grad` class (the "Create" button and other brand-signature
+  surfaces) now blends navy into gold instead of navy into the old violet/AI
+  accent.
+- **Active-nav indicator** (`frontend/src/components/layout/sidebar.tsx`): the
+  left edge-bar, icon and unread badge on the selected nav item now render in
+  gold instead of navy, so "where you are" reads as a distinct mark from the
+  brand color used everywhere else.
+- **Stray off-palette colors removed**: a sky/indigo fallback gradient on the
+  post-media placeholder (`post-card.tsx`) and a hardcoded stale pre-change
+  navy hex (`#14406E`) used as the promo-banner fallback (`promo-banner.tsx`)
+  both now resolve through the live `--brand`/`--gold`/`--launch` tokens.
+- **Dark mode is now the default theme** for first-time visitors with no
+  saved preference (`lib/theme.ts` `DEFAULT_THEME`, the inline boot script and
+  server-rendered `<html data-theme>` in `app/layout.tsx`, plus the initial
+  icon state in `theme-toggle.tsx` and `account-menu.tsx`). Anyone who has
+  already toggled a theme keeps their saved `localStorage["ub-theme"]` choice
+  unchanged — this only changes what a brand-new browser sees first.
+- Scoped to **web only** this session; mobile (`mobile/providers/theme-provider.tsx`)
+  was not touched and still defaults to its existing theme.
+
+### Key files
+
+- `frontend/src/app/globals.css`, `frontend/src/app/layout.tsx`,
+  `frontend/src/lib/theme.ts`,
+  `frontend/src/components/layout/{sidebar,theme-toggle,account-menu}.tsx`,
+  `frontend/src/components/feed/{post-card,promo-banner}.tsx`
+
 ### Notes
 
 - A local color-scheme experiment (navy/gold/black-white restyle of `frontend/src/app/globals.css`, attempted against the `venukalyan.com` reference) was tried, found to target a stale unused landing-page stylesheet (745 `.lp-*` rules referenced by zero live components), and fully reverted — `globals.css` is unchanged from `HEAD`, confirmed byte-for-byte via `diff`.
 - `frontend/.env.local` and `mobile/.env` were created locally with the live Supabase + Razorpay credentials (git-ignored, not part of this commit) so local sign-in works against production data.
+- A separate, later pass applied the navy/gold/black-white theme for real (the entry above) and set dark as the default theme — this is the one that's live.
 
 ---
 

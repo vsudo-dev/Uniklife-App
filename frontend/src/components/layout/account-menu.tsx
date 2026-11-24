@@ -40,7 +40,7 @@ export function AccountMenu() {
   const locale = useStore((s) => s.locale);
   const signupOpen = useSignupOpen();
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">("light");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 

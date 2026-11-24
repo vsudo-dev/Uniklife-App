@@ -69,12 +69,12 @@ function Item({
           "relative mx-auto flex size-10 items-center justify-center rounded-[12px]",
           "transition-all duration-150 ease-out",
           active
-            ? cn(item.tint, "shadow-soft ring-1 ring-black/[0.04] dark:ring-white/[0.06]")
+            ? "bg-gold/10 shadow-soft ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
             : "text-ink-3 hover:bg-card-2/80 hover:text-ink",
         )}
       >
         <Icon
-          className={cn("size-[18px]", active ? item.accent : undefined)}
+          className={cn("size-[18px]", active ? "text-gold" : undefined)}
           strokeWidth={active ? 2.2 : 1.8}
         />
         {count != null && count > 0 && (
@@ -98,24 +98,24 @@ function Item({
           : "font-medium text-ink-2 hover:bg-card-2/70 hover:text-ink",
       )}
     >
-      {/* Brand edge indicator */}
+      {/* Gold edge indicator — the one mark reserved for "this is where you are" */}
       <span
         aria-hidden
         className={cn(
           "absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full transition-all duration-150",
-          active ? "bg-brand opacity-100" : "opacity-0",
+          active ? "bg-gold opacity-100" : "opacity-0",
         )}
       />
       <span
         className={cn(
           "flex size-7 shrink-0 items-center justify-center rounded-[9px] transition-colors",
-          active ? item.tint : "bg-transparent group-hover:bg-card/60",
+          active ? "bg-gold/10" : "bg-transparent group-hover:bg-card/60",
         )}
       >
         <Icon
           className={cn(
             "size-[16px]",
-            active ? item.accent : "text-ink-3 group-hover:text-ink-2",
+            active ? "text-gold" : "text-ink-3 group-hover:text-ink-2",
           )}
           strokeWidth={active ? 2.15 : 1.75}
         />
@@ -126,7 +126,7 @@ function Item({
           className={cn(
             "min-w-[1.35rem] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold tabular-nums",
             active
-              ? "bg-brand text-white"
+              ? "bg-gold text-white"
               : "bg-brand-soft text-brand",
           )}
         >

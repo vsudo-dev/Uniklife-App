@@ -225,7 +225,7 @@ export function PostCard({
               ? "doc"
               : "image",
       label: m.label || mediaAttachment?.label || "Post media",
-      grad: mediaAttachment?.grad || "from-sky-500/30 to-indigo-500/30",
+      grad: mediaAttachment?.grad || "from-brand/30 to-gold/30",
       url: m.url || undefined,
       thumb: m.thumb || undefined,
     }));

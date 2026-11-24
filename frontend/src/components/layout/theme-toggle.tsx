@@ -5,7 +5,7 @@ import { Moon, Sun } from "@/components/ui/icons";
 import { flipTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<"dark" | "light">("light");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   useEffect(() => {
     const read = () => {

@@ -102,9 +102,9 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
-/* Default light; only override when user has explicitly saved a choice.
+/* Default dark; only override when user has explicitly saved a choice.
    Also set theme-color meta so PWA status bar matches light/dark immediately. */
-const themeInit = `(function(){try{var t=localStorage.getItem("ub-theme");var m=(t==="dark"||t==="light")?t:"light";var r=document.documentElement;r.setAttribute("data-theme",m);r.style.colorScheme=m;var c=m==="dark"?"#0c0c0e":"#ffffff";var el=document.querySelector('meta[name="theme-color"]');if(!el){el=document.createElement("meta");el.setAttribute("name","theme-color");document.head.appendChild(el);}el.setAttribute("content",c);var a=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(a)a.setAttribute("content",m==="dark"?"black-translucent":"default");}catch(e){document.documentElement.setAttribute("data-theme","light");}})();`;
+const themeInit = `(function(){try{var t=localStorage.getItem("ub-theme");var m=(t==="dark"||t==="light")?t:"dark";var r=document.documentElement;r.setAttribute("data-theme",m);r.style.colorScheme=m;var c=m==="dark"?"#0c0c0e":"#ffffff";var el=document.querySelector('meta[name="theme-color"]');if(!el){el=document.createElement("meta");el.setAttribute("name","theme-color");document.head.appendChild(el);}el.setAttribute("content",c);var a=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(a)a.setAttribute("content",m==="dark"?"black-translucent":"default");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 
 export default async function RootLayout({
   children,
@@ -123,7 +123,7 @@ export default async function RootLayout({
   return (
     <html
       lang={(seo.locale || "en_IN").replace("_", "-").slice(0, 5) || "en"}
-      data-theme="light"
+      data-theme="dark"
       className={`${GeistSans.variable} ${GeistMono.variable}`}
       suppressHydrationWarning
     >
