@@ -58,6 +58,7 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - A local color-scheme experiment (navy/gold/black-white restyle of `frontend/src/app/globals.css`, attempted against the `venukalyan.com` reference) was tried, found to target a stale unused landing-page stylesheet (745 `.lp-*` rules referenced by zero live components), and fully reverted — `globals.css` is unchanged from `HEAD`, confirmed byte-for-byte via `diff`.
 - `frontend/.env.local` and `mobile/.env` were created locally with the live Supabase + Razorpay credentials (git-ignored, not part of this commit) so local sign-in works against production data.
 - A separate, later pass applied the navy/gold/black-white theme for real (the entry above) and set dark as the default theme — this is the one that's live.
+- `commit_history.md` (new, project root) reformatted to a short date — commit — what-was-done list per the owner's request.
 
 ---
 
