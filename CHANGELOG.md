@@ -7,6 +7,25 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-11-24 — Local dev environment set up; lockfile sync
+
+### Changed
+
+- Ran `npm install` in `frontend/`, `backend/`, and `mobile/` to stand up a local dev environment (none had `node_modules` installed yet). Each lockfile was pruned of stale/extraneous entries that had drifted from `package.json` — no dependency versions were bumped, only the lockfiles were brought back in sync.
+- Verified the web app (`frontend/`) boots cleanly with `npm run dev` (Next.js 16 + Turbopack) and serves `/`, `/login`, `/home`, `/about` locally.
+- Confirmed `npx wrangler whoami` is authenticated (Cloudflare account `unikbizpro@gmail.com`) for future `cf:deploy` use.
+
+### Key files
+
+- `frontend/package-lock.json`, `backend/package-lock.json`, `mobile/package-lock.json`
+
+### Notes
+
+- A local color-scheme experiment (navy/gold/black-white restyle of `frontend/src/app/globals.css`, attempted against the `venukalyan.com` reference) was tried, found to target a stale unused landing-page stylesheet (745 `.lp-*` rules referenced by zero live components), and fully reverted — `globals.css` is unchanged from `HEAD`, confirmed byte-for-byte via `diff`.
+- `frontend/.env.local` and `mobile/.env` were created locally with the live Supabase + Razorpay credentials (git-ignored, not part of this commit) so local sign-in works against production data.
+
+---
+
 ## 2026-11-16 — Uniklife-App repository, branding, and merge to main
 
 ### Changed
