@@ -7,6 +7,71 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-12-08 — New Uniklife mark; mobile Release 2.0.3 (220)
+
+### Changed: Rebranded app icon and in-app logo (mobile)
+
+- **App icon** (`mobile/assets/icon.png`, `adaptive-icon.png`): replaced with the
+  new Uniklife "sun + wave" mark. The first upload included the full wordmark
+  and tagline with a transparency channel — unusable as an icon (Apple
+  rejects transparent app icons, and the text is illegible at icon size), so
+  `icon.png` was regenerated from the same mark art as `adaptive-icon.png`,
+  flattened onto an opaque white background. Android's adaptive-icon
+  background color changed from navy (`#0A1424`) to white (`#FFFFFF`) to
+  match, per the owner's choice after seeing a navy ring around the icon on a
+  real device.
+- **Splash/intro wordmark** (`uniklife-wordmark-light.png`,
+  `uniklife-wordmark-dark.png`): replaced with the new logo lockup. Verified
+  correct by compositing the dark variant onto the app's real navy ground —
+  a flat preview on white falsely makes its white-coloured text look missing.
+- Regenerated `mobile/android/` and `mobile/ios/` via `expo prebuild --clean`
+  (gitignored, not committed) to bake the new assets into native icon
+  resources at every required density.
+- Backed up the original (wordmark-style) `icon.png` upload — not committed,
+  local scratch only.
+
+### Released: mobile Release 2.0.3 (220) — Play Store
+
+- **Built on EAS** (production profile, app-bundle) and **submitted to Google
+  Play** (production track, release status COMPLETED — full rollout, not
+  staged) via `eas submit` with a provided Google Play service-account key.
+  Submission: https://expo.dev/accounts/uniklife01/projects/uniklife/submissions/9cb5fb2b-9ec5-4eaf-8d0a-9a377285eb70
+  Build artifact: https://expo.dev/artifacts/eas/VM2j5RCr15-mohVmSHsqd60CGLSZIHaZXHPhoO_AG6w.aab
+- `version` 2.0.2 → **2.0.3**, `versionCode` 219 → **220** (`mobile/app.json`;
+  219 was already live, Play Store requires a strictly higher versionCode).
+- Carries no code/feature changes — icon and splash wordmark only.
+- An earlier preview build (profile `preview`, for on-device testing before
+  committing to production) is at
+  https://expo.dev/accounts/uniklife01/projects/uniklife/builds/c6aef228-1f8d-4c84-8187-171202061713
+
+### Added: Brand assets archived to Cloudflare R2
+
+- Uploaded the 4 new mobile logo files to R2 (`unikbiz-media` bucket,
+  `brand/` prefix: `icon.png`, `adaptive-icon.png`,
+  `uniklife-wordmark-light.png`, `uniklife-wordmark-dark.png`) via
+  `wrangler r2 object put`, verified by downloading one back. Purpose:
+  available as a remote URL source (e.g. for the existing Admin → Branding
+  live-override feature) if needed later — not wired into anything yet.
+
+### Key files
+
+- `mobile/app.json`, `mobile/assets/icon.png`, `mobile/assets/adaptive-icon.png`,
+  `mobile/assets/uniklife-wordmark-light.png`, `mobile/assets/uniklife-wordmark-dark.png`
+
+### Notes
+
+- **Web logo, Play Store listing icon, favicon/PWA icons, and OG image were
+  NOT part of this change** — this session's scope ended up being the mobile
+  app icon + in-app wordmark only. The Play Store *listing* icon (shown on
+  the store page before install) was updated separately by the owner earlier
+  and is unrelated to the app's actual compiled icon — a common mix-up,
+  clarified mid-session.
+- `npx eas-cli login` was completed interactively by the owner (non-interactive
+  sessions can't complete that OAuth flow); confirmed via `eas whoami`
+  (`uniklife01@gmail.com`, Owner on both `uniklife` and `uniklife01` accounts).
+
+---
+
 ## 2026-11-24 — Local dev environment set up; lockfile sync
 
 ### Added: Selectable font style (Poppins, Urbanist) — Settings → Preferences
