@@ -9,6 +9,29 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-12-09 — New Uniklife mark, completed across the website
 
+### Added: Play Store / App Store listing artwork (reference copies)
+
+- `mobile/store/play-icon-512.png`, `appstore-icon-1024.png`,
+  `play-feature-1024x500.png` — these are source/reference copies kept in the
+  repo, not a live connection to either store; the owner manually re-uploads
+  them in Play Console / App Store Connect whenever the listing itself should
+  change (confirmed already done for the Play Store app icon).
+- First generated from the website's new mark, placed on the owner's Desktop
+  for approval before touching the repo. Owner then replaced `play-icon-512.png`
+  with a sharper, higher-quality source (the stacked mark + wordmark + tagline
+  lockup actually used on the live Play Store listing); the other two were
+  regenerated from that clearer source to match.
+- `play-feature-1024x500.png`'s wordmark text was initially black-on-navy (low
+  contrast, designed for a white ground); owner changed it to white text,
+  confirmed legible. `play-icon-512.png` and `appstore-icon-1024.png` stay on
+  white backgrounds, matching the installed app icon's background; the
+  feature graphic banner stays navy as a deliberate, separate marketing
+  treatment.
+- One filename hazard caught before commit: `play-icon-512.png` had picked up
+  a stray trailing space (`play-icon-512 .png`) during a manual file
+  replacement, which made `git status` show it as **deleted** rather than
+  modified — renamed back before committing.
+
 ### Deployed: website rebrand is live
 
 - **Web deployed** via `npm run cf:deploy` (OpenNext build + `wrangler deploy`)
