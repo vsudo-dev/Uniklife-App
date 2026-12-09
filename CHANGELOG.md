@@ -7,6 +7,62 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-12-09 — New Uniklife mark, completed across the website
+
+### Changed: Website rebrand — every logo/icon touchpoint, used and unused
+
+- **Brand assets** (`frontend/public/brand/`): `uniklife-mark-transparent.png`
+  re-cropped tight to the content (was ~50% fill, padded for Android's
+  adaptive-icon safe zone — wrong for a flat web icon; now ~90%, matching the
+  old logo's framing), both wordmarks replaced.
+- **Favicon / PWA icon set** (18 files: `public/favicon.ico`, `favicon-32.png`,
+  `icon.png`, `icon-192.png`, `icon-512.png`, `apple-icon.png`,
+  `public/icons/*` — 9 sizes + `apple-touch-icon.png` + `maskable-512.png`)
+  regenerated from the tightly-cropped mark, flattened onto opaque white
+  (maskable kept transparent with safe-zone padding, since that one *is*
+  subject to OS masking).
+- **Next.js file-based metadata icons** (`frontend/src/app/icon.png`,
+  `apple-icon.png`) — a second, separate location from `public/`, easy to
+  miss; these take priority over `public/` favicons when present, which is
+  why the browser tab favicon didn't update on the first pass.
+- **OG / social-share image** (`public/og-default.png`) regenerated properly
+  via the project's own `frontend/scripts/generate-og-image.mjs` (composites
+  the new wordmark onto the brand gradient + tagline) instead of the
+  earlier flat manual version — this script was found to be manual-only, not
+  wired into any build step, so nothing had silently overwritten it.
+- Transactional emails (invite/welcome) pull their logo from
+  `https://app.uniklife.com/brand/uniklife-wordmark-light.png` — the exact
+  file replaced above — so they pick up the new logo automatically once this
+  deploys, no separate email-template asset.
+
+### Changed: Mobile — the two assets left unreplaced earlier are now done too
+
+- `mobile/assets/notification-icon.png` — new mark (96x96; note Android
+  renders notification icons as a flat white silhouette regardless of the
+  source colours, so only the shape matters here).
+- `mobile/assets/brand-mark-transparent.png`, `brand-mark.png` — both unused
+  in any mobile code (confirmed by search), updated anyway for repo
+  consistency.
+- `mobile/assets/launch-learning-mark.png` deliberately **left unchanged** —
+  confirmed to be a distinct "Learning" feature icon (an open book, navy +
+  gold), not a copy of the main brand logo.
+
+### Key files
+
+- `frontend/public/brand/*.png`, `frontend/public/{apple-icon,favicon,favicon-32,icon,icon-192,icon-512,og-default}.png`,
+  `frontend/public/icons/*.png`, `frontend/src/app/{icon,apple-icon}.png`,
+  `mobile/assets/{brand-mark,brand-mark-transparent,notification-icon}.png`
+
+### Notes
+
+- Full audit confirmed **no old logo remains anywhere in the repo**, used or
+  unused, website or mobile, as of this commit.
+- **Not deployed yet** — this is a local file change only. The live site at
+  `app.uniklife.com` still shows the old logo until `npm run cf:deploy` is
+  run from `frontend/` (there is no CI; `git push` alone deploys nothing).
+
+---
+
 ## 2026-12-08 — New Uniklife mark; mobile Release 2.0.3 (220)
 
 ### Changed: Rebranded app icon and in-app logo (mobile)
