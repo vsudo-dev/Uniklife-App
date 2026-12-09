@@ -9,6 +9,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2026-12-09 — New Uniklife mark, completed across the website
 
+### Deployed: website rebrand is live
+
+- **Web deployed** via `npm run cf:deploy` (OpenNext build + `wrangler deploy`)
+  to the `unikbiz` Cloudflare Worker — version `ddbe3daf-51fa-4fbe-8e13-519cecf4fbee`.
+  Verified against `https://app.uniklife.com` directly (not just the
+  `workers.dev` URL): 200, and the new mark file serves at its new size
+  (548 KB), confirming it's the rebranded asset, not a cached old one.
+- First deploy attempt failed (`Authentication error [code: 10000]`) because
+  Wrangler had been logged into an unrelated Cloudflare account
+  (`lessonwell01@gmail.com`) at some point mid-session; fixed by logging back
+  into the correct account (`unikbizpro@gmail.com`, the one that owns the
+  `unikbiz` Worker) and redeploying.
+- **Confirmed the 4 brand files uploaded to R2 earlier** (`unikbiz-media/brand/`:
+  `icon.png`, `adaptive-icon.png`, `uniklife-wordmark-light.png`,
+  `uniklife-wordmark-dark.png`) are still current — downloaded each back and
+  compared by MD5 against the local mobile assets; all four match exactly,
+  since nothing touched those specific files again after that upload.
+- **Git identity note:** switched the active GitHub account used for pushing
+  to `vsudo-dev` (the repo's real private owner — a prior push failed with
+  "Repository not found" under the wrong default account) and updated the
+  local git commit author to match. The 12 commits already pushed stay
+  attributed to `VenkateshG00`; only new commits going forward show
+  `vsudo-dev`. A full history rewrite was considered and deliberately not
+  done — low risk (single branch, no PRs, no collaborators, no CI) but not
+  worth the hash churn for a cosmetic-only change.
+
 ### Changed: Website rebrand — every logo/icon touchpoint, used and unused
 
 - **Brand assets** (`frontend/public/brand/`): `uniklife-mark-transparent.png`
