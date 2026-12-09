@@ -4,6 +4,7 @@ Newest first. Date, time — commit — what was done.
 
 ---
 
+- **2026-12-09 14:38** — `0e4d506` — Updated Play Store/App Store listing artwork to new logo.
 - **2026-12-09 12:23** — `909cbee` — Deployed website rebrand live to Cloudflare (app.uniklife.com).
 - **2026-12-09 12:08** — `451b007` — Rebranded website logo/favicon/OG image; finished remaining mobile assets.
 - **2026-12-08 14:36** — `a39a433` — Rebranded mobile app icon/logo; shipped Release 2.0.3 (220) to Play Store.
