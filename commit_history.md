@@ -4,6 +4,9 @@ Newest first. Date, time — commit — what was done.
 
 ---
 
+- **2026-12-29 17:58** — `cdb6e82` — Made the whole course row clickable in Admin > Learning > Courses, matching other admin tables.
+- **2026-12-29 17:39** — `2e32360` — Documented today's duration backfill, HLS deploy, and known issues in the changelog.
+- **2026-12-29 15:42** — `c731919` — Fixed HLS/Bunny Stream lesson playback (admin previews + real player) and the dishonest "10 min" duration default.
 - **2026-12-09 14:38** — `0e4d506` — Updated Play Store/App Store listing artwork to new logo.
 - **2026-12-09 12:23** — `909cbee` — Deployed website rebrand live to Cloudflare (app.uniklife.com).
 - **2026-12-09 12:08** — `451b007` — Rebranded website logo/favicon/OG image; finished remaining mobile assets.
