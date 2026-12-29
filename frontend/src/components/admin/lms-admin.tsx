@@ -228,7 +228,11 @@ export function LmsAdmin() {
                 <div className="card overflow-hidden">
                   <Table head={["Course", "Instructor", "Level", "Price · Who can enrol", "Status", "Actions"]}>
                     {courses.map((c) => (
-                      <tr key={c.id} className="transition hover:bg-card-2/50">
+                      <tr
+                        key={c.id}
+                        className="cursor-pointer transition hover:bg-card-2/50"
+                        onClick={() => setEditingId(c.id)}
+                      >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             {c.coverUrl ? (
@@ -278,7 +282,7 @@ export function LmsAdmin() {
                             {c.status}
                           </Pill>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3">
+                        <td className="whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             className={btn("soft", "sm")}

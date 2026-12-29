@@ -235,6 +235,24 @@ While probing the 43 HLS lessons above:
   Logged in as `vsudo-dev`, confirmed with `gh auth status`. This is what
   unblocked the push in "Deployed later the same day" above.
 
+### Changed
+
+- **Admin → Learning → Courses table: the whole row now opens Studio, not
+  just the "Studio" button.** Matches the row-click pattern already used in
+  Admin's Businesses, Communities and Special Programmes tables, which this
+  table was simply missing. Clicking a course's title, instructor, price,
+  level or status now opens that course in Studio; the "Studio" button still
+  works the same as before (its click handler stops propagation so it
+  doesn't double-fire with the new row handler).
+- **Verified in a real, logged-in browser (Playwright) against the local
+  dev server, not just by reading the code:** clicked the course title of
+  one course and confirmed Studio opened for that exact course; clicked a
+  different cell (Instructor column) on a different course's row and
+  confirmed Studio opened for that one; clicked the "Studio" button directly
+  on a third course and confirmed it still works unchanged. No console
+  errors in any case. `npx tsc --noEmit` — 0 errors.
+- Key file: `frontend/src/components/admin/lms-admin.tsx`.
+
 ---
 
 ## 2026-12-09 — New Uniklife mark, completed across the website
