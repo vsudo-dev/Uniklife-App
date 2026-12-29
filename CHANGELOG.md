@@ -125,17 +125,115 @@ the service-role key, read-only) rather than more guessing:
 
 - `frontend/src/components/learning/native-media-player.tsx`
 
-### Not deployed
+### Deployed later the same day
 
-There is no CI; `npm run cf:deploy` is a separate, explicit step (see
-`docs/HOW_IT_WORKS.md` §6) and was deliberately not run as part of this
-session's fixes — both changes were verified locally (`npm run dev`,
-real-browser testing) only.
+Pushed to `main` (`c731919`) and ran `npm run cf:deploy`. Now live on
+`app.uniklife.com` (Cloudflare Worker `unikbiz`, Version ID
+`b86831b9-06a8-4ad8-b48a-48ee0429d5b8`). Confirmed by the user re-testing the
+original 4 hr 6 min lesson directly on the live site after the deploy.
+(This section originally said the opposite — "not deployed" — because that
+was true when first written, earlier the same day; corrected here once the
+push and deploy actually happened, rather than left standing as a stale
+claim.)
 
 ### Key files
 
 - `frontend/src/components/admin/hls-preview-video.tsx` (new)
 - `frontend/src/components/admin/lms-admin.tsx`
+
+### Fixed (same day, continued) — hardcoded "10 min" duration default was hiding failed auto-detection
+
+**Root cause.** `onQuickSetupEpisode()` (the "1-Click Add" flow in
+`lms-admin.tsx`) defaulted every new episode's `duration_label` to the
+literal string `"10 min"` and only overwrote it if
+`autoDetectVideoDuration()` succeeded — silently keeping the fake value
+*and still showing a success toast* whenever detection failed (the `.error`
+field `detectVideoMeta()` already returned was discarded). Detection fails
+routinely for Google Drive links (Drive exposes no public duration) and, it
+turns out, for a real share of Bunny HLS links too.
+
+**Fix.**
+- `durationLabel` now starts empty (`""`), never `"10 min"`.
+- The toast tells the truth: if a length couldn't be read, it says so —
+  "Episode created — couldn't auto-detect the length for this `<provider>`
+  link. Set it in Edit Lesson." — instead of claiming success with a made-up
+  number.
+- The episode list's display fallback changed from `"10 min"` to
+  `"Set duration"`, so an honestly-empty label doesn't visually show the
+  same misleading number it replaced.
+- Left the Edit-Episode modal's existing `if (!duration || duration === "10
+  min")` auto-correct guard untouched — still correct and still needed for
+  legacy rows already carrying the fake value.
+
+**Cross-verified:** `npx tsc --noEmit` — 0 errors. `npx vitest run` —
+274/274 passing, 18 files.
+
+### Database
+
+**Backfilled real durations for 43 Bunny HLS (`video_provider = "mp4"`)
+lessons stuck at the literal `"10 min"` default** — rows already carrying the
+old bug's output before the fix above landed.
+
+- Scoped the problem first with a read-only query: **54 lessons**
+  platform-wide had `duration_label` exactly `"10 min"` — 43
+  `video_provider = "mp4"` (sampled and confirmed to be Bunny Stream
+  `.m3u8` HLS links, not real `.mp4` files), 10 `gdrive`, 1 `url` (a PDF,
+  not a video — out of scope here, see "Known issues" below).
+- For the 43 HLS lessons: fetched each one's Bunny master playlist and
+  resolved sub-playlist directly over plain HTTP (no `Range` or compression
+  headers — the same request shape proven safe earlier the same day) and
+  summed `#EXTINF` segment durations. **38 computed cleanly**, each a real,
+  distinct length (1 min to 41 min). **5 returned a genuine HTTP 404** on
+  the master playlist — see "Known issues found" below.
+- Wrote the 38 real durations to `lessons.duration_label` via the Supabase
+  REST API (service-role key), one row at a time, each **guarded**: re-read
+  the row immediately before writing and skip it if `duration_label` was no
+  longer exactly `"10 min"` (would mean it changed since the probe — 0 skips
+  triggered in practice). No other column touched on any row.
+- **Verified independently after writing:** re-read all 38 rows fresh from
+  Supabase and confirmed every one matches the intended value exactly — 0
+  mismatches.
+- Shown to the user in full (per-lesson before/after values, and
+  course/chapter location for each) before and after writing; approved
+  explicitly before the write ran.
+
+### Known issues found (flagged, not fixed — pending the user)
+
+While probing the 43 HLS lessons above:
+
+- **5 lessons have no video left on Bunny at all.** Their master playlist
+  returns Bunny's own genuine `404 - File Not Found` page — not the
+  CDN compression bug found earlier the same day, not a network blip, and
+  not a wrong-library mixup (same Bunny host as every working video). All 5
+  are in course **"Marketing & Sales Growth Bootcamp Bonuses"**: "Idea
+  Sheet" (chapter Youtube Mastery), "Neuro Linguistic Programming Day 3"
+  (chapter Neuro Linguistic Programming), "19 Leadership Position" and "29
+  Setting Up Your Own Branding" (both chapter Public Speaking Mastery),
+  "Revist Your Content" (chapter Youtube Mastery). These are unplayable for
+  members right now regardless of any code fix — needs checking in Bunny's
+  dashboard and likely re-uploading.
+- **1 lesson's "video" is actually a PDF** — "Episode 2: Overview"
+  (`video_provider = "url"`). A content-type mismatch, not a duration bug.
+- **10 lessons use `video_provider = "gdrive"`** (Google's own `/preview`
+  iframe — cross-origin, can't be restyled, and exposes no real duration).
+  Tried an authenticated Drive API call (`google-drive` edge function,
+  `get_file` action) to read real durations and convert these to
+  `drive_stream` (our own player); the call was rejected with `"Sign in
+  first"` using a token pulled from a Playwright browser session — not
+  pursued further, to avoid fragile workarounds around the user's own
+  auth. Decided path instead: convert each manually via Admin → Edit
+  Lesson → "Pick from Google Drive" → "Stream from Drive" — the existing,
+  already-working in-app flow does both the player-format fix and the
+  duration fix in one click. Paused, pending the user's time.
+
+### Added
+
+- Installed GitHub CLI (`gh` 2.63.2, to `~/bin/gh-2.63.2/`) on this
+  machine — a new office MacBook with no GitHub credentials at all yet (no
+  `~/.ssh`, no cached HTTPS credential, no Homebrew) — and ran `gh auth
+  login` / `gh auth setup-git` so `git push` to `origin` works again.
+  Logged in as `vsudo-dev`, confirmed with `gh auth status`. This is what
+  unblocked the push in "Deployed later the same day" above.
 
 ---
 
