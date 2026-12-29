@@ -119,6 +119,7 @@ import { cn } from "@/lib/utils";
 import { SecureVideoPanel } from "./secure-video-panel";
 import { DriveStreamPanel } from "./drive-stream-panel";
 import { LessonPlayer } from "@/components/learning/lesson-player";
+import { HlsPreviewVideo } from "./hls-preview-video";
 import { PreviewAsMemberPicker } from "./view-as/preview-as-member-picker";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
@@ -592,7 +593,14 @@ function CourseEditor({
     let posterUrl = "";
     let title = "";
 
-    let durationLabel = "10 min";
+    // Empty, not a guess: "10 min" used to be the fallback here whether or not
+    // detection actually worked, so a failed detection silently saved a specific,
+    // plausible-looking number — indistinguishable from a real one, and nothing
+    // ever corrected it afterwards for providers (Drive, most HLS links) whose
+    // player can't expose `onLoadedMetadata` to the editor. An empty label reads
+    // honestly in the episode list ("· set duration") instead of lying with a
+    // number, and the toast below says plainly when detection didn't happen.
+    let durationLabel = "";
     if (isUrl) {
       contentUrl = val;
       provider = detectVideoProvider(val);
@@ -620,9 +628,11 @@ function CourseEditor({
       }
       toast(
         isUrl
-          ? `⚡ Episode created (${durationLabel}) with auto-detected ${provider || "video"} stream!`
+          ? durationLabel
+            ? `⚡ Episode created (${durationLabel}) with auto-detected ${provider || "video"} stream!`
+            : `Episode created — couldn't auto-detect the length for this ${provider || "video"} link. Set it in Edit Lesson.`
           : "Episode created!",
-        "success",
+        isUrl && !durationLabel ? "info" : "success",
       );
       await reload(true);
     } else {
@@ -945,7 +955,7 @@ function CourseEditor({
                                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                 />
                               ) : (
-                                <video
+                                <HlsPreviewVideo
                                   key={pb.src}
                                   src={pb.src}
                                   controls
@@ -1610,7 +1620,7 @@ function EpisodeStudioCard({
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 />
               ) : (
-                <video
+                <HlsPreviewVideo
                   key={pb.src}
                   src={pb.src}
                   controls
@@ -1899,7 +1909,7 @@ function LearnerPreviewModal({
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   />
                 ) : (
-                  <video
+                  <HlsPreviewVideo
                     src={playback.src}
                     controls
                     className="size-full object-contain"
@@ -2192,7 +2202,7 @@ function LearnerPreviewModal({
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs">{les.title}</p>
                               <p className="text-[10px] text-ink-3">
-                                {les.durationLabel || "10 min"} {les.videoProvider ? `· ${les.videoProvider}` : ""}
+                                {les.durationLabel || "Set duration"} {les.videoProvider ? `· ${les.videoProvider}` : ""}
                               </p>
                             </div>
                             {les.isPreview && (
@@ -3295,7 +3305,7 @@ function CourseDetailsForm({
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               />
             ) : (
-              <video
+              <HlsPreviewVideo
                 key={previewPlayback.src}
                 src={previewPlayback.src}
                 controls
@@ -3991,7 +4001,7 @@ function ChapterEditorModal({
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 />
               ) : (
-                <video
+                <HlsPreviewVideo
                   key={playback.src}
                   src={playback.src}
                   controls
@@ -4327,7 +4337,7 @@ function LessonEditorModal({
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 />
               ) : (
-                <video
+                <HlsPreviewVideo
                   key={modalPlayback.src}
                   src={modalPlayback.src}
                   controls

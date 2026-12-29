@@ -7,6 +7,138 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview
+
+### Fixed
+
+- **Root cause.** `detectVideoProvider()` / `resolvePlayback()`
+  (`frontend/src/lib/lms.ts`) classify an `.m3u8` (HLS) URL — e.g. a Bunny
+  Stream playback link — exactly like a plain `.mp4` file, and tell the
+  caller to drop it straight into a bare `<video src>`. That is correct for
+  the real member-facing player, `NativeMediaPlayer`, which has always had
+  its own `hls.js` wiring — but `lms-admin.tsx` calls `resolvePlayback()`
+  directly in five places and renders the result in a plain `<video>` with no
+  `hls.js` at all. A plain `<video>` element cannot decode an HLS manifest
+  outside Safari, so **every admin preview of an HLS-hosted lesson** —
+  the chapter preview, the per-episode list preview, the "Edit Episode"
+  modal preview, the **"👁️ Live Learner Preview" modal**, and the course
+  cinema preview — sat frozen at `0:00` or showed "This video could not be
+  played", independent of video length. (The length correlation reported —
+  "videos over ~4 hours don't play" — was a coincidence: longer recordings
+  happen to get uploaded to Bunny Stream/HLS more often than short ones,
+  which tend to be plain MP4; the real split is HLS vs. direct file, not
+  duration.)
+- Verified before fixing, not assumed: pulled the actual failing asset
+  (`vz-a23118c2-90a.b-cdn.net/.../playlist.m3u8`, course "Marketing & Sales
+  Growth Bootcamp Batc 19 Recording") directly from Bunny's CDN — master
+  playlist, the 480p sub-playlist (3,690 segments, ≈4 hr 6 min, matching the
+  episode's listed length), first segment and last segment all returned
+  `200` with `access-control-allow-origin: *`. The encoded video and the CDN
+  were never the problem. Also confirmed the site's CSP (`next.config.ts`)
+  already allowlists both `cdn.jsdelivr.net` (where `hls.js` loads from) and
+  `*.b-cdn.net` in `connect-src`, so the enforcing CSP wasn't blocking
+  anything either — this was purely a missing-`hls.js` gap in the admin
+  preview code.
+- **Fix.** Added `frontend/src/components/admin/hls-preview-video.tsx` — a
+  drop-in `<video>` replacement (identical props: `src`, `controls`,
+  `className`, `poster`, `onLoadedMetadata`, …) that attaches `hls.js` when
+  the source is `.m3u8`, mirroring `native-media-player.tsx`'s own proven
+  logic, and falls back to a plain `src` assignment otherwise (unchanged
+  behaviour for real MP4 links). Deliberately a small, standalone component
+  rather than reusing the full `NativeMediaPlayer` here, since these preview
+  boxes don't want its custom chrome, the secure/DRM paths, or the
+  concurrent-stream gate — only working playback. Swapped all six raw
+  `<video>` call sites in `lms-admin.tsx` (chapter preview, episode-list
+  preview, "Edit Episode" modal, Live Learner Preview, course cinema
+  preview — six occurrences, five logical surfaces) to `HlsPreviewVideo`.
+  Confirmed `resolvePlayback()` has no other callers, and that the
+  unrelated raw `<video>` tags in `moderation-review.tsx` /
+  `moderation-admin.tsx` (post-media moderation, not LMS lessons — out of
+  scope) were correctly left untouched.
+### Cross-verified
+
+- `npx tsc --noEmit` across the whole `frontend` project: **0 errors**
+  (including the two touched files).
+- Confirmed via `grep` that no raw `<video>` tag fed by `resolvePlayback()`
+  remains in `lms-admin.tsx`.
+
+### Fixed (same day, found after re-testing) — the real member-facing lesson page was *also* broken, for a different reason
+
+The admin-preview fix above was correctly scoped, but re-testing the public
+`course/[slug]` lesson page (the one a real learner uses) showed the same
+"This video could not be played" error on the exact same lesson — a genuine
+bug, not the one-off browser artifact first guessed at here. Root-caused with
+live instrumentation (Playwright driving a real Chromium, DB row lookup via
+the service-role key, read-only) rather than more guessing:
+
+- **Bug A — a real CDN bug, confirmed by direct, isolated reproduction.**
+  Bunny's edge (`vz-a23118c2-90a.b-cdn.net`) answers a request carrying both
+  `Accept-Encoding` (every browser sends this) and a `Range` header (sent by
+  the browser's own cache layer whenever an earlier fetch of the same URL was
+  interrupted — a fast remount, a slow connection, a backgrounded tab) with a
+  `206 Partial Content` that still declares `Content-Encoding: br`/`gzip` on
+  that partial body — an invalid combination no browser can decompress
+  (`net::ERR_CONTENT_DECODING_FAILED`). Verified by sending the two
+  ingredients separately (each alone: clean `200`/`206`) and together
+  (broken `206` + `content-encoding`, reproduced 3/3 times) directly against
+  the CDN with `curl`.
+- **Bug B — ours, and the one that actually mattered.** The generic HLS
+  branch in `frontend/src/components/learning/native-media-player.tsx` only
+  used `hls.js` when `!el.canPlayType("application/vnd.apple.mpegurl")`.
+  Confirmed live in a real browser that this check is unreliable: Chromium
+  answered `"maybe"` (truthy) for that MIME type without being able to
+  decode it at all, so the condition skipped `hls.js` entirely and handed
+  the raw `.m3u8` straight to a native `<video src>` — which independently
+  hit Bug A through the browser's own native fetch, a path the admin-preview
+  fix never touched. This is exactly the failure mode the public page showed.
+- **Fix.**
+  1. `hls.js`'s own manifest fetch now appends a fresh, unique query
+     parameter on every load (`bustHlsUrl()`, new helper next to `isHls()`) —
+     a retry triggered by any interruption is always a brand-new URL to the
+     CDN, so it can never collide with a cached partial response and trigger
+     Bug A.
+  2. Removed the `canPlayType` gate entirely. `hls.js` is now always
+     attempted first — matching the pattern the file's own "secure" video
+     branch already used correctly a few lines above — and only
+     `Hls.isSupported()` (a real `MediaSource` capability check, not a
+     browser's self-reported guess) decides the native-`<video>` fallback.
+- **Verified end-to-end, not just by argument:** drove the exact failing
+  lesson (`course/marketing-sales-growth-bootcamp-batc-19-recording-orx5`,
+  "Day 1 → Part 1", 4 hr 6 min) in a real, logged-in Chromium via Playwright,
+  before and after. Before: `206` + `ERR_CONTENT_DECODING_FAILED`, error
+  banner shown. After: `hls.js` loads, the manifest (cache-busted), the
+  480p sub-playlist and segments `video0.ts` through `video27.ts` all load
+  `200`, the player shows the real poster frame and the correct duration
+  (`4:06:00`), no error. Full `npx tsc --noEmit` (0 errors) and
+  `npx vitest run` (274/274 passing, 18 files) re-run clean after this
+  change too.
+- **Still outstanding, not in our control:** Bug A is a genuine bug in
+  Bunny's CDN/edge configuration. The fix above stops our player from ever
+  triggering it, but it is still there — any other client that manages to
+  send a Range request against a compressed cache entry on that pull zone
+  (a different app, a CDN probe, a future code path) will hit the same
+  `ERR_CONTENT_DECODING_FAILED`. Worth a support ticket to Bunny, or
+  disabling compression on that pull zone/Stream library, to close it at
+  the source.
+
+### Key files (this entry)
+
+- `frontend/src/components/learning/native-media-player.tsx`
+
+### Not deployed
+
+There is no CI; `npm run cf:deploy` is a separate, explicit step (see
+`docs/HOW_IT_WORKS.md` §6) and was deliberately not run as part of this
+session's fixes — both changes were verified locally (`npm run dev`,
+real-browser testing) only.
+
+### Key files
+
+- `frontend/src/components/admin/hls-preview-video.tsx` (new)
+- `frontend/src/components/admin/lms-admin.tsx`
+
+---
+
 ## 2026-12-09 — New Uniklife mark, completed across the website
 
 ### Added: Play Store / App Store listing artwork (reference copies)

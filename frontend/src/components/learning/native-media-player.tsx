@@ -81,6 +81,22 @@ function isHls(url: string) {
   return /\.m3u8($|\?)/i.test(url);
 }
 
+/* A fresh, unique query param on every call — never the same URL twice.
+   Some HLS origins (seen on Bunny Stream) answer a byte-range request for a
+   manifest they have cached compressed with Content-Encoding still set on the
+   206 — an invalid combination no browser can decode
+   (net::ERR_CONTENT_DECODING_FAILED). That Range request shows up the moment
+   an earlier fetch of the exact same URL was interrupted (a fast remount —
+   React's development double-effect is the reliable way to see it, but a slow
+   connection or a backgrounded tab causes the same thing in production) and
+   the browser's cache tries to resume it. A literally identical URL is what
+   lets that resume happen; busting it here means the retry a remount causes
+   is a plain, uncached GET the origin cannot mishandle this way. */
+function bustHlsUrl(url: string): string {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_hlsb=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
 function fmt(t: number) {
   if (!Number.isFinite(t) || t < 0) return "0:00";
   const h = Math.floor(t / 3600);
@@ -811,7 +827,14 @@ export function NativeMediaPlayer({
         el.playbackRate = rateRef.current;
         return;
       }
-      if (isHls(url) && !el.canPlayType("application/vnd.apple.mpegurl")) {
+      if (isHls(url)) {
+        /* Always try hls.js first, exactly like the "secure" branch above —
+           never gate this on canPlayType("application/vnd.apple.mpegurl").
+           Some Chromium builds answer "maybe" for that MIME type without
+           being able to decode it at all, which skipped hls.js entirely and
+           handed the raw manifest to a native <video> that cannot play it.
+           Hls.isSupported() (real MediaSource Extensions support) is the
+           correct test, and it is what decides the fallback below. */
         try {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const w = window as any;
@@ -827,9 +850,13 @@ export function NativeMediaPlayer({
           if (cancelled) return;
           if (w.Hls?.isSupported()) {
             hls = new w.Hls({ enableWorker: true });
-            hls.loadSource(url);
+            hls.loadSource(bustHlsUrl(url));
             hls.attachMedia(el);
-          } else el.src = url;
+          } else {
+            // No MediaSource Extensions at all — genuinely native-HLS-only territory
+            // (old iOS Safari). Nothing else can serve this URL.
+            el.src = url;
+          }
         } catch {
           el.src = url;
         }
