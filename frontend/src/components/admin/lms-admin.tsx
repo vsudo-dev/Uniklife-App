@@ -1903,7 +1903,17 @@ function LearnerPreviewModal({
           <div className="space-y-3 lg:col-span-2">
             {/* Video Player Box */}
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-lg">
-              {playback?.src ? (
+              {activeLesson?.videoProvider === "drive_stream" ? (
+                <LessonPlayer
+                  key={activeLesson.id}
+                  url={activeLesson.contentUrl}
+                  provider="drive_stream"
+                  lessonId={activeLesson.id}
+                  title={activeLesson.title}
+                  posterUrl={activeLesson.posterUrl ? resolveImageUrl(activeLesson.posterUrl) : undefined}
+                  className="!rounded-none"
+                />
+              ) : playback?.src ? (
                 playback.mode === "iframe" ? (
                   <iframe
                     src={playback.src}

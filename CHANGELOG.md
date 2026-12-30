@@ -38,6 +38,42 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   screen open.
 - Key file: `frontend/src/components/admin/hls-preview-video.tsx`.
 
+### Added: first real Google Drive reconnect, and the first lesson ever converted to "Stream from Drive"
+
+- The owner reconnected Google Drive (`uniklife01@gmail.com`, `drive.file` scope,
+  picker mode — matches the original 2026-10-23 setup) after the earlier
+  connection stopped working (the OAuth client secret had been rotated for
+  security after it was pasted into a chat that day, which invalidates the old
+  refresh token; nobody had reconnected since).
+- Re-picked "Day 1 → Part 1" of **Ultimate Business Mastery 3 Days Offline
+  Recordong** (one of the 10 lessons stuck on Google's plain `/preview` iframe
+  and a hardcoded "10 min") through "Pick from Google Drive" → "Stream from
+  Drive (cached)". **This is the first time any lesson on the platform has
+  used `drive_stream`, and the first time this feature — built and deployed
+  since 2026-10-23 — has been tried against a real Drive file.** It worked:
+  provider changed `gdrive` → `drive_stream`, duration `10 min` → **`3 hr 29
+  min`** (real length, read from Drive), registered correctly in
+  `drive_stream_files` with the real file name/size. Verified independently by
+  re-reading the row from Supabase, not just trusting the UI's success toast.
+- **Found immediately after:** admin's "Live Learner Preview" (`LearnerPreviewModal`
+  in `lms-admin.tsx`) showed "Paste a YouTube, Vimeo, Drive, or MP4 link…" for
+  this lesson instead of playing it. Root cause: `resolvePlayback()`
+  deliberately returns an empty `src` for `"secure"` and `"drive_stream"`
+  lessons, by design — those providers need a live, authenticated call to
+  `lesson-stream` to mint a short-lived playback URL, not a static one. Two
+  other admin preview surfaces in this same file (the episode-list inline
+  preview and the course-level cinema preview) already special-case
+  `videoProvider === "drive_stream"` to render `<LessonPlayer provider="drive_stream" lessonId={...} />`
+  instead — "Live Learner Preview" was simply missed when that pattern was
+  first added, since no lesson had ever used `drive_stream` until today.
+  **Fix:** added the identical special case to `LearnerPreviewModal`. Verified
+  by the user on the local dev server before deploying. `npx tsc --noEmit` —
+  0 errors.
+- Key file: `frontend/src/components/admin/lms-admin.tsx`.
+- Not yet done: the other 9 lessons stuck on `gdrive` + fake "10 min" still
+  need the same re-pick, one at a time; the 5 lessons with genuinely-missing
+  Bunny video files (reported 2026-12-29) are untouched and unrelated.
+
 ---
 
 ## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview
