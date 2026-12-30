@@ -2064,7 +2064,12 @@ function LearnerPreviewModal({
                   {
                     id: "resources" as const,
                     label: "Resources & Files",
-                    badge: (activeLesson?.resources.length || 0) + (course.resources.length || 0),
+                    // Same pattern as the Qs badge above: 0 is falsy but a valid React child,
+                    // so `0 && <span>…</span>` was rendering a bare "0" with no badge pill.
+                    badge: (() => {
+                      const n = (activeLesson?.resources.length || 0) + (course.resources.length || 0);
+                      return n > 0 ? n : undefined;
+                    })(),
                   },
                 ].map((t) => (
                   <button

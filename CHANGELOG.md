@@ -147,6 +147,36 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Key files: `frontend/src/components/admin/lms-admin.tsx`,
   `backend/supabase/migrations/0290_resources_staff_write.sql`.
 
+### Fixed: stray "0" on the Resources tab; new video host blocked by CSP
+
+- **"Resources & Files0" in Live Learner Preview.** Classic JS/React trap:
+  `badge: (activeLesson?.resources.length || 0) + (course.resources.length || 0)`
+  is a plain number, and `t.badge && (<span>…</span>)` renders the bare number
+  `0` (falsy but a valid React child) instead of hiding the badge — exactly
+  the trap the neighbouring "Assessment / Quiz" tab already avoids
+  (`quizQuestions.length > 0 ? … : undefined`). Fixed by making the resources
+  badge follow that same, already-correct pattern: `undefined` at zero, the
+  real count otherwise.
+- **A new CRM/vault video source (`files-vault.com`) spun forever in "Video
+  Source & Live Stream Player Preview", never loading.** Verified directly,
+  not assumed: the file itself is fine — reachable, valid HLS content,
+  `access-control-allow-origin: *`, served off the same Bunny Stream
+  infrastructure as every other working video, just under this custom
+  domain. The actual cause: this site's own Content-Security-Policy
+  `connect-src` allow-list never included `files-vault.com` (only
+  `*.b-cdn.net` was added, during the earlier Bunny CDN fix) — `hls.js`'s
+  manifest/segment fetches were silently blocked by the browser before ever
+  leaving the page, which looks identical to a broken video but is this
+  site's own policy being one domain short. **Fix:** added
+  `https://*.files-vault.com` to `connect-src` in `next.config.ts`, next to
+  `*.b-cdn.net`. Verified live, not just in the file: restarted the local dev
+  server and confirmed with `curl` that the served `Content-Security-Policy`
+  header now actually includes `files-vault.com`.
+- Cross-verified both: `npx tsc --noEmit` — 0 errors. `npx vitest run` —
+  274/274 passing, 18 files.
+- Key files: `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/next.config.ts`.
+
 ---
 
 ## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview

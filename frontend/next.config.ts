@@ -109,7 +109,7 @@ const cspDirectives = [
        new media host BEFORE storage_settings points at it, or the first upload
        after the switch is blocked by the browser with a console error and no
        hint that the cause is here. Harmless while unused. */
-    "https://*.uniklife.dev https://*.uniklife.com https://*.unikbiz.com https://*.unikbiz.stream https://*.b-cdn.net",
+    "https://*.uniklife.dev https://*.uniklife.com https://*.unikbiz.com https://*.unikbiz.stream https://*.b-cdn.net https://*.files-vault.com",
     // Translation: the MyMemory fallback and the Google endpoint.
     "https://api.mymemory.translated.net https://translate.googleapis.com",
     // Maps: raster tiles, MapLibre glyphs, and reverse geocoding.
