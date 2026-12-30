@@ -117,6 +117,36 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   original author-only policy is untouched). Dry-run confirmed only this one
   migration would be applied before pushing for real.
 
+### Fixed: episode and course "Add files" / "Add link" silently failed to save, but always said success
+
+- **Root cause (two parts).** (1) Same author-only RLS gap as above, on two more
+  tables that never got the staff-write fix 0287/0289 gave `lessons` and
+  `course_modules`: `lesson_resources` (the per-episode "📎 Relatable Files"
+  panel) and `course_resources` (Settings → "Add course-wide resource").
+  (2) Worse, independently: the admin UI never checked whether the save
+  actually succeeded — `RelatableFilesDropzone`'s `addLink()`/file-upload
+  handlers and `CourseResourcesPanel`'s equivalents called
+  `addLessonResource()` / `addCourseResource()`, ignored the returned id
+  completely, and unconditionally showed "Link added" / "Resource uploaded".
+  **Reported live:** a Google Drive PDF link named "Test" added to "Episode 4:
+  Test" in "Marketing & Sales Growth Bootcamp Batc 19 Recording" showed as
+  added; the lesson's resources were confirmed completely empty in the
+  database.
+- **Fix.**
+  - `0290_resources_staff_write.sql` — adds `p_lesson_res_staff_write` and
+    `p_course_res_staff_write`, identical shape to `p_les_staff_write` (0287)
+    and `p_mod_staff_write` (0289). Dry-run confirmed only this migration
+    pending.
+  - `RelatableFilesDropzone` (episode files/links) and `CourseResourcesPanel`
+    (course-wide resources) now check the returned id from every save and
+    show an honest danger toast — naming the likely cause (no permission to
+    edit this course) — instead of a blanket success message. The per-file
+    upload loop also now reports partial failure ("3 of 5 files attached")
+    rather than all-or-nothing wording.
+- `npx tsc --noEmit` — 0 errors.
+- Key files: `frontend/src/components/admin/lms-admin.tsx`,
+  `backend/supabase/migrations/0290_resources_staff_write.sql`.
+
 ---
 
 ## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview

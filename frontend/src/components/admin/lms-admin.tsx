@@ -1264,7 +1264,7 @@ function QuickEpisodeBar({
       </div>
       <input
         className="input h-8 flex-1 border-0 bg-transparent text-xs placeholder:text-ink-3 focus:ring-0"
-        placeholder="Paste YouTube, Vimeo, Drive, or MP4 URL — or type episode title..."
+        placeholder="Paste YouTube, Vimeo, or MP4 URL — or type episode title..."
         value={val}
         onChange={(e) => setVal(e.target.value)}
         onKeyDown={(e) => {
@@ -1750,37 +1750,56 @@ function RelatableFilesDropzone({
   const [linkUrl, setLinkUrl] = useState("");
   const [linkOpen, setLinkOpen] = useState(false);
 
+  // Uploads one file and saves it as a resource; returns whether the SAVE (not just the
+  // upload) actually succeeded — the caller must check this, not assume it.
+  async function uploadAndSaveOne(f: File): Promise<boolean> {
+    const url = await uploadCourseFile(authorId, f, "resources");
+    if (!url) return false;
+    const id = await addLessonResource(lessonId, {
+      title: f.name,
+      url,
+      fileName: f.name,
+      kind: "download",
+    });
+    return !!id;
+  }
+
+  async function uploadFiles(files: File[]) {
+    if (!files.length) return;
+    setUploading(true);
+    toast(`Uploading ${files.length} relatable file${files.length > 1 ? "s" : ""}…`, "info");
+    let ok = 0;
+    for (const f of files) {
+      if (await uploadAndSaveOne(f)) ok++;
+    }
+    setUploading(false);
+    if (ok === files.length) {
+      toast("Files attached to episode!", "success");
+    } else if (ok > 0) {
+      toast(`${ok} of ${files.length} files attached — the rest failed to save. You may not have permission to edit this course.`, "danger");
+    } else {
+      toast("Couldn't attach these files — you may not have permission to edit this course.", "danger");
+    }
+    await onUpdated();
+  }
+
   async function handleDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (!files.length) return;
-
-    setUploading(true);
-    toast(`Uploading ${files.length} relatable file${files.length > 1 ? "s" : ""}…`, "info");
-    for (const f of files) {
-      const url = await uploadCourseFile(authorId, f, "resources");
-      if (url) {
-        await addLessonResource(lessonId, {
-          title: f.name,
-          url,
-          fileName: f.name,
-          kind: "download",
-        });
-      }
-    }
-    setUploading(false);
-    toast("Files attached to episode!", "success");
-    await onUpdated();
+    await uploadFiles(Array.from(e.dataTransfer.files));
   }
 
   async function addLink() {
     if (!linkTitle.trim() || !linkUrl.trim()) return;
-    await addLessonResource(lessonId, {
+    const id = await addLessonResource(lessonId, {
       title: linkTitle.trim(),
       url: linkUrl.trim(),
       kind: "link",
     });
+    if (!id) {
+      toast("Couldn't add this link — you may not have permission to edit this course.", "danger");
+      return;
+    }
     setLinkTitle("");
     setLinkUrl("");
     setLinkOpen(false);
@@ -1829,23 +1848,8 @@ function RelatableFilesDropzone({
                 multiple
                 className="hidden"
                 onChange={async (e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  if (!files.length) return;
-                  setUploading(true);
-                  for (const f of files) {
-                    const url = await uploadCourseFile(authorId, f, "resources");
-                    if (url) {
-                      await addLessonResource(lessonId, {
-                        title: f.name,
-                        url,
-                        fileName: f.name,
-                        kind: "download",
-                      });
-                    }
-                  }
-                  setUploading(false);
-                  toast("Resource uploaded", "success");
-                  await onUpdated();
+                  await uploadFiles(Array.from(e.target.files ?? []));
+                  e.target.value = "";
                 }}
               />
             </label>
@@ -3711,9 +3715,14 @@ function CourseResourcesPanel({
             className={btn("primary", "sm")}
             onClick={async () => {
               if (!title.trim() || !url.trim()) return;
-              await addCourseResource(course.id, { title: title.trim(), url: url.trim() });
+              const id = await addCourseResource(course.id, { title: title.trim(), url: url.trim() });
+              if (!id) {
+                toast("Couldn't add this resource — you may not have permission to edit this course.", "danger");
+                return;
+              }
               setTitle("");
               setUrl("");
+              toast("Resource added", "success");
               onChanged();
             }}
           >
@@ -3732,15 +3741,20 @@ function CourseResourcesPanel({
                   toast("Upload failed", "danger");
                   return;
                 }
-                await addCourseResource(course.id, {
+                const id = await addCourseResource(course.id, {
                   title: title.trim() || f.name,
                   url: pub,
                   fileName: f.name,
                   kind: "download",
                 });
+                if (!id) {
+                  toast("File uploaded, but couldn't save it to this course — you may not have permission to edit this course.", "danger");
+                  return;
+                }
                 setTitle("");
                 onChanged();
                 toast("Resource uploaded", "success");
+                e.target.value = "";
               }}
             />
           </label>
