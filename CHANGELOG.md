@@ -7,6 +7,39 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-12-30 — Fixed: admin "Live Learner Preview" (and other admin previews) still blank for HLS lessons
+
+### Fixed
+
+- **Root cause.** `HlsPreviewVideo` (`frontend/src/components/admin/hls-preview-video.tsx`,
+  added 2026-12-29 to fix admin HLS previews) still gated `hls.js` behind
+  `!el.canPlayType("application/vnd.apple.mpegurl")` — the exact same false-positive
+  bug found and removed from the real member player
+  (`native-media-player.tsx`) the previous day. Chromium answers `"maybe"`
+  (truthy) for that MIME type without being able to decode it, so the
+  condition skipped `hls.js` entirely and fell back to a plain `<video src>`,
+  which cannot decode an HLS manifest — the preview showed native controls at
+  `0:00` with no frame, for every HLS lesson, independent of length. The fix to
+  the real player was never carried over to this admin-only component, which
+  is why the user's "Live Learner Preview" on `Marketing & Sales Growth
+  Bootcamp Batc 19 Recording` (confirmed working on the real member page the
+  day before) still showed blank the next day.
+- **Fix.** Removed the `canPlayType` gate — `Hls.isSupported()` (a real
+  `MediaSource` capability check) alone now decides whether `hls.js` or a
+  plain `src` assignment is used, matching `native-media-player.tsx`. Also
+  added the same cache-busting query parameter on every `hls.js` manifest
+  load (`bustHlsUrl()`, duplicated here rather than imported, to keep this
+  component dependency-free per its own design note) as defence against the
+  Bunny CDN Range+Content-Encoding bug found the previous day.
+- **Cross-verified:** `npx tsc --noEmit` — 0 errors. Not re-verified with a
+  live browser this time (the previous session's Playwright profile had been
+  cleared from the scratchpad); the user is asked to confirm directly on the
+  live site after this deploys, since they already have the exact failing
+  screen open.
+- Key file: `frontend/src/components/admin/hls-preview-video.tsx`.
+
+---
+
 ## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview
 
 ### Fixed

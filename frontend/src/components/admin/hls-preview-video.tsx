@@ -25,6 +25,16 @@ function isHlsSrc(url: string): boolean {
   return /\.m3u8($|\?)/i.test(url);
 }
 
+/* Bunny's edge answers a request carrying both Accept-Encoding and a Range header
+   (sent by the browser's cache layer on any retried/interrupted fetch) with a 206
+   that still claims Content-Encoding: br/gzip — undecodable, net::ERR_CONTENT_DECODING_FAILED.
+   A fresh, unique URL on every load can never collide with a cached partial response,
+   so this retry can never trigger it. Mirrors native-media-player.tsx's bustHlsUrl(). */
+function bustHlsUrl(url: string): string {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_hlsb=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type HlsCtor = any;
 
@@ -64,13 +74,16 @@ export function HlsPreviewVideo({ src, ...rest }: Props) {
 
     async function wire() {
       if (!el) return;
-      if (isHlsSrc(src) && !el.canPlayType("application/vnd.apple.mpegurl")) {
+      if (isHlsSrc(src)) {
         try {
           const Hls = await loadHlsJs();
           if (cancelled || !el) return;
+          // Never gate on canPlayType: Chromium falsely answers "maybe" for this
+          // MIME type without being able to decode it, which would skip hls.js
+          // entirely. Hls.isSupported() is a real MediaSource capability check.
           if (Hls?.isSupported()) {
             hls = new Hls({ enableWorker: true });
-            hls.loadSource(src);
+            hls.loadSource(bustHlsUrl(src));
             hls.attachMedia(el);
             return;
           }
