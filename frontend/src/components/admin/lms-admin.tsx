@@ -502,6 +502,40 @@ function CourseEditor({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLessonId, setPreviewLessonId] = useState<string | undefined>(undefined);
 
+  // Quick-add "Pick from Google Drive" — lets a brand-new episode go straight to
+  // Google's picker and (if chosen) "Stream from Drive", instead of always landing
+  // as the plain gdrive iframe first and needing a second Edit Lesson trip to fix.
+  const staffAccess = useStaffAccess();
+  const canDrive = staffAccess.can("drive.manage") || staffAccess.role?.key === "platform_owner" || staffAccess.role?.key === "super_admin";
+  const [quickDriveModuleId, setQuickDriveModuleId] = useState<string | null>(null);
+
+  async function applyQuickDriveChoice(moduleId: string, c: DriveChoice): Promise<boolean> {
+    if (!course) return false;
+    const mod = course.modules.find((m) => m.id === moduleId);
+    const pos = mod?.lessons.length ?? 0;
+    const patch = lessonVideoPatch(c, { title: `Episode ${pos + 1}: Overview` });
+    const id = await addLesson(moduleId, {
+      title: patch.title || `Episode ${pos + 1}: Overview`,
+      type: "video",
+      position: pos,
+      contentUrl: patch.contentUrl,
+      videoProvider: patch.videoProvider,
+      durationLabel: patch.durationLabel,
+    });
+    if (!id) {
+      toast("Couldn't add this episode — you may not have permission to edit this course.", "danger");
+      return false;
+    }
+    toast(
+      patch.durationLabel
+        ? `⚡ Episode created (${patch.durationLabel}) via Google Drive!`
+        : "Episode created from Google Drive!",
+      "success",
+    );
+    await reload(true);
+    return true;
+  }
+
   // AI Modal states
   const [aiDescTarget, setAiDescTarget] = useState<{
     kind: "course" | "module" | "lesson";
@@ -913,6 +947,7 @@ function CourseEditor({
                       <div className="mt-3">
                         <QuickEpisodeBar
                           onAdd={(text) => void onQuickSetupEpisode(mod.id, text)}
+                          onPickDrive={canDrive ? () => setQuickDriveModuleId(mod.id) : undefined}
                         />
                       </div>
 
@@ -1088,6 +1123,17 @@ function CourseEditor({
         />
       )}
 
+      {/* Quick-add "Pick from Google Drive" — creates a brand-new episode directly
+          from a Drive pick, so it can start as "Stream from Drive" instead of the
+          plain gdrive link format the paste-a-URL box always produces. */}
+      {canDrive && (
+        <GoogleDriveDialog
+          open={!!quickDriveModuleId}
+          onClose={() => setQuickDriveModuleId(null)}
+          onUse={(c) => applyQuickDriveChoice(quickDriveModuleId as string, c)}
+        />
+      )}
+
       {/* Chapter Editor Modal with Direct Video Preview */}
       {editingChapter && (
         <ChapterEditorModal
@@ -1193,7 +1239,16 @@ function CourseEditor({
    QuickEpisodeBar: 1-Click Fast Episode Creation
 =========================================================================== */
 
-function QuickEpisodeBar({ onAdd }: { onAdd: (input: string) => void }) {
+function QuickEpisodeBar({
+  onAdd,
+  onPickDrive,
+}: {
+  onAdd: (input: string) => void;
+  /** Owner / super admin only. Skips the plain-link gdrive step: opens the Drive
+      picker directly so a new episode can be created already set to "Stream from
+      Drive" (or Google's player / R2), instead of needing an Edit Lesson trip after. */
+  onPickDrive?: () => void;
+}) {
   const [val, setVal] = useState("");
 
   function submit() {
@@ -1219,6 +1274,16 @@ function QuickEpisodeBar({ onAdd }: { onAdd: (input: string) => void }) {
           }
         }}
       />
+      {onPickDrive && (
+        <button
+          type="button"
+          className={cn(btn("soft", "sm"), "h-7 shrink-0 px-3 text-[11px]")}
+          onClick={onPickDrive}
+          title="Pick a video from Google Drive and choose how members watch it (e.g. Stream from Drive), instead of the plain Drive link format"
+        >
+          <Cloud className="size-3" /> Pick from Drive
+        </button>
+      )}
       <button
         type="button"
         className={cn(btn("primary", "sm"), "h-7 shrink-0 px-3 text-[11px]")}

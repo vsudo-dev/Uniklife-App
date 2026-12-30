@@ -74,6 +74,49 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   need the same re-pick, one at a time; the 5 lessons with genuinely-missing
   Bunny video files (reported 2026-12-29) are untouched and unrelated.
 
+### Added: "Pick from Drive" button on the quick-add episode bar
+
+- Until now, creating a new episode by pasting a Google Drive link into the
+  chapter's quick-add box ("Paste YouTube, Vimeo, Drive, or MP4 URL — or type
+  episode title…") always created it as the plain `gdrive` iframe with no
+  real duration — "Pick from Google Drive" (the only path to "Stream from
+  Drive") existed solely inside "Edit Lesson" for an already-created episode,
+  so fixing a Drive video always took two separate trips.
+- Added a **"Pick from Drive"** button next to "1-Click Add" on that bar
+  (owner / super admin only, same `drive.manage` check as the existing
+  button). It opens the same Google Drive picker already used in "Edit
+  Lesson", and creates the new episode directly with whatever format is
+  chosen there (Stream from Drive, R2 copy, or Google's player) — no `gdrive`
+  stopover, no second trip. Reuses the exact same `lessonVideoPatch()` +
+  `addLesson()` already proven to work for existing episodes.
+- **Found while testing this locally, not a bug in the new code:** the
+  `google-drive` edge function only accepts requests from
+  `https://app.uniklife.com` (`GOOGLE_DRIVE_ALLOWED_ORIGINS`) — confirmed
+  directly: a `POST` from `Origin: http://localhost:3000` is rejected before
+  reaching the handler (no `access-control-allow-origin` header at all),
+  while the same request from `Origin: https://app.uniklife.com` is accepted
+  (a `401` for a missing session token, with the CORS header present). This
+  is a deliberate, correct security boundary — it means **every** Google
+  Drive admin feature, old or new, can only be click-tested on the live
+  site, never on the local dev server. Not something to loosen.
+- `npx tsc --noEmit` — 0 errors. Not click-tested end-to-end before this
+  deploy, for the CORS reason above; verify on the live site after deploying.
+- Key file: `frontend/src/components/admin/lms-admin.tsx`.
+
+### Database
+
+- **`0289_course_modules_staff_write.sql`** — fixes "Could not add chapter"
+  for any course not authored by the currently signed-in staff member.
+  **Root cause:** `p_mod_write` (0002) only lets a course's `author_id`
+  write its `course_modules` rows — identical in shape to the `p_les_write`
+  bug fixed for lessons in 0287 (2026-10-23), just never fixed for chapters.
+  Reported live on "Ultimate Business Mastery 3 Days Offline Recordong".
+  **Fix:** adds `p_mod_staff_write`, letting any staff member with
+  `learning.edit` write chapters on any course — exact same shape as
+  `p_les_staff_write`, additive (Postgres RLS policies are OR'd, so the
+  original author-only policy is untouched). Dry-run confirmed only this one
+  migration would be applied before pushing for real.
+
 ---
 
 ## 2026-12-29 — Fixed: HLS/Bunny Stream lessons silently failing in every admin video preview
