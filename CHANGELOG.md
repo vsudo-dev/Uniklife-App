@@ -169,6 +169,9 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Cross-verified: `npx tsc --noEmit` clean, and a real iOS Simulator rebuild/install
   confirming the Document entry now shows a file icon while an adjacent Video entry
   in the same chapter still shows the play triangle, unchanged.
+- **Published** via `eas update` (branch `production`, runtime `1.6.1`, update group
+  `4e13b103-7dec-4a64-b9c3-5ef63db0e91a`, both Android and iOS) — live for installed
+  apps on next launch, no store review needed.
 - **Separately diagnosed, not fixed (explicitly held back by the user pending its
   own review):** a `drive_stream` lesson over ~2 GB fails to play on native iOS
   (`CoreMediaErrorDomain -12939 "content range mismatch"`) but plays fine on web.
