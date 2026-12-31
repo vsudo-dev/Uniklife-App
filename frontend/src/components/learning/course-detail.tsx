@@ -903,7 +903,12 @@ export function CourseDetail({
       modes.push({ id: "listen", label: "Listen", icon: Volume2 });
     }
   }
-  if (active?.bodyMd) modes.push({ id: "reader", label: "Read", icon: FileText });
+  // A document lesson (type "article") is reader-only even with no typed body text yet —
+  // without this, `modes` could come back empty and the fallback below would wrongly
+  // default to "video" for a lesson that has no video at all.
+  if (active?.bodyMd || active?.type === "article") {
+    modes.push({ id: "reader", label: "Read", icon: FileText });
+  }
   const mode: StageMode = modes.some((m) => m.id === stageMode)
     ? stageMode
     : (modes[0]?.id ?? "video");
@@ -1185,7 +1190,7 @@ export function CourseDetail({
                                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-3">
                                           {l.type === "article" ? (
                                             <>
-                                              <FileText className="size-3" /> Article
+                                              <FileText className="size-3" /> Document
                                             </>
                                           ) : (
                                             <>
@@ -1739,6 +1744,30 @@ export function CourseDetail({
                     <div className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
                       {active.bodyMd || active.description}
                     </div>
+                    {/* A document lesson's actual content — surfaced here directly, not left
+                        for the learner to go find under a separate "Resources" tab. */}
+                    {active.resources && active.resources.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        {active.resources.map((r) => (
+                          <a
+                            key={r.id}
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-3 rounded-2xl border border-line bg-card-2 p-4 transition hover:border-learn/40"
+                          >
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-learn/10 text-learn">
+                              <FileText className="size-5" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-bold text-ink">{r.title}</span>
+                              <span className="text-[11px] text-ink-3">Tap to open</span>
+                            </span>
+                            <ExternalLink className="size-4 shrink-0 text-ink-3" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </article>
                 )}
               </>

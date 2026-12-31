@@ -1077,6 +1077,30 @@ export default function CourseDetailScreen() {
               <Text style={s.readerBody}>
                 {active?.bodyMd || active?.description || "No notes for this lesson yet."}
               </Text>
+              {/* A document lesson's actual content — shown here directly, not left for
+                  the member to go find under the separate "Files" tab below. */}
+              {(active?.resources?.length ?? 0) > 0 && (
+                <View style={{ marginTop: 12, gap: 8 }}>
+                  {active!.resources.map((r) => (
+                    <Touchable
+                      key={r.id}
+                      style={s.resourceRow}
+                      onPress={() => r.url && void Linking.openURL(r.url)}
+                    >
+                      <View style={s.resourceIcon}>
+                        <FileText size={17} color={colors.learn} strokeWidth={2} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={s.resourceTitle} numberOfLines={1}>
+                          {r.title || r.fileName || "Document"}
+                        </Text>
+                        <Text style={s.resourceMeta}>Tap to open</Text>
+                      </View>
+                      <ExternalLink size={17} color={colors.muted} strokeWidth={2} />
+                    </Touchable>
+                  ))}
+                </View>
+              )}
             </View>
           ) : canWatch && active?.contentUrl ? (
             <LessonPlayer
@@ -1519,7 +1543,7 @@ function ModuleBlock({
                 ) : (
                   <Text style={[s.lessonMeta, isActive && { color: colors.learn, fontWeight: "700" }]}>
                     {isActive ? "Now playing · " : ""}
-                    {l.type === "article" ? "Article" : "Video"}
+                    {l.type === "article" ? "Document" : "Video"}
                     {l.durationLabel ? ` · ${l.durationLabel}` : ""}
                     {l.isPreview ? " · Free Preview" : ""}
                   </Text>

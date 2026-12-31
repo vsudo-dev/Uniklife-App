@@ -7,6 +7,77 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-12-31 — Added: standalone "Document" chapter entries (PDF/Slides/Word), not a video or a bolt-on resource
+
+### Added
+
+- **New lesson type surfaced in the curriculum builder: "Document."** Until today, a
+  chapter could only ever contain video episodes; a PDF/Slides/Word file could only be
+  attached as a bonus download hanging off an existing video lesson (the "Add files"
+  feature). The underlying database already supported a non-video lesson type
+  (`article`, alongside `quiz`/`worksheet`/`assignment`/`certificate` — none ever used
+  on this platform before today, confirmed by checking: zero existing lessons used any
+  non-video type), but nothing in the admin UI could create or clearly label one.
+- **"Add Document" button**, next to "Pick from Drive" and "1-Click Add" on every
+  chapter's quick-add bar. Three ways in: drag-and-drop/browse a file, paste a link
+  (including a Drive share link — Drive's own picker was deliberately not reused here,
+  since its "Stream from Drive" / "Import to R2" choices are video-streaming strategies
+  that would silently save a broken link for a plain document). Creates a standalone
+  entry in the chapter's episode list — same level as a video episode, not nested
+  inside one — using the exact upload + resource-saving code already proven today.
+- **Relabelled "article" → "Document"** everywhere it's shown to admins and learners
+  (episode type badge, the Type dropdown, web learner's episode list, mobile's episode
+  list) — display text only, the stored value is unchanged, confirmed safe since no
+  existing lesson used the type before.
+- **A plain file icon instead of a video-poster upload prompt** on a Document entry's
+  thumbnail box — a document doesn't have a video to take a poster from and doesn't
+  need one.
+
+### Fixed (found while building the above)
+
+- **The real member page** (`course-detail.tsx`): a document lesson with no typed body
+  text yet would have found zero available "stage modes" and silently defaulted to
+  "video" — showing a blank video player for a lesson that was never meant to have one.
+  Fixed: "Read" mode is now available whenever the lesson type is a document, with or
+  without body text yet.
+- **Both the real member page and the mobile app** now show the document's actual
+  attached file as a prominent, tappable card directly in the reading view — not left
+  for the member to go find under a separate "Resources"/"Files" tab.
+- **Two *admin-only* preview surfaces had their own, separate copies of "how to show a
+  video"** that were never taught about the new type, each reproducing the exact same
+  "blank video, wrong message" bug independently: "Live Learner Preview" (reported live
+  by the user after testing) and the chapter's own "Edit Chapter" cinema preview (found
+  proactively while auditing every preview surface in the file for the same gap — not
+  reported, would have broken the same way). Both fixed with the same pattern: show the
+  document's title, description and attached file directly, instead of a video player
+  with nothing to play.
+- **Known, deliberately unfixed:** "Edit Lesson" still shows an irrelevant "Video
+  Source & Live Stream Player Preview" box when editing a Document entry. Nothing
+  breaks because of it (the file itself is still managed correctly via "Relatable
+  Files" further down in the same screen) — left alone rather than risk a larger edit
+  to a big, sensitive block of code for a cosmetic-only issue.
+
+### Cross-verified
+
+- `npx tsc --noEmit` — 0 errors (frontend and mobile, both independently).
+- `npx vitest run` — 274/274 passing, 18 files.
+- **Full real-browser end-to-end test**, not just automated checks: logged in via a
+  real Chromium session, used the actual "Add Document" button to (1) drag-and-drop
+  upload a real file and (2) paste a direct URL, for each confirming — via the database,
+  not just the UI — the row saved with the correct type, provider-free `content_url`,
+  and a resource row with the right `kind` (`download` vs `link`) and the right URL.
+  Independently fetched the uploaded file's real storage URL directly: `HTTP 200`,
+  correct size, correct `application/pdf` content-type — a genuinely working file, not
+  a broken link. Opened "Live Learner Preview" and confirmed visually (screenshot) that
+  the fix displays correctly, with zero console/page errors throughout. Cleaned up both
+  test entries afterward through the real "Delete" button (confirming delete also works
+  correctly for a Document entry), then independently re-confirmed via the database
+  that both were actually gone, not just hidden from the page.
+- Key files: `frontend/src/components/admin/lms-admin.tsx`,
+  `frontend/src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx`.
+
+---
+
 ## 2026-12-30 — Fixed: admin "Live Learner Preview" (and other admin previews) still blank for HLS lessons
 
 ### Fixed

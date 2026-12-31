@@ -123,6 +123,19 @@ import { HlsPreviewVideo } from "./hls-preview-video";
 import { PreviewAsMemberPicker } from "./view-as/preview-as-member-picker";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
+/* Display label only — the stored value stays "article" (no schema change). A lesson with
+   no video is just a document/reading entry; "article" was never shown to admins as a human
+   word before today (no existing lesson used any non-video type), so relabelling it here is
+   safe everywhere at once. */
+const LESSON_TYPE_LABELS: Record<LessonType, string> = {
+  video: "Video",
+  article: "Document",
+  quiz: "Quiz",
+  worksheet: "Worksheet",
+  assignment: "Assignment",
+  certificate: "Certificate",
+};
+
 /**
  * Full LMS admin — analytics (enrollments, trending, top videos, learning LB)
  * + modern visual course studio (1-click episode setup, drag-and-drop thumbnails,
@@ -532,6 +545,40 @@ function CourseEditor({
         : "Episode created from Google Drive!",
       "success",
     );
+    await reload(true);
+    return true;
+  }
+
+  // Quick-add "Add Document" — a standalone chapter entry (type "article", shown to
+  // admins as "Document") whose content is a file/link, not a video. No drive.manage
+  // gate: unlike Drive video picking, this never touches Google — any staff who can
+  // edit the course can use it, same as "1-Click Add".
+  const [addDocModuleId, setAddDocModuleId] = useState<string | null>(null);
+
+  async function applyAddDocument(
+    moduleId: string,
+    input: { title: string; url: string; fileName?: string },
+  ): Promise<boolean> {
+    if (!course) return false;
+    const mod = course.modules.find((m) => m.id === moduleId);
+    const pos = mod?.lessons.length ?? 0;
+    const lessonTitle = input.title.trim() || input.fileName || `Document ${pos + 1}`;
+    const id = await addLesson(moduleId, { title: lessonTitle, type: "article", position: pos });
+    if (!id) {
+      toast("Couldn't add this document — you may not have permission to edit this course.", "danger");
+      return false;
+    }
+    const resId = await addLessonResource(id, {
+      title: lessonTitle,
+      url: input.url,
+      fileName: input.fileName,
+      kind: input.fileName ? "download" : "link",
+    });
+    if (!resId) {
+      toast("Document entry created, but the file link couldn't be saved — open it and add the file again.", "danger");
+    } else {
+      toast("Document added!", "success");
+    }
     await reload(true);
     return true;
   }
@@ -948,6 +995,7 @@ function CourseEditor({
                         <QuickEpisodeBar
                           onAdd={(text) => void onQuickSetupEpisode(mod.id, text)}
                           onPickDrive={canDrive ? () => setQuickDriveModuleId(mod.id) : undefined}
+                          onAddDocument={() => setAddDocModuleId(mod.id)}
                         />
                       </div>
 
@@ -1134,6 +1182,15 @@ function CourseEditor({
         />
       )}
 
+      {/* Quick-add "Add Document" — a standalone chapter entry whose content is a
+          PDF/Slides/Word file, sitting beside the video episodes, not inside one. */}
+      <AddDocumentDialog
+        open={!!addDocModuleId}
+        authorId={authorId}
+        onClose={() => setAddDocModuleId(null)}
+        onSubmit={(input) => applyAddDocument(addDocModuleId as string, input)}
+      />
+
       {/* Chapter Editor Modal with Direct Video Preview */}
       {editingChapter && (
         <ChapterEditorModal
@@ -1242,12 +1299,16 @@ function CourseEditor({
 function QuickEpisodeBar({
   onAdd,
   onPickDrive,
+  onAddDocument,
 }: {
   onAdd: (input: string) => void;
   /** Owner / super admin only. Skips the plain-link gdrive step: opens the Drive
       picker directly so a new episode can be created already set to "Stream from
       Drive" (or Google's player / R2), instead of needing an Edit Lesson trip after. */
   onPickDrive?: () => void;
+  /** Opens the Add Document dialog — a standalone chapter entry (not a video,
+      not a resource tucked under one) whose content is a PDF/Slides/Word file. */
+  onAddDocument?: () => void;
 }) {
   const [val, setVal] = useState("");
 
@@ -1284,6 +1345,16 @@ function QuickEpisodeBar({
           <Cloud className="size-3" /> Pick from Drive
         </button>
       )}
+      {onAddDocument && (
+        <button
+          type="button"
+          className={cn(btn("soft", "sm"), "h-7 shrink-0 px-3 text-[11px]")}
+          onClick={onAddDocument}
+          title="Add a PDF, Slides, or Word file as its own entry in this chapter — not a video, not a resource tucked under one"
+        >
+          <FileText className="size-3" /> Add Document
+        </button>
+      )}
       <button
         type="button"
         className={cn(btn("primary", "sm"), "h-7 shrink-0 px-3 text-[11px]")}
@@ -1293,6 +1364,160 @@ function QuickEpisodeBar({
         <Plus className="size-3" /> 1-Click Add
       </button>
     </div>
+  );
+}
+
+/* ===========================================================================
+   AddDocumentDialog: Standalone Document Chapter Entry (PDF / Slides / Word)
+
+   Creates a new lesson of type "article" — shown to admins as "Document" — and
+   attaches the given file or link to it as its content, via the same upload +
+   lesson-resource plumbing already proven today for episode "Add files". The
+   result is a standalone entry in the chapter's episode list, at the same level
+   as a video episode — not a resource hanging off one.
+
+   Deliberately does NOT reuse GoogleDriveDialog's own picker here: that dialog's
+   choices ("Stream from Drive", "Import to R2") are video-streaming strategies
+   that do not apply to a plain document, and picking the wrong one would save a
+   broken `drive://` marker as a resource URL instead of an openable link. A
+   pasted Drive share link (the same thing members have always pasted for Drive
+   videos) already covers "use a Drive file" correctly and safely here.
+=========================================================================== */
+
+function AddDocumentDialog({
+  open,
+  authorId,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  authorId: string;
+  onClose: () => void;
+  onSubmit: (input: { title: string; url: string; fileName?: string }) => Promise<boolean>;
+}) {
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTitle("");
+      setUrl("");
+      setDragOver(false);
+    }
+  }, [open]);
+
+  async function submitFile(f: File) {
+    setBusy(true);
+    const pub = await uploadCourseFile(authorId, f, "resources");
+    if (!pub) {
+      toast("Upload failed", "danger");
+      setBusy(false);
+      return;
+    }
+    const ok = await onSubmit({ title: title.trim(), url: pub, fileName: f.name });
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  async function submitUrl() {
+    if (!url.trim()) return;
+    setBusy(true);
+    const ok = await onSubmit({ title: title.trim(), url: url.trim() });
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  if (!open) return null;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Add Document"
+      sub="PDF, Slides, Word, or any file/link — shown as its own entry in this chapter, not a video"
+      size="md"
+    >
+      <div className="space-y-3">
+        <Field label="Title">
+          <input
+            className="input h-9 w-full"
+            placeholder="e.g. Day 3 Workbook"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={busy}
+          />
+        </Field>
+
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={async (e) => {
+            e.preventDefault();
+            setDragOver(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) await submitFile(f);
+          }}
+          className={cn(
+            "flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line/80 bg-card-2/30 p-6 text-center transition",
+            dragOver && "border-brand bg-brand/10 ring-2 ring-brand/30",
+          )}
+        >
+          {busy ? (
+            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+              <Loader2 className="size-4 animate-spin text-brand" /> Adding…
+            </div>
+          ) : (
+            <>
+              <FileText className="size-6 text-ink-3" />
+              <span className="text-xs text-ink-2">
+                Drag &amp; drop a PDF, Slides, Word file, or ZIP here, or
+              </span>
+              <label className="cursor-pointer text-xs font-bold text-brand hover:underline">
+                browse files
+                <input
+                  type="file"
+                  className="hidden"
+                  disabled={busy}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) await submitFile(f);
+                  }}
+                />
+              </label>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-ink-3">
+          <div className="h-px flex-1 bg-line" /> or paste a link{" "}
+          <div className="h-px flex-1 bg-line" />
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            className="input h-9 flex-1 font-mono text-xs"
+            placeholder="https://… (Drive share link, or any direct file URL)"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            disabled={busy}
+          />
+          <button
+            type="button"
+            className={btn("primary", "sm")}
+            disabled={!url.trim() || busy}
+            onClick={() => void submitUrl()}
+          >
+            Add
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -1462,6 +1687,13 @@ function EpisodeStudioCard({
                 </div>
               </div>
             </>
+          ) : lesson.type === "article" ? (
+            // A document entry has no video to take a poster from, and doesn't need one —
+            // a plain file icon, no upload prompt, one less thing to fill in every time.
+            <div className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center text-ink-3">
+              <FileText className="size-6 text-ink-3/70" />
+              <span className="text-[10px] font-medium leading-tight">Document</span>
+            </div>
           ) : (
             <div className="flex size-full flex-col items-center justify-center p-2 text-center text-ink-3">
               <ImageIcon className="size-5 text-ink-3/70" />
@@ -1538,7 +1770,7 @@ function EpisodeStudioCard({
               </h4>
             )}
 
-            <Pill tone={lesson.type === "quiz" ? "ai" : "muted"}>{lesson.type}</Pill>
+            <Pill tone={lesson.type === "quiz" ? "ai" : "muted"}>{LESSON_TYPE_LABELS[lesson.type]}</Pill>
             {lesson.durationLabel && (
               <span className="inline-flex items-center gap-1 rounded-md bg-card-2 px-1.5 py-0.5 text-[11px] font-semibold text-ink-3">
                 <Clock className="size-2.5 text-brand" /> {lesson.durationLabel}
@@ -1972,7 +2204,38 @@ function LearnerPreviewModal({
           <div className="space-y-3 lg:col-span-2">
             {/* Video Player Box */}
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-lg">
-              {activeLesson?.videoProvider === "drive_stream" ? (
+              {activeLesson?.type === "article" ? (
+                // A document lesson has no video to resolve at all — show its real
+                // content here directly, the same way the real member page does,
+                // instead of falling through to "paste a video link" (misleading:
+                // this lesson was never meant to have one).
+                <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto bg-card p-6 text-center">
+                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
+                    <FileText className="size-7" />
+                  </span>
+                  <p className="text-sm font-bold text-ink">{activeLesson?.title}</p>
+                  {(activeLesson?.bodyMd || activeLesson?.description) && (
+                    <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
+                      {activeLesson?.bodyMd || activeLesson?.description}
+                    </p>
+                  )}
+                  <div className="w-full max-w-sm space-y-2">
+                    {(activeLesson?.resources ?? []).map((r) => (
+                      <a
+                        key={r.id}
+                        href={r.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 text-left text-xs font-semibold text-ink hover:border-learn/40"
+                      >
+                        <FileText className="size-3.5 shrink-0 text-learn" />
+                        <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                        <ExternalLink className="size-3 shrink-0 text-ink-3" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : activeLesson?.videoProvider === "drive_stream" ? (
                 <LessonPlayer
                   key={activeLesson.id}
                   url={activeLesson.contentUrl}
@@ -4088,7 +4351,36 @@ function ChapterEditorModal({
 
           {/* 16:9 Cinema Player Container */}
           <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-inner">
-            {playback?.src ? (
+            {activeEpisode?.type === "article" ? (
+              // Same reasoning as Live Learner Preview: a document episode has no video
+              // to resolve, so show its real content instead of a "paste a link" message.
+              <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
+                  <FileText className="size-7" />
+                </span>
+                <p className="text-sm font-bold text-white">{activeEpisode.title}</p>
+                {(activeEpisode.bodyMd || activeEpisode.description) && (
+                  <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-white/70">
+                    {activeEpisode.bodyMd || activeEpisode.description}
+                  </p>
+                )}
+                <div className="w-full max-w-sm space-y-2">
+                  {activeEpisode.resources.map((r) => (
+                    <a
+                      key={r.id}
+                      href={r.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-white hover:border-learn/40"
+                    >
+                      <FileText className="size-3.5 shrink-0 text-learn" />
+                      <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                      <ExternalLink className="size-3 shrink-0 text-white/60" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ) : playback?.src ? (
               playback.mode === "iframe" ? (
                 <iframe
                   key={playback.src}
@@ -4552,9 +4844,9 @@ function LessonEditorModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Type">
             <select className="input w-full" value={type} onChange={(e) => setType(e.target.value as LessonType)}>
-              {["video", "article", "quiz", "worksheet", "assignment", "certificate"].map((t) => (
+              {(["video", "article", "quiz", "worksheet", "assignment", "certificate"] as const).map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {LESSON_TYPE_LABELS[t]}
                 </option>
               ))}
             </select>
