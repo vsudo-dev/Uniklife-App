@@ -1541,7 +1541,13 @@ function ModuleBlock({
                       { backgroundColor: colors.blue, alignItems: "center", justifyContent: "center" },
                     ]}
                   >
-                    <Play size={12} color="#fff" fill="#fff" />
+                    {/* A Document lesson has no video to take a poster from — a plain
+                        file icon, not a video play triangle, says so correctly. */}
+                    {l.type === "article" ? (
+                      <FileText size={14} color="#fff" strokeWidth={2} />
+                    ) : (
+                      <Play size={12} color="#fff" fill="#fff" />
+                    )}
                   </View>
                 )}
                 <View
@@ -1554,6 +1560,8 @@ function ModuleBlock({
                     <CheckCircle2 size={15} color={colors.green} strokeWidth={2.5} />
                   ) : locked ? (
                     <Lock size={12} color="#fff" strokeWidth={2} />
+                  ) : l.type === "article" ? (
+                    <FileText size={13} color="#fff" strokeWidth={2} />
                   ) : (
                     <Play size={10} color="#fff" fill="#fff" style={{ marginLeft: 1 }} />
                   )}
@@ -1622,7 +1630,11 @@ function ModuleBlock({
                     backgroundColor: isActive ? colors.learn : alpha(colors.learn, 0.12),
                   }}
                 >
-                  <Play size={12} color={isActive ? "#fff" : colors.learn} strokeWidth={2} fill={isActive ? "#fff" : colors.learn} style={{ marginLeft: 1 }} />
+                  {l.type === "article" ? (
+                    <FileText size={13} color={isActive ? "#fff" : colors.learn} strokeWidth={2} />
+                  ) : (
+                    <Play size={12} color={isActive ? "#fff" : colors.learn} strokeWidth={2} fill={isActive ? "#fff" : colors.learn} style={{ marginLeft: 1 }} />
+                  )}
                 </View>
               )}
             </Touchable>

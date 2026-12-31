@@ -156,6 +156,29 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   existing Video lesson's edit modal is pixel-for-pixel unchanged (live HLS player,
   provider select, Drive/upload buttons all intact).
 
+### Fixed — mobile episode-list thumbnail showed a video "▶" icon for Document entries
+
+- Found live by the user testing a Document lesson in the iOS Simulator: the
+  chapter/episode list's thumbnail box (and its two overlay icons) had only one
+  fallback for "no poster image" — a video play triangle — used for every lesson
+  type, including Documents, which never have a video poster. Same bug class as the
+  admin-side fixes earlier today, just not yet applied to this specific mobile list.
+  Added a `type === "article"` branch in all three spots (thumbnail fallback, overlay
+  icon, trailing action icon) showing a plain file icon instead.
+- Key files: `mobile/app/course/[slug].tsx`.
+- Cross-verified: `npx tsc --noEmit` clean, and a real iOS Simulator rebuild/install
+  confirming the Document entry now shows a file icon while an adjacent Video entry
+  in the same chapter still shows the play triangle, unchanged.
+- **Separately diagnosed, not fixed (explicitly held back by the user pending its
+  own review):** a `drive_stream` lesson over ~2 GB fails to play on native iOS
+  (`CoreMediaErrorDomain -12939 "content range mismatch"`) but plays fine on web.
+  Root cause confirmed via device logs: `backend/drive-proxy/src/blocks.ts`'s
+  `MAX_SPAN` constant (`4 MiB × 512 = 2 GiB`, i.e. exactly `2^31` bytes) makes the
+  Worker's first-response byte range end at exactly `2,147,483,647` — the 32-bit
+  signed-integer boundary — for any file bigger than 2 GiB, which is a known
+  AVFoundation/CoreMedia trigger value. Not a mobile code issue; likely affects any
+  Drive-streamed video over 2 GB on real devices, independent of today's other work.
+
 ---
 
 ## 2026-12-30 — Fixed: admin "Live Learner Preview" (and other admin previews) still blank for HLS lessons
