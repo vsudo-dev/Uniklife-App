@@ -133,6 +133,29 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Not yet personally verified end-to-end by either of us: a Word/PowerPoint file
   (not just PDF) through the Office Online viewer path.
 
+### Fixed — "Edit Episode" still showed a video player box for Document lessons
+
+- The one admin preview surface left alone earlier today (deliberately, and noted in
+  this changelog's first entry above) — the "Edit Episode" modal's "Video Source &
+  Live Stream Player Preview" box — still showed for a Document lesson, since it was
+  never taught about the new type. Caught live by the user opening "Edit Lesson" on a
+  real Document entry. Fixed with the same pattern as the other two surfaces fixed
+  earlier today: the box is now type-aware — a Document lesson gets its own "Document
+  Source & Preview" box (inline preview of its attached file via the same
+  `resolveDocumentPreview` helper, plus "Open in new tab"), a Video lesson's box is
+  completely unchanged.
+- **Also fixed in the same pass:** adding or removing a file via "Relatable Files"
+  inside this modal didn't update that list, or the new Document preview, until the
+  modal was closed and reopened — the refresh callback was a no-op. New
+  `getLessonResources()` helper refetches just this lesson's resources so both update
+  immediately.
+- Key files: `frontend/src/components/admin/lms-admin.tsx`, `frontend/src/lib/lms.ts`.
+- Cross-verified: `npx tsc --noEmit` clean, `npx vitest run` 274/274, and a real
+  headed-browser pass confirming both (1) the Document lesson now shows the new
+  Document box with correct file name and working "Open in new tab" link, and (2) an
+  existing Video lesson's edit modal is pixel-for-pixel unchanged (live HLS player,
+  provider select, Drive/upload buttons all intact).
+
 ---
 
 ## 2026-12-30 — Fixed: admin "Live Learner Preview" (and other admin previews) still blank for HLS lessons

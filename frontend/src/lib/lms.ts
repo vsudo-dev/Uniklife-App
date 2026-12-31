@@ -935,6 +935,20 @@ export async function deleteLessonResource(id: string): Promise<boolean> {
   return !error;
 }
 
+/** Refetches one lesson's resources — lets a still-open editor (e.g. the Edit
+    Episode modal) show a file just added/removed without closing and reopening,
+    instead of relying on the stale list it was first opened with. */
+export async function getLessonResources(lessonId: string): Promise<LmsResource[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("lesson_resources")
+    .select("*")
+    .eq("lesson_id", lessonId)
+    .order("position", { ascending: true });
+  if (error || !data) return [];
+  return data.map((r) => mapResource(r as Record<string, unknown>));
+}
+
 export async function addCourseResource(
   courseId: string,
   input: { title: string; url: string; kind?: ResourceKind; fileName?: string },

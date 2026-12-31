@@ -81,6 +81,7 @@ import {
   fetchCourseById,
   fetchPlatformMediaLibrary,
   formatSecondsToDurationLabel,
+  getLessonResources,
   probeDirectVideoDuration,
   reorderLessons,
   reorderModules,
@@ -4599,6 +4600,17 @@ function LessonEditorModal({
   const [isPreview, setIsPreview] = useState(lesson.isPreview);
   const [saving, setSaving] = useState(false);
   const [driveOpen, setDriveOpen] = useState(false);
+  // Kept in local state (not just read from `lesson.resources`) so adding/removing a
+  // file via "Relatable Files" below updates both that list and the Document preview
+  // box above immediately, instead of needing the modal closed and reopened.
+  const [resources, setResources] = useState(lesson.resources);
+  async function refreshResources() {
+    setResources(await getLessonResources(lesson.id));
+  }
+  const primaryResource = resources[0];
+  const documentPreview = primaryResource
+    ? resolveDocumentPreview(primaryResource.url, primaryResource.fileName)
+    : null;
   // Owner / super admin only (drive.manage). The google-drive function re-checks on every call.
   const staffAccess = useStaffAccess();
   const canDrive = staffAccess.can("drive.manage") || staffAccess.role?.key === "platform_owner" || staffAccess.role?.key === "super_admin";
@@ -4729,8 +4741,58 @@ function LessonEditorModal({
           <input className="input w-full font-bold" value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
 
-        {/* Video Source & Direct Live Video Player Preview */}
+        {/* Video Source & Direct Live Video Player Preview — or, for a Document
+            lesson, its own Document Source & Preview box instead. A document has no
+            video to resolve, so showing the video box here was always the wrong UI
+            for it (same gap already fixed in Live Learner Preview & Edit Chapter). */}
         <div className="space-y-2.5 rounded-2xl border border-line/80 bg-card-2/50 p-3.5 shadow-xs">
+          {type === "article" ? (
+            <>
+              <div className="flex items-center gap-2">
+                <FileText className="size-4 text-brand" />
+                <span className="text-xs font-bold text-ink">Document Source & Preview</span>
+              </div>
+              {documentPreview ? (
+                <div className="space-y-2">
+                  <div
+                    className="relative w-full overflow-hidden rounded-2xl border border-line bg-card"
+                    style={{ height: "min(60vh, 640px)", minHeight: 360 }}
+                  >
+                    <iframe
+                      key={documentPreview.src}
+                      src={documentPreview.src}
+                      title={primaryResource?.title || title}
+                      className="size-full border-0"
+                      allowFullScreen
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink-2" title={primaryResource?.title}>
+                      {primaryResource?.title}
+                    </span>
+                    <a
+                      href={primaryResource?.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 font-semibold text-brand hover:underline"
+                    >
+                      <ExternalLink className="size-3" /> Open in new tab
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-card p-8 text-center">
+                  <FileText className="size-8 text-ink-3" />
+                  <p className="text-xs font-medium text-ink-3">
+                    {primaryResource
+                      ? "This file type can't preview inline — it still opens fine for members."
+                      : 'No file yet — attach one below in "Relatable Files".'}
+                  </p>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Tv className="size-4 text-brand" />
@@ -4908,6 +4970,8 @@ function LessonEditorModal({
             videoUrl={contentUrl}
             aspect="video"
           />
+            </>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -5029,10 +5093,8 @@ function LessonEditorModal({
           <RelatableFilesDropzone
             lessonId={lesson.id}
             authorId={authorId}
-            resources={lesson.resources}
-            onUpdated={async () => {
-              // Reload handled when closing or modal saves
-            }}
+            resources={resources}
+            onUpdated={refreshResources}
           />
         </div>
       </div>
