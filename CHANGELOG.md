@@ -76,6 +76,63 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - Key files: `frontend/src/components/admin/lms-admin.tsx`,
   `frontend/src/components/learning/course-detail.tsx`, `mobile/app/course/[slug].tsx`.
 
+### Added — inline preview for Document entries (no more "open in a new tab" as the only option)
+
+- A Document lesson's attached file now renders **inline**, directly on the lesson
+  page, on both web and mobile — a Drive link reuses Drive's own universal file
+  viewer (same mechanism already used for Drive videos), a direct PDF renders in the
+  browser's/WebView's native PDF viewer, and a direct Office file (PPT/DOC/XLS) goes
+  through Microsoft's official Office Online viewer (`view.officeapps.live.com` — was
+  already allow-listed in this site's CSP from an earlier session, never wired up to
+  an actual feature until now). New shared helper: `frontend/src/lib/document-preview.ts`
+  (web) with an equivalent local helper in `mobile/app/course/[slug].tsx`. A file type
+  with no inline preview still falls back to a plain "open" link — never a dead end.
+- **Mobile: every resource-opening tap now stays inside the app.** Found that the
+  existing "Files" tab and reader-stage resource list used `Linking.openURL`, which
+  backgrounds the app and hands off to the external Safari/Chrome app. Replaced every
+  instance with `expo-web-browser`'s in-app browser sheet
+  (`WebBrowser.openBrowserAsync`) — already a bundled dependency, no native rebuild
+  needed, ships over OTA. Directly answers the question of whether opening a document
+  would kick a member out of the app: it no longer does, anywhere in the file.
+
+### Fixed
+
+- **CSP gap: our own uploaded files couldn't be framed.** The new inline PDF preview
+  was blocked by the site's own Content-Security-Policy — `frame-src` (what can be
+  embedded in an iframe) is a separate directive from `connect-src` (what JS can
+  fetch), and only the latter had `storage.uniklife.dev` listed. Confirmed via a real
+  browser console error (`Framing '...' violates ... frame-src ...`) during testing,
+  not guessed. Added `https://*.uniklife.dev` to `frame-src` in
+  `frontend/next.config.ts`; re-verified live (CSP response header, then a real
+  Playwright pass showing the file load at `200` with zero console errors).
+- **Member-facing PDF preview showed a cramped, broken two-pane layout** (an unwanted
+  thumbnail sidebar narrowing the actual content), reported live by the user after
+  manually testing their own uploaded PDF on the real course page — not present on the
+  admin "Live Learner Preview" screen. Root cause: Chrome's built-in PDF viewer can
+  open with its thumbnail sidebar showing. First attempt (`#navpanes=0` alone) made
+  things *worse* — confirmed by a real screenshot showing an empty gray sidebar stub
+  with content cut off, not a closed panel. Tested four URL-fragment combinations
+  directly against the same real PDF in isolated bare-iframe pages to isolate the
+  variable; `#view=FitH&navpanes=0&toolbar=0` was the one that actually produced a
+  clean, full-width single pane with no leftover panel. Applied in both
+  `frontend/src/lib/document-preview.ts` and mobile's local `resolveDocPreview`
+  helper; re-verified on the real member-facing lesson page
+  (`/course/marketing-sales-growth-bootcamp-batc-19-recording-orx5`, lesson
+  "Test_Sample.pdf") via a headed-browser screenshot — clean single pane, confirmed.
+
+### Cross-verified (this addition)
+
+- `npx tsc --noEmit` — 0 errors (frontend and mobile, both independently, re-run after
+  these changes).
+- `npx vitest run` — 274/274 passing, 18 files (unchanged — only CSP hosts were added,
+  none removed/renamed, so the existing `video-embed.test.ts` pin still holds).
+- Real headed-browser screenshot of the actual member-facing lesson page confirming
+  the fixed single-pane PDF layout, not just the isolated test page.
+- Key files: `frontend/src/lib/document-preview.ts` (new),
+  `mobile/app/course/[slug].tsx`, `frontend/next.config.ts`.
+- Not yet personally verified end-to-end by either of us: a Word/PowerPoint file
+  (not just PDF) through the Office Online viewer path.
+
 ---
 
 ## 2026-12-30 — Fixed: admin "Live Learner Preview" (and other admin previews) still blank for HLS lessons

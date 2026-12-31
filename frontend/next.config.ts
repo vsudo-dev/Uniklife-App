@@ -154,6 +154,10 @@ const cspDirectives = [
     "https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com",
     "https://www.instamojo.com https://test.instamojo.com",
     SUPABASE_ORIGIN,
+    // A direct (non-Drive) PDF resource previews inline via a plain iframe to its
+    // own URL — storage.uniklife.dev (our uploads) needs to be embeddable, same
+    // domain family already allowed in connect-src/media-src, just missing here.
+    "https://*.uniklife.dev",
     "https://view.officeapps.live.com",
     "https://www.instagram.com",
     "https://www.google.com",

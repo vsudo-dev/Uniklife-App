@@ -90,6 +90,7 @@ import { StreamLimitPanel, useStreamGate } from "./stream-gate";
 import { supabase } from "@/lib/supabase/client";
 import { cancelPurchase, myPurchases } from "@/lib/purchases";
 import { enrolHref, fetchEnrolOffers } from "@/lib/enrol";
+import { resolveDocumentPreview } from "@/lib/document-preview";
 
 type StageMode = "video" | "listen" | "reader";
 
@@ -1745,29 +1746,60 @@ export function CourseDetail({
                       {active.bodyMd || active.description}
                     </div>
                     {/* A document lesson's actual content — surfaced here directly, not left
-                        for the learner to go find under a separate "Resources" tab. */}
-                    {active.resources && active.resources.length > 0 && (
-                      <div className="space-y-2 pt-2">
-                        {active.resources.map((r) => (
-                          <a
-                            key={r.id}
-                            href={r.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center gap-3 rounded-2xl border border-line bg-card-2 p-4 transition hover:border-learn/40"
-                          >
-                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-learn/10 text-learn">
-                              <FileText className="size-5" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-bold text-ink">{r.title}</span>
-                              <span className="text-[11px] text-ink-3">Tap to open</span>
-                            </span>
-                            <ExternalLink className="size-4 shrink-0 text-ink-3" />
-                          </a>
-                        ))}
-                      </div>
-                    )}
+                        for the learner to go find under a separate "Resources" tab. The
+                        primary file previews inline when we know how (Drive, PDF, Office);
+                        "Open in new tab" always stays available too, never a dead end. */}
+                    {active.resources && active.resources.length > 0 && (() => {
+                      const [primary, ...rest] = active.resources;
+                      const preview = primary ? resolveDocumentPreview(primary.url, primary.fileName) : null;
+                      return (
+                        <div className="space-y-3 pt-2">
+                          {primary && preview && (
+                            <div className="space-y-2">
+                              {/* Taller than the 16:9 video box on purpose — a document page
+                                  reads much better in a tall frame than a short, wide strip. */}
+                              <div
+                                className="relative w-full overflow-hidden rounded-2xl border border-line bg-card-2"
+                                style={{ height: "min(75vh, 900px)", minHeight: 420 }}
+                              >
+                                <iframe
+                                  src={preview.src}
+                                  title={primary.title}
+                                  className="size-full border-0"
+                                  allowFullScreen
+                                />
+                              </div>
+                              <a
+                                href={primary.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-learn hover:underline"
+                              >
+                                <ExternalLink className="size-3.5" /> Open in new tab
+                              </a>
+                            </div>
+                          )}
+                          {(preview ? rest : active.resources).map((r) => (
+                            <a
+                              key={r.id}
+                              href={r.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex items-center gap-3 rounded-2xl border border-line bg-card-2 p-4 transition hover:border-learn/40"
+                            >
+                              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-learn/10 text-learn">
+                                <FileText className="size-5" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-bold text-ink">{r.title}</span>
+                                <span className="text-[11px] text-ink-3">Tap to open</span>
+                              </span>
+                              <ExternalLink className="size-4 shrink-0 text-ink-3" />
+                            </a>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </article>
                 )}
               </>

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gradientFor } from "@/lib/color";
 import {
   ActivityIndicator,
-  Linking,
   StyleSheet,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { WebView } from "react-native-webview";
+import * as WebBrowser from "expo-web-browser";
 import { Touchable } from "@/components/ui/press";
 import { AccentChip, GradientIcon, StatTile } from "@/components/ui/premium";
 import { storage } from "@/lib/storage";
@@ -92,6 +93,33 @@ import { ProgrammeAccessNotice, SpecialProgrammeBadge, useCourseGroupAccess } fr
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type ContentTab = "curriculum" | "overview" | "resources";
+
+/* Inline preview for a document resource — the app equivalent of document-preview.ts
+   on web. A Drive link reuses Drive's own universal viewer (same URL shape already
+   used for Drive videos in this app); a direct PDF renders as-is (every mobile
+   WebView has a native PDF renderer); a direct Office file goes through Microsoft's
+   Office Online viewer. Anything else returns null — the caller falls back to
+   opening the link in the in-app browser sheet, never a dead end. */
+function resolveDocPreview(url: string, fileName?: string | null): { src: string } | null {
+  const raw = (url || "").trim();
+  if (!raw) return null;
+  if (raw.includes("drive.google.com") || raw.includes("docs.google.com")) {
+    const id = raw.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || raw.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1];
+    if (id) return { src: `https://drive.google.com/file/d/${id}/preview` };
+  }
+  const name = fileName || raw;
+  if (/\.pdf(?:[?#]|$)/i.test(name)) {
+    // `navpanes=0` alone can leave an empty gray sidebar stub instead of closing it;
+    // pairing it with `view=FitH` collapses the panel to a clean, full-width page
+    // (confirmed by direct testing on web — harmless no-op where unsupported).
+    const sep = raw.includes("#") ? "&" : "#";
+    return { src: `${raw}${sep}view=FitH&navpanes=0&toolbar=0` };
+  }
+  if (/\.(ppt|pptx|doc|docx|xls|xlsx)(?:[?#]|$)/i.test(name)) {
+    return { src: `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(raw)}` };
+  }
+  return null;
+}
 
 export default function CourseDetailScreen() {
   const { colors } = useTheme();
@@ -1078,29 +1106,59 @@ export default function CourseDetailScreen() {
                 {active?.bodyMd || active?.description || "No notes for this lesson yet."}
               </Text>
               {/* A document lesson's actual content — shown here directly, not left for
-                  the member to go find under the separate "Files" tab below. */}
-              {(active?.resources?.length ?? 0) > 0 && (
-                <View style={{ marginTop: 12, gap: 8 }}>
-                  {active!.resources.map((r) => (
-                    <Touchable
-                      key={r.id}
-                      style={s.resourceRow}
-                      onPress={() => r.url && void Linking.openURL(r.url)}
-                    >
-                      <View style={s.resourceIcon}>
-                        <FileText size={17} color={colors.learn} strokeWidth={2} />
+                  the member to go find under the separate "Files" tab below. The primary
+                  file previews inline when we know how (Drive / PDF / Office), right in
+                  the app — never kicked out to the phone's external browser, the same
+                  in-app WebView already used for Drive/YouTube videos in this app. An
+                  "Open" button stays available too, never a dead end. */}
+              {(active?.resources?.length ?? 0) > 0 && (() => {
+                const resources = active!.resources;
+                const [primary, ...rest] = resources;
+                const preview = primary ? resolveDocPreview(primary.url, primary.fileName) : null;
+                return (
+                  <View style={{ marginTop: 12, gap: 8 }}>
+                    {primary && preview && (
+                      <View style={s.docPreviewBox}>
+                        <WebView
+                          source={{ uri: preview.src }}
+                          style={{ flex: 1, backgroundColor: colors.card }}
+                          startInLoadingState
+                          renderLoading={() => (
+                            <View style={[StyleSheet.absoluteFill, s.docPreviewLoading]}>
+                              <ActivityIndicator size="large" color={colors.learn} />
+                            </View>
+                          )}
+                        />
+                        <Touchable
+                          style={s.docPreviewOpenBar}
+                          onPress={() => void WebBrowser.openBrowserAsync(primary.url)}
+                        >
+                          <ExternalLink size={14} color={colors.learn} strokeWidth={2} />
+                          <Text style={s.docPreviewOpenText}>Open in browser</Text>
+                        </Touchable>
                       </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={s.resourceTitle} numberOfLines={1}>
-                          {r.title || r.fileName || "Document"}
-                        </Text>
-                        <Text style={s.resourceMeta}>Tap to open</Text>
-                      </View>
-                      <ExternalLink size={17} color={colors.muted} strokeWidth={2} />
-                    </Touchable>
-                  ))}
-                </View>
-              )}
+                    )}
+                    {(preview ? rest : resources).map((r) => (
+                      <Touchable
+                        key={r.id}
+                        style={s.resourceRow}
+                        onPress={() => r.url && void WebBrowser.openBrowserAsync(r.url)}
+                      >
+                        <View style={s.resourceIcon}>
+                          <FileText size={17} color={colors.learn} strokeWidth={2} />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={s.resourceTitle} numberOfLines={1}>
+                            {r.title || r.fileName || "Document"}
+                          </Text>
+                          <Text style={s.resourceMeta}>Tap to open</Text>
+                        </View>
+                        <ExternalLink size={17} color={colors.muted} strokeWidth={2} />
+                      </Touchable>
+                    ))}
+                  </View>
+                );
+              })()}
             </View>
           ) : canWatch && active?.contentUrl ? (
             <LessonPlayer
@@ -1271,7 +1329,7 @@ export default function CourseDetailScreen() {
               <Touchable
                 key={r.id}
                 style={s.resourceRow}
-                onPress={() => r.url && void Linking.openURL(r.url)}
+                onPress={() => r.url && void WebBrowser.openBrowserAsync(r.url)}
               >
                 <View style={s.resourceIcon}>
                   <FileText size={17} color={colors.learn} strokeWidth={2} />
@@ -1639,6 +1697,27 @@ const useStyles = createThemedStyles((colors) => ({
   },
   readerTitle: { fontSize: 18, fontWeight: "900", color: colors.text, marginTop: 4 },
   readerBody: { fontSize: 14, lineHeight: 22, color: colors.text, marginTop: 10 },
+
+  // A document page reads far better tall than squeezed into the video's 16:9 shape.
+  docPreviewBox: {
+    height: 560,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  docPreviewLoading: { alignItems: "center", justifyContent: "center" },
+  docPreviewOpenBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.08)",
+  },
+  docPreviewOpenText: { color: colors.learn, fontSize: 13, fontWeight: "700" },
 
   lessonInfoCard: {
     backgroundColor: colors.card,

@@ -122,6 +122,7 @@ import { LessonPlayer } from "@/components/learning/lesson-player";
 import { HlsPreviewVideo } from "./hls-preview-video";
 import { PreviewAsMemberPicker } from "./view-as/preview-as-member-picker";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
+import { resolveDocumentPreview } from "@/lib/document-preview";
 
 /* Display label only — the stored value stays "article" (no schema change). A lesson with
    no video is just a document/reading entry; "article" was never shown to admins as a human
@@ -2202,39 +2203,73 @@ function LearnerPreviewModal({
         <div className="grid gap-4 lg:grid-cols-3">
           {/* Main Cinema Player & Tab Stage */}
           <div className="space-y-3 lg:col-span-2">
-            {/* Video Player Box */}
-            <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-lg">
+            {/* Video Player Box — a document gets a taller box than the 16:9 video
+                shape, since a document page reads far better tall than short-and-wide. */}
+            <div
+              className={cn(
+                "relative w-full overflow-hidden rounded-2xl border border-line bg-black shadow-lg",
+                activeLesson?.type === "article" ? "" : "aspect-video",
+              )}
+              style={activeLesson?.type === "article" ? { height: "min(70vh, 820px)", minHeight: 420 } : undefined}
+            >
               {activeLesson?.type === "article" ? (
                 // A document lesson has no video to resolve at all — show its real
                 // content here directly, the same way the real member page does,
                 // instead of falling through to "paste a video link" (misleading:
-                // this lesson was never meant to have one).
-                <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto bg-card p-6 text-center">
-                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
-                    <FileText className="size-7" />
-                  </span>
-                  <p className="text-sm font-bold text-ink">{activeLesson?.title}</p>
-                  {(activeLesson?.bodyMd || activeLesson?.description) && (
-                    <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
-                      {activeLesson?.bodyMd || activeLesson?.description}
-                    </p>
-                  )}
-                  <div className="w-full max-w-sm space-y-2">
-                    {(activeLesson?.resources ?? []).map((r) => (
-                      <a
-                        key={r.id}
-                        href={r.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 text-left text-xs font-semibold text-ink hover:border-learn/40"
-                      >
-                        <FileText className="size-3.5 shrink-0 text-learn" />
-                        <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                        <ExternalLink className="size-3 shrink-0 text-ink-3" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
+                // this lesson was never meant to have one). The primary file previews
+                // inline when we know how (Drive / PDF / Office); "Open in new tab"
+                // always stays available too.
+                (() => {
+                  const resources = activeLesson?.resources ?? [];
+                  const [primary, ...rest] = resources;
+                  const preview = primary ? resolveDocumentPreview(primary.url, primary.fileName) : null;
+                  if (primary && preview) {
+                    return (
+                      <div className="flex size-full flex-col bg-card">
+                        <iframe src={preview.src} title={primary.title} className="min-h-0 w-full flex-1 border-0" allowFullScreen />
+                        <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
+                          <span className="truncate text-xs font-bold text-ink">{activeLesson?.title}</span>
+                          <a
+                            href={primary.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-learn hover:underline"
+                          >
+                            <ExternalLink className="size-3" /> Open in new tab
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
+                      <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
+                        <FileText className="size-7" />
+                      </span>
+                      <p className="text-sm font-bold text-ink">{activeLesson?.title}</p>
+                      {(activeLesson?.bodyMd || activeLesson?.description) && (
+                        <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
+                          {activeLesson?.bodyMd || activeLesson?.description}
+                        </p>
+                      )}
+                      <div className="w-full max-w-sm space-y-2">
+                        {(preview ? rest : resources).map((r) => (
+                          <a
+                            key={r.id}
+                            href={r.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 text-left text-xs font-semibold text-ink hover:border-learn/40"
+                          >
+                            <FileText className="size-3.5 shrink-0 text-learn" />
+                            <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                            <ExternalLink className="size-3 shrink-0 text-ink-3" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()
               ) : activeLesson?.videoProvider === "drive_stream" ? (
                 <LessonPlayer
                   key={activeLesson.id}
@@ -4349,37 +4384,71 @@ function ChapterEditorModal({
             </div>
           )}
 
-          {/* 16:9 Cinema Player Container */}
-          <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black shadow-inner">
+          {/* 16:9 Cinema Player Container — a document gets a taller box instead, same
+              reasoning as Live Learner Preview: a document page reads better tall. */}
+          <div
+            className={cn(
+              "relative w-full overflow-hidden rounded-2xl border border-line bg-black shadow-inner",
+              activeEpisode?.type === "article" ? "" : "aspect-video",
+            )}
+            style={activeEpisode?.type === "article" ? { height: "min(70vh, 820px)", minHeight: 420 } : undefined}
+          >
             {activeEpisode?.type === "article" ? (
               // Same reasoning as Live Learner Preview: a document episode has no video
               // to resolve, so show its real content instead of a "paste a link" message.
-              <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
-                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
-                  <FileText className="size-7" />
-                </span>
-                <p className="text-sm font-bold text-white">{activeEpisode.title}</p>
-                {(activeEpisode.bodyMd || activeEpisode.description) && (
-                  <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-white/70">
-                    {activeEpisode.bodyMd || activeEpisode.description}
-                  </p>
-                )}
-                <div className="w-full max-w-sm space-y-2">
-                  {activeEpisode.resources.map((r) => (
-                    <a
-                      key={r.id}
-                      href={r.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-white hover:border-learn/40"
-                    >
-                      <FileText className="size-3.5 shrink-0 text-learn" />
-                      <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                      <ExternalLink className="size-3 shrink-0 text-white/60" />
-                    </a>
-                  ))}
-                </div>
-              </div>
+              // The primary file previews inline when we know how; "Open in new tab"
+              // always stays available too.
+              (() => {
+                const resources = activeEpisode.resources ?? [];
+                const [primary, ...rest] = resources;
+                const preview = primary ? resolveDocumentPreview(primary.url, primary.fileName) : null;
+                if (primary && preview) {
+                  return (
+                    <div className="flex size-full flex-col">
+                      <iframe src={preview.src} title={primary.title} className="min-h-0 w-full flex-1 border-0" allowFullScreen />
+                      <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-black px-3 py-2">
+                        <span className="truncate text-xs font-bold text-white">{activeEpisode.title}</span>
+                        <a
+                          href={primary.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-learn hover:underline"
+                        >
+                          <ExternalLink className="size-3" /> Open in new tab
+                        </a>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
+                    <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-learn/10 text-learn">
+                      <FileText className="size-7" />
+                    </span>
+                    <p className="text-sm font-bold text-white">{activeEpisode.title}</p>
+                    {(activeEpisode.bodyMd || activeEpisode.description) && (
+                      <p className="max-w-md whitespace-pre-wrap text-xs leading-relaxed text-white/70">
+                        {activeEpisode.bodyMd || activeEpisode.description}
+                      </p>
+                    )}
+                    <div className="w-full max-w-sm space-y-2">
+                      {(preview ? rest : resources).map((r) => (
+                        <a
+                          key={r.id}
+                          href={r.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-left text-xs font-semibold text-white hover:border-learn/40"
+                        >
+                          <FileText className="size-3.5 shrink-0 text-learn" />
+                          <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                          <ExternalLink className="size-3 shrink-0 text-white/60" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()
             ) : playback?.src ? (
               playback.mode === "iframe" ? (
                 <iframe
