@@ -9,6 +9,26 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ## 2027-01-02 — Added: "Pick from Drive" for Add Document; fixed Drive-link mistakes in the quick-add box
 
+### Fixed — web member page and admin preview screens showed a video icon for Document lessons
+
+- Found live by the user after uploading a real Excel file as a Document entry: the
+  video play-icon bug already fixed on mobile earlier this week was never carried over
+  to the **web** learner-facing course page, nor to two admin preview surfaces that
+  render their own separate lesson-list rows. Audited every lesson-list/thumbnail spot
+  in both files and fixed all four found:
+  - The member-facing "Chapters" accordion list (`course-detail.tsx`) — both the
+    no-poster-image fallback icon and the center play/done glyph overlay.
+  - A second, separate compact lesson rail in the same file (a different list from the
+    one above, sharing the same bug independently).
+  - Admin "Live Learner Preview"'s "Curriculum Playlist" sidebar (`lms-admin.tsx`).
+  - Admin "Edit Chapter"'s "Play Episode:" tab switcher (`lms-admin.tsx`).
+  Each now shows a plain file icon instead of a video play triangle when the lesson's
+  type is a Document, matching the fix already shipped for the mobile app and the admin
+  episode-studio thumbnail.
+- Key files: `frontend/src/components/learning/course-detail.tsx`,
+  `frontend/src/components/admin/lms-admin.tsx`.
+- Cross-verified: `npx tsc --noEmit` — 0 errors. `npx vitest run` — 274/274 passing.
+
 ### Added
 
 - **"Pick from Drive" button inside "Add Document"** — lets an admin browse/search Google

@@ -2634,7 +2634,9 @@ function LearnerPreviewModal({
                             )}
                           >
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-card text-[11px]">
-                              {isActive ? (
+                              {les.type === "article" ? (
+                                <FileText className={cn("size-3", isActive ? "text-brand" : "text-ink-3")} />
+                              ) : isActive ? (
                                 <Play className="size-3 fill-brand text-brand" />
                               ) : (
                                 <Video className="size-3 text-ink-3" />
@@ -4432,7 +4434,11 @@ function ChapterEditorModal({
                       : "bg-card-2 text-ink-2 hover:bg-card hover:text-ink",
                   )}
                 >
-                  <Play className={cn("size-2.5", activeEpisode?.id === les.id ? "fill-white" : "fill-ink-3")} />
+                  {les.type === "article" ? (
+                    <FileText className={cn("size-2.5", activeEpisode?.id === les.id ? "text-white" : "text-ink-3")} />
+                  ) : (
+                    <Play className={cn("size-2.5", activeEpisode?.id === les.id ? "fill-white" : "fill-ink-3")} />
+                  )}
                   <span className="truncate max-w-[140px]">#{idx + 1} {les.title}</span>
                 </button>
               ))}

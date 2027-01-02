@@ -1142,7 +1142,13 @@ export function CourseDetail({
                                         />
                                       ) : (
                                         <div className="flex size-full items-center justify-center bg-gradient-to-br from-[#0e2a47] via-[#14406E] to-[#1e3a5f] text-white/90">
-                                          <Play className="size-4 fill-current text-white/75" />
+                                          {/* A Document lesson has no video to take a poster from — a plain
+                                              file icon, not a video play triangle, says so correctly. */}
+                                          {l.type === "article" ? (
+                                            <FileText className="size-4 text-white/75" />
+                                          ) : (
+                                            <Play className="size-4 fill-current text-white/75" />
+                                          )}
                                         </div>
                                       )}
 
@@ -1158,6 +1164,8 @@ export function CourseDetail({
                                         >
                                           {isDone ? (
                                             <CheckCircle2 className="size-3.5" />
+                                          ) : l.type === "article" ? (
+                                            <FileText className="size-3" />
                                           ) : (
                                             <Play className="size-2.5 fill-current ml-0.5" />
                                           )}
@@ -2175,7 +2183,11 @@ function CurriculumRail({
                                 />
                               ) : (
                                 <div className="flex size-full items-center justify-center bg-gradient-to-br from-[#0e2a47] to-[#14406E] text-white/80">
-                                  <Play className="size-2 fill-current" />
+                                  {lesson.type === "article" ? (
+                                    <FileText className="size-2" />
+                                  ) : (
+                                    <Play className="size-2 fill-current" />
+                                  )}
                                 </div>
                               )}
                               <div className="absolute inset-0 flex items-center justify-center bg-black/25">
@@ -2184,7 +2196,11 @@ function CurriculumRail({
                                 ) : isLocked ? (
                                   <Lock className="size-2 text-white/80" />
                                 ) : isActive ? (
-                                  <Play className="size-2 fill-current text-learn" />
+                                  lesson.type === "article" ? (
+                                    <FileText className="size-2 text-learn" />
+                                  ) : (
+                                    <Play className="size-2 fill-current text-learn" />
+                                  )
                                 ) : null}
                               </div>
                             </div>
