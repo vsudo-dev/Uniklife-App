@@ -45,7 +45,7 @@ import {
 import { btn } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Field, Modal } from "@/components/ui/modal";
-import { GoogleDriveDialog, type DriveChoice } from "./google-drive-dialog";
+import { GoogleDriveDialog, DriveDocumentPickerDialog, type DriveChoice } from "./google-drive-dialog";
 import { useStaffAccess } from "./staff-access";
 import { DRIVE_BUSY_BADGE, driveFileIdFromUrl, lessonVideoPatch, mergeVideoPatch } from "@/lib/google-drive";
 import { Switch } from "@/components/ui/switch";
@@ -675,6 +675,21 @@ function CourseEditor({
     const pos = mod?.lessons.length ?? 0;
 
     const isUrl = /^(https?:\/\/|www\.)/i.test(val) || val.includes("youtube.com") || val.includes("youtu.be");
+
+    // A Drive link pasted here (instead of using "Pick from Drive") used to be created
+    // straight away as the plain Google-iframe format ("gdrive") — playable, but never
+    // our own better player, and easy to miss since nothing said so at the time. Now it
+    // redirects into the same "Pick from Drive" flow a deliberate click would reach, so
+    // the only way to get the plain iframe is to genuinely choose it there — never by
+    // accident. Only when the signed-in staff member actually has that picker available;
+    // for anyone without drive.manage, the old direct-create behaviour still applies,
+    // since redirecting them to a dialog they cannot use would be a dead end.
+    if (isUrl && canDrive && detectVideoProvider(val) === "gdrive") {
+      setQuickDriveModuleId(moduleId);
+      toast("That's a Google Drive link — pick the same file here for the better player.", "info");
+      return;
+    }
+
     let contentUrl = "";
     let provider: VideoProvider | null = null;
     let posterUrl = "";
@@ -1189,6 +1204,7 @@ function CourseEditor({
       <AddDocumentDialog
         open={!!addDocModuleId}
         authorId={authorId}
+        canDrive={canDrive}
         onClose={() => setAddDocModuleId(null)}
         onSubmit={(input) => applyAddDocument(addDocModuleId as string, input)}
       />
@@ -1321,6 +1337,7 @@ function QuickEpisodeBar({
   }
 
   return (
+    <div className="space-y-1">
     <div className="flex items-center gap-2 rounded-xl border border-line bg-card p-1.5 shadow-2xs">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-learn/10 text-learn">
         <Play className="size-3.5 fill-learn" />
@@ -1366,6 +1383,11 @@ function QuickEpisodeBar({
         <Plus className="size-3" /> 1-Click Add
       </button>
     </div>
+      <p className="px-1 text-[10px] text-ink-3">
+        Video → paste a link or <b className="font-semibold text-ink-2">Pick from Drive</b>. Document (PDF/Slides/Word) →{" "}
+        <b className="font-semibold text-ink-2">Add Document</b>.
+      </p>
+    </div>
   );
 }
 
@@ -1389,11 +1411,15 @@ function QuickEpisodeBar({
 function AddDocumentDialog({
   open,
   authorId,
+  canDrive,
   onClose,
   onSubmit,
 }: {
   open: boolean;
   authorId: string;
+  /** Owner / super admin only (drive.manage) — same gate as the video "Pick from Drive",
+      since both open the same Google connection. */
+  canDrive?: boolean;
   onClose: () => void;
   onSubmit: (input: { title: string; url: string; fileName?: string }) => Promise<boolean>;
 }) {
@@ -1401,12 +1427,14 @@ function AddDocumentDialog({
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [driveOpen, setDriveOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
       setTitle("");
       setUrl("");
       setDragOver(false);
+      setDriveOpen(false);
     }
   }, [open]);
 
@@ -1479,22 +1507,48 @@ function AddDocumentDialog({
               <span className="text-xs text-ink-2">
                 Drag &amp; drop a PDF, Slides, Word file, or ZIP here, or
               </span>
-              <label className="cursor-pointer text-xs font-bold text-brand hover:underline">
-                browse files
-                <input
-                  type="file"
-                  className="hidden"
-                  disabled={busy}
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    if (f) await submitFile(f);
-                  }}
-                />
-              </label>
+              <span className="flex items-center gap-2 text-xs font-bold">
+                <label className="cursor-pointer text-brand hover:underline">
+                  browse files
+                  <input
+                    type="file"
+                    className="hidden"
+                    disabled={busy}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) await submitFile(f);
+                    }}
+                  />
+                </label>
+                {canDrive && (
+                  <>
+                    <span className="font-normal text-ink-3">or</span>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-brand hover:underline"
+                      disabled={busy}
+                      onClick={() => setDriveOpen(true)}
+                    >
+                      <Cloud className="size-3" /> Pick from Drive
+                    </button>
+                  </>
+                )}
+              </span>
             </>
           )}
         </div>
+
+        {canDrive && (
+          <DriveDocumentPickerDialog
+            open={driveOpen}
+            onClose={() => setDriveOpen(false)}
+            onUse={(picked) => {
+              setUrl(picked.url);
+              if (!title.trim()) setTitle(picked.name);
+            }}
+          />
+        )}
 
         <div className="flex items-center gap-2 text-[11px] font-semibold text-ink-3">
           <div className="h-px flex-1 bg-line" /> or paste a link{" "}

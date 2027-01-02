@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, ArrowLeft, Check, Cloud, CloudUpload, ExternalLink, FolderOpen, Globe, Loader2, Pause, Play,
+  AlertTriangle, ArrowLeft, Check, Cloud, CloudUpload, ExternalLink, FileText, FolderOpen, Globe, Loader2, Pause, Play,
   RefreshCw, Search, Video, X,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import {
   DRIVE_BUSY_BADGE, SHARE_CONFIRM_COPY, STREAM_HONEST_COPY, classifyVideoFormat, durationLabel, formatBytes, formatBytesOr0, copyPercent, copySpeed, isRetryableStepError, validateUploadFile, DEFAULT_CHUNK, type DriveFile,
 } from "@/lib/google-drive";
 import {
-  cachedSearch, clearDriveCache, driveCall, DriveError, isPickerAppId, openDrivePicker, resumableUpload,
+  cachedSearch, clearDriveCache, driveCall, DriveError, isPickerAppId, openDrivePicker, openDriveDocumentPicker, resumableUpload,
   type DriveStatus, type ImportJob, type UploadHandle,
 } from "@/lib/google-drive-client";
 
@@ -859,5 +859,197 @@ function ReviewPane({
         </div>
       )}
     </div>
+  );
+}
+
+/* ===========================================================================
+   DriveDocumentPickerDialog: "Pick from Drive" for Add Document
+
+   A lightweight sibling of GoogleDriveDialog for documents — same connection
+   check and Google Picker plumbing, but none of the video-streaming review
+   step (Stream from Drive / Import to R2 make no sense for a PDF). Picking a
+   file here checks its sharing state (members need "anyone with the link" to
+   open it, same rule as a Drive video) and hands back a name + a plain Drive
+   share link — exactly what pasting a Drive link by hand already produces,
+   just without needing to go copy it from Drive yourself first.
+=========================================================================== */
+export function DriveDocumentPickerDialog({
+  open,
+  onClose,
+  onUse,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onUse: (picked: { name: string; url: string }) => void;
+}) {
+  const [status, setStatus] = useState<DriveStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const [picked, setPicked] = useState<DriveFile | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  const loadStatus = useCallback(async () => {
+    setLoading(true);
+    setErr(null);
+    try {
+      setStatus(await driveCall<DriveStatus>("status"));
+    } catch (e) {
+      setErr(errMsg(e));
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setPicked(null);
+      void loadStatus();
+    }
+  }, [open, loadStatus]);
+
+  // The OAuth popup tells us when it is done (same message GoogleDriveDialog listens for).
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.data?.type === "google-drive-connected") {
+        clearDriveCache();
+        void loadStatus();
+      }
+    };
+    window.addEventListener("message", h);
+    return () => window.removeEventListener("message", h);
+  }, [open, loadStatus]);
+
+  async function connect() {
+    try {
+      const { url } = await driveCall<{ url: string }>("auth_url");
+      if (!/^https:\/\/accounts\.google\.com\//.test(url)) throw new DriveError("error", "Unexpected sign-in address.");
+      const w = window.open(url, "google-drive-connect", "width=520,height=680");
+      if (!w) window.location.assign(url);
+    } catch (e) {
+      toast(errMsg(e), "danger");
+    }
+  }
+
+  async function openPicker() {
+    if (!status?.picker) return;
+    setOpening(true);
+    try {
+      const p = await openDriveDocumentPicker(status.picker);
+      if (!p) return;
+      try {
+        const { file } = await driveCall<{ file: DriveFile }>("get_file", { file_id: p.id });
+        setPicked(file);
+      } catch {
+        throw new DriveError("forbidden", "Google didn't give this app access to that file. Pick it again.");
+      }
+    } catch (e) {
+      toast(errMsg(e), "danger");
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  async function makePublic() {
+    if (!picked) return;
+    const ok = await confirmDialog({
+      title: "Let anyone with the link open this file?",
+      description: `\u201c${picked.name.trim()}\u201d will become viewable by anyone who has the link \u2014 members don't need a Google account. ${SHARE_CONFIRM_COPY}`,
+      confirmLabel: "Make viewable by anyone with the link",
+      tone: "warning",
+    });
+    if (!ok) return;
+    setSharing(true);
+    try {
+      await driveCall("set_sharing", { file_id: picked.id, confirm: true });
+      setPicked({ ...picked, link: "anyone" });
+      toast("Anyone with the link can now open it", "success");
+    } catch (e) {
+      toast(errMsg(e), "danger");
+    }
+    setSharing(false);
+  }
+
+  const missing = !status?.picker?.api_key || !status?.picker?.app_id;
+  const connected = !!status?.connected;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Pick a document from Google Drive"
+      sub="PDF, Word, Slides or Sheets — the picked file previews the same way a pasted Drive link does"
+      size="md"
+      layer="nested"
+    >
+      <div className="space-y-3">
+        {loading ? (
+          <p className="flex items-center gap-2 py-8 text-sm text-ink-3"><Loader2 className="size-4 animate-spin" /> Checking Google connection…</p>
+        ) : err ? (
+          <Notice tone="danger" action={<button className={btn("soft", "sm")} onClick={() => void loadStatus()}>Retry</button>}>{err}</Notice>
+        ) : !status?.configured ? (
+          <Notice tone="warn">
+            Google Drive isn&apos;t set up yet. See <b>docs/GOOGLE_DRIVE_SETUP.md</b>.
+          </Notice>
+        ) : !connected ? (
+          <div className="space-y-3 rounded-2xl border border-line bg-card-2/50 p-4">
+            {status.needs_reconnect ? (
+              <Notice tone="warn">Google access has ended. Reconnect to continue.</Notice>
+            ) : (
+              <p className="text-sm text-ink-2">Connect the owner&apos;s Google account once to pick a document from Drive.</p>
+            )}
+            <button className={btn("primary", "md")} onClick={() => void connect()}>
+              <Cloud className="size-4" /> {status.needs_reconnect ? "Reconnect Google" : "Connect Google Drive"}
+            </button>
+          </div>
+        ) : picked ? (
+          <div className="space-y-3">
+            <button className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline" onClick={() => setPicked(null)}>
+              <ArrowLeft className="size-3.5" /> Pick a different file
+            </button>
+            <div className="flex gap-3 rounded-2xl border border-line bg-card-2/50 p-3">
+              <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-card text-ink-3">
+                {picked.thumbnailLink ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={picked.thumbnailLink} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
+                ) : (
+                  <FileText className="size-6" />
+                )}
+              </span>
+              <div className="min-w-0 text-[12.5px]">
+                <p className="truncate text-sm font-bold text-ink">{picked.name.trim()}</p>
+                <p className="mt-0.5"><LinkBadge link={picked.link} /></p>
+              </div>
+            </div>
+            {picked.link !== "anyone" && (
+              <Notice tone="warn" action={
+                <button className={cn(btn("soft", "sm"), "shrink-0")} disabled={sharing} onClick={() => void makePublic()}>
+                  {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Globe className="size-3.5" />} Make viewable
+                </button>
+              }>
+                Members can only open a Drive file shared as &ldquo;anyone with the link can view&rdquo;.
+              </Notice>
+            )}
+            <button
+              className={btn("primary", "md")}
+              onClick={() => {
+                onUse({ name: picked.name.trim(), url: `https://drive.google.com/file/d/${picked.id}/view?usp=drive_link` });
+                onClose();
+              }}
+            >
+              <Check className="size-4" /> Use this file
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2 rounded-2xl border border-line bg-card-2/50 p-4 text-sm text-ink-2">
+            <p>Google&apos;s own search and browse window opens, limited to documents (PDF, Word, Slides, Sheets).</p>
+            {missing && <Notice tone="warn">Picker needs GOOGLE_PICKER_API_KEY and GOOGLE_PICKER_APP_ID (see the setup guide).</Notice>}
+            <button className={btn("primary", "md")} disabled={opening || missing} onClick={() => void openPicker()}>
+              {opening ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Open Google Drive picker
+            </button>
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

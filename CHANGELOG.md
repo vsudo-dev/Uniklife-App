@@ -7,6 +7,72 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2027-01-02 — Added: "Pick from Drive" for Add Document; fixed Drive-link mistakes in the quick-add box
+
+### Added
+
+- **"Pick from Drive" button inside "Add Document"** — lets an admin browse/search Google
+  Drive for a PDF/Word/PPT/Sheets file instead of manually copying its share link.
+  Deliberately does **not** reuse the video "Pick from Drive" dialog: that dialog's last
+  step ("Stream from Drive" vs "Import to R2") is a video-streaming decision that makes
+  no sense for a document. Reuses the same underlying Google Picker widget and
+  connection/OAuth plumbing (already proven for videos), restricted to a document-only
+  file-type filter, and skips straight to a sharing-status check (warns and offers "Make
+  viewable by anyone with the link" if the file isn't shared yet — same rule a Drive
+  video already has) before handing back the file's name and a plain Drive share link
+  into the dialog's existing "paste a link" field. Nothing is auto-submitted — the admin
+  still reviews and clicks "Add", same as pasting a link by hand.
+- New files/functions: `openDriveDocumentPicker()` in `frontend/src/lib/google-drive-client.ts`
+  (a document-filtered sibling of the existing video `openDrivePicker()`), and a new
+  exported `DriveDocumentPickerDialog` in `frontend/src/components/admin/google-drive-dialog.tsx`.
+- **Cross-verified by an independent review pass before shipping:** caught a real bug —
+  the document mime-type filter initially included native Google Docs/Slides/Sheets,
+  but the constructed `drive.google.com/file/d/<id>/view` link only resolves for real
+  uploaded files, not native Google Docs (which live at a different URL shape
+  entirely). Fixed by removing those three mime types from the filter before any
+  testing or deploy, so the picker only ever offers file types the link format
+  actually supports.
+
+### Fixed — pasting a Drive video link into the plain quick-add box silently used the old player
+
+- **Root cause.** Our better Drive video player ("Stream from Drive") needs the file
+  registered first, a step that only happens inside the "Pick from Drive" picker. Pasting
+  the raw Drive share link into the plain quick-add text box instead skipped that
+  registration, so the system silently fell back to Google's plain iframe viewer
+  (`gdrive` format) — technically playable, but the older, worse player, with nothing
+  telling the admin a mistake had been made.
+- **Fix.** Pasting a Drive link into the quick-add box and clicking "1-Click Add" now
+  shows a clear info toast and automatically opens the same "Pick from Drive" dialog
+  instead of creating the old-format lesson directly — the mistake is prevented outright
+  rather than just flagged afterward. Only applies for staff who actually have the Drive
+  picker available (`drive.manage`); anyone without it keeps the previous direct-create
+  behaviour, since redirecting them to a dialog they cannot use would be a dead end.
+- Also added a short, permanent hint line under every chapter's quick-add bar clarifying
+  which button to use: *"Video → paste a link or Pick from Drive. Document (PDF/Slides/
+  Word) → Add Document."*
+
+### Cross-verified
+
+- `npx tsc --noEmit` — 0 errors, re-run after the mime-type fix above.
+- `npx vitest run` — 274/274 passing, 18 files.
+- Real headed-browser pass confirming: the quick-add hint text renders; pasting a Drive
+  link + "1-Click Add" shows the toast and opens the video Drive picker instead of
+  silently creating an episode; "Add Document" → "Pick from Drive" renders the new
+  dialog with the correct title/description and fails gracefully (clean error + Retry,
+  no crash) when the Drive backend is unreachable.
+- **Known, pre-existing limitation — not introduced by this work:** Google Drive's
+  backend only accepts requests from the real production domain, never `localhost` (a
+  deliberate security rule already true for the existing video Drive picker, confirmed
+  again live: both the old video picker and the new document picker show the identical
+  "Couldn't reach the server" message on the local dev server). The final step — actually
+  picking a file inside Google's own popup — can only be click-tested on the live site
+  after deploying, same as every other Drive feature on this platform.
+- Key files: `frontend/src/lib/google-drive-client.ts`,
+  `frontend/src/components/admin/google-drive-dialog.tsx`,
+  `frontend/src/components/admin/lms-admin.tsx`.
+
+---
+
 ## 2026-12-31 — Added: standalone "Document" chapter entries (PDF/Slides/Word), not a video or a bolt-on resource
 
 ### Added
